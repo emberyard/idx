@@ -67,6 +67,7 @@ import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
@@ -132,7 +133,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -2818,15 +2819,18 @@ export class SessionService {
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
-    // IDX-660: a Bypass chat whose CLI asks anyway is answered Allow once here, with no card; a quiet line in the turn says so.
-    let bypass = false;
-    try { bypass = permission.elicitation === undefined && (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false); } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
+    // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
+    // card below waits for the person and says why). A quiet line in the turn names what was allowed (not for plain reads and edits).
+    let bypass: false | 'quiet' | 'noted' = false;
+    try { bypass = permission.elicitation === undefined ? (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false) : false; } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
     if (bypass) {
-      const message: Message = {
-        id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
-        parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
-      };
-      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      if (bypass === 'noted') {
+        const message: Message = {
+          id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+          parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
+        };
+        this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      }
       void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;
     }
@@ -2834,8 +2838,7 @@ export class SessionService {
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
     try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
-    const risk = this.riskOf(permission);
-    this.emit(sessionId, { type: 'permission', permission: { ...permission, ...(risk ? { risk } : {}), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
+    this.emit(sessionId, { type: 'permission', permission: { ...this.withRisk(permission), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
   }
 
@@ -2843,7 +2846,27 @@ export class SessionService {
   private riskOf(p: Permission): PermissionRisk | undefined {
     try { return this.deps.approvals?.riskOf?.(p.sessionId, p); } catch (err) { this.deps.log(`approvals risk failed for ${p.sessionId}`, err); return undefined; }
   }
-  private withRisk(p: Permission): Permission { const risk = this.riskOf(p); return risk ? { ...p, risk } : p; }
+  private withRisk(p: Permission): Permission {
+    const risk = this.riskOf(p);
+    const held = this.heldOf(p);
+    return risk || held ? { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}) } : p;
+  }
+  /** IDX-739: why Bypass held this request (the card's "Held in Bypass: …" line). */
+  private heldOf(p: Permission): Permission['held'] {
+    try { return this.deps.approvals?.heldOf?.(p.id); } catch (err) { this.deps.log(`approvals held lookup failed for ${p.sessionId}`, err); return undefined; }
+  }
+
+  /** IDX-739: the person answered "Stop asking for <kind> in this project?": store it, and the row shows the answer instead of the buttons. */
+  answerBypassOffer(sessionId: string, messageId: string, accept: boolean): boolean {
+    const found = this.store.getMessage(messageId);
+    const m = found?.sessionId === sessionId ? found : undefined;
+    const part = m?.parts.find((x) => x.type === 'notice' && x.bypassOffer !== undefined);
+    if (!m || !part || part.type !== 'notice' || !part.bypassOffer || part.bypassOffer.answer !== undefined) return false;
+    this.deps.approvals?.answerOffer?.(part.bypassOffer.projectId, part.bypassOffer.key, accept);
+    const parts = m.parts.map((x) => (x === part ? { ...part, bypassOffer: { ...part.bypassOffer!, answer: accept ? 'yes' as const : 'no' as const } } : x));
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...m, parts }) });
+    return true;
+  }
 
   /** Resolves a pending row once; returns the stored permission (resolved or not). */
   private onPermissionResolved(sessionId: string, permissionId: string, resolution: PermissionResolution): Permission | undefined {
@@ -2851,7 +2874,17 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
-    this.deps.approvals?.resolved(permissionId, resolution);
+    const offer = this.deps.approvals?.resolved(permissionId, resolution);
+    // IDX-739: the third Allow of one held kind in this project: offer once, quietly, in the chat.
+    if (offer) this.guard(sessionId, 'bypass offer', () => {
+      let project = offer.projectId;
+      try { project = this.deps.projects.get(offer.projectId).name; } catch { /* name unknown: the id */ }
+      const message: Message = {
+        id: `bypass-offer:${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title: BYPASS_HELD.copy.offer(offer.label, project), detail: BYPASS_HELD.copy.offerHint, bypassOffer: { ...offer, project } }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    });
     if (resolution === 'deny') this.deps.metrics?.count('denials');
     else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
     this.emit(sessionId, { type: 'permission', permission: resolved });

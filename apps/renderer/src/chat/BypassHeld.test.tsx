@@ -1,0 +1,40 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { makePermission, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { createFakeHost } from '../test/fakeHost';
+import { PermissionCard } from './PermissionCard';
+import { BypassOfferRow } from './BypassOfferRow';
+import { BypassHeldList } from '../settings/BypassHeldList';
+
+/** IDX-739: what the person sees of the Bypass held list. */
+describe('IDX-739 Bypass held list in the window', () => {
+  const state = { state: { sessions: { s1: makeSession({ id: 's1', kind: 'grok', permissionMode: 'bypass' }) } } };
+  it('a held card says "Held in Bypass: <reason>" instead of the generic Bypass note', () => {
+    const p = makePermission({ id: 'h1', sessionId: 's1', tool: 'Bash', input: { command: 'npm publish' }, held: { reason: 'npm publish: publishes a package', label: 'Publish or deploy: npm publish', key: 'publish:npm publish' } });
+    const { container } = renderWithIdx(<PermissionCard permission={p} active />, state);
+    expect(screen.getByText('Held in Bypass: npm publish: publishes a package')).toBeInTheDocument();
+    expect(container.querySelector('[data-bypass-note]')).toBeNull();
+  });
+
+  it('the offer row asks once, sends the answer, and shows the choice after', async () => {
+    const part = { type: 'notice' as const, kind: 'info' as const, title: 't', bypassOffer: { projectId: 'p1', key: 'publish:vercel deploy', label: 'Publish or deploy: vercel deploy', project: 'site' } };
+    const { user, client } = renderWithIdx(<BypassOfferRow part={part} sessionId="s1" messageId="m1" />);
+    expect(screen.getByText(BYPASS_HELD.copy.offer('Publish or deploy: vercel deploy', 'site'))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: BYPASS_HELD.copy.offerYes }));
+    expect(client.calls.filter((c) => c.method === 'approvals.bypassOffer').map((c) => c.params)).toEqual([{ sessionId: 's1', messageId: 'm1', accept: true }]);
+    renderWithIdx(<BypassOfferRow part={{ ...part, bypassOffer: { ...part.bypassOffer, answer: 'yes' } }} sessionId="s1" messageId="m1" />);
+    expect(screen.getByText(BYPASS_HELD.copy.offerDoneYes('Publish or deploy: vercel deploy'))).toBeInTheDocument();
+  });
+
+  it('Settings lists every held kind, marks the never-learned ones, and lists learned kinds with Ask again', async () => {
+    const host = createFakeHost({ 'settings.get': () => ({ approvalBypassAllowed: { p1: ['publish:vercel deploy'] } }), 'settings.set': () => ({}) } as never);
+    const { user, client } = renderWithIdx(<BypassHeldList />, { client: host, state: { projects: { p1: { id: 'p1', name: 'site' } as never } } });
+    for (const c of Object.values(BYPASS_HELD.categories)) expect(screen.getByText(c.label)).toBeInTheDocument();
+    expect(screen.getAllByText(BYPASS_HELD.copy.neverLearned).length).toBe(Object.values(BYPASS_HELD.categories).filter((c) => !c.learnable).length);
+    expect(await screen.findByText('Publish or deploy: vercel deploy')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: BYPASS_HELD.copy.remove }));
+    expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ approvalBypassAllowed: {} }]);
+  });
+});

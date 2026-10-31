@@ -31,11 +31,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.58', date: '2026-10-31',
-    headlines: ['A new chat whose CLI hangs or fails to start now shows the could-not-start screen after one wait, not two.'],
+    headlines: ['Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project.', 'A new chat whose CLI hangs or fails to start now shows the could-not-start screen after one wait, not two.'],
     new: [
       'Your Mac is ready for the coming iPhone app: it pairs by scanning the same code as the web phone app and keeps its key in the iPhone Keychain. Removing a phone in Settings > Phone stops it at once, as before.',
     ],
     fixed: [
+      'Bypass used to run everything except a secret leaving the Mac. Now publishing, deploys, spending, force-pushing main, deleting outside the project, admin rights, killing processes by name, changing safeguards or shell start-up files and running downloaded scripts wait for you, and the card says why. Everything else keeps running without a card. After you allow the same kind 3 times in a project, it offers once to stop asking there (never for spending, secrets or deletes outside the project). The list is in Settings > Trust & permissions.',
       'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],

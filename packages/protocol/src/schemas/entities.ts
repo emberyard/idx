@@ -651,6 +651,8 @@ export const NoticePart = z.object({
   /** IDX-227 rewind: the other branch (the chat this one was rewound from, or the new chat), so it stays one click away. */
   linkSessionId: z.string().optional(),
   linkLabel: z.string().optional(),
+  /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
+  bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
   postTokens: z.number().int().nonnegative().optional(),
@@ -748,6 +750,8 @@ export const Permission = z.object({
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
   risk: PermissionRisk.optional(),
+  /** IDX-739: the chat is in Bypass and this request is on the held list (why, in plain words). Computed by the host; not stored. */
+  held: z.object({ reason: z.string(), label: z.string(), key: z.string() }).optional(),
 });
 export type Permission = z.infer<typeof Permission>;
 
@@ -1109,6 +1113,10 @@ export const HostSettings = z.object({
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
+  /** IDX-739: per project, the held kinds (learn keys) the person told Bypass to stop asking for. Never secrets, spending or deletes outside. */
+  approvalBypassAllowed: z.record(z.string().max(300), z.array(z.string().max(200)).max(100)).optional(),
+  /** IDX-739: per project, the learn keys already offered once (never offered again). */
+  approvalBypassOffered: z.record(z.string().max(300), z.array(z.string().max(200)).max(100)).optional(),
   /** IDX-209 Automation guard: agents may script other Mac apps (osascript). Absent = off (new installs). */
   agentsControlMacApps: z.boolean().optional(),
   /** IDX-342: a running sub-agent's chip shows a short model-written progress line (Claude). Absent or true = on; applies to chats started after the change. */

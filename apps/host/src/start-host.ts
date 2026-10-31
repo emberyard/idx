@@ -340,7 +340,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
   const approvals = new ApprovalService({
     now, log, settings, home: homedir(), file: join(paths.root, APPROVALS.logFile),
-    session: (id) => { try { const s = sessionsRef?.get(id); const p = s ? projects.get(s.projectId) : undefined; return s && p ? { cwd: p.path, mode: s.permissionMode ?? 'ask' } : undefined; } catch { return undefined; } },
+    session: (id) => { try { const s = sessionsRef?.get(id); const p = s ? projects.get(s.projectId) : undefined; return s && p ? { cwd: p.path, mode: s.permissionMode ?? 'ask', projectId: p.id } : undefined; } catch { return undefined; } },
     resolvePath: realOrSelf,
     allow: (sid, pid) => allowOnce(sid, pid),
   });
@@ -470,7 +470,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings } });
+  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept) } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
