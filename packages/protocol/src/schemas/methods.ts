@@ -13,6 +13,7 @@ import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
+import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
@@ -321,6 +322,18 @@ export const methods = {
   'found.restore': { params: Empty, result: FoundListResult },
   'found.config': { params: Empty, result: FoundConfigSchema },
   'found.setConfig': { params: z.object({ roots: z.array(z.string().min(1).max(512)).max(12).optional(), excludes: z.array(z.string().min(1).max(512)).max(200).optional(), depth: z.number().int().min(1).max(6).optional(), reset: z.boolean().optional() }), result: FoundConfigSchema },
+  /**
+   * IDX-726 / IDX-627 (Labs `integrations.jira-pr`): read-only Jira and PR beside the chat. `jira.save` seals the token in the secret store
+   * (the answer never carries it); `jira.issue` is one GET of `/rest/api/3/issue/{key}`; `jira.tag` / `jira.chat` keep and read a chat's ticket key;
+   * `pr.status` runs the person's own `gh pr view` in the chat's folder and answers null when there is nothing to show (no gh, not signed in, no PR).
+   */
+  'jira.status': { params: Empty, result: JiraStatus },
+  'jira.save': { params: z.object({ site: z.string().min(1).max(200), email: z.string().min(1).max(254), token: z.string().max(512).optional() }), result: JiraStatus },
+  'jira.clear': { params: Empty, result: JiraStatus },
+  'jira.issue': { params: z.object({ key: z.string().min(1).max(32), projectId: z.string().min(1).nullable().optional() }), result: JiraIssue },
+  'jira.tag': { params: z.object({ sessionId: Id, key: z.string().min(1).max(32) }), result: ChatTicket },
+  'jira.chat': { params: z.object({ sessionId: Id }), result: ChatTicket.nullable() },
+  'pr.status': { params: z.object({ sessionId: Id }), result: PrInfo.nullable() },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   /**
