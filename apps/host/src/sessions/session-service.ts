@@ -2076,6 +2076,7 @@ export class SessionService {
     this.stopWakePoll();
     await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
+    await this.snapshots.settled(); // IDX-690: no turn-start `git status` still writing into a project's .git after a stop
   }
 
   // ---- IDX-157: chat process lifecycle ----

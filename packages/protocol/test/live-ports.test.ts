@@ -106,8 +106,12 @@ describe('live-lock.sh slots', () => {
     const state = mkdtempSync(join(tmpdir(), 'idx-slots-'));
     const log = join(state, 'log');
     const jobs: Job[] = [];
+    // t1 and t2 each hold their slot until the other has started too (a lock that ran them one at a time would leave them at
+    // the 20 s cap, and the peak would be 1). t3 and t4 must wait for one of those slots.
+    const mark = (n: number) => join(state, `started-t${n}`);
+    const body = (i: number) => (i === 1 || i === 2 ? `touch "${mark(i)}"; ${until(mark(3 - i))}` : 'true');
     for (let i = 1; i <= 4; i++) {
-      const j = run(state, { IDX_LIVE_SLOTS: '2' }, [`t${i}`, ...logged(log, `t${i}`, 'sleep 0.5')]);
+      const j = run(state, { IDX_LIVE_SLOTS: '2' }, [`t${i}`, ...logged(log, `t${i}`, body(i))]);
       jobs.push(j);
       await j.queued; // arrival order is the order started
     }
