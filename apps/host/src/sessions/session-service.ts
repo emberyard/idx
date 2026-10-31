@@ -71,6 +71,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
+  /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
+  readonly shellBaseEnv?: NodeJS.ProcessEnv | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
@@ -388,6 +390,7 @@ export class SessionService {
       emit: (sessionId, event) => { this.emit(sessionId, event); },
       now: () => deps.now(),
       log: deps.log,
+      baseEnv: deps.shellBaseEnv,
       enabled: () => deps.settings?.get().shellMode !== false,
       approvalWaiting: (sessionId) => this.store.pendingPermissions(sessionId).some((p) => !(p.isQuestion === true || p.tool === 'AskUserQuestion')),
       folder: (sessionId) => deps.projects.get(this.get(sessionId).projectId).path,

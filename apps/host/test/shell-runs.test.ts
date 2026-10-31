@@ -58,9 +58,12 @@ describe('IDX-357 session: run, stop, persist, context', () => {
   let env: SessionEnv;
   let sid: string;
   const realShell = process.env.SHELL;
+  // IDX-707: hermetic. The `!` commands start from this fixed fake env, never the developer's (it can hold API keys).
+  let base: NodeJS.ProcessEnv;
   beforeEach(async () => {
     process.env.SHELL = '/bin/sh'; // hermetic: the test never reads the developer's own shell profile
-    env = makeSessionEnv({ settings: { get: () => ({ sandboxCleanupDays: 0, ...(process.env.TEST_SHELL_OFF ? { shellMode: false } : {}) }) } });
+    base = { PATH: '/idx-test/bin:/usr/bin:/bin', HOME: '/nonexistent-idx-home', SHELL: '/bin/sh', LANG: 'C' };
+    env = makeSessionEnv({ shellBaseEnv: base, settings: { get: () => ({ sandboxCleanupDays: 0, ...(process.env.TEST_SHELL_OFF ? { shellMode: false } : {}) }) } });
     sid = (await env.sessions.create({ projectId: env.projectId, kind: 'claude' })).id;
   });
   afterEach(async () => { if (realShell === undefined) delete process.env.SHELL; else process.env.SHELL = realShell; delete process.env.TEST_SHELL_OFF; await env.sessions.stopAll(); env.cleanup(); });
@@ -93,18 +96,19 @@ describe('IDX-357 session: run, stop, persist, context', () => {
     expect(p.output).toBe('bad\n');
   });
 
-  it('uses the login-shell PATH of the host and carries no Claude session marker', async () => {
-    process.env.CLAUDE_CODE_SESSION_ID = 'leak-me';
-    process.env.CLAUDE_CODE_ENTRYPOINT = 'sdk-ts';
-    try {
-      const p = await run('echo "PATH=$PATH"; env');
-      expect(p.output).toContain(`PATH=${(process.env.PATH ?? '').split(':')[0]}`);
-      expect(p.output).not.toMatch(/^CLAUDE_CODE_SESSION_ID=/m);
-      for (const name of CLAUDE_SESSION_ENV.names) expect(p.output, name).not.toMatch(new RegExp(`^${name}=`, 'm'));
-      expect(p.output).toMatch(/^TERM=dumb$/m);
-      expect(p.output).toMatch(/^IDX=1$/m);
-      expect(p.output).not.toMatch(/^IDX_TERMINAL_ID=/m);
-    } finally { delete process.env.CLAUDE_CODE_SESSION_ID; delete process.env.CLAUDE_CODE_ENTRYPOINT; }
+  it('uses the host PATH and carries no Claude session marker', async () => {
+    base.CLAUDE_CODE_SESSION_ID = 'leak-me';
+    base.CLAUDE_CODE_ENTRYPOINT = 'sdk-ts';
+    const p = await run('echo "PATH=$PATH"; env');
+    // IDX-707: assert on booleans and names only. A failing `expect(output)` would print the whole environment.
+    const lines = p.output.split('\n');
+    const names = lines.flatMap((l) => (/^([A-Za-z_][A-Za-z0-9_]*)=/.exec(l) ?? []).slice(1));
+    expect(lines.some((l) => l.startsWith('PATH=') && l.includes('/idx-test/bin')), 'the host PATH reached the command').toBe(true);
+    expect(names.includes('CLAUDE_CODE_SESSION_ID'), 'CLAUDE_CODE_SESSION_ID is absent').toBe(false);
+    for (const name of CLAUDE_SESSION_ENV.names) expect(names.includes(name), `${name} is absent`).toBe(false);
+    expect(lines.includes('TERM=dumb'), 'TERM=dumb').toBe(true);
+    expect(lines.includes('IDX=1'), 'IDX=1').toBe(true);
+    expect(names.includes('IDX_TERMINAL_ID'), 'IDX_TERMINAL_ID is absent').toBe(false);
   });
 
   it('a long output keeps its start and end and says how much was left out', async () => {
