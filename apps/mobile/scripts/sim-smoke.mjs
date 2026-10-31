@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // IDX-674 P1: iOS Simulator smoke test for the native app. Headless: `xcrun simctl` only (Simulator.app is never opened, nothing
-// shows on the screen), a throwaway simulator made for this run and deleted after it, an unsigned Release build (the JS bundle is
-// inside the app, no Metro), no Apple account, no signing. Checks: the app installs, launches, stays running, and (when Maestro is
+// shows on the screen), a throwaway simulator made for this run and deleted after it, a Release build signed ad-hoc only ("Sign to Run Locally",
+// the JS bundle inside, no Metro), no Apple account, no certificate. Checks: the app installs, launches, stays running, and (when Maestro is
 // already installed) the pairing screen's testIDs are on screen. Saves a screenshot.
 //
 //   node apps/mobile/scripts/sim-smoke.mjs [outDir] [--skip-build] [--maestro]
@@ -41,10 +41,13 @@ function build() {
     run(process.env.IDX_POD ?? 'pod', ['install'], { cwd: join(app, 'ios'), timeout: BUILD_CAP_MS, env: { ...process.env, LANG: 'en_US.UTF-8' } });
   }
   const scheme = config.name;
-  log(`xcodebuild ${scheme} Release for the simulator, unsigned (log: ${join(outDir, 'xcodebuild.log')})`);
+  log(`xcodebuild ${scheme} Release for the simulator, ad-hoc local signing (log: ${join(outDir, 'xcodebuild.log')})`);
   const r = spawnSync('xcodebuild', [
     '-workspace', join(app, 'ios', `${scheme}.xcworkspace`), '-scheme', scheme, '-configuration', 'Release', '-sdk', 'iphonesimulator',
-    '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', 'COMPILER_INDEX_STORE_ENABLE=NO', 'build',
+    '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived,
+    // Ad-hoc "Sign to Run Locally" (identity '-'): no Apple account, no certificate, simulator only. Unsigned (CODE_SIGNING_ALLOWED=NO)
+    // drops the entitlements, and then the Keychain refuses the device token (errSecMissingEntitlement).
+    'CODE_SIGN_IDENTITY=-', 'CODE_SIGNING_REQUIRED=NO', 'DEVELOPMENT_TEAM=', 'COMPILER_INDEX_STORE_ENABLE=NO', 'build',
   ], { encoding: 'utf8', maxBuffer: 1 << 30, timeout: BUILD_CAP_MS });
   writeFileSync(join(outDir, 'xcodebuild.log'), `${r.stdout ?? ''}\n${r.stderr ?? ''}`);
   check('xcodebuild', r.status === 0, r.status === 0 ? '' : (r.stdout ?? '').split('\n').filter((l) => /error:/.test(l)).slice(0, 5).join(' | ') || `exit ${r.status}`);

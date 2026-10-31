@@ -67,7 +67,7 @@ export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
         <View style={[st.composer, { borderTopColor: c.border, backgroundColor: c.background }]}>
           {error ? <Text style={[TYPE.small, { color: c.error }]} accessibilityRole="alert" testID="chat-error">{error}</Text> : null}
           <View style={st.composerRow}>
-            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.input, borderColor: c['field-border'] }]} multiline value={text} onChangeText={setText}
+            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c['field-border'] }]} multiline value={text} onChangeText={setText}
               placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             {working ? <Btn label={A.stop} onPress={stop} testID="stop" /> : null}
             <Btn kind="primary" label={A.send} onPress={() => void send()} disabled={!online || sending || !text.trim()} testID="send" />
@@ -80,7 +80,8 @@ export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
 
 function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> }) {
   const { c } = useTheme();
-  if (m.role === 'tool' || m.role === 'system') return null;
+  // Tool results show as a step's "failed"; a system message is the turn summary (worked, files changed), shown like the agent's.
+  if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
     if (!text) return null;

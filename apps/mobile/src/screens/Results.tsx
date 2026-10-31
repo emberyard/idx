@@ -40,7 +40,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   return (
     <Screen testID="screen-results">
       <Bar title={N.results} onBack={() => go({ name: 'inbox' })} />
-      <ScrollView testID="results-list">
+      <ScrollView testID="results-list" contentContainerStyle={s.listTop}>
         {shown.length === 0 ? <Text style={[TYPE.body, s.empty, { color: c['muted-foreground'] }]} testID="results-empty">{N.noResults}</Text> : shown.map((x) => {
           const card = cards[x.id]!;
           const files = card.files.length > 0 ? `${A.changedFiles(card.files.length)}: ${card.files.slice(0, 3).map((f) => f.path.split('/').pop()).join(', ')}` : null;

@@ -26,8 +26,9 @@ export function firstSentences(text: string, count = 2): string | null {
     .replace(/\s+/g, ' ')
     .trim();
   if (!plain) return null;
-  const sentences = plain.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) ?? [plain];
-  const out = sentences.slice(0, count).join(' ').replace(/\s+/g, ' ').trim();
+  // A sentence ends at . ! or ? followed by a space (or the end): "0.1.58" and "README.md" are not ends.
+  const sentences = plain.split(/(?<=[.!?])\s+/).filter((x) => x.trim());
+  const out = sentences.slice(0, count).join(' ').trim();
   return out.length > SUMMARY_MAX_CHARS ? `${out.slice(0, SUMMARY_MAX_CHARS - 1).trimEnd()}…` : out;
 }
 
@@ -46,9 +47,10 @@ export function latestResult(sessionId: string, messages: readonly Message[]): R
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i]!;
     if (m.role === 'user' && !m.queued) break;
-    if (m.role !== 'assistant') continue;
+    // The host sends a turn's summary (worked, files changed) as its own system message after the answer.
+    if (m.role !== 'assistant' && m.role !== 'system') continue;
     for (const p of m.parts) if (p.type === 'files_changed' && files.length === 0) files = p.files;
-    if (!answer && m.parts.some((p) => p.type === 'text' && p.text.trim())) answer = m;
+    if (!answer && m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && p.text.trim())) answer = m;
   }
   if (!answer) return null;
   return { sessionId, messageId: answer.id, at: answer.ts, summary: answerSummary(answer), files };

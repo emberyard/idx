@@ -23,14 +23,20 @@ export function connect(h: PairedHost): Connection {
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
 export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError }> {
   let res: Response;
+  // A Mac that never answers ends as "could not pair" instead of a spinner (the gateway's own pre-pairing limit).
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), PHONE_REMOTE.limits.preAuthTimeoutMs);
   try {
     res = await fetch(`${t.origin}/api/pair`, {
+      signal: abort.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient }),
     });
   } catch {
     return { ok: false, error: 'failed' };
+  } finally {
+    clearTimeout(timer);
   }
   const body = await res.json().catch(() => null);
   const out = pairOutcome(res.status, body);

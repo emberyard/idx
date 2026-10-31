@@ -35,7 +35,16 @@ export function PairScreen() {
       handled.current = false;
       return;
     }
-    const hosts: PairedHost[] = await addHost(r.host);
+    let hosts: PairedHost[];
+    try {
+      hosts = await addHost(r.host);
+    } catch (e) {
+      // The Keychain refused the token: say so (never a spinner that never ends). The Mac already counts this phone; pairing again replaces it.
+      setError(`${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`);
+      setBusy(false);
+      handled.current = false;
+      return;
+    }
     useApp.setState({ hosts, conn: 'connecting' });
   };
 
@@ -62,7 +71,7 @@ export function PairScreen() {
     void run(t);
   };
 
-  const field = [st.field, TYPE.body, { color: c.foreground, backgroundColor: c.input, borderColor: c['field-border'] }];
+  const field = [st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c['field-border'] }];
   return (
     <Screen testID="screen-pair">
       <Bar title={N.pairTitle} />
@@ -81,11 +90,12 @@ export function PairScreen() {
             <TextInput style={field} value={address} onChangeText={setAddress} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']}
               autoCapitalize="none" autoCorrect={false} keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel} />
             <Text style={[TYPE.small, { color: c['muted-foreground'] }]}>{P.codeLabel}</Text>
-            <TextInput style={field} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} testID="pair-code" accessibilityLabel={P.codeLabel} />
+            <TextInput style={field} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} testID="pair-code" accessibilityLabel={P.codeLabel}
+              returnKeyType="go" onSubmitEditing={() => { if (!busy && address.trim() && code.trim()) submitTyped(); }} />
             <Btn kind="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !address.trim() || !code.trim()} testID="pair-submit" />
           </View>
         )}
-        {busy ? <Text style={[TYPE.small, { color: c['muted-foreground'] }]} testID="pair-busy">{N.pairing}</Text> : null}
+        {busy && !typing ? <Text style={[TYPE.small, { color: c['muted-foreground'] }]} testID="pair-busy">{N.pairing}</Text> : null}
         {error ? <Text style={[TYPE.small, { color: c.error }]} accessibilityRole="alert" testID="pair-error">{error}</Text> : null}
       </ScrollView>
     </Screen>

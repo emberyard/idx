@@ -50,7 +50,7 @@ export function NewChatScreen({ conn }: { conn: Connection }) {
     <Screen testID="screen-new-chat">
       <Bar title={GLOSSARY.newChat} onBack={() => go({ name: 'inbox' })} />
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        <SectionTitle title={N.project} />
+        <SectionTitle title={N.project} inset={false} />
         <View style={st.chips}>
           {choices.length === 0 ? <Text style={[TYPE.body, { color: c['muted-foreground'] }]}>{A.noProjects}</Text> : choices.map((p) => (
             <View key={p.id} style={chip(pid === p.id)}>
@@ -58,19 +58,19 @@ export function NewChatScreen({ conn }: { conn: Connection }) {
             </View>
           ))}
         </View>
-        <SectionTitle title={A.agent} />
+        <SectionTitle title={A.agent} inset={false} />
         <View style={st.chips}>
           {agents.length === 0 ? <Text style={[TYPE.body, { color: c['muted-foreground'] }]}>{A.noAgents}</Text> : agents.map((k) => (
             <View key={k} style={chip(agent === k)}><Btn kind="quiet" label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} /></View>
           ))}
         </View>
-        <SectionTitle title={A.mode} />
+        <SectionTitle title={A.mode} inset={false} />
         <View style={st.chips}>
           {NATIVE_START_MODES.map((m) => (
             <View key={m} style={chip(startMode === m)}><Btn kind="quiet" label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} /></View>
           ))}
         </View>
-        <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.input, borderColor: c['field-border'] }]} multiline value={text} onChangeText={setText}
+        <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c['field-border'] }]} multiline value={text} onChangeText={setText}
           placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
         {error ? <Text style={[TYPE.small, { color: c.error }]} accessibilityRole="alert" testID="new-chat-error">{error}</Text> : null}
         <Btn kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />

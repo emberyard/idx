@@ -12,7 +12,7 @@ const N = PHONE_REMOTE.native.copy;
 export function Screen({ children, testID }: { children: ReactNode; testID: string }) {
   const { c } = useTheme();
   return (
-    <SafeAreaView style={[s.fill, { backgroundColor: c.background }]} edges={['top', 'left', 'right']} testID={testID}>
+    <SafeAreaView style={[s.fill, { backgroundColor: c.background }]} edges={['top', 'left', 'right', 'bottom']} testID={testID}>
       <ConnectionLine />
       {children}
     </SafeAreaView>
@@ -50,10 +50,11 @@ export function Btn({ label, onPress, kind = 'secondary', disabled, testID, styl
   );
 }
 
-export function SectionTitle({ title, count }: { title: string; count?: number }) {
+/** `inset` false inside a padded container (the form screens), so the title lines up with what is under it. */
+export function SectionTitle({ title, count, inset = true }: { title: string; count?: number; inset?: boolean }) {
   const { c } = useTheme();
   return (
-    <Text style={[TYPE.small, s.section, { color: c['muted-foreground'] }]} accessibilityRole="header">
+    <Text style={[TYPE.small, s.section, inset ? null : s.flush, { color: c['muted-foreground'] }]} accessibilityRole="header">
       {title}{count ? ` · ${count}` : ''}
     </Text>
   );
@@ -109,7 +110,9 @@ function ConnectionLine() {
   const { c } = useTheme();
   const conn = useApp((x) => x.conn);
   const since = useApp((x) => x.offlineSince);
-  if (conn === 'online') return null;
+  const paired = useApp((x) => (x.hosts?.length ?? 0) > 0);
+  // Nothing to connect to before pairing (the pairing screen says what to do).
+  if (conn === 'online' || !paired) return null;
   const text = conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
     : since ? N.lastSeen(new Date(since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : A.offline;
   return (
@@ -128,6 +131,8 @@ export const s = StyleSheet.create({
   barTitle: { flex: 1, alignItems: 'center' },
   btn: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center' },
   section: { marginTop: SPACE.lg, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg, textTransform: 'uppercase', letterSpacing: 0.4 },
+  flush: { marginHorizontal: 0, marginTop: SPACE.sm, marginBottom: 0 },
+  listTop: { paddingTop: SPACE.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm, padding: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   rowMain: { flex: 1, gap: SPACE.xs },
   tag: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },

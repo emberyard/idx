@@ -783,6 +783,7 @@ export const PHONE_REMOTE = {
       badAddress: 'Type the address shown on your Mac, starting with https:// (or http:// on home Wi-Fi).',
       pair: 'Pair',
       pairing: 'Pairing…',
+      keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
       cancel: 'Cancel',
       inbox: 'Inbox',
       results: 'Results',

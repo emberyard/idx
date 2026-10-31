@@ -77,6 +77,9 @@ describe('result cards', () => {
     expect(firstSentences('```ts\nconst x = 1;\n```\nDone: the build is green')).toBe('Done: the build is green');
     expect(firstSentences('## Summary\n- Added `foo` to the list.')).toBe('Added foo to the list.');
     expect(firstSentences('   ')).toBeNull();
+    // Version numbers and file names are not sentence ends.
+    expect(firstSentences('Wrote the notes for 0.1.58. Kept it short. Done.')).toBe('Wrote the notes for 0.1.58. Kept it short.');
+    expect(firstSentences('Edited README.md and app.ts')).toBe('Edited README.md and app.ts');
     expect(firstSentences('x'.repeat(400))!.length).toBeLessThanOrEqual(280);
   });
   it('uses the host summary when the Mac sends one, else the local rule; files from the same turn', () => {
@@ -86,7 +89,7 @@ describe('result cards', () => {
       msg('a1', 'assistant', [{ type: 'text', text: 'Earlier answer.' }]),
       msg('u2', 'user', [{ type: 'text', text: 'do it' }]),
       msg('a2', 'assistant', [{ type: 'text', text: 'All done. Two files changed. More words here.' }], 5),
-      msg('a3', 'assistant', [{ type: 'files_changed', files }], 6),
+      msg('a3', 'system', [{ type: 'worked', durationMs: 1, toolCount: 1 }, { type: 'files_changed', files }], 6),
     ];
     expect(latestResult('s', thread)).toEqual({ sessionId: 's', messageId: 'a2', at: 5, summary: 'All done. Two files changed.', files });
     const withHost = [...thread.slice(0, 3), { ...thread[3]!, spokenSummary: 'Done, two files.' } as Message];
