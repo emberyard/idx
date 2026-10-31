@@ -8,7 +8,7 @@ const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.snapshotPlan', 'session.snapshotRestore', 'session.snapshotUndo', 'session.send', 'session.interrupt',
   'session.cancelQueued', 'session.promoteQueued', 'session.takeQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.setPhoneAccess', 'session.phoneState', 'session.measured', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
-  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
+  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
@@ -42,7 +42,8 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
-  'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */];
+  'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */,
+  'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus' /* IDX-522 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

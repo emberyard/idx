@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
@@ -18,6 +18,7 @@ import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -693,6 +694,11 @@ export const methods = {
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
+  /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
+  'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },
+  'lesson.add': { params: LessonAddParams, result: Lesson },
+  'lesson.update': { params: LessonUpdateParams, result: Lesson },
+  'lesson.setStatus': { params: LessonSetStatusParams, result: Lesson },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
@@ -822,6 +828,8 @@ export const methods = {
   'usage.recheck': { params: z.object({ accountId: Id.optional() }), result: z.array(UsageRecheckRow) },
   /** IDX-747: stored readings, oldest first (history for pace and trends). */
   'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
+  /** IDX-747 P4: chats' use of accounts since a time (tokens and cost from the usage ledger, share of the weekly window split from the readings). */
+  'usage.eaters': { params: z.object({ sinceMs: Timestamp, accountId: Id.optional() }), result: UsageEaters },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
