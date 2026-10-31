@@ -6,6 +6,8 @@
 import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
+import type { UsageTimeline } from '@idx/protocol/usage-timeline';
+export type { UsageTimeline };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
@@ -37,7 +39,7 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -146,6 +148,10 @@ export interface RpcMap {
   'settings.get': { params: Empty; result: HostSettings };
   /** ticket 547: the working rules as resolved for all projects, or for one project. */
   'rules.get': { params: { projectId?: string }; result: WorkingRulesState };
+  /** ticket 509: layered defaults per scope, set or reset one item, and the resolved texts for consumers. */
+  'defaults.get': { params: { projectId?: string }; result: LayeredDefaultsState };
+  'defaults.set': { params: { projectId?: string; id: string; text: string | null }; result: LayeredDefaultsState };
+  'defaults.texts': { params: { projectId?: string }; result: Record<string, string> };
   /** ticket 547: what a chat got (or will get) and by which channel. */
   'rules.forChat': { params: { sessionId: string }; result: ChatRules };
   /** ticket 487: preview, write and take back the context pointer files. */
@@ -266,6 +272,10 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  /** ticket 539: frecency (Labs ▸ Frecency): note an open, read the decayed scores of one kind, forget everything. */
+  'frecency.record': { params: { kind: 'project' | 'chat' | 'file' | 'url'; key: string; projectId?: string }; result: { ok: true } };
+  'frecency.scores': { params: { kind: 'project' | 'chat' | 'file' | 'url'; limit?: number }; result: { scores: Array<{ key: string; score: number }>; total: number } };
+  'frecency.forget': { params: Empty; result: { removed: number } };
   'compare.list': { params: { projectId?: string }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };
   'compare.get': { params: { id: string }; result: CompareRun };
@@ -306,6 +316,7 @@ export interface RpcMap {
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
+  'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
   'time.export': { params: { format: 'json' | 'csv' }; result: { path: string; rows: number } };

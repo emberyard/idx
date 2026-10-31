@@ -2,10 +2,12 @@ import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
+import { FRECENCY } from '../config-frecency.js';
+import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -763,6 +765,12 @@ export const methods = {
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
   /** IDX-547: the working rules as resolved for the user layer, or for a project (project > user > built-in). */
   'rules.get': { params: z.object({ projectId: Id.optional() }), result: WorkingRulesState },
+  /** IDX-509: layered defaults for the user layer or a project (project > user > remote > built-in), each item with its source layer. */
+  'defaults.get': { params: z.object({ projectId: Id.optional() }), result: LayeredDefaultsState },
+  /** IDX-509: set (text) or reset (null) one item in the user layer or a project's layer. */
+  'defaults.set': { params: z.object({ projectId: Id.optional(), id: z.string().max(100), text: z.string().max(8000).nullable() }), result: LayeredDefaultsState },
+  /** IDX-509: the resolved text per item id for consumers (hand-off template). Built-in text when the Labs switch is off. */
+  'defaults.texts': { params: z.object({ projectId: Id.optional() }), result: z.record(z.string(), z.string()) },
   /** IDX-547: what a chat got (system prompt or hidden first message) or will get; shown by "IDX rules: on (view)". */
   'rules.forChat': { params: z.object({ sessionId: Id }), result: ChatRules },
   /** Ticket 487: what writing context pointers into a project would do (nothing is written). */
@@ -815,6 +823,13 @@ export const methods = {
     }),
     result: Ok,
   },
+  /**
+   * IDX-539: frecency (Labs ▸ Frecency). `frecency.record` notes one open (Off or outside a Limited project: nothing is written);
+   * `frecency.scores` answers the decayed scores of one kind, best first (Off: empty); `frecency.forget` clears the list (also while Off).
+   */
+  'frecency.record': { params: z.object({ kind: z.enum(FRECENCY.kinds), key: z.string().min(1).max(FRECENCY.keyMaxChars), projectId: z.string().min(1).optional() }), result: Ok },
+  'frecency.scores': { params: z.object({ kind: z.enum(FRECENCY.kinds), limit: z.number().int().min(1).max(FRECENCY.scoresMax).optional() }), result: z.object({ scores: z.array(z.object({ key: z.string(), score: z.number() })), total: z.number().int() }) },
+  'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
@@ -850,6 +865,8 @@ export const methods = {
     params: z.object({ idleMs: z.number().int().nonnegative().max(365 * 86_400_000), locked: z.boolean(), asleep: z.boolean(), appFocused: z.boolean().optional() }),
     result: Ok,
   },
+  /** ticket 540: "How I use IDX" for [from, to): feature coverage, rollups, heatmap, hurdles and wins (`on: false` while the Labs switch is Off). */
+  'usage.timeline': { params: UsageTimelineParams, result: UsageTimeline },
   /** IDX-732 P5: the Diagnostics history cards for [from, to): turn timeline, needs-you response times, background jobs, releases and updates, share of each day measured. */
   'time.insights': { params: TimeSummaryParams, result: TimeInsights },
   /** IDX-732 P5: desktop main reports a release or update event (started on a version, update found / downloaded / restart asked / failed). Times are the host's. */

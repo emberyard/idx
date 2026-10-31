@@ -38,6 +38,7 @@ import { SPEND_ALERTS, formatUsd, monthStopApplies, resolveSpendLimits } from '@
 import { SettingsService } from './settings/settings-service.js';
 import { IntelService } from './intel/intel-service.js';
 import { RulesService } from './rules/rules-service.js';
+import { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
@@ -53,6 +54,8 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
+import { UsageTimelineService } from './usage/usage-timeline.js';
+import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
@@ -72,11 +75,13 @@ import { SnoozeService } from './snooze/snooze-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
 import { labCap } from '@idx/protocol/labs';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { FrecencyService } from './frecency/frecency-service.js';
 import { LessonsService } from './lessons/lessons-service.js';
 import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
+import { FRECENCY } from '@idx/protocol/config-frecency';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, LESSONS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
@@ -418,7 +423,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   const projectCards = new ProjectCardService({ db, now, log, projects });
   // IDX-725: Found folders (Labs, ships Off). Constructing it reads nothing; a pass starts only when the renderer asks and the switch is not Off.
+  // IDX-509: layered defaults; the pack header and the hand-off template read their text through it.
+  const layered = new LayeredDefaultsService({ settings, labs });
+  rules.headerOf = (pid) => layered.headerFor(pid);
   const foundFolders = new FoundFoldersService({ db, now, log, labs, projects });
+  // IDX-539: frecency (Labs, ships Off): records opens and answers scores only while the switch allows it.
+  const frecency = new FrecencyService({ db, now, log, allows: (projectId) => labs.allows(FRECENCY.labId, { projectId }), on: () => labs.state(FRECENCY.labId) !== 'off' });
   const keepAwake = new KeepAwakeService({
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
@@ -519,6 +529,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
   const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
+  const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
     db, now, settings, log, history,
     chat: (id) => {
@@ -545,7 +556,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, lessons, orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, foundFolders, frecency, compare, links, memory, keepAwake, snooze, lessons, orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

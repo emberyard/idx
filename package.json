@@ -121,6 +121,7 @@
     "live:rollup": "node --no-warnings scripts/live/rollup-check.mjs",
     "live:lessons": "node --no-warnings scripts/live/lessons-check.mjs",
     "live:snooze": "node --no-warnings scripts/live/snooze-check.mjs",
+    "live:frecency": "node --no-warnings scripts/live/frecency-check.mjs",
     "live:simpler": "node --no-warnings scripts/live/simpler-check.mjs",
     "live:loaders": "node --no-warnings scripts/live/loader-check.mjs",
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",

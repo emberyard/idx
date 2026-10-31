@@ -1,4 +1,5 @@
 import { DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
+import { tuned } from '../theme/prefs';
 import { Check, Code, Copy, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -63,7 +64,7 @@ function OutputChip({ call }: { call: ToolCall }) {
 }
 
 /** Long text in a well: the head, then "Show N more lines" (in a chat, `chipFor` swaps that for the Open chip). Errors read in the error colour. */
-export function OutputBlock({ text: raw, error = false, label, lines = RENDERER.toolOutputPreviewLines, chipFor }: { text: string; error?: boolean; label?: string; lines?: number; chipFor?: ToolCall | undefined }) {
+export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor }: { text: string; error?: boolean; label?: string; lines?: number; chipFor?: ToolCall | undefined }) {
   const chat = useMaybeChat();
   const [full, setFull] = useState(false);
   const text = useMemo(() => collapseRepeats(raw), [raw]);
@@ -119,7 +120,7 @@ export function EditDiff({ name, input }: { name: string; input: unknown }) {
   const [full, setFull] = useState(false);
   const lines = useMemo(() => editLines(name, input), [name, input]);
   if (lines === null) return <KeyValueView input={input} />;
-  const shown = full ? lines : lines.slice(0, RENDERER.toolDiffPreviewLines);
+  const shown = full ? lines : lines.slice(0, tuned('toolDiffLines'));
   const hidden = lines.length - shown.length;
   return (
     <div data-edit-diff className="min-w-0">

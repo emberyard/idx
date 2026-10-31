@@ -10,11 +10,15 @@ const sentKey = (sessionId: string): string => `rulesSent:${sessionId}`;
  * and remembers what each chat was actually handed so the chat can show it. Never touches the user's project files.
  */
 export class RulesService {
+  /** IDX-509: the pack header in force for a project (set after start-up by the layered-defaults service). */
+  headerOf?: (projectId?: string) => string | undefined;
+
   constructor(private readonly deps: Pick<HostDeps, 'db' | 'now'> & { settings: { get(): HostSettings } }) {}
 
   private input(projectId?: string): ResolveInput {
     const s = this.deps.settings.get();
-    return { enabled: s.workingRulesEnabled !== false, user: s.workingRules, ...(projectId ? { project: s.workingRulesByProject?.[projectId] } : {}) };
+    const header = this.headerOf?.(projectId);
+    return { enabled: s.workingRulesEnabled !== false, user: s.workingRules, ...(projectId ? { project: s.workingRulesByProject?.[projectId] } : {}), ...(header !== undefined ? { header } : {}) };
   }
 
   state(projectId?: string): WorkingRulesState {

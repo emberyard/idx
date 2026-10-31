@@ -135,6 +135,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
     ],
     new: [
+      'Settings > Labs > Frecency (Off): the projects and chats you open most come first in the command bar and the New chat project row.',
+      'Settings > Labs > Frecency (Off): IDX remembers how often and how lately you open each project, chat, file and web page, on this Mac only, and puts your habits first in the command bar, Go to project and the New chat project row. A better typed match still wins. Off changes nothing; Forget clears the list.',
+      'Layered defaults (Settings > Labs > Layered defaults, Off): Settings > Working rules lists every built-in instruction and template (the working rules, the hand-off message to a fresh chat, the rules header) with where its text comes from: built-in, yours, or one project. Edit it for every project or just one, see what changed from the default, and reset it. Stored in IDX\'s own settings; nothing is written into your project folders.',
+      'First-run setup: on a brand-new install, one skippable card shows which of your CLIs (Claude, Gemini, Antigravity, Grok, Cursor) are installed and signed in, lets you pick the one new chats start with, and shows that the theme follows your Mac and where your data lives. It only looks; it never signs in or installs.',
+      'Fine tuning (Settings > General): ten behaviours that were fixed numbers now have a setting with its default and Reset: how long notices and Undo stay, how many notices show, the hover-text delay, how many lines of tool output and edits show, how many prompts the Up key remembers, and how many results ⌘K lists.',
       'iPhone app (Settings > Labs > Phone chat v2): approvals show how risky they are, and the risky ones need a press and hold.',
       'iPhone app, Settings > Labs > Phone chat v2 (Off): the new Chat screen. Each step is a card you can open to read the change or the end of its output, the waiting approval stays above the message box, Low and Medium risk answer with one tap, High risk needs a press and hold and never offers always allow, and one sheet shows the model and switches the mode, with Stop and Continue.',
       'Close many at once: close other or all terminals, put away all finished chats of a project, each with the count and an Undo.',
@@ -171,6 +176,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).',
       'Phone app v2 (Off): the iPhone app gets a tab bar. The Inbox splits into Needs you, Running and Done, each approval shows its risk (low, medium, high, question or plan), and a low or medium risk request is allowed with a swipe or the Allow button. High risk, questions and plans always open the chat. Activity lists what each chat did last. With the switch Off the app looks exactly as before.',
       'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
+      'How I use the app (Settings > Labs > Usage timeline, Off): under Settings > Diagnostics > Time, a map of the hours you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or went quickly. Counted on this Mac only; nothing is sent anywhere.',
     ],
     improved: [
       'Gemini CLI 0.65.0 was checked live: a chat still starts, lists its models and finishes a short reply.',
@@ -186,7 +192,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration', 'Frecency', 'Layered defaults', 'Usage timeline', 'First-run setup'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
