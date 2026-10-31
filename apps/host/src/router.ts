@@ -1,6 +1,6 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
-import { ACCOUNTS, CURSOR_CLI, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -26,6 +26,7 @@ import type { TimeLedger } from './time/time-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import { sdkVersions } from './util/package-versions.js';
@@ -66,6 +67,8 @@ export interface HostServices {
   projectCards?: ProjectCardService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
+  /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
+  outside?: OutsideChatsService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -262,7 +265,7 @@ export function registerCoreHandlers(
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
   server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
   server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));
-  server.handle('session.resume', (p) => s.sessions.resume(p.id));
+  server.handle('session.resume', (p) => s.sessions.resume(p.id, { restart: true })); // IDX-713: the person's Retry
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));
   server.handle('project.releaseIdle', async (p) => ({ stopped: await s.sessions.releaseProjects(p.projectIds) }));
@@ -343,7 +346,13 @@ export function registerCoreHandlers(
   server.handle('mcp.reconnect', (p) => s.sessions.mcpReconnect(p.sessionId, p.name));
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
-  server.handle('session.search', (p) => s.sessions.search(p.query, p.limit));
+  // IDX-716: hits in chats started elsewhere (Labs-allowed projects) join IDX's own.
+  server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
+  const outside = (): OutsideChatsService => { if (!s.outside) throw new RpcError(RpcErrorCode.Conflict, 'Chats started elsewhere are not available'); return s.outside; };
+  server.handle('outside.list', (p) => outside().list(p.projectId, { refresh: p.refresh, includeHidden: p.includeHidden }));
+  server.handle('outside.preview', (p) => outside().preview(p));
+  server.handle('outside.open', (p) => outside().open(p));
+  server.handle('outside.hide', (p) => outside().hide(p));
   // IDX-700: the search index (switch, state, rebuild).
   server.handle('search.status', () => s.sessions.searchIndex().status());
   server.handle('search.setEnabled', (p) => s.sessions.searchIndex().setEnabled(p.enabled));

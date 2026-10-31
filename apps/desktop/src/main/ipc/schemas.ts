@@ -19,6 +19,9 @@ export const WindowPatchSchema = z.strictObject({
   projectIds: z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional(),
   activeProjectId: ProjectId.nullable().optional(),
   layout: PanelLayout.optional(),
+  // IDX-731: window-state sequence numbers (see WindowState / WindowPatch)
+  rev: z.number().int().nonnegative().optional(),
+  seenSeq: z.number().int().nonnegative().optional(),
 });
 
 /** Renderer panel rect in CSS px (fractional allowed); clampViewRect re-clips it. */

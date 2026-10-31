@@ -42,7 +42,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
   it('settings of the project under Project settings ▸; rare rows under More ▸ (a row that cannot move is left out)', () => {
     const m = placeMenu(sandbox, actions(), everything);
     expect(labels(findMenuEntry(m, 'project-settings')!.submenu!)).toEqual(['Project colour…', 'New chats start with…', 'New chats here', 'Trust…']);
-    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Import from terminal…', 'Archive of this sandbox (3)', 'Move in list']);
+    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
     expect(labels(findMenuEntry(m, 'move-group')!.submenu!)).toEqual(['Move down']);
   });
   it('New Grok chats use… appears once Grok has listed its models; Model ▸ and Effort ▸ each have one Follow Settings', () => {
@@ -73,6 +73,6 @@ describe('ticket 639: the project menu on the one menu model', () => {
   });
   it('⌘K lists the same rows with the same words (no settings choices, no rename)', () => {
     expect(projectPaletteRows(folder, actions(), { elsewhere: false, windows: [] }).map((r) => r.label))
-      .toEqual(['Open in new window', 'Pin project', 'Open terminal here', 'Import from terminal…', 'Archive of this project (3)', 'Close project', 'Archive project']);
+      .toEqual(['Open in new window', 'Pin project', 'Open terminal here', 'Chats started elsewhere…', 'Archive of this project (3)', 'Close project', 'Archive project']);
   });
 });

@@ -18,8 +18,14 @@ export interface Point { x: number; y: number }
 /** IDX-108: the folder dialog's purpose and words. `keep` starts in ~/code (else ~). */
 export interface PickFolderOptions { purpose?: 'add' | 'keep' | undefined; title?: string | undefined; buttonLabel?: string | undefined }
 export interface PanelRect { x: number; y: number; width: number; height: number }
-export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
-export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown }
+/**
+ * IDX-731: `seq` numbers every state main pushes to a window (1, 2, 3 ...); `rev` is the newest renderer change (`WindowPatch.rev`)
+ * main had applied when it made the state. A renderer drops a push with an old `seq`, or one whose `rev` is older than a change it
+ * already sent (a late echo of an older state), so a Back/Forward switch never flashes the project it just left.
+ */
+export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown; seq?: number | undefined; rev?: number | undefined }
+/** IDX-731: `rev` numbers the renderer's own changes; `seenSeq` is the newest `WindowState.seq` it had received when it made this one. */
+export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown; rev?: number | undefined; seenSeq?: number | undefined }
 /** `needsUnlock`: the target window is locked; main asked its user to unlock (IDX-165). */
 export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string; needsUnlock?: true; windowId?: string };
 /** IDX-7: what can be popped out of a project window (protocol `ViewSpec`). */

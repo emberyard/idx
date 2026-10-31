@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/schemas'
+import { TERMINAL } from '@idx/protocol/config'
 import { TerminalRegistry, type FitLike, type XtermLike } from './terminal-registry.js'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 
@@ -222,10 +223,47 @@ describe('multi-window PTY size', () => {
     expect(reg.redraw('t1')).toBe(true)
     expect(terms[0]!.atlasClears).toBe(clears + 1)
     expect(terms[0]!.refreshes).toBe(refreshes + 1)
+    // ticket 733: only the narrow size goes now; the width comes back once the host confirmed it and the program answered
+    expect(transport.resizes).toEqual([['t1', 119, 40]])
+    transport.emit('t1', { type: 'data', offset: 1000, data: 'unrelated output before the host applied it' })
+    expect(transport.resizes).toHaveLength(1)
+    transport.emit('t1', { type: 'resized', cols: 119, rows: 40 })
+    expect(transport.resizes).toHaveLength(1)
+    transport.emit('t1', { type: 'data', offset: 2000, data: '\x1b[2Jrepaint at 119' })
     expect(transport.resizes).toEqual([['t1', 119, 40], ['t1', 120, 40]])
     // the host-known size is the real one again: the next refit at 120x40 sends nothing
     reg.fitAndSync('t1')
     expect(transport.resizes).toHaveLength(2)
+  })
+  it('IDX-733 redraw: a program that stays quiet gets its width back after nudgeMaxMs; a second Redraw meanwhile adds nothing', async () => {
+    await reg.attach(box(), params)
+    transport.resizes.length = 0
+    vi.useFakeTimers()
+    try {
+      expect(reg.redraw('t1')).toBe(true)
+      expect(reg.redraw('t1')).toBe(true)
+      expect(transport.resizes).toEqual([['t1', 119, 40]])
+      vi.advanceTimersByTime(TERMINAL.recovery.nudgeMaxMs - 1)
+      expect(transport.resizes).toHaveLength(1)
+      vi.advanceTimersByTime(1)
+      expect(transport.resizes).toEqual([['t1', 119, 40], ['t1', 120, 40]])
+    } finally { vi.useRealTimers() }
+  })
+  it('IDX-733 redraw: a real size change during the nudge wins, and the nudge then sends nothing', async () => {
+    await reg.attach(box(), params)
+    transport.resizes.length = 0
+    vi.useFakeTimers()
+    try {
+      reg.redraw('t1')
+      fits[0]!.next = { cols: 100, rows: 30 }
+      reg.fitAndSync('t1')
+      expect(transport.resizes).toEqual([['t1', 119, 40], ['t1', 100, 30]])
+      transport.emit('t1', { type: 'resized', cols: 119, rows: 40 })
+      transport.emit('t1', { type: 'resized', cols: 100, rows: 30 })
+      transport.emit('t1', { type: 'data', offset: 3000, data: 'x' })
+      vi.advanceTimersByTime(TERMINAL.recovery.nudgeMaxMs)
+      expect(transport.resizes).toHaveLength(2)
+    } finally { vi.useRealTimers() }
   })
   it('IDX-181 redraw: a terminal not on screen in this window is left alone', async () => {
     const c = box()

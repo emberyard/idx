@@ -1,4 +1,4 @@
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -203,6 +203,10 @@ export interface IdxState {
   chatsFor: string | null;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
+  /** ticket 716: the chat started elsewhere to show expanded when the dialog opens (a ⌘K hit), else null. */
+  importFocus: { cli: OutsideCli; nativeId: string } | null;
+  /** ticket 716: bumped after an outside chat is opened or hidden, so the sidebar's "N started elsewhere" row reads again. */
+  outsideRev: number;
   /** ticket 174: bumped whenever something is archived, restored or deleted: the Archive page, its sidebar count and ⌘K reload. */
   archiveRev: number;
   /** ticket 174: archived chats per project (kept fresh by the sidebar's Archived entry): the project menu's "Archived chats (N)". */
@@ -287,6 +291,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     unlockFor: null,
     chatsFor: null,
     importFor: null,
+    importFocus: null,
+    outsideRev: 0,
     archiveRev: 0,
     archiveByProject: {},
     archiveQuery: '',
