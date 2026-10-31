@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { applySessionEvent, emptyCore, type ConnState, type CoreState } from '@idx/phone-core';
-import type { Message, Permission, Project, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { Message, Permission, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
 /** IDX-746: the v2 shell's bottom tabs (`PHONE_V2.tabs`). With the switch Off only `inbox` exists and is the old single screen. */
@@ -9,7 +9,8 @@ export type Tab = 'inbox' | 'projects' | 'search' | 'activity';
 export type Route =
   | { name: 'inbox' }
   | { name: 'chat'; id: string }
-  | { name: 'new-chat' }
+  | { name: 'project'; id: string }
+  | { name: 'new-chat'; projectId?: string }
   | { name: 'results' };
 
 export interface AppState extends CoreState {
@@ -29,9 +30,11 @@ export interface AppState extends CoreState {
   waiting: Record<string, Permission>;
   /** A one-line result of the last swipe (shown above the Inbox, cleared on the next action). */
   inboxNote: string | null;
+  /** IDX-746 P5: the Mac's project cards (branch, unsaved counts), by project id. */
+  cards: Record<string, ProjectCard>;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, v2: false, tab: 'inbox', waiting: {}, inboxNote: null }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {} }));
 
 export const go = (route: Route): void => useApp.setState({ route });
 /** Switch tab (and leave any detail screen). */
@@ -54,4 +57,4 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, v2: false, tab: 'inbox', waiting: {}, inboxNote: null });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {} });

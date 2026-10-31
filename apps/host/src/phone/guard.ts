@@ -107,6 +107,11 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       if (typeof p.path !== 'string' || !allowed.includes(p.path)) return refuse(GUARD_COPY.folder);
       return { ok: true, params: p };
     }
+    // IDX-746 P5: cards are read from the Mac's cache; a phone cannot make the Mac re-read every folder (`refresh`).
+    case 'project.cards': {
+      const { refresh: _no, ...rest } = p;
+      return { ok: true, params: rest };
+    }
     case 'project.createSandbox':
       return { ok: true, params: { ...(typeof p.name === 'string' ? { name: p.name } : {}), asProject: true, gitInit: true } };
     default:

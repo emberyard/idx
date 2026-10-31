@@ -890,6 +890,8 @@ export const PHONE_REMOTE = {
     'session.result', 'session.results', 'session.diff',
     // IDX-746: read-only, so the phone can tell whether the Mac turned the v2 shell on (Settings ▸ Labs ▸ Phone app v2). `labs.set` stays Mac-only.
     'labs.get',
+    // IDX-746 P5: read-only. Project cards (branch, unsaved counts) for the Projects tab; message-text search and whether its index is ready for Search.
+    'project.cards', 'session.search', 'search.status',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,

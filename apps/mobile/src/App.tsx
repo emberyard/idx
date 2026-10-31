@@ -11,7 +11,9 @@ import { ChatScreen } from './screens/Chat';
 import { ActivityScreen } from './screens/Activity';
 import { InboxScreen } from './screens/Inbox';
 import { InboxV2 } from './screens/InboxV2';
-import { ComingSoon } from './screens/ComingSoon';
+import { ProjectDetail } from './screens/ProjectDetail';
+import { ProjectsScreen } from './screens/Projects';
+import { SearchScreen } from './screens/Search';
 import { TabBar } from './tabs';
 import { View } from 'react-native';
 import { NewChatScreen } from './screens/NewChat';
@@ -41,7 +43,8 @@ function Paired({ host }: { host: PairedHost }) {
   const route = useApp((x) => x.route);
   switch (route.name) {
     case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
-    case 'new-chat': return <NewChatScreen conn={conn} />;
+    case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
+    case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
     case 'results': return <ResultsScreen conn={conn} />;
     default: return <Root conn={conn} />;
   }
@@ -53,10 +56,19 @@ function Root({ conn }: { conn: Connection }) {
   const tab = useApp((x) => x.tab);
   if (!v2) return <InboxScreen conn={conn} />;
   return (
+    <Shell>
+      {tab === 'activity' ? <ActivityScreen /> : tab === 'inbox' ? <InboxV2 conn={conn} /> : tab === 'projects' ? <ProjectsScreen conn={conn} /> : <SearchScreen conn={conn} />}
+    </Shell>
+  );
+}
+
+/** The v2 frame: a screen above the tab bar. A project opened from Projects or Search keeps the bar. */
+function Shell({ children }: { children: React.ReactNode }) {
+  const v2 = useApp((x) => x.v2);
+  if (!v2) return <>{children}</>;
+  return (
     <View style={{ flex: 1 }} testID="shell-v2">
-      <View style={{ flex: 1 }}>
-        {tab === 'activity' ? <ActivityScreen /> : tab === 'inbox' ? <InboxV2 conn={conn} /> : <ComingSoon tab={tab} />}
-      </View>
+      <View style={{ flex: 1 }}>{children}</View>
       <TabBar />
     </View>
   );

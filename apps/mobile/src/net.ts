@@ -3,6 +3,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import type { PairedHost } from './hosts';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
+import type { SessionSearchHit } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setChat, setHome, useApp } from './store';
 
@@ -97,4 +98,21 @@ export async function allowFromInbox(c: Connection, sessionId: string): Promise<
   } catch {
     return false;
   }
+}
+
+/** The Mac's cards for the projects (branch, unsaved counts). A Mac without `project.cards`, or a failure, leaves what is held. */
+export async function loadCards(c: Connection): Promise<void> {
+  const r = await c.call('project.cards', {}).catch(() => null);
+  if (r) useApp.setState({ cards: Object.fromEntries(r.cards.map((x) => [x.projectId, x])) });
+}
+
+export type MessageSearch = { ok: true; hits: SessionSearchHit[]; index: 'ready' | 'building' | 'off' } | { ok: false };
+
+/** Message-text search on the Mac (its FTS index). Also reads the index state so the screen can say when results may be missing. */
+export async function searchMessages(c: Connection, query: string): Promise<MessageSearch> {
+  const [hits, st] = await Promise.all([
+    c.call('session.search', { query, limit: PHONE_V2.search.hitLimit }).catch(() => null),
+    c.call('search.status', {}).catch(() => null),
+  ]);
+  return hits ? { ok: true, hits, index: st?.state ?? 'ready' } : { ok: false };
 }

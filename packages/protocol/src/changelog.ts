@@ -36,6 +36,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.', 'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).'],
     new: [
       'Phone app v2 (Off): the iPhone app gets a tab bar. The Inbox splits into Needs you, Running and Done, each approval shows its risk (low, medium, high, question or plan), and a low or medium risk request is allowed with a swipe or the Allow button. High risk, questions and plans always open the chat. Activity lists what each chat did last. With the switch Off the app looks exactly as before.',
+      'Phone app v2: Projects lists every project with what needs you and what runs, and opens to its chats, branch and recent results. Search finds chats and projects by name and messages by their text, with CLI, project, state and date filters.',
     ],
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
