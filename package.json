@@ -44,6 +44,7 @@
     "live:approvalcard": "node --no-warnings scripts/live/approval-card-check.mjs",
     "live:accounts": "node scripts/live/accounts-check.mjs",
     "live:archive": "node scripts/live/archive-check.mjs",
+    "live:search": "node --no-warnings scripts/live/search-check.mjs",
     "live:consistency": "node scripts/live/consistency-check.mjs",
     "live:acctui": "node --no-warnings scripts/live/account-ui-check.mjs",
     "live:colour": "node --no-warnings scripts/live/colour-check.mjs",
