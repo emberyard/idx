@@ -29,6 +29,8 @@
     "./config-approval-card": { "@idx/source": "./src/config-approval-card.ts", "types": "./dist/config-approval-card.d.ts", "default": "./dist/config-approval-card.js" },
     "./command-steps": { "@idx/source": "./src/command-steps.ts", "types": "./dist/command-steps.d.ts", "default": "./dist/command-steps.js" },
     "./observability": { "@idx/source": "./src/observability.ts", "types": "./dist/observability.d.ts", "default": "./dist/observability.js" },
+    "./log-dedupe": { "@idx/source": "./src/log-dedupe.ts", "types": "./dist/log-dedupe.d.ts", "default": "./dist/log-dedupe.js" },
+    "./log-health": { "@idx/source": "./src/log-health.ts", "types": "./dist/log-health.d.ts", "default": "./dist/log-health.js" },
     "./log-file": { "@idx/source": "./src/log-file.ts", "types": "./dist/log-file.d.ts", "default": "./dist/log-file.js" },
     "./cli-markup": { "@idx/source": "./src/cli-markup.ts", "types": "./dist/cli-markup.d.ts", "default": "./dist/cli-markup.js" },
     "./model-names": { "@idx/source": "./src/model-names.ts", "types": "./dist/model-names.d.ts", "default": "./dist/model-names.js" },

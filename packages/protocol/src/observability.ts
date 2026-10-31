@@ -12,7 +12,7 @@ export const LogLevel = z.enum(['debug', 'info', 'warn', 'error']);
 export type LogLevel = z.infer<typeof LogLevel>;
 
 /** Context keys a record may carry: ids and kinds only. Anything else is dropped. */
-export const CONTEXT_KEYS = ['sessionId', 'projectId', 'windowId', 'terminalId', 'kind', 'method', 'code', 'pid', 'signal', 'exitCode', 'restarts', 'reason', 'url'] as const;
+export const CONTEXT_KEYS = ['sessionId', 'projectId', 'windowId', 'terminalId', 'kind', 'method', 'code', 'pid', 'signal', 'exitCode', 'restarts', 'reason', 'url', 'repeats'] as const;
 export type ContextKey = (typeof CONTEXT_KEYS)[number];
 
 export const ErrorRecord = z.object({

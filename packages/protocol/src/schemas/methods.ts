@@ -16,6 +16,7 @@ import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -722,6 +723,10 @@ export const methods = {
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
   /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
   'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** Ticket 521: warnings and errors in the last hour or day, grouped by message (Labs `diagnostics.health`; read-only over the log files). */
+  'health.summary': { params: HealthSummaryParams, result: HealthSummary },
+  /** Ticket 521: one chat's timeline, from its stored rows (read-only). */
+  'session.timeline': { params: ById, result: ChatTimeline },
   /** IDX-549: backups of idx.db (Settings > Data): the list, the keep count, where they live. */
   'db.status': { params: Empty, result: DbBackupStatus },
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */

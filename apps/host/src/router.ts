@@ -26,6 +26,8 @@ import type { TimeLedger } from './time/time-ledger.js';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
+import type { HealthService } from './health/health-service.js';
+import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
@@ -77,6 +79,9 @@ export interface HostServices {
   foundFolders?: FoundFoldersService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
+  /** Ticket 521: Log health and a chat's timeline (read-only). */
+  health?: HealthService | undefined;
+  chatTimeline?: ((sessionId: string) => ChatTimeline) | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
   outside?: OutsideChatsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -108,6 +113,9 @@ export function registerCoreHandlers(
       dbBytes,
     };
   });
+  // Ticket 521: Labs ▸ Health panel and chat timeline. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
+  server.handle('health.summary', (p) => { if (!s.health) throw new RpcError(RpcErrorCode.Conflict, 'Log health is not available'); return s.health.summary(p.window); });
+  server.handle('session.timeline', (p) => { if (!s.chatTimeline) throw new RpcError(RpcErrorCode.Conflict, 'The chat timeline is not available'); return s.chatTimeline(p.id); });
   server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
   // IDX-412: the safety prefs. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };

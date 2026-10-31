@@ -62,11 +62,14 @@ import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { HealthService } from './health/health-service.js';
+import { chatTimeline } from './health/chat-timeline.js';
+import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, HEALTH, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -135,6 +138,8 @@ export interface StartHostOptions {
   /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner and CLI finder. */
   subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'geminiWhich'>> | undefined;
   log?: Log | undefined;
+  /** Ticket 521: where the logger reports a warning that keeps repeating (`hostObservability().onRepeat`); the host turns it into `health.notice`. */
+  logRepeats?: { onRepeat: (cb: (n: RepeatNotice) => void) => void } | undefined;
   now?: (() => number) | undefined;
   /**
    * Tests/CLI without the desktop: unlock the secret store with a key file next to idx.db instead of waiting for the
@@ -351,6 +356,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allowed: (pid) => labs.allows(CHAT_MEMORY.labId, { projectId: pid }),
     changed: (sessionId, projectId) => deps.broadcast('context.changed', { sessionId, projectId }),
   });
+  // Ticket 521: Log health + the repeat notice. The switch is read at the moment a notice would fire.
+  const health = new HealthService({ paths, errors, now, allowed: () => labs.allows(HEALTH.labId), broadcast: (n) => deps.broadcast('health.notice', n) });
+  options.logRepeats?.onRepeat((n) => health.notice(n));
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -466,7 +474,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, health, chatTimeline: (id) => chatTimeline(db, id), onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

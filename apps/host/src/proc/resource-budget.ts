@@ -1,3 +1,4 @@
+import { logDebug } from '../context.js';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { cpus, freemem, totalmem } from 'node:os';
@@ -139,7 +140,7 @@ export interface ResourceBudgetDeps {
   chats?: () => Promise<Array<{ kind: string; rssBytes: number }>>;
   /** Re-read at each refresh; may change the machine or config while the host runs. */
   sim?: (() => BudgetSim | undefined) | undefined;
-  log?: (m: string) => void;
+  log?: ((m: string) => void) & { debug?: (m: string) => void };
 }
 
 /** Keeps the latest budget; `current()` is synchronous so the lifecycle check and the start path never wait on `vm_stat`. */
@@ -170,7 +171,7 @@ export class ResourceBudget {
     this.latest = computeBudget({ machine, liveChats: chats, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
     const b = this.latest;
     const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
-    if (line !== this.lastLogged) { this.lastLogged = line; this.deps.log?.(line); }
+    if (line !== this.lastLogged) { this.lastLogged = line; logDebug(this.deps.log, line); }
     return b;
   }
 

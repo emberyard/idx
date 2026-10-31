@@ -1,3 +1,4 @@
+import { showHealthNotice } from '../obs/healthNotice';
 import { startAccountMetaFeed } from '../accounts/meta';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
@@ -236,6 +237,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
+    // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
+    client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
       if (project.archived && !get().projects[project.id]?.archived && closesOnArchive(get(), project.id)) {

@@ -14,6 +14,8 @@ import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
+import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
+export type { ChatTimeline, HealthNotice, HealthSummary };
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
@@ -239,6 +241,9 @@ export interface RpcMap {
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
   'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
+  /** Ticket 521: warnings and errors in the last hour or day, grouped by message. */
+  'health.summary': { params: { window: 'hour' | 'day' }; result: HealthSummary };
+  'session.timeline': { params: { id: string }; result: ChatTimeline };
   /** ticket 549: backups of idx.db (Settings > Data). */
   'db.status': { params: Empty; result: DbBackupStatus };
   'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
@@ -446,6 +451,8 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  /** Ticket 521: a warning kept repeating. */
+  'health.notice': HealthNotice;
   'project.changed': { project: Project };
   'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */

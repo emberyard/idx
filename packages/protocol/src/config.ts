@@ -7761,6 +7761,51 @@ export const OBSERVABILITY = {
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
 /**
+ * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health
+ * panel (Settings > Diagnostics > Log health, Labs `diagnostics.health`) groups warnings and errors by message; a warning that keeps
+ * repeating raises one notice; Details > Timeline lists one chat's events. Files stay where `OBSERVABILITY.log` puts them.
+ */
+export const HEALTH = {
+  labId: 'diagnostics.health',
+  /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
+  dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
+  /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
+  notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
+  /** The two ranges the panel offers. */
+  windows: { hour: 60 * 60_000, day: 24 * 60 * 60_000 },
+  /** Reading the logs: only the newest bytes of each file, at most this many groups sent. */
+  read: { maxBytesPerFile: 8 * 1024 * 1024, maxGroups: 100 },
+  /** One chat's timeline: newest events kept beyond this. */
+  timeline: { maxEvents: 400, minWaitMs: 1_000 },
+  /** Plain explanations, first match wins. Matched against the message text. */
+  explanations: [
+    { id: 'emfile', pattern: /EMFILE|ENFILE|too many open files/i, text: `The Mac ran out of open-file slots. ${PRODUCT_NAME} falls back to refreshing folders when you open them; closing big projects or other apps that watch files helps.` },
+    { id: 'enospc', pattern: /ENOSPC|no space left|inotify/i, text: 'The disk is full or a file-watching limit was reached. Free some space; nothing is lost.' },
+    { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Trust & permissions.' },
+    { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the CLI.' },
+    { id: 'network', pattern: /ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed/i, text: 'A network call failed. Usually a dropped connection; it is retried.' },
+    { id: 'rpc', pattern: /rpc handler failed/i, text: 'A request from a window failed inside the background service. The window shows its own error; this line is the host side of it.' },
+  ] as readonly { id: string; pattern: RegExp; text: string }[],
+  copy: {
+    section: 'Log health',
+    blurb: 'Warnings and errors from the log files, grouped by message. Repeats are counted, not listed.',
+    hour: 'Last hour', day: 'Last day',
+    empty: { hour: 'No warnings or errors in the last hour.', day: 'No warnings or errors in the last day.' },
+    count: (n: number) => (n === 1 ? '1 time' : `${n.toLocaleString('en-US')} times`),
+    firstLast: (first: string, last: string) => `first ${first} · last ${last}`,
+    levelWarn: 'Warning', levelError: 'Error',
+    noticeTitle: (n: number) => `A warning repeated ${n.toLocaleString('en-US')} times`,
+    noticeOpen: 'See Log health',
+    timelineOpen: 'Timeline', timelineClose: 'Hide timeline',
+    timelineTip: 'What happened in this chat, in order: start, turns, failed tools, approvals and waits. From stored rows only.',
+    timelineEmpty: 'Nothing recorded for this chat yet.',
+    timelineKinds: { start: 'Started', turn: 'Turn started', turn_end: 'Turn finished', tool_failure: 'Tool failed', approval: 'Approval asked', wait: 'Waited for you' } as Record<string, string>,
+    approvalOutcome: { allow: 'allowed', deny: 'denied', always: 'always allowed', cancelled: 'cancelled' } as Record<string, string>,
+    pending: 'not answered',
+  },
+} as const;
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -9865,6 +9910,13 @@ export const LABS = {
       what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
       writes: 'Only the IDX database and this Mac\'s settings: parked chats and come-back reminders are copied into Put away once. The old values are kept, so Off shows everything as before.',
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-521: HEALTH.labId. The log de-duplication itself is always on (it only writes fewer lines); the panel, notice and timeline are the switch.
+      id: 'diagnostics.health', name: 'Health panel and chat timeline',
+      what: 'Settings ▸ Diagnostics ▸ Log health lists warnings and errors from the last hour or day, grouped by message with counts, first and last seen and a plain explanation where known; a warning that keeps repeating raises one notice. Details ▸ Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
+      writes: `Nothing outside the ${PRODUCT_NAME} data folder: it reads the log files and the chat's stored rows. The log files stay where they are.`,
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.

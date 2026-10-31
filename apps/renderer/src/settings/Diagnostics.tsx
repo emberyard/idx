@@ -1,8 +1,9 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, REAL_SMOKE, SIMPLER, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
-import { useSimpler } from '../store/labs';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, HEALTH, OBSERVABILITY, PERF, REAL_SMOKE, SIMPLER, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
+import { useLab, useSimpler } from '../store/labs';
+import { LogHealth } from './LogHealth';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -58,6 +59,7 @@ export function Diagnostics() {
     ]);
     return { main, host, claude, gemini, week, shellEnv };
   }, [client]);
+  const healthOn = useLab(HEALTH.labId).allows();
   const d = data.data;
   return (
     <div className="flex flex-col gap-6">
@@ -99,6 +101,7 @@ export function Diagnostics() {
                 <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
               </Card>
             </Section>
+            {healthOn ? <Section title={HEALTH.copy.section}><LogHealth /></Section> : null}
             <Section title="Running now"><RunningNow /></Section>
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
             <Section title={REAL_SMOKE.copy.section}><RealCliCheck /></Section>
