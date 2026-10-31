@@ -93,7 +93,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       openFile(d, { abs });
       if (where === 'browser') {
         expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
-        expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`);
+        expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`, expect.toBeOneOf([null, expect.any(String)]));
         expect(d.actions.openPanel).not.toHaveBeenCalled();
         expect(detailsMemory.get('s1').active).toBeNull();
       } else {
@@ -111,7 +111,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
     it.each(cases)('with no chat: %s', (_n, abs, where) => {
       const d = deps({ chat: null });
       openFile(d, { abs });
-      if (where === 'browser') expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`);
+      if (where === 'browser') expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`, expect.toBeOneOf([null, expect.any(String)]));
       else expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/a.ts', undefined);
     });
     it('the right-click "Open in the app" row and ⌘-click keep their ways (app row -> Browser panel for HTML, ⌘-click -> editor)', () => {
@@ -120,7 +120,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       const row = fileMenu(d, { abs }).find((e) => e.kind === 'item' && e.id === 'file-open-idx');
       if (!row || row.kind !== 'item') throw new Error('no app row');
       row.onSelect();
-      expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`);
+      expect(d.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`, expect.toBeOneOf([null, expect.any(String)]));
       openFile(d, { abs }, { other: true });
       expect(pm().openInEditor).toHaveBeenCalledWith(abs, expect.anything());
       expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);

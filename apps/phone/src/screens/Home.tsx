@@ -3,6 +3,7 @@ import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
 import { go, hrefOf, loadCatchUp, useConn } from '../app';
 import { catchUpRows, chatsOf, clearCatchUp, needsYou, splitSnoozed, unreadIds, usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
+import { useV2, usageGlanceLine, usageRows } from '../v2';
 import { ChatTag, CliMark, Header, ModeBadge, Section, SnoozedList, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
@@ -14,6 +15,9 @@ export function Home() {
   const attention = usePhone((s) => s.attention);
   const rows = useMemo(() => needsYou({ attention, sessions, projects }), [attention, sessions, projects]);
   const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
+  const v2On = useV2((s) => s.on);
+  const usage = useV2((s) => s.usage);
+  const glance = useMemo(() => (usage ? usageGlanceLine(usageRows(usePhone.getState().profiles, usage, Date.now())) : null), [usage]);
   const real = projects.filter((p) => !p.archived && !p.quick);
   const snoozes = usePhone((s) => s.snoozes);
   const catchUp = usePhone((s) => s.catchUp ?? []);
@@ -28,6 +32,13 @@ export function Home() {
   return (
     <main className="screen">
       <Header title={PRODUCT_NAME} action={<a className="btn btn-small" href={hrefOf({ name: 'alerts' })} data-testid="open-alerts">{A.alerts}</a>} />
+      {v2On ? (
+        <nav className="v2-links" aria-label={PHONE_REMOTE.v2.settings.title}>
+          <a className="btn btn-small btn-secondary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="v2-new-chat">{PHONE_REMOTE.v2.newChat.title}</a>
+          <a className="btn btn-small btn-secondary" href={hrefOf({ name: 'usage' })} data-testid="v2-usage">{glance ?? PHONE_REMOTE.v2.usage.open}</a>
+          <a className="btn btn-small btn-secondary" href={hrefOf({ name: 'settings' })} data-testid="v2-settings">{PHONE_REMOTE.v2.settings.open}</a>
+        </nav>
+      ) : null}
       <Section title={A.needsYou} count={rows.length}>
         {rows.length === 0 ? <p className="empty">{A.nothingNeedsYou}</p> : (
           <ul className="list" data-testid="needs-you">

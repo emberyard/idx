@@ -1,4 +1,4 @@
-import { PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
+import { PHONE_REMOTE, PHONE_USAGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -30,6 +30,8 @@ export interface PhonePushDeps {
    * that still apply once they step away. Absent = never at the Mac (every alert goes out).
    */
   atMac?: (() => boolean) | undefined;
+  /** IDX-747 P6: a chat hitting a usage limit alerts only while this says so (Labs ▸ Phone usage). Absent = never. */
+  limitAlerts?: (() => boolean) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -78,6 +80,8 @@ export class PhonePush {
   private readonly ownStops = new Map<string, number>();
   /** IDX-674 P0: alerts held while the person was at the Mac (one per chat and kind, the newest time). */
   private readonly held = new Map<string, { kind: PhoneAlertKind; sessionId: string; at: number }>();
+  /** IDX-747 P6: limit notices already alerted (a notice row can be written again as it is updated). */
+  private readonly limitSeen = new Set<string>();
   private readonly inflight = new Set<Promise<unknown>>();
   private readonly webpush: WebPushChannel;
   /** One sender per channel; a native channel (APNs, FCM) is one more entry. */
@@ -164,6 +168,7 @@ export class PhonePush {
       else if (event === 'session.event') {
         const p = payload as { sessionId: string; event: SessionEvent };
         if (p.event.type === 'status') this.onStatus(p.sessionId, p.event.status);
+        else if (p.event.type === 'message') this.onMessage(p.sessionId, p.event.message);
       }
     } catch (err) {
       this.deps.log('phone alert failed', err);
@@ -205,6 +210,16 @@ export class PhonePush {
       this.alert(alertKindOf(item.kind), item.sessionId);
     }
     for (const id of [...this.attention.keys()]) if (!seen.has(id)) this.attention.delete(id);
+  }
+
+  /** IDX-747 P6: a `limit` notice with a rejected status is a chat that hit a usage limit (the alert never carries the CLI's words). */
+  private onMessage(sessionId: string, m: { id: string; parts: ReadonlyArray<{ type: string; kind?: string | undefined; limitStatus?: string | undefined }> }): void {
+    if (this.deps.limitAlerts?.() !== true) return;
+    if (!m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected')) return;
+    if (this.limitSeen.has(m.id)) return;
+    this.limitSeen.add(m.id);
+    if (this.limitSeen.size > PHONE_USAGE.limitSeenMax) this.limitSeen.delete(this.limitSeen.values().next().value as string);
+    this.alert('limit', sessionId);
   }
 
   private onStatus(sessionId: string, status: SessionStatus): void {
