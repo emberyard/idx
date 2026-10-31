@@ -10,7 +10,7 @@ import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
-import { isAdopting } from './adoptEcho';
+import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
@@ -802,7 +802,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (key === lastWindow) return;
     lastWindow = key;
     if (isAdopting()) return; // ticket 569: main pushed this state; writing it back would return a stale copy
-    void preload().persistWindow(state).catch(() => {});
+    const rev = nextWindowRev(); // ticket 731: numbered, so main can tell which pushes already include this change
+    void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).catch(() => { windowRevFailed(rev); });
   });
 
   // ticket 217: a project's chat columns follow the chat in front and which chats still exist: a sidebar click, New chat, an

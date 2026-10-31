@@ -28,6 +28,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.58', date: '2026-10-31',
+    headlines: ['A new chat whose CLI hangs or fails to start now shows the could-not-start screen after one wait, not two.'],
+    fixed: [
+      'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
+      'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
+    ],
+  },
   {
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],

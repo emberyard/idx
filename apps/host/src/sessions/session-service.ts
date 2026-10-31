@@ -1,4 +1,5 @@
 import { channelFor } from '@idx/protocol/working-rules';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { ChatLabeler } from './chat-labeler.js';
 import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -336,6 +337,10 @@ export class SessionService {
   private readonly counted = new Set<string>();
   /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
   private readonly launchErrors = new Map<string, unknown>();
+  /** IDX-713: the launch in flight per session. Create's start, a send's resume and Retry all join it: one CLI start at a time, never two in a row. */
+  private readonly launching = new Map<string, Promise<void>>();
+  /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
+  private readonly createFailures = new Map<string, number>();
   /**
    * Polish A: one launch per session at a time. Eager resume, a send and a pop-out can all ask for the same session
    * while its CLI is still spawning; without this each one passed `needsLaunch` and spawned its own driver, and the
@@ -525,6 +530,7 @@ export class SessionService {
     try {
       await this.launch(session, { kind: 'start' });
     } catch (err) {
+      this.createFailures.set(session.id, this.deps.now()); // IDX-713: the send that follows shows this failure; it does not start the CLI again
       return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
     }
     return this.get(session.id);
@@ -748,6 +754,12 @@ export class SessionService {
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
     if (this.needsLaunch(id)) {
+      // IDX-713: the start inside `create` just failed and nothing has started since: that failure is the answer (one wait, not two).
+      if (this.takeCreateFailure(id)) {
+        const cause = this.launchErrors.get(id);
+        if (isClaudeNotFound(cause)) throw cause;
+        throw conflict(this.get(id).lastError ?? 'Session could not be started');
+      }
       const resumed = await this.resume(id);
       if (this.needsLaunch(id)) {
         const cause = this.launchErrors.get(id);
@@ -1571,12 +1583,27 @@ export class SessionService {
     return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
   }
 
-  resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+  /**
+   * `restart` (IDX-713, the person's Retry): when the chat is on its failed-start screen and an attempt is already running, that attempt
+   * is ended and a fresh one starts, so Retry is never swallowed by a start that began before the person fixed anything. Anything else
+   * (a send, the eager resume) joins the attempt that is running.
+   */
+  resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean } = {}): Promise<Session> {
+    const restart = opts.restart === true && this.launching.has(id) && this.store.getSession(id)?.status === 'error';
     const inFlight = this.resuming.get(id);
-    if (inFlight) return inFlight;
-    const p = this.resumeOnce(id, opts).finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
+    if (inFlight && !restart) return inFlight;
+    const p = (restart ? this.endRunningAttempt(id, inFlight).then(() => this.resumeOnce(id, opts)) : this.resumeOnce(id, opts))
+      .finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
     this.resuming.set(id, p);
     return p;
+  }
+
+  /** IDX-713: ends the start that is running for a chat (its CLI stops; the failure it would have shown is not shown) and waits for it to finish. */
+  private async endRunningAttempt(id: string, waiting: Promise<Session> | undefined): Promise<void> {
+    const running = this.launching.get(id);
+    await this.quietStop(id, 'Retry');
+    await running?.catch(() => undefined);
+    await waiting?.catch(() => undefined); // a resume that was waiting on it has finished with its failure
   }
 
   private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
@@ -1586,6 +1613,13 @@ export class SessionService {
     if (session.handoff) {
       if (opts.quietIfCliMissing) return session;
       throw conflict(CHAT_SYNC.lockedMessage);
+    }
+    // IDX-713: a start is already running (create's, or another Retry): wait for that one; a second CLI is never spawned beside it.
+    const running = this.launching.get(id);
+    if (running) {
+      await running.catch(() => undefined);
+      await Promise.resolve(); // the starter's own failure handling (status, message) runs first
+      return this.get(id);
     }
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
@@ -2472,7 +2506,24 @@ export class SessionService {
    * reused: the contract allows `resume()` on the same instance. A freshly created driver that
    * fails is discarded; a reused one is kept so a later retry can try it again.
    */
-  private async launch(session: Session, from: LaunchFrom): Promise<void> {
+  private launch(session: Session, from: LaunchFrom): Promise<void> {
+    const inFlight = this.launching.get(session.id); // IDX-713: join, never spawn a second CLI for the same chat
+    if (inFlight) return inFlight;
+    this.createFailures.delete(session.id); // a new attempt replaces any remembered failure
+    const p = this.launchTracked(session, from).finally(() => { if (this.launching.get(session.id) === p) this.launching.delete(session.id); });
+    this.launching.set(session.id, p);
+    return p;
+  }
+
+  /** IDX-713: true once, when `create`'s failed start is fresh (inside `START_FAILURE.detect.reuseWindowMs`) and no launch is running. */
+  private takeCreateFailure(id: string): boolean {
+    const at = this.createFailures.get(id);
+    if (at === undefined) return false;
+    this.createFailures.delete(id);
+    return !this.launching.has(id) && this.deps.now() - at <= START_FAILURE.detect.reuseWindowMs;
+  }
+
+  private async launchTracked(session: Session, from: LaunchFrom): Promise<void> {
     try {
       await this.launchOnce(session, from);
       this.launchErrors.delete(session.id);
