@@ -20,15 +20,33 @@ export interface ChangelogEntry {
   readonly new?: readonly string[];
   readonly improved?: readonly string[];
   readonly fixed?: readonly string[];
+  /**
+   * IDX-708: the Settings ▸ Labs switches this release adds or moves, by their name (`LABS.features[].name` in config.ts;
+   * a protocol test checks each name is registered). The release notes and the update headlines then say where the switch is.
+   */
+  readonly switches?: readonly string[];
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
   {
-    // NEXT (not yet released)
     version: '0.1.57', date: '2026-10-31',
-    headlines: ['Every chat shows which CLI it runs on, in the same small mark everywhere, the chat header included.'],
+    headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
       'Every chat now says which CLI it runs on in the same small mark everywhere: the chat header (always), the command bar, the chats list, Needs you and your phone. Hover it for the CLI, model and account. Settings > Appearance > CLI marks can tint each CLI its own colour; monochrome stays the default.',
+      'Projects page: each project now says what it is (the README heading and first sentence, or a manifest description), its stack, git remote and branch, and whether it is Active, Quiet (14 days) or Dormant (90 days). A folder with uncommitted changes, unpushed commits or no remote is marked "Unsaved work". A Dormant folder with nothing unsaved gets a quiet "Suggest archive" that only hides it in the app. Hover a project in the sidebar for the same card.',
+      'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
+      'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. None is listed yet.',
+      'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
+      'The model menu shows each CLI\'s newest models first and puts older ones under More models, so nothing is lost. A chat on an older model still shows it, marked Older. Turn it off in Settings > General > Latest models first.',
+      'Cursor chats can use Auto: Cursor\'s Smart Auto, where Cursor itself runs safe steps and asks you about the rest. Antigravity\'s Auto mode is passed through too.',
+    ],
+    improved: [
+      'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
+    ],
+    fixed: [
+      'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
+      'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
   },
   {
@@ -1007,6 +1025,7 @@ export const CHANGELOG_SECTIONS = [
 export function renderReleaseNotes(e: ChangelogEntry, productName = 'IDX'): string {
   const out: string[] = [`## What's new in ${productName} ${e.version}`, ''];
   for (const h of e.headlines) out.push(`**${h}**`, '');
+  if (e.switches && e.switches.length > 0) out.push(switchLine(e.switches), '');
   for (const s of CHANGELOG_SECTIONS) {
     const lines = e[s.key];
     if (!lines || lines.length === 0) continue;
@@ -1048,6 +1067,11 @@ export function withReleaseNotes(yml: string, notes: string): string {
   return `${out.join('\n')}\n`;
 }
 
+/** IDX-708: the release-notes line naming the Labs switches (same words as `LABS.copy.releaseNote`; this file imports nothing). */
+export function switchLine(names: readonly string[]): string {
+  return `Switch: Settings ▸ Labs ▸ ${names.join(', ')}`;
+}
+
 /** The problems with a changelog list (empty = fine): order, dates, empty entries, ticket numbers in the prose. */
 export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): string[] {
   const bad: string[] = [];
@@ -1065,6 +1089,7 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): 
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
       if (/\b[A-Z][A-Z0-9]+-\d+\b/.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }
+    for (const name of e.switches ?? []) if (name.trim() === '' || name !== name.trim()) bad.push(`${tag}: a switch name is empty or has stray spaces`);
   });
   return bad;
 }

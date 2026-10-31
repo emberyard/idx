@@ -1,11 +1,14 @@
 import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
+import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { ProjectRowMenu } from '../browse/RowMenus';
 import { ChatBrowserList, ListHeader, shortPath, statusText, useListKeys } from '../browse/Browser';
 import type { OpenMode } from '../store/actions';
+import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy, useProjectCardsSync } from './cards';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
+import type { ProjectCard } from '../host/rpc';
 import { useElementWidth } from '../lib/useElementWidth';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
@@ -22,7 +25,9 @@ import { CliMark } from '../ui/CliMark';
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
   name: 'flex min-w-0 flex-[2] items-center gap-1.5',
-  path: 'hidden min-w-0 flex-[3] @2xl:block',
+  about: 'hidden min-w-0 flex-[4] @xl:block',
+  path: 'hidden min-w-0 flex-[2] @5xl:block',
+  state: 'hidden w-32 shrink-0 @2xl:block',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
   window: 'hidden w-36 shrink-0 @3xl:block',
@@ -33,7 +38,37 @@ function WindowCell({ where }: { where: 'here' | 'elsewhere' | null }) {
   return <span className="text-xs text-muted-foreground">{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span>;
 }
 
-function Row({ i, now, where, active, onHover }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null; active: boolean; onHover(): void }) {
+/** ticket 706 the "What it is" cell: the one line, then stack and remote under it. Both truncate with the full text on hover. */
+function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }) {
+  const meta = metaLine(card);
+  return (
+    <span className={cn(COL.about, 'flex-col justify-center')} data-project-about title={hoverText(card, now) || undefined}>
+      <Truncate text={aboutLine(card)} className={cn('block text-sm', card?.description ? 'text-foreground' : 'text-muted-foreground')} />
+      {meta ? <Truncate text={meta} className="block text-xs text-subtle-foreground" /> : null}
+    </span>
+  );
+}
+
+/** ticket 706 the State cell: Active / Quiet / Dormant, then what is unsaved, or the quiet "Suggest archive" for a long-dormant folder with nothing to lose. */
+function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
+  const actions = useActions();
+  if (!card || card.computedAt === null) return <span className={COL.state} />;
+  const why = unsavedWhy(card).join('; ');
+  return (
+    <span className={cn(COL.state, 'min-w-0')} data-project-state={card.state}>
+      <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>
+      {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
+      {card.suggestArchive ? (
+        <button type="button" data-project-suggest-archive={card.projectId} title={PROJECT_CARDS.copy.suggestArchiveHint} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
+          onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate rounded-sm text-left text-xs text-subtle-foreground underline-offset-2 transition-quick hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {PROJECT_CARDS.copy.suggestArchive}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+function Row({ i, now, where, active, card, onHover }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null; active: boolean; card: ProjectCard | undefined; onHover(): void }) {
   const actions = useActions();
   const name = projectLabel(i.project);
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
@@ -48,6 +83,8 @@ function Row({ i, now, where, active, onHover }: { i: ProjectInfo; now: number; 
         <SandboxBadge project={i.project} />
         {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-subtle-foreground" /> : null}
       </button>
+      <AboutCell card={card} now={now} />
+      <StateCell card={card} now={now} name={name} />
       <span title={i.project.path} className={cn(COL.path, 'truncate text-xs text-muted-foreground')}>{shortPath(i.project.path)}</span>
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
       <span className={cn(COL.activity, 'text-xs text-subtle-foreground')}>{formatAge(now - i.lastAt)}</span>
@@ -70,6 +107,8 @@ function TableHeader() {
     <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-subtle-foreground">
       <span aria-hidden className={COL.status} />
       <span role="columnheader" className={COL.name}>{PROJECTS_PAGE.columns.name}</span>
+      <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
+      <span role="columnheader" className={COL.state}>{PROJECT_CARDS.copy.stateColumn}</span>
       <span role="columnheader" className={COL.path}>{PROJECTS_PAGE.columns.path}</span>
       <span role="columnheader" className={COL.chats}>{PROJECTS_PAGE.columns.chats}</span>
       <span role="columnheader" className={COL.activity}>{PROJECTS_PAGE.columns.activity}</span>
@@ -89,6 +128,7 @@ function ProjectsTable() {
   const permissions = useIdx((s) => s.permissions);
   const here = useIdx((s) => s.windowProjectIds);
   const myId = useIdx((s) => s.windowId);
+  const cards = useIdx((s) => s.projectCards);
   const openByWindow = useIdx((s) => s.openByWindow);
   const load = useIdx((s) => s.recentLoad);
   const query = useIdx((s) => s.nav.homeFilter);
@@ -115,7 +155,7 @@ function ProjectsTable() {
         <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-1 flex-col">
           <TableHeader />
           <VirtualList handle={handle} items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
-            renderRow={(i, idx) => <Row i={i} now={now} active={idx === keys.active} onHover={() => keys.setActive(idx)} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
+            renderRow={(i, idx) => <Row i={i} now={now} card={cards[i.project.id]} active={idx === keys.active} onHover={() => keys.setActive(idx)} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
         </div>
       )}
     </div>
@@ -192,6 +232,7 @@ export function ProjectsPage() {
   const wide = width !== null && width >= RENDERER.projects.recentChatsMinWidth;
   // Chats of projects that are not open in this window are not in the store yet.
   useEffect(() => { void loadAllSessions(client, store); }, [client, store]);
+  useProjectCardsSync(); // ticket 706
   return (
     <section ref={root} aria-label={PROJECTS_PAGE.title} data-projects-page className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">

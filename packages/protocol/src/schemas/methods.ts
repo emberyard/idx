@@ -10,7 +10,9 @@ import {
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
+import { ProjectCardsResult } from './project-card.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
+import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -266,6 +268,12 @@ export const methods = {
   /** IDX-34, desktop main only: deletes every saved secret, the key check and every profile env ref (Settings ▸ Reset saved keys…). */
   'secrets.reset': { params: z.object({ providerToken: z.string().min(1) }), result: SecretsStatus },
 
+  /**
+   * IDX-706: the "what is this" cards. Answers at once from the cache; anything stale is read again in the background (a few projects per
+   * tick, never at startup) and `refreshing` says how many are still pending. `ids` = those projects only (default: every listed one);
+   * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
+   */
+  'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   /**
@@ -655,6 +663,12 @@ export const methods = {
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
+  /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
+  'labs.get': { params: Empty, result: LabsSnapshot },
+  /** IDX-708: move one switch (or its Limited choice); returns the full answer, every window gets `labs.changed`. Never deletes the feature's data. */
+  'labs.set': { params: LabsSetParams, result: LabsSnapshot },
+  /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
+  'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
   /** IDX-412: change some of them, key by key; returns the full answer. Other windows get `safety.changed`. */
   'safety.set': { params: SafetyPrefsPatch, result: SafetyPrefsSnapshot },

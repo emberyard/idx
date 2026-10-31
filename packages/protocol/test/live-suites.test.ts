@@ -100,7 +100,7 @@ describe('release gate (IDX-543)', () => {
   });
   it('leaf files keep their suites in the gate', () => {
     const r = gate(['apps/desktop/src/main/updater/updater.ts']);
-    expect(r.suites).toEqual(liveNames.filter((n) => ['whatsnew'].includes(n)));
+    expect(r.suites).toEqual(liveNames.filter((n) => ['whatsnew', 'labsrollback'].includes(n)));
   });
   it('display4 runner is mapped to the display suite', () => {
     expect(map.rowFor('scripts/live/display-shards.mjs')?.suites).toEqual(['display']);

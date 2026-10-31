@@ -12,6 +12,7 @@ import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
 import { checkFailure, describeUpdate } from '../shell/updateText';
 import { WhatsNewList } from '../shell/WhatsNew';
+import { PreviousVersion } from './PreviousVersion';
 
 /** Set by the renderer build from `git rev-parse --short HEAD` (vite.config.ts); empty in a tree without git. */
 const BUILD_COMMIT: string = import.meta.env.VITE_BUILD_COMMIT ?? '';
@@ -84,6 +85,7 @@ export function About() {
           {note ? null : <UpdateControls status={status} withCheck />}
         </Row>
         {note ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
+        <PreviousVersion />
       </Card>
       <WhatsNewList version={preload().appVersion} />
       <Card>

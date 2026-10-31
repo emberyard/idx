@@ -1,4 +1,4 @@
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, Session, Snooze, View as PoppedView } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -25,7 +25,7 @@ export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects';
 export type ProjectsTab = 'projects' | 'noProject';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
-export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'rules' | 'context' | 'about' | 'notices';
+export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
@@ -135,6 +135,8 @@ export interface IdxState {
   view: View;
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
   projectsTab: ProjectsTab;
+  /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
+  projectCards: Record<string, ProjectCard>;
   settingsSection: SettingsSection;
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
@@ -257,6 +259,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     diffTarget: null,
     view: 'chat',
     projectsTab: 'projects',
+    projectCards: {},
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,

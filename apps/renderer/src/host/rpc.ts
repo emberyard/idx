@@ -6,6 +6,9 @@
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
+import type { ProjectCardsResult } from '@idx/protocol/schemas';
+export type { ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -231,6 +234,12 @@ export interface RpcMap {
   'safety.get': { params: Empty; result: SafetyPrefsSnapshot };
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
+  /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  /** ticket 708: Settings ▸ Labs and the rollback kit. */
+  'labs.get': { params: Empty; result: LabsSnapshot };
+  'labs.set': { params: LabsSetParams; result: LabsSnapshot };
+  'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
@@ -348,7 +357,7 @@ export interface RpcMap {
   /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
   /** ticket 623: what the app would change in another CLI's own file (nothing written), the user's answer, the list, Undo. */
   'otherFiles.ask': { params: { projectId: string }; result: { asks: OtherFileAsk[] } };
-  'otherFiles.decide': { params: { projectId: string; cli: 'claude' | 'gemini'; choice: 'once' | 'always' | 'never' }; result: { outcome: 'trusted' | 'already' | 'skipped' | 'error' } };
+  'otherFiles.decide': { params: { projectId: string; cli: 'claude' | 'gemini'; choice: 'once' | 'always' | 'never'; kind?: 'trust' | 'claude-md-import' }; result: { outcome: 'trusted' | 'already' | 'skipped' | 'error' } };
   'otherFiles.list': { params: Empty; result: { entries: OtherFileChange[] } };
   'otherFiles.undo': { params: { id: string }; result: { entries: OtherFileChange[] } };
   'trust.rules': { params: Empty; result: { rules: Array<{ projectId: string; projectName: string; rule: string }> } };
@@ -400,6 +409,7 @@ export interface EventMap {
   'secrets.changed': SecretsStatus;
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
+  'labs.changed': LabsSnapshot;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;
 }

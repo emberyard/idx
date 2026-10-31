@@ -1,12 +1,16 @@
-import { CURSOR_CLI, GROK_CLI, MODELS, permissionModeDescription, PERMISSION_MODES } from '#config';
+import { CURSOR_CLI, GEMINI_MODE_COPY, GROK_CLI, MODELS, permissionModeDescription, PERMISSION_MODES } from '#config';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 import { buildModelMenu, cursorAutoTarget } from './models';
+
+// ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
+beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
 /** IDX-470: one name, "Auto", for "the CLI picks the model", on every CLI, draft and started; Cursor's menu in two groups. */
 const B = MODELS.gemini.brands[0]![0];
@@ -111,8 +115,9 @@ describe('IDX-470: mode copy per CLI', () => {
     expect(permissionModeDescription('accept-edits', 'grok')).toMatch(/^Done by /);
     expect(permissionModeDescription('bypass', 'grok')).not.toMatch(/^Done by /); // Grok's own always-approve
   });
-  it('Gemini keeps the shared wording', () => {
-    expect(permissionModeDescription('plan', 'gemini')).toBe(permissionModeDescription('plan', 'claude'));
+  it('ticket 711: Gemini says what each of its own modes does', () => {
+    for (const id of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(permissionModeDescription(id, 'gemini')).toBe(GEMINI_MODE_COPY[id]);
+    expect(permissionModeDescription('bypass', 'gemini')).toMatch(/yolo/);
   });
   it('the Grok mode menu shows Grok\'s Auto line', async () => {
     const { user } = render('grok', 'draft');
