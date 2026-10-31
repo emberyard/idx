@@ -82,3 +82,33 @@ export interface ProtocolRange { current: number; min: number }
 
 /** `compatible = max(minA, minB) <= min(currentA, currentB)` (plan §2 step 3). */
 export const protocolsCompatible = (a: ProtocolRange, b: ProtocolRange): boolean => Math.max(a.min, b.min) <= Math.min(a.current, b.current);
+
+/** A name kept alive for older peers, and the release after which it may go (plan rule R5). Keys are `CompatProblem.key`s (`snapshotProblems`). */
+export interface Deprecation { name: string; removeAfter: string; note: string }
+
+/**
+ * Renames and removals the snapshot check lets through. Empty: nothing has been retired since phones exist. A row is added in the PR that
+ * renames or removes (the old name keeps working until `removeAfter` has shipped), and the check only lets the removal through once the
+ * newest recorded release is at or past `removeAfter`.
+ */
+export const DEPRECATIONS: readonly Deprecation[] = [];
+
+/** IDX-746 P2: the recorded-snapshot contract (plan §6): how many past releases are replayed, where the files live, how big a sample run is. */
+export const COMPAT_CONTRACT = {
+  /** How many past releases each side keeps working with ("the previous 10 releases of the other side"). */
+  window: 10,
+  /** The first release that recorded snapshots were built for (v0.1.50..v0.1.59 were made from their git tags). */
+  firstRecorded: '0.1.50',
+  /** Fixtures, relative to `packages/protocol` (one JSON file per release, named by version). */
+  dir: 'fixtures/host',
+  /** Most samples drawn from one schema when walking every enum value and union branch. */
+  maxSamples: 40,
+  /** How deep a sample or a choice count goes into nested schemas (recursive shapes stop here). */
+  maxDepth: 16,
+  /** `snapshotOf` format number; a fixture with another number is refused, not guessed at. */
+  format: 1,
+  copy: {
+    problem: (key: string, message: string): string => `${key}: ${message}`,
+    fix: 'Add the new name and keep the old one (list it in DEPRECATIONS with removeAfter), make new fields optional, or run `node scripts/compat/snapshot.mjs --record <version>` after a release. See docs/DEVELOPING.md "Phone and Mac compatibility".',
+  },
+} as const;

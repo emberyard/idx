@@ -72,6 +72,11 @@ jobs:
       - name: Fake CLIs match their captures
         run: pnpm drift:fakes
 
+      # IDX-746 P2: a release may not remove or rename a method, event or field a phone uses (recorded snapshots of v0.1.50 and later in
+      # packages/protocol/fixtures/host, built from the release tags). Fails with the exact name; the contract tests run in the next steps.
+      - name: Phone protocol is compatible with the last release
+        run: node scripts/compat/snapshot.mjs --check
+
       - name: Typecheck
         run: pnpm typecheck
 

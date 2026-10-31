@@ -1,0 +1,9 @@
+{
+ "format": 1,
+ "version": "0.1.50",
+ "protocol": 1,
+ "phoneMethods": [],
+ "phoneEvents": [],
+ "methods": {},
+ "events": {}
+}
