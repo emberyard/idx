@@ -1,0 +1,30 @@
+# IDX-701 B1: the IDX host as a systemd USER service on Linux (headless; no app window).
+# Install (as the user who will own the data; never root):
+#   mkdir -p ~/.config/systemd/user && cp apps/host/deploy/idx-host.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now idx-host
+#   sudo loginctl enable-linger "$USER"     # keep it running with nobody logged in
+# Paths below assume the repo is cloned and built (`pnpm install && pnpm build`) at ~/idx; edit ExecStart if not.
+# Listens on 127.0.0.1 only. To serve your tailnet, replace 127.0.0.1 with this machine's `tailscale ip -4` address
+# (any other address is refused). Full guide: docs/headless-host.md.
+
+[Unit]
+Description=IDX host (headless)
+Documentation=file://%h/idx/docs/headless-host.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env node %h/idx/apps/host/dist/main.js --headless --data %h/.local/share/idx --bind 127.0.0.1 --port 47110
+# The host stops its chats on SIGTERM; anything still running after the timeout is killed with the whole group.
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+# Everything the host writes is owner-only.
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

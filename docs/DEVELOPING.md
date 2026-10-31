@@ -487,8 +487,9 @@ Crash safety: open spans carry `hb_ts`, updated every 60 s with `time_state.hear
   Custom endpoint (an AI gateway or local models such as Ollama).
 - SQLite database: `<data>/idx.db` (projects, sessions, windows, profiles, message cache). Claude transcripts
   stay in `~/.claude/projects`.
-- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
-  Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
+- `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt, address, hostId }`.
+  Clients connect to `ws://<address>:<port>/?token=<token>` (address 127.0.0.1 unless a headless host was given a
+  Tailscale address). Never log the token. `<data>/host-id` is the data folder's stable host id (`host.info`, IDX-701).
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
 ## Referral manifest (IDX-485)
@@ -705,6 +706,13 @@ Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never 
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
 
+## Headless host (IDX-701)
+
+`node apps/host/dist/main.js --headless --data <dir> --bind <addr>` runs the host with no app window (Linux first). Binds
+loopback or a Tailscale address only; keys go to the Secret Service (`secret-tool`) or, loudly labelled, an owner-only key
+file; a systemd user unit is in `apps/host/deploy/`. CI runs `scripts/headless/smoke.mjs` on Ubuntu;
+`scripts/headless/docker-smoke.sh [keyring]` is the same proof in a container. Full guide: `docs/headless-host.md`.
+
 ## Licence status
 
 IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
@@ -722,6 +730,7 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 - Design language and tokens: `docs/design/design-language.md`, `docs/design/reference-tokens.dtcg.json`
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`
 - Uninstall and every on-disk location: `docs/uninstall.md`
+- Headless host on Linux (flags, secrets, systemd): `docs/headless-host.md`
 - Agent rules: `CLAUDE.md`
 
 ## A chat never stays Working for ever (IDX-561)
