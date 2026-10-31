@@ -11,6 +11,16 @@ export type ChatWidth = ChatWidthId;
 export type ChatSurface = 'chat' | 'terminal';
 /** ticket 293: how new chats open: a fixed surface, or `last` = the one last used in that project. */
 export type OpenMode = OpenModeId;
+/** ticket 747: `Prefs.usageCredit`; anything that is not a positive amount with a time is dropped. */
+function parseUsageCredit(v: unknown): Prefs['usageCredit'] {
+  const out: Prefs['usageCredit'] = {};
+  if (typeof v !== 'object' || v === null) return out;
+  for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
+    const r = e as { amount?: unknown; since?: unknown } | null;
+    if (r && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0 && typeof r.since === 'number') out[k] = { amount: r.amount, since: r.since };
+  }
+  return out;
+}
 /** ticket 531: see `Prefs.lastWorking`. */
 export interface LastWorking { profileId: string; surface: 'chat' | 'terminal'; mode: string | null }
 function parseLastWorking(v: unknown): LastWorking | null {
@@ -141,6 +151,8 @@ export interface Prefs {
   observerOn: string[];
   /** ticket 626: Settings ▸ General ▸ Usage strip: where the always-visible usage strip lives (sidebar footer, top bar, off). */
   usageStrip: 'sidebar' | 'topbar' | 'off';
+  /** ticket 747: Settings ▸ Usage: what a key-billed account's balance was when the person started counting (dollars) and when. Local only; Clear removes it. */
+  usageCredit: Record<string, { amount: number; since: number }>;
   /** ticket 617: chats the person parked ("Done with this"), by id, with the time. Local only; a chat that needs you or starts working is unparked. */
   parked: Record<string, number>;
   /** ticket 617: Settings ▸ General ▸ Sidebar: only the parts that differ from SIDEBAR_ITEMS' default (id -> shown). */
@@ -211,7 +223,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default,
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -311,6 +323,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     turnMarks: turnMarks(r.turnMarks),
     observerOff: parseObserverOff(r.observerOff),
     observerOn: parseObserverOff(r.observerOn),
+    usageCredit: parseUsageCredit(r.usageCredit),
     usageStrip: (USAGE_STRIP.places as readonly unknown[]).includes(r.usageStrip) ? (r.usageStrip as Prefs['usageStrip']) : USAGE_STRIP.default,
     parked: parseParked(r.parked),
     sidebarItems: boolMap(r.sidebarItems, SIDEBAR_ITEM_IDS),

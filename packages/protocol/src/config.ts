@@ -7977,6 +7977,82 @@ export type UsageSampleSource = (typeof USAGE_SAMPLES.sources)[number];
 export type UsageFailureKind = keyof typeof USAGE_SAMPLES.copy.failure;
 
 /**
+ * IDX-747 P4: the Usage page (Settings > Usage; plan B1 account cards + B3 "what ate it"). Reads the stored readings (`usage.samples`),
+ * the usage ledger (tokens and cost per chat) and the time ledger (agent time per chat). Every figure that IDX works out is marked
+ * "Estimated"; unknown is "Not reported", never 0.
+ */
+export const USAGE_PAGE = {
+  labId: 'usage.page',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: 'This week', days: 7 }, { id: 'month', label: 'This month', days: 30 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month',
+  /** The weekly window the "what ate it" split is worked out for (Claude's id). */
+  shareWindowId: 'seven_day',
+  /** Rows shown before "Show all". */
+  eatersTop: 8,
+  /** The run-out projection looks at readings this far back, in the same window, and needs two at least this far apart. */
+  projectionLookbackMs: 24 * 60 * 60 * 1000,
+  projectionMinSpanMs: 30 * 60 * 1000,
+  /** Re-draw the clock-driven parts this often. */
+  tickMs: 30 * 1000,
+  /** Days of the daily rollup the page loads (a month plus a margin). */
+  dailyDays: 31,
+  /** Seven-day average for the credit run-out date. */
+  creditAverageDays: 7,
+  copy: {
+    section: 'Usage',
+    title: 'Usage',
+    paletteCommand: 'Open Usage',
+    lead: 'What each account has used, when it resets and how fast you are going. Only what the CLI reports, plus a few figures IDX works out (marked Estimated).',
+    recheckAll: 'Re-check all',
+    recheck: 'Re-check',
+    rechecking: 'Checking…',
+    loading: 'Loading…',
+    nothing: 'No accounts yet. Add one in Settings > Accounts.',
+    measured: 'Reported',
+    estimated: 'Estimated',
+    notReported: 'Not reported',
+    notReportedBy: (cli: string) => `${cli} does not report usage limits to IDX.`,
+    countOnly: (cli: string) => `${cli} reports tokens, not a limit. Nothing is shown as a percentage.`,
+    resets: (when: string, left: string) => `resets ${when} (in ${left})`,
+    resetUnknown: 'reset time not reported',
+    paceAhead: (n: number) => `${n} points ahead of an even pace`,
+    paceUnder: (n: number) => `${n} points under an even pace`,
+    paceOn: 'on an even pace',
+    paceUnknown: 'pace not known',
+    runsOut: (when: string) => `At this pace: limit about ${when}`,
+    fine: 'At this pace: fine until it resets',
+    projectionUnknown: 'Too little history for a projection yet',
+    projectionNote: 'Worked out from the readings of the last 24 hours.',
+    limitReached: 'Limit reached',
+    failedKept: (why: string) => `${why} The last figures are kept.`,
+    updated: (ago: string) => `Updated ${ago}`,
+    neverRead: 'Not read yet',
+    apiTitle: 'Billed per token',
+    spentToday: 'Spent today',
+    spentMonth: 'This month',
+    creditLeft: 'Credit left',
+    creditHelp: 'Type what your balance was when you started counting. IDX subtracts the cost the CLI reported since, so this is an estimate: it knows nothing about use outside IDX.',
+    creditInput: 'Starting balance ($)',
+    creditSet: 'Set',
+    creditClear: 'Clear',
+    creditRunsOut: (when: string, perDay: string) => `Runs out about ${when} at the 7-day average of ${perDay} a day`,
+    costNone: 'cost not reported',
+    ledgerOff: 'Usage recording is off (Settings > Diagnostics), so chats and costs are not listed.',
+    eatTitle: 'What used it',
+    eatLead: 'Chats that ran in this period, by tokens. Claude reports the account\'s percent, not each chat\'s, so a share of the week is split from each change in percent by the tokens that ran in between.',
+    eatEmpty: 'No chats recorded in this period.',
+    colChat: 'Chat', colAccount: 'Account', colShare: 'Share of week', colTokens: 'Tokens', colTime: 'Agent time', colCost: 'Cost',
+    plan: 'plan',
+    unassigned: (n: number) => `${n}% of the week went in stretches with no chat recorded (other tools, terminal chats or before IDX was open).`,
+    showAll: (n: number) => `Show all ${n}`,
+    showFewer: 'Show fewer',
+    deletedChat: 'Deleted chat',
+    tokens: (n: string) => `${n} tokens`,
+  },
+} as const;
+export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -9794,7 +9870,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
@@ -9804,6 +9880,7 @@ export const SETTINGS_RESET = {
       archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
+      usage: 'Usage: a balance you typed has its own Clear; the rest is read-only.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
@@ -10066,6 +10143,13 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-747 P4: a read-only page over data IDX already keeps; ships On.
+      id: 'usage.page', name: 'Usage page',
+      what: 'Settings > Usage: one card per account (5-hour and weekly windows, resets, pace, when it would run out), money for key-billed accounts, and which chats used the most.',
+      writes: 'Nothing. It reads the usage readings and ledgers IDX already keeps on this Mac. A balance you type is saved in this app\'s settings only.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // IDX-747: starts a CLI process on its own every few minutes, so it is a Labs feature. Re-check by hand needs no switch.
       id: 'usage.readings', name: 'Keep usage up to date',
       what: 'While IDX is open, asks each Claude plan account for its current usage every 5 minutes (slower when Claude asks for a pause), so the figures are fresh between chats. Re-check always works by hand without this.',
@@ -10244,7 +10328,7 @@ export const SIMPLER = {
     { id: 'general', label: 'General', holds: ['general'] },
     { id: 'chats', label: 'Chats', holds: ['chats'] },
     { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
-    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections'] },
+    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
