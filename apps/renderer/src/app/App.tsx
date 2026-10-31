@@ -53,6 +53,7 @@ import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
+import { Lessons } from '../lessons/Lessons';
 import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
 import { RecoveryScreen } from '../startfailure/RecoveryScreen';
@@ -223,6 +224,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       ) : null}
       <CommandPalette />
       <StartedElsewhere />
+      <Lessons />
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
