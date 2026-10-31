@@ -49,7 +49,7 @@ describe('ticket 155 model per turn: footer', () => {
     const items = buildTimeline(turn(usage({ model: 'gemini-4-argon' }), true), false);
     const work = items.find((i) => i.kind === 'work') as Extract<typeof items[number], { kind: 'work' }>;
     render(<WorkRow item={work} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked for 6s/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
   });
 
   it('a Claude turn names its resolved id from the chat list; a turn without a model has no prefix', () => {

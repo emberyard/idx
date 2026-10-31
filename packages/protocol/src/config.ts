@@ -2188,8 +2188,10 @@ export const TURN_ACTUALS = {
     tokensOut: (t: string, n: number) => `${t} ${n === 1 ? 'token' : 'tokens'} out`,
     cost: (usd: string) => `≈ $${usd} CLI estimate`,
     use: `The user already sees these figures in ${PRODUCT_NAME}. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.`,
-    /** The header chip: "Worked 1h 2m" (the chat's total on IDX's clock). */
+    /** The header chip when the chat is idle: "Worked 1h 2m" (the chat's total on IDX's clock). */
     chip: (time: string) => `Worked ${time}`,
+    /** IDX-755: the same clock while a turn is open. One phrase, the header only. */
+    workingFor: (time: string) => `Working for ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
     titleLast: (figures: string) => `Last turn: ${figures}.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same turns.`,
@@ -9154,6 +9156,10 @@ export const FOLDS = {
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
 export const WORK_ROW = {
+  /** IDX-755: a row names the run. The clock is the header's, so a row never repeats a duration. */
+  working: 'Working',
+  worked: 'Worked',
+  thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
 } as const;

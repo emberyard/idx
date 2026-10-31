@@ -45,6 +45,8 @@ describe('IDX-751 changelog fragments', () => {
 
   it('rejects a bad shape, an unknown field and a ticket number', () => {
     expect(fragmentProblems([{ key: 'notes', fragment: { new: ['ok'] } }]).join()).toMatch(/ticket key/);
+    expect(fragmentProblems([{ key: 'IDX-755-a', fragment: { fixed: ['Fine.'] } }])).toEqual([]);
+    expect(fragmentProblems([{ key: 'IDX-755-', fragment: { fixed: ['Fine.'] } }]).join()).toMatch(/ticket key/);
     expect(fragmentProblems([{ key: 'IDX-755-d', fragment: { improved: ['Fine.'] } }])).toEqual([]);
     expect(fragmentProblems([{ key: 'IDX-755-e', fragment: { fixed: ['Fine.'] } }])).toEqual([]);
     expect(fragmentProblems([{ key: 'IDX-755-E', fragment: { fixed: ['Fine.'] } }]).join()).toMatch(/ticket key/);
