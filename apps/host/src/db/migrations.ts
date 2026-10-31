@@ -671,4 +671,21 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX chat_forks_parent ON chat_forks(parent_id);
   `,
+  // v39 (IDX-747 P1): usage readings. One row per window per report (a chat's rate_limit_event, the SDK usage call), with where it came from
+  // and whether the provider said it (`measured`) or IDX worked it out (`estimated`). `percent` NULL = the report carried none (never 0).
+  // Additive: one new table. No foreign key (a removed account's rows are harmless and are pruned by age).
+  `
+  CREATE TABLE usage_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    window_id TEXT NOT NULL,
+    percent REAL,
+    resets_at INTEGER,
+    source TEXT NOT NULL,
+    basis TEXT NOT NULL CHECK (basis IN ('measured','estimated')),
+    measured_at INTEGER NOT NULL
+  );
+  CREATE INDEX usage_samples_account ON usage_samples(account_id, window_id, measured_at);
+  CREATE INDEX usage_samples_time ON usage_samples(measured_at);
+  `,
 ];

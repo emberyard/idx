@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -273,7 +273,20 @@ export const UsageWindow = z.object({
   statusAt: Timestamp.optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindow>;
-/** IDX-78: the last usage Claude reported for an account (persisted; never polled). */
+/** IDX-747: the last attempt to read an account's usage (event, poll or Re-check). `reportedAt` = when the figures were measured; a failure keeps the old figures. */
+export const UsageCheck = z.object({
+  /** When this attempt finished (epoch ms): "Checked N min ago". */
+  at: Timestamp,
+  source: z.enum(USAGE_SAMPLES.sources),
+  basis: z.enum(USAGE_SAMPLES.basis),
+  ok: z.boolean(),
+  /** A failed attempt: the kind (a `USAGE_SAMPLES.copy.failure` key) and the plain words. Never a stack or a path. */
+  failure: z.object({ kind: z.string().max(40), message: z.string().max(300) }).optional(),
+  /** When the next automatic reading is due, when the poll is on (epoch ms). */
+  nextAt: Timestamp.optional(),
+});
+export type UsageCheck = z.infer<typeof UsageCheck>;
+/** IDX-78: the last usage Claude reported for an account (persisted). IDX-747: `check` says how and when it was last read. */
 export const AccountUsage = z.object({
   accountId: Id,
   /** The window the latest event was about. */
@@ -292,9 +305,25 @@ export const AccountUsage = z.object({
     isUsingOverage: z.boolean().optional(),
     at: Timestamp,
   }).optional(),
+  /** IDX-747: absent on figures stored before readings were tracked. */
+  check: UsageCheck.optional(),
   updatedAt: Timestamp,
 });
 export type AccountUsage = z.infer<typeof AccountUsage>;
+/** IDX-747: one stored reading of one window. `percent` is absent when the report did not carry one (never 0 for unknown). */
+export const UsageSample = z.object({
+  accountId: Id,
+  windowId: z.string().max(60),
+  percent: z.number().min(0).max(1000).optional(),
+  resetsAt: Timestamp.optional(),
+  source: z.enum(USAGE_SAMPLES.sources),
+  basis: z.enum(USAGE_SAMPLES.basis),
+  measuredAt: Timestamp,
+});
+export type UsageSample = z.infer<typeof UsageSample>;
+/** IDX-747: what Re-check did for one account. */
+export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check: UsageCheck, usage: AccountUsage.optional() });
+export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
 export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']);
@@ -802,6 +831,12 @@ export const AppWindow = z.object({
   projectIds: z.array(Id),
   activeProjectId: Id.nullable(),
   layout: PanelLayout,
+  /**
+   * IDX-731 / IDX-576: set on a live echo of a save (the push number and the renderer change it includes).
+   * Absent on a row read back from disk. A renderer drops an echo whose numbers are older than a change it already sent.
+   */
+  seq: z.number().optional(),
+  rev: z.number().optional(),
 });
 export type AppWindow = z.infer<typeof AppWindow>;
 

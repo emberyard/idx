@@ -1,6 +1,7 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
-import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -22,6 +23,8 @@ import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
+import type { UsageSamples } from './usage/usage-samples.js';
+import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { TimeLedger } from './time/time-ledger.js';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
@@ -59,6 +62,9 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
+  usageSamples?: UsageSamples | undefined;
+  usageMonitor?: UsageMonitor | undefined;
   /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -147,7 +153,9 @@ export function registerCoreHandlers(
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
-  server.handle('usage.reset', () => ({ deleted: s.usage?.reset() ?? 0 }));
+  server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
+  server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
+  server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
   server.handle('time.status', () => s.time?.status() ?? { enabled: false, rows: 0, since: null, idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 });
   server.handle('time.summary', (p) => {
@@ -174,6 +182,17 @@ export function registerCoreHandlers(
 
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
+  // IDX-746: the handshake. The client's own version and features are read for validation only; the answer is what this Mac has.
+  server.handle('host.hello', () => ({
+    hostVersion: info.version,
+    protocol: { ...PHONE_COMPAT.protocol },
+    features: PHONE_COMPAT.features.map((f) => f.id),
+    methods: [...PHONE_REMOTE.methods],
+    events: [...PHONE_REMOTE.events],
+    deprecated: [],
+    phoneMin: PHONE_COMPAT.phoneMin,
+    phoneLatest: PHONE_COMPAT.phoneLatest,
+  }));
   // IDX-701: which machine this is (the `host` of `{ host, path }`).
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());

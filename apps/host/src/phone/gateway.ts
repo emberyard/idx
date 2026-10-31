@@ -6,12 +6,14 @@ import type { Duplex } from 'node:stream';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
+import { PHONE_COMPAT, isVersionString } from '@idx/protocol/config-compat';
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeRequest } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult } from './guard.js';
 import { notBuiltPage, pairPage } from './pair-page.js';
 import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
+import { HOST_VERSION } from '../version.js';
 
 export type Via = 'tailscale' | 'lan';
 
@@ -25,6 +27,8 @@ export interface GatewayDeps {
   /** `caller` = the paired phone making the call and its checked page Origin (device-scoped methods act on that phone only). */
   guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined }) => Promise<GuardResult>;
   now: () => number;
+  /** IDX-746: this Mac's version for `/api/info` and the pairing reply (tests set it; default = the host package). */
+  hostVersion?: string | undefined;
   log: Log;
   /** A phone paired, connected or left (or pairing locked). */
   onChange: () => void;
@@ -203,6 +207,14 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     deps.store.touch(device.id, t, via);
   };
 
+  const hostVersion = (): string => deps.hostVersion ?? HOST_VERSION;
+  /** IDX-746: what this Mac is, for the phone's probe and the pairing reply. Versions and ids only. */
+  const capabilities = (): Record<string, unknown> => ({
+    hostVersion: hostVersion(),
+    protocol: { ...PHONE_COMPAT.protocol },
+    features: PHONE_COMPAT.features.map((f) => f.id),
+  });
+
   const servePair = (req: IncomingMessage, res: ServerResponse, status: number): void => {
     const nonce = randomBytes(PHONE_REMOTE.nonceBytes).toString('base64');
     securityHeaders(res, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
@@ -220,6 +232,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     // IDX-674 P1: the native app pairs without a browser Origin and gets its token in the reply body (kept in the Keychain).
     const native = body.client === PHONE_REMOTE.native.pairClient;
     if (!originOk(req, allowed(), native)) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
+    // IDX-746: the phone's own version rides along (an older Mac ignores it). Only a plain version string is believed, and only logged.
+    const appVersion = isVersionString(body.appVersion) ? body.appVersion : null;
     const code = typeof body.code === 'string' ? body.code : '';
     const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
     const result = deps.pairing.consume(code, clientAddress(req));
@@ -232,9 +246,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req), true);
     if (native) {
-      deps.log(`phone paired (${added.device.id}, native app)`);
+      deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
-      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...capabilities() }), 'application/json');
     }
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${PHONE_REMOTE.cookieName}=${added.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${PHONE_REMOTE.cookieMaxAgeSec}${secure}`);
@@ -278,6 +292,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, S.methodNotAllowed, '');
+    // IDX-746: the probe works without a paired device (the Host check above still applies): the phone asks before it sends a code.
+    if (pathname === PHONE_COMPAT.infoPath) {
+      securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
+      return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin } }), 'application/json');
+    }
     // The Home Screen icon and manifest hold no data, and browsers fetch them without cookies (iOS when adding to the Home Screen).
     if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
     const device = deviceOf(req);

@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -195,9 +195,36 @@ export const FilesWatchState = z.object({
 export type FilesWatchState = z.infer<typeof FilesWatchState>;
 export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
+const ProtocolRange = z.object({ current: z.number().int(), min: z.number().int() });
+const HostHelloParams = z.object({
+  client: z.enum(['native', 'web']),
+  appVersion: z.string().max(32).optional(),
+  build: z.string().max(32).optional(),
+  protocol: ProtocolRange,
+  features: z.array(z.string().max(64)).max(200).default([]),
+});
+const HostHelloResult = z.object({
+  hostVersion: z.string(),
+  protocol: ProtocolRange,
+  /** Feature ids this Mac has (`PHONE_COMPAT.features`); an id this build does not know is simply ignored. */
+  features: z.array(z.string()),
+  methods: z.array(z.string()),
+  events: z.array(z.string()),
+  /** Renamed or retired names still answered, with the release they go away after. */
+  deprecated: z.array(z.object({ name: z.string(), removeAfter: z.string().optional() })).default([]),
+  phoneMin: z.string().nullable().default(null),
+  phoneLatest: z.string().nullable().default(null),
+});
+
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
+  /**
+   * IDX-746: the version and capability handshake, both ways. The client says who it is (`client`, `appVersion`, `protocol`, `features`);
+   * the Mac answers with what it is and what a phone may use. Every field the Mac adds later is optional here, so an older client keeps
+   * parsing the answer. A Mac before 0.1.60 refuses this call (not in its phone list): the phone then falls back to `host.version`.
+   */
+  'host.hello': { params: HostHelloParams, result: HostHelloResult },
   /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
   'host.info': { params: Empty, result: HostInfo },
   'profile.list': { params: Empty, result: z.array(Profile) },
@@ -682,6 +709,9 @@ export const methods = {
       projectIds: z.array(Id).optional(),
       activeProjectId: Id.nullable().optional(),
       layout: PanelLayout.optional(),
+      /** IDX-576: the push number and renderer change this save already includes. Echoed on `window.changed`; not stored. */
+      seq: z.number().optional(),
+      rev: z.number().optional(),
     }),
     result: AppWindow,
   },
@@ -778,6 +808,10 @@ export const methods = {
   /** IDX-496: delete every ledger row. */
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
+  /** IDX-747: read plan usage again now, for one account or all (omit `accountId`). Returns one row per account asked; a failure keeps the old figures. */
+  'usage.recheck': { params: z.object({ accountId: Id.optional() }), result: z.array(UsageRecheckRow) },
+  /** IDX-747: stored readings, oldest first (history for pace and trends). */
+  'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },

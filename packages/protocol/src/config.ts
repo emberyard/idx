@@ -833,6 +833,8 @@ export const PHONE_REMOTE = {
       pairing: 'Pairing…',
       /** A Mac whose IDX predates the native app refuses its pairing request outright. */
       pairOutdated: 'Couldn\'t pair. Update IDX on your Mac, then try again.',
+      /** IDX-746: the Mac is newer than this app can talk to. */
+      pairAppOutdated: 'Couldn\'t pair. Update this app, then try again.',
       keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
       cancel: 'Cancel',
       inbox: 'Inbox',
@@ -851,7 +853,7 @@ export const PHONE_REMOTE = {
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       pairErrorTitle: {
         wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
-        outdated: 'Update IDX on your Mac', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+        outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
       },
       loading: 'Loading your chats…',
       emptyTitle: 'No chats yet',
@@ -877,7 +879,7 @@ export const PHONE_REMOTE = {
   wsCloseHostGone: 1011,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
-    'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
+    'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
@@ -888,6 +890,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // IDX-746: read-only, so the phone can tell whether the Mac turned the v2 shell on (Settings ▸ Labs ▸ Phone app v2). `labs.set` stays Mac-only.
+    'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -7824,6 +7828,54 @@ export const OBSERVABILITY = {
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
 /**
+ * IDX-747 P1: usage readings. Every report of an account's plan windows is kept as `usage_samples` rows (source + time + measured/estimated),
+ * and "Re-check" asks the provider again. Tags: `measured` = the provider said it; `estimated` = IDX worked it out (nothing writes it yet).
+ * Sources: `chat-event` = Claude's own rate_limit_event inside an IDX chat; `sdk-usage` = the Agent SDK's experimental usage call
+ * (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, SDK 0.3.302; unstable by the SDK's own words, so any failure is a plain "Could not check").
+ */
+export const USAGE_SAMPLES = {
+  sources: ['chat-event', 'sdk-usage'] as const,
+  basis: ['measured', 'estimated'] as const,
+  /** Poll while IDX is open, per account, one account at a time (plan: 5 minutes). */
+  pollMs: 5 * 60 * 1000,
+  /** The poll wakes this often and reads only the accounts that are due. */
+  tickMs: 30 * 1000,
+  /** First automatic reading after the host starts. */
+  firstReadDelayMs: 20 * 1000,
+  /** After a rate-limited or failed reading the wait doubles, up to this. */
+  backoffMaxMs: 60 * 60 * 1000,
+  backoffFactor: 2,
+  /** An account whose plan has no windows to read (API key) is asked again this rarely. */
+  notAvailableRetryMs: 60 * 60 * 1000,
+  /** Re-check pressed twice within this reads once. */
+  recheckGapMs: 10 * 1000,
+  /** One reading may take this long (the CLI starts, answers, and is closed). */
+  readTimeoutMs: 30 * 1000,
+  /** An identical figure for the same window is stored once per this long. */
+  dedupeMs: 60 * 1000,
+  /** Samples older than this are pruned. */
+  keepDays: 90,
+  listMax: 2000,
+  /** A failed reading's message is cut to this long in the log. */
+  logMax: 200,
+  /** Labs row id: the 5-minute poll is automatic, so it is a switch (Re-check by hand always works). */
+  labId: 'usage.readings',
+  copy: {
+    /** `reason` kinds a failed check carries, with the plain words shown to the person. */
+    failure: {
+      not_available: 'This account has no plan limits to read (it is billed per token or does not report them).',
+      rate_limited: 'Claude asked for a pause. IDX will try again later.',
+      timeout: 'Claude did not answer in time.',
+      no_reader: 'This Mac cannot read usage for this account right now.',
+      failed: 'Could not check. The last figures stay as they were.',
+    } as Readonly<Record<string, string>>,
+    checkedAgo: (minutes: number) => (minutes < 1 ? 'Checked just now' : minutes === 1 ? 'Checked 1 min ago' : `Checked ${minutes} min ago`),
+  },
+} as const;
+export type UsageSampleSource = (typeof USAGE_SAMPLES.sources)[number];
+export type UsageFailureKind = keyof typeof USAGE_SAMPLES.copy.failure;
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -9900,6 +9952,19 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+    {
+      id: 'phone.v2', name: 'Phone app v2',
+      what: 'Gives the iPhone app four tabs (Inbox, Projects, Search, Activity), an Inbox with Needs you, Running and Done, a risk chip on each approval and swipe to allow a low or medium risk request. Off keeps the single Inbox screen.',
+      writes: 'Nothing on the Mac. A swipe to allow answers that chat\'s approval exactly as the Allow button in the chat does.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-747: starts a CLI process on its own every few minutes, so it is a Labs feature. Re-check by hand needs no switch.
+      id: 'usage.readings', name: 'Keep usage up to date',
+      what: 'While IDX is open, asks each Claude plan account for its current usage every 5 minutes (slower when Claude asks for a pause), so the figures are fresh between chats. Re-check always works by hand without this.',
+      writes: 'Only IDX\'s own usage history on this Mac. It starts Claude briefly with no prompt (no tokens) and reads the plan windows; it never signs in.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
     {
       id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
