@@ -25,7 +25,7 @@ export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects';
 export type ProjectsTab = 'projects' | 'noProject';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
-export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
+export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }

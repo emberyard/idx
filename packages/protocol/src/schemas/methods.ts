@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
+import { TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
@@ -678,6 +679,21 @@ export const methods = {
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
+  /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
+  'time.status': { params: Empty, result: TimeStatus },
+  /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */
+  'time.summary': { params: TimeSummaryParams, result: TimeSummary },
+  /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
+  'time.session': { params: z.object({ sessionId: Id }), result: TimeSessionTotals },
+  /** IDX-732: desktop main's presence sample: seconds since the last keyboard / pointer input, screen locked, Mac asleep, an IDX window in front. */
+  'time.presence': {
+    params: z.object({ idleMs: z.number().int().nonnegative().max(365 * 86_400_000), locked: z.boolean(), asleep: z.boolean(), appFocused: z.boolean().optional() }),
+    result: Ok,
+  },
+  /** IDX-732: delete every time span (recording stays as the switch has it). */
+  'time.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
+  /** IDX-732: every span as JSON or CSV in the Downloads folder. */
+  'time.export': { params: z.object({ format: z.enum(['json', 'csv']) }), result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-157: the CLI processes IDX runs now, with memory and idle time (Settings ▸ Diagnostics ▸ Running now). */
   'processes.list': { params: Empty, result: RunningProcesses },
   /** IDX-157: stop one chat's CLI now (Diagnostics "Stop"); the conversation is kept and the next message resumes it. */

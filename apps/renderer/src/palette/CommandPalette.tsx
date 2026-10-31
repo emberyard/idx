@@ -8,7 +8,7 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { agentOfSession } from '../ui/CliMark';
@@ -193,6 +193,8 @@ export function CommandPalette() {
       ...chatItems,
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 732: the time ledger's view.
+      cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),

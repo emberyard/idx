@@ -4,6 +4,8 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
+import type { TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
+export type { TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { ProjectCardsResult } from '@idx/protocol/schemas';
@@ -246,6 +248,12 @@ export interface RpcMap {
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };
+  /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
+  'time.status': { params: Empty; result: TimeStatus };
+  'time.summary': { params: { from: number; to: number }; result: TimeSummary };
+  'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
+  'time.reset': { params: Empty; result: { deleted: number } };
+  'time.export': { params: { format: 'json' | 'csv' }; result: { path: string; rows: number } };
   /** ticket 62: stop one running task (subagent, background shell, monitor). */
   /** ticket 200: send a running foreground task (or every one) to the background. */
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };

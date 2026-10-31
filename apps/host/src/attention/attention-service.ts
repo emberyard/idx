@@ -102,7 +102,11 @@ export class AttentionService {
     this.changed();
   }
 
+  /** IDX-732: told before a dismiss removes the item (the time ledger records the wait as dismissed). */
+  onDismiss: ((sessionId: string) => void) | null = null;
+
   dismiss(sessionId: string): void {
+    try { this.onDismiss?.(sessionId); } catch { /* a listener never blocks a dismiss */ }
     this.remove(sessionId);
   }
 

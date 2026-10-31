@@ -76,6 +76,7 @@ export const ROWS = [
   // ---- desktop main, leaf folders ----
   { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock'], globs: ['apps/desktop/src/main/menu/**'] },
   { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/desktop/src/main/attention/**'] },
+  { id: 'time-ledger', suites: ['time', 'layout'], note: 'IDX-732 time ledger: spans, presence from main, the Where did my time go view', globs: ['apps/host/src/time/**', 'apps/desktop/src/main/power/presence*', 'apps/renderer/src/settings/TimeView*', 'packages/protocol/src/time-ledger.ts', 'packages/protocol/src/config-time-ledger.ts', 'scripts/live/time-check.mjs'] },
   { id: 'keep-awake', suites: ['keepawake'], note: 'IDX-699 keep the Mac awake while work runs: host count, main blocker, top-bar note', globs: ['apps/desktop/src/main/power/keep-awake*', 'apps/host/src/power/**', 'apps/renderer/src/shell/KeepAwakeNote*', 'scripts/live/keep-awake-check.mjs'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
   { id: 'desktop-browser', suites: ['browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },

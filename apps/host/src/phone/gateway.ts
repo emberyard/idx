@@ -39,6 +39,8 @@ export interface GatewayDeps {
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
   /** IDX-624 S2: a phone stopped a chat (its own stop does not alert it as "Stopped"). */
   onStop?: ((sessionId: string) => void) | undefined;
+  /** IDX-732: a guarded phone call that names a chat (`id` / `sessionId`): the time ledger marks a wait clearing right after as answered from the phone. */
+  onSessionCall?: ((sessionId: string) => void) | undefined;
 }
 
 export interface Gateway {
@@ -329,6 +331,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
           if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
+        }
+        {
+          const a = g.params as { id?: unknown; sessionId?: unknown } | null;
+          const sid = typeof a?.sessionId === 'string' ? a.sessionId : method.startsWith('session.') && typeof a?.id === 'string' ? a.id : null;
+          if (sid) { try { deps.onSessionCall?.(sid); } catch { /* never blocks the call */ } }
         }
         if (method === 'session.interrupt') {
           const a = g.params as { id?: unknown };
