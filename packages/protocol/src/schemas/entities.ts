@@ -542,6 +542,8 @@ export const UsagePart = z.object({
    */
   cacheReadTokens: z.number().int().nonnegative().optional(),
   cacheWriteTokens: z.number().int().nonnegative().optional(),
+  /** IDX-626: how long the cache entry this turn wrote lasts, from the CLI's own `cache_creation` split (5m / 1h; the shorter when both were written). Absent = the turn wrote nothing or did not say. */
+  cacheTtl: z.enum(['5m', '1h']).optional(),
   /** IDX-496: thinking / reasoning tokens when the CLI reports them; counted in `outputTokens` or beside it per CLI (see the adapter docs). */
   reasoningTokens: z.number().int().nonnegative().optional(),
   /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */

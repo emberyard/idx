@@ -51,6 +51,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
+      'A usage strip at the bottom of the sidebar shows, for each account, how full its current usage window is, when it resets, and a small mark where you would be if you spread your use evenly over the window. Click it for every window of every account; a CLI that does not report usage says "Not reported". Settings > General > Usage strip moves it to the top bar or turns it off.',
+      'On a Claude chat, a quiet "cache warm ~12m" after each answer counts down how long Claude still has the chat saved (so the next message is faster and cheaper), then says "cache cold". It uses the saved-time Claude reports for that chat and stays hidden when it does not report one.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',

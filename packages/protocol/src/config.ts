@@ -8689,6 +8689,81 @@ const resetOnOff = (key: string) => (v: Readonly<Record<string, unknown>>): stri
 const resetNumber = (key: string, fallback: number) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'number' ? String(v[key]) : `Default (${fallback})`);
 const resetText = (key: string) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'string' && v[key] !== '' ? String(v[key]) : 'Default');
 const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v: Readonly<Record<string, unknown>>): string => labels[String(v[key])] ?? String(v[key]);
+/**
+ * IDX-626: the always-visible usage strip (each account's current window, its reset time and an "even pace" tick) and the
+ * prompt-cache countdown. Only what the CLI or the meters actually report is shown; unknown is "Not reported", never 0.
+ */
+export const USAGE_STRIP = {
+  /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
+  places: ['sidebar', 'topbar', 'off'] as const,
+  default: 'sidebar' as 'sidebar' | 'topbar' | 'off',
+  labels: { sidebar: 'Sidebar footer', topbar: 'Top bar', off: 'Off' } as Readonly<Record<'sidebar' | 'topbar' | 'off', string>>,
+  /**
+   * The length of a window, to place the "even pace" tick (how far through its window you are = where usage would stand if spread
+   * evenly). Claude names the window by id; the 5-hour window and the weekly ones are the lengths in their names. A window not listed
+   * here (extra usage, anything new) gets no tick: its length is not known.
+   */
+  windowMs: { five_hour: 5 * 60 * 60 * 1000, seven_day: 7 * 24 * 60 * 60 * 1000, seven_day_opus: 7 * 24 * 60 * 60 * 1000, seven_day_sonnet: 7 * 24 * 60 * 60 * 1000, seven_day_overage_included: 7 * 24 * 60 * 60 * 1000 } as Readonly<Record<string, number>>,
+  /** Percentage points ahead of the even pace before the popover says "ahead of even pace" (and behind, "under"). */
+  paceTolerancePoints: 5,
+  /** The strip shows this many windows per account (the fullest first); the popover lists all. */
+  stripWindowsPerAccount: 2,
+  /** The strip itself shows this many accounts; the popover lists all. */
+  stripAccounts: 3,
+  /** Re-draw interval for the clock-driven parts. */
+  tickMs: 30 * 1000,
+  copy: {
+    settingLabel: 'Usage strip',
+    settingHelp: 'Each account’s current usage window, when it resets and where an even pace would be. Only what the CLI reports.',
+    place: 'Show the usage strip in',
+    reset: 'Reset',
+    title: 'Usage',
+    notReported: 'Not reported',
+    notReportedBy: (cli: string) => `Not reported by ${cli}`,
+    nothingYet: 'Usage not reported yet',
+    nothingYetHelp: 'Claude reports plan usage while it works. Send a message and it appears here.',
+    pace: 'Even pace',
+    paceTick: (pct: number) => `Even pace: ${pct}% of the window has passed`,
+    ahead: (points: number) => `${points} points ahead of an even pace`,
+    behind: (points: number) => `${points} points under an even pace`,
+    onPace: 'On an even pace',
+    noPace: 'Window length not known, so no even-pace mark',
+    used: (pct: number) => `${pct}% used`,
+    resets: 'Resets',
+    asOf: (time: string) => `As last reported at ${time}`,
+    asOfNote: 'Reported by the CLI while it works, so this is not live.',
+    stripAria: (label: string, text: string) => `${label}: ${text}`,
+    popoverTitle: 'Usage by account',
+  },
+} as const;
+
+/**
+ * IDX-626: the prompt-cache countdown ("cache warm ~12m" / "cache cold") after a turn of a Claude chat.
+ * Anthropic's prompt-caching docs (https://platform.claude.com/docs/en/build-with-claude/prompt-caching, read 31 Oct 2026): the cache
+ * lives 5 minutes by default, 1 hour when the request asks for it; "the cache is refreshed for no additional cost each time the cached
+ * content is used"; the lifetime is measured from the start of the request that writes or reads it; the response `usage` carries
+ * `cache_read_input_tokens`, `cache_creation_input_tokens` and a per-lifetime split `cache_creation.ephemeral_5m_input_tokens` /
+ * `ephemeral_1h_input_tokens`. The lifetime is therefore NEVER assumed: it is read from that split on the chat's own turns, and with
+ * no split the countdown is left out.
+ */
+export const CACHE_WARM = {
+  docsUrl: 'https://platform.claude.com/docs/en/build-with-claude/prompt-caching',
+  docsReadOn: '2026-10-31',
+  ttlMs: { '5m': 5 * 60 * 1000, '1h': 60 * 60 * 1000 } as Readonly<Record<'5m' | '1h', number>>,
+  ttlNames: { '5m': '5 minutes', '1h': '1 hour' } as Readonly<Record<'5m' | '1h', string>>,
+  /** How many of a chat's newest usage reports are searched for the lifetime split (a turn that only read the cache has none). */
+  lookback: 8,
+  /** The countdown shows at least this many whole minutes; under it, "under a minute". */
+  tickMs: 15 * 1000,
+  copy: {
+    warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
+    cold: 'cache cold',
+    title: 'Prompt cache',
+    warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last turn.`,
+    coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,
+  },
+} as const;
+
 export const SETTINGS_RESET = {
   /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
   sections: {
@@ -8719,6 +8794,7 @@ export const SETTINGS_RESET = {
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
+      { keys: ['usageStrip'], label: USAGE_STRIP.copy.settingLabel, show: resetLabel('usageStrip', USAGE_STRIP.labels) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
       { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },

@@ -23,6 +23,15 @@ export function classify(
 
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
+/** IDX-626: the lifetime of the cache entry a result wrote, from `usage.cache_creation` (`ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`). Both written = the shorter; neither (or no split) = undefined. */
+export function cacheTtlOf(split: unknown): '5m' | '1h' | undefined {
+  if (!split || typeof split !== 'object') return undefined;
+  const c = split as Record<string, unknown>;
+  const m5 = typeof c['ephemeral_5m_input_tokens'] === 'number' ? c['ephemeral_5m_input_tokens'] : 0;
+  const h1 = typeof c['ephemeral_1h_input_tokens'] === 'number' ? c['ephemeral_1h_input_tokens'] : 0;
+  return m5 > 0 ? '5m' : h1 > 0 ? '1h' : undefined;
+}
+
 export class TurnTracker {
   #uses = new Map<string, { name: string; input: unknown }>();
   #changes: FileChange[] = [];
@@ -136,6 +145,7 @@ export class TurnTracker {
       // IDX-496: the cache parts, reported apart so a cost can be re-priced later (absent = the result did not carry the key).
       ...(typeof u['cache_read_input_tokens'] === 'number' ? { cacheReadTokens: n(u['cache_read_input_tokens']) } : {}),
       ...(typeof u['cache_creation_input_tokens'] === 'number' ? { cacheWriteTokens: n(u['cache_creation_input_tokens']) } : {}),
+      ...(cacheTtlOf(u['cache_creation']) ? { cacheTtl: cacheTtlOf(u['cache_creation'])! } : {}),
       ...(u['speed'] === 'fast' ? { fastMode: true } : {}),
       ...(typeof (u['output_tokens_details'] as { thinking_tokens?: unknown } | undefined)?.thinking_tokens === 'number' ? { reasoningTokens: n((u['output_tokens_details'] as { thinking_tokens?: unknown }).thinking_tokens) } : {}),
       durationMs: Math.max(0, Math.round(durationMs)),
