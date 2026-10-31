@@ -46,6 +46,7 @@ import { issueProviderToken, readProviderToken } from './secrets/provider-token'
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { mayQuit } from './quit-guard';
 import { wireSleepWake } from './power/sleep-wake';
+import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
@@ -245,6 +246,25 @@ async function main(): Promise<void> {
   host.onKeepAwake((w) => keepAwake.update(w));
   host.onDisconnected(() => keepAwake.hostGone());
   host.onConnected(() => { void host.keepAwakeNow().then((w) => { if (w) keepAwake.update(w); }, () => { /* the event follows */ }); });
+  // IDX-732: idle time, screen lock, sleep and app focus for the time ledger (only what main can read; no app names, no titles).
+  const presence = new PresenceReporter({
+    power: powerMonitor,
+    appFocused: () => BrowserWindow.getFocusedWindow() !== null,
+    send: (p) => host.timePresence(p).catch(() => undefined), // no host yet or a restart: the next sample (15 s) or the reconnect report carries it
+    log: createLogger('presence'),
+  });
+  presence.start();
+  host.onConnected(() => { presence.report(); });
+  app.on('browser-window-focus', () => { presence.report(); });
+  app.on('browser-window-blur', () => { presence.report(); });
+  app.on('will-quit', () => { presence.stop(); });
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_POWER_HOOK] === '1') {
+    (globalThis as { __idxPresence?: unknown }).__idxPresence = {
+      sample: () => presence.sample(),
+      override: (o: Parameters<PresenceReporter['setOverride']>[0]) => { presence.setOverride(o); return presence.sample(); },
+      emit: (e: 'lock-screen' | 'unlock-screen' | 'suspend' | 'resume') => { powerMonitor.emit(e); return presence.sample(); },
+    };
+  }
   powerMonitor.on('on-ac', () => keepAwake.powerSourceChanged());
   powerMonitor.on('on-battery', () => keepAwake.powerSourceChanged());
   app.on('will-quit', () => { keepAwake.dispose(); });

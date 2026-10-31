@@ -44,10 +44,10 @@ describe('Labs (IDX-708)', () => {
     expect(renderReleaseNotes(plain)).not.toContain('Switch:');
   });
 
-  it('the rollback schema table is frozen at 0.1.55 and every entry is a real version from the minimum target', () => {
+  it('the rollback schema table starts at the minimum target and covers 0.1.56 (IDX-733: it shipped before the host recorded its own schema)', () => {
     const versions = Object.keys(ROLLBACK.knownSchemas);
     expect(versions[0]).toBe(ROLLBACK.minTarget);
-    expect(versions.at(-1)).toBe('0.1.55');
+    expect(ROLLBACK.knownSchemas['0.1.56']).toBe(30);
     expect(Object.values(ROLLBACK.knownSchemas).every((n) => Number.isInteger(n) && n > 0)).toBe(true);
   });
 });
