@@ -10,10 +10,11 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE } from '#config';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
 import { isSimpler, labs } from '../store/labs';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { openCompare } from '../compare/CompareDialog';
+import { openLessons } from '../lessons/lessonsUi';
 import { usePrefs } from '../theme/prefs';
 import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -206,6 +207,8 @@ export function CommandPalette() {
       ...chatItems,
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
+      ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
       // ticket 747: the Usage page (Labs `usage.page`).

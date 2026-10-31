@@ -719,4 +719,25 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX compare_lanes_session ON compare_lanes(session_id);
   `,
+  // v41 (IDX-522): the lessons ledger. One row per lesson; never deleted (status active / disputed / superseded / false). `evidence` is a JSON
+  // array of {kind,label,ref}. `by_id` = the newer lesson that disputes or replaces this one. Additive: one new table, no foreign keys (a
+  // chat or project that is gone leaves the lesson readable). An older build ignores the table. Renumbered from v39 so it stays after compare tables.
+  `
+  CREATE TABLE lessons (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    symptom TEXT NOT NULL,
+    fix TEXT NOT NULL,
+    project_id TEXT,
+    cli TEXT,
+    status TEXT NOT NULL CHECK (status IN ('active','disputed','superseded','false')),
+    evidence TEXT NOT NULL DEFAULT '[]',
+    session_id TEXT,
+    by_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX lessons_project ON lessons(project_id, created_at);
+  CREATE INDEX lessons_status ON lessons(status, created_at);
+  `,
 ];
