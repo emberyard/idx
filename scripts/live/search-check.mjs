@@ -124,6 +124,21 @@ try {
   const gone = await until('highlight ends', () => C.eval(`!document.querySelector('[data-revealed]')`), 6000).catch(() => false);
   check('open: the highlight fades after a moment', gone === true);
 
+  // Narrow windows: the result rows (tag, hint, highlighted snippet) stay inside the palette and the window, nothing spills sideways.
+  for (const [w, h] of [[720, 500], [900, 520]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+    await sleep(700);
+    await openPalette('certificate');
+    await until('message rows narrow', async () => (await messageRows()).length >= 3, 8000).catch(() => null);
+    const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); const dr = d.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')];
+      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => /ago/.test(r.innerText)) }; })()`);
+    check(`narrow ${w}x${h}: three rows, inside the window, no sideways spill, the age still shows`, m.rows === 3 && m.dialogInside && m.spill === 0 && m.ageShown, m);
+    await C.shot(join(OUT, `palette-results-${w}.png`));
+    await C.eval('window.__idxTest.actions.setPaletteOpen(false)');
+  }
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+
   // 4K picture of the results
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
   await sleep(900);
