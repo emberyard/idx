@@ -52,6 +52,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
       'Releases are now cut by one script, so a version bump can no longer miss a file.',
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
+      'A permanent fault test runs on every change: damaged or older databases, rows the app cannot read, and CLIs that print garbage, hang, die mid-answer or send huge lines. Your messages are kept in every case.',
     ],
     fixed: [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
