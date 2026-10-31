@@ -439,6 +439,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
+    // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
+    sessions.searchIndex().startBackfill();
   } catch (err) {
     await subsystemE.dispose();
     await server.close();
@@ -505,6 +507,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       await server.close();
       releaseLock(paths.lockfile);
       await backups.stop();
+      sessions.searchIndex().stop();
       db.close();
       recordCleanState(paths.root, migrations.length, now());
     },

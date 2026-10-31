@@ -147,7 +147,7 @@ describe('registerCoreHandlers', () => {
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     env.deps.db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m1', s.id, 'assistant', JSON.stringify([{ type: 'text', text: 'Use exponential backoff here' }]), 5);
     expect(await call('session.search', { query: 'BACKOFF' })).toEqual([
-      { sessionId: s.id, projectId: env.projectId, messageId: 'm1', role: 'assistant', ts: 5, snippet: 'Use exponential backoff here', matchStart: 16, matchLength: 7 },
+      { sessionId: s.id, projectId: env.projectId, messageId: 'm1', role: 'assistant', ts: 5, snippet: 'Use exponential backoff here', matchStart: 16, matchLength: 7, matches: [[16, 7]], cli: 'claude' },
     ]);
     expect(await call('session.search', { query: 'nothing like it' })).toEqual([]);
   });
