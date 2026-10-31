@@ -2576,7 +2576,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Gk, Cu: which CLI a chat runs. Always in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'Bypass or Auto when a chat runs in a mode other than its project\u2019s.', default: true },
 ] as const;
@@ -2610,8 +2610,11 @@ export const SIDEBAR_LAYOUT = {
 export const CHAT_HISTORY = {
   /** The most places a window remembers; the oldest drop first. */
   max: 50,
-  /** Two-finger horizontal swipe on the chat area: total sideways distance (px) that counts as a swipe, and how much up/down it may drift. */
-  swipe: { minDeltaX: 140, maxDriftRatio: 0.6, settleMs: 450 },
+  /**
+   * Two-finger horizontal swipe on the chat area: total sideways distance (px) that counts as a swipe, and how much up/down it may drift.
+   * IDX-715: up/down travel (px) that, while ahead of the sideways travel, marks the gesture as a scroll for good (no Back from it).
+   */
+  swipe: { minDeltaX: 140, maxDriftRatio: 0.6, settleMs: 450, verticalLockPx: 30 },
   copy: {
     back: 'Back to the previous chat',
     forward: 'Forward to the next chat',
@@ -6390,12 +6393,36 @@ export const BILLED_MODEL_CONFIRM = {
  * only for a CLI other than the user's default, so a list of the default CLI looks as it did before.
  */
 /** IDX-609: marks never use I, l, 1, O or 0 (in the system font a capital I and a lower-case l look alike: 'Cl' read as 'CI'); a test pins it. */
+/**
+ * IDX-712: one `CliMark` everywhere a chat is named (sidebar rows, Needs you, approvals rail, Projects page, chat header and column
+ * headers, ⌘K chats, the chat browser, the phone app). Neutral monograms on purpose, not vendor logos (checked 31 Oct 2026 on each
+ * vendor's brand page): Anthropic's trademark guidelines need written permission for its logo, Google's Partner Marketing Hub needs an
+ * approval for a Gemini or Antigravity icon, and only xAI and Cursor publish logos for this; three letters and two logos would read as
+ * two systems, and Claude's brand orange sits in the amber band that means Needs you. Anthropic's Agent SDK branding rules also forbid
+ * labelling an SDK product "Claude Code", so a Claude chat is named "Claude" (the SDK's own allowed wording). The letters
+ * always carry the meaning (never colour alone); the optional colour (Settings ▸ Appearance ▸ CLI marks, off by default) only tints
+ * them with the `cli-*` tokens, which keep clear of amber, red and purple (packages/tokens).
+ */
 export const CLI_MARK = {
   marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
   names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
-  copy: { label: (name: string): string => `Runs on ${name}` },
+  /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
+  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  copy: {
+    label: (name: string): string => `Runs on ${name}`,
+    /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
+    tooltip: (product: string, model: string | null, account: string | null): string => [`Runs on ${product}`, model, account].filter(Boolean).join(' · '),
+    /** Settings ▸ Appearance. */
+    section: 'CLI marks',
+    colourLabel: 'Colour',
+    colourHelp: 'Two letters name the CLI a chat runs on (Cc Claude, Ge Gemini CLI, Ag Antigravity, Gk Grok Build, Cu Cursor CLI). Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
+    mono: 'Monochrome',
+    colour: 'Colour',
+  },
   /** The CLI assumed as the default when Settings names no default account. */
   fallbackDefault: 'claude' as AgentChoice,
+  /** IDX-712: the chat header drops its mark below this row width (the title keeps its room; the composer's CLI chip still names it). */
+  headerHideBelow: 420,
 } as const;
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {

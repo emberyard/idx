@@ -232,10 +232,14 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-fast] [role=radio]')].find((e) => /^On/.test(e.innerText.trim()))?.click()`);
   check('202: Fast mode on is sent to the CLI', !!(await until('fast', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.fastMode === true), 8000).catch(() => null)));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); // close Chat settings
+  // IDX-715: wait for THIS turn's footer (one more footer than before the send), not any footer: under load `calm` can see the
+  // previous turn's idle before this one starts, and the first turn's footer (High effort, no Fast) used to be read instead.
+  const footers = () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title)`);
+  const footsBefore = (await footers()).length;
   await send(c, 'hello with options');
   await calm(c);
-  const foot = await until('footer', () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title).join(' | ')`), 8000).catch(() => '');
-  check('202: the finished turn says High effort and Fast', /High effort/.test(foot) && /Fast/.test(foot), foot);
+  const foot = await until('this turn\'s footer', async () => { const f = await footers(); return f.length > footsBefore ? f[f.length - 1] : null; }, 20000).catch(() => '');
+  check('202: the finished turn says High effort and Fast', /High effort/.test(foot) && /Fast/.test(foot), { foot, footsBefore, all: await footers() });
   // a new chat starts the CLI with the project default
   const d2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', chatOptions: { effort: 'low' } });
   await send(d2, 'x');

@@ -33,6 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
+      'Every chat now says which CLI it runs on in the same small mark everywhere: the chat header (always), the command bar, the chats list, Needs you and your phone. Hover it for the CLI, model and account. Settings > Appearance > CLI marks can tint each CLI its own colour; monochrome stays the default.',
       'Projects page: each project now says what it is (the README heading and first sentence, or a manifest description), its stack, git remote and branch, and whether it is Active, Quiet (14 days) or Dormant (90 days). A folder with uncommitted changes, unpushed commits or no remote is marked "Unsaved work". A Dormant folder with nothing unsaved gets a quiet "Suggest archive" that only hides it in the app. Hover a project in the sidebar for the same card.',
       'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
       'Each chat now carries a few facts read from it on your Mac, with no AI and no cost: its ticket, branch, the folders it changed, the CLI and model, any pull request seen, and a line such as "7 files · +210 −40 · PR #123". They show as small chips in the chat header and on the second line of the chat row (Settings > General > Sidebar). In ⌘K, type ticket: or label: and a word to list just the matching chats.',
@@ -44,6 +45,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
+    ],
+    fixed: [
+      'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
+      'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
   },
   {

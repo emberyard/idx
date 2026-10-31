@@ -13,9 +13,10 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
-import { Badge, Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
+import { CliMark } from '../ui/CliMark';
 import { chatSecondary, previewOf } from './chatLabel';
 import { ChatRowMenu, ProjectRowMenu } from './RowMenus';
 
@@ -175,8 +176,6 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
 
 interface ChatItem { id: string; projectId: string; session: Session | undefined; project: Project; title: string; lastAt: number; archived: boolean; pinned: boolean }
 
-const agentOf = (x: Session | undefined): string => (x?.kind === 'gemini' ? 'Gemini' : x?.kind === 'grok' ? 'Grok' : x?.kind === 'cursor' ? 'Cursor' : 'Claude');
-
 function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domId }: {
   domId: string; c: ChatItem; now: number; active: boolean; onOpen(mode: OpenMode): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;
 }) {
@@ -218,7 +217,8 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
         </span>
         {secondary ? <span className="min-w-0 truncate text-xs text-muted-foreground" data-chat-secondary>{secondary}</span> : null}
       </button>
-      <Badge>{agentOf(c.session)}</Badge>
+      {/* ticket 712: the one CLI mark (every chat names its CLI here; Antigravity is no longer called Gemini). */}
+      <CliMark session={c.session} always surface="panel" />
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button size="xs" variant="outline" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>

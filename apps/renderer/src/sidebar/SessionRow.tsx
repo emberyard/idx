@@ -1,4 +1,4 @@
-import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_STOP, CLI_MARK, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -14,7 +14,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
-import { agentOfSession, CliMark } from '../ui/CliMark';
+import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
@@ -98,7 +98,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const showCli = useItemShown('cliMark');
   const showMeta = useItemShown('rowMeta');
   const showMode = useItemShown('modeBadge');
-  const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? CLI_MARK.copy.label(CLI_MARK.names[a]) : ''; });
+  const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? cliMarkLabel(a, session, s.profiles, s.models) : ''; });
   const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
@@ -206,7 +206,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode && showMode ? <ModeBadge info={mode} neutral /> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
-            {showCli ? <CliMark session={session} always={aboutOn && !slim} className="border-sidebar-border text-sidebar-subtle-foreground" /> : null}
+            {showCli ? <CliMark session={session} always={aboutOn && !slim} /> : null}
             {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             <span className="shrink-0"><Age at={activityAt(session)} now={now} /></span>
           </span>

@@ -39,6 +39,7 @@ export const COLOR_ROLES = [
   'syntax-parameter', 'syntax-punctuation',
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
+  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -93,6 +94,15 @@ const onWellLight = {
 export const PROJECT_ACCENT_HUES = [108, 134, 162, 198, 226, 262, 336] as const;
 const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCENT_HUES.map((h, i) => [`project-${i + 1}`, oklch(l, c, h)])) as Record<`project-${1 | 2 | 3 | 4 | 5 | 6 | 7}`, string>;
 
+/**
+ * IDX-712: the optional CLI mark colours (Settings ▸ Appearance ▸ CLI marks ▸ Colour; monochrome is the default). They only tint the
+ * two letters and the hairline of a mark, which already name the CLI, so colour is never the only cue. Same rules as the project
+ * accents: no purple (270–320), nothing in the red / amber band of error, warning and Needs you (Claude's own brand orange would sit
+ * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
+ */
+export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150 } as const;
+const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
+
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
   light: {
     /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. */
@@ -136,6 +146,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     ...onWellLight,
     backdrop: n(0.3, 0.02, 0.16),
     ...projectAccents(0.55, 0.13),
+    ...cliAccents(0.55, 0.13),
   },
   dark: {
     /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
@@ -172,6 +183,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),
     ...projectAccents(0.78, 0.15),
+    ...cliAccents(0.78, 0.15),
   },
 };
 
