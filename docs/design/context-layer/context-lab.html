@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context layer lab</title>
+<style>
+:root[data-theme="light"]{--bg:#e7ebf0;--surface:#fff;--card:#f3f5f8;--text:#14202b;--muted:#5c6b7c;--line:rgba(20,32,43,.12);--accent:#1d5c8a;--ink:#fff;--warn:#8a5a12;--bad:#8f2d2d;--ok:#1c6b45}
+:root[data-theme="dark"]{--bg:#12161c;--surface:#1b2129;--card:#242b35;--text:#e6ebf2;--muted:#9aabbd;--line:rgba(230,235,242,.12);--accent:#7eb6e2;--ink:#0c1218;--warn:#e0b15a;--bad:#f0a0a0;--ok:#7dcea8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.top h1{font-size:16px;margin:0;font-weight:650}
+.top p{margin:0;color:var(--muted);font-size:13px;flex:1;min-width:200px}
+.seg{display:inline-flex;background:var(--card);border-radius:9px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;padding:6px 10px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--ink)}
+.stage{padding:16px;display:flex;justify-content:center}
+.phone{width:min(390px,100%);background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;min-height:640px;display:flex;flex-direction:column}
+.wide .phone{width:min(880px,100%)}
+.bar{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.bar b{font-weight:650}
+.muted{color:var(--muted)}
+.body{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.bubble{background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}
+.row{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
+.row h2{margin:0 0 6px;font-size:13px;font-weight:650}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:4px 4px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.pill{display:inline-block;font-size:11px;padding:1px 6px;border-radius:99px;background:var(--card)}
+.pill.warn{color:var(--warn)} .pill.bad{color:var(--bad)} .pill.ok{color:var(--ok)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button.act{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer}
+button.act.primary{background:var(--accent);color:var(--ink);border-color:transparent}
+.note{font-size:12px;color:var(--muted)}
+.composer{margin-top:auto;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px;align-items:center}
+.composer .box{flex:1;background:var(--card);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--muted)}
+#sheet{position:sticky;bottom:0}
+</style>
+</head>
+<body data-theme="light">
+<header class="top">
+  <h1>Context layer</h1>
+  <p>Mock data. Three placements. Nothing here is wired to the app.</p>
+  <div class="seg" role="group" aria-label="Variant">
+    <button type="button" data-variant="a" aria-pressed="true">A Changes</button>
+    <button type="button" data-variant="b" aria-pressed="false">B Review</button>
+    <button type="button" data-variant="c" aria-pressed="false">C Layers</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
+    <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+  </div>
+  <div class="seg" role="group" aria-label="Width">
+    <button type="button" data-width="phone" aria-pressed="true">Phone</button>
+    <button type="button" data-width="wide" aria-pressed="false">Wide</button>
+  </div>
+</header>
+<div class="stage" id="stage">
+  <div class="phone" id="phone"></div>
+</div>
+<script>
+const phone = document.getElementById('phone');
+const views = {
+  a: () => `
+    <div class="bar"><b>Chat · Claude</b><span class="muted">Context window…</span></div>
+    <div class="body">
+      <div class="bubble">Last reply is in the transcript. The meter was not a new chip; this panel opened from the existing menu.</div>
+      <div class="row">
+        <h2>What fills it · 75.8k of 200k</h2>
+        <table>
+          <tr><th>Kind</th><th>Now</th><th>Since last turn</th></tr>
+          <tr><td>Messages</td><td>41.2k</td><td class="muted">+6.1k</td></tr>
+          <tr><td>Rule and memory files</td><td>8.4k</td><td>CLAUDE.md edited</td></tr>
+          <tr><td>MCP tools</td><td>11.0k</td><td class="muted">same</td></tr>
+          <tr><td>Skills</td><td>3.2k</td><td>one skill added</td></tr>
+        </table>
+        <p class="note">Grok would show only the total. Gemini, Cursor, and Codex say not reported.</p>
+      </div>
+      <div class="row">
+        <h2>Context compacted · 75.8k→13.3k</h2>
+        <p class="note">You ran /compact. Summary stored, not shown in the transcript. Review is variant B.</p>
+        <table>
+          <tr><th>Kept</th><td>Summary, 13.3k tokens (Claude session file)</td></tr>
+          <tr><th>Dropped</th><td>Unknown as a turn list. The summary is the only kept text we have.</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="composer"><div class="box">Message</div><button class="act primary" type="button">Send</button></div>`,
+  b: () => `
+    <div class="bar"><b>Review before send</b><span class="pill warn">1 conflict</span></div>
+    <div class="body">
+      <div class="row">
+        <h2>Compaction summary</h2>
+        <p>Goal: ship the context layer as docs. Files: docs/design/context-layer/plan.md. PR #551 is merged.</p>
+        <table>
+          <tr><th>Claim</th><th>Check</th></tr>
+          <tr><td>PR #551 is merged</td><td><span class="pill bad">Conflicts</span> Newer note: PR #551 is open</td></tr>
+          <tr><td>plan.md is the deliverable</td><td><span class="pill ok">Matches</span> file is in the repo</td></tr>
+          <tr><td>Codex reports a breakdown</td><td><span class="pill warn">Unknown</span> no capture</td></tr>
+        </table>
+        <p class="note">Claude already applied this summary. Approving saves your edit as a note for you and for the next hand-off. It does not rewrite the CLI.</p>
+        <div class="actions">
+          <button class="act primary" type="button">Approve note</button>
+          <button class="act" type="button">Edit</button>
+          <button class="act" type="button">Dismiss</button>
+        </div>
+      </div>
+      <div class="row">
+        <h2>Hand-off pack</h2>
+        <p class="note">Same flags, then the text goes back to the composer. Nothing is sent until Enter. Claude to Claude still uses Fork chat.</p>
+      </div>
+    </div>
+    <div class="composer" id="sheet"><div class="box">Send stays off until Approve or Dismiss</div></div>`,
+  c: () => `
+    <div class="bar"><b>Details · Layers</b><span class="muted">This project</span></div>
+    <div class="body">
+      <p class="note">Read-only. Newest dated evidence per item. Opened beside What the app knows. No badge on the chat row.</p>
+      <div class="row">
+        <table>
+          <tr><th>Item</th><th>Newest</th><th>Age</th><th></th></tr>
+          <tr><td>IDX-757</td><td>Hand-off note · 1 Nov</td><td>today</td><td><span class="pill ok">one source</span></td></tr>
+          <tr><td>IDX-520</td><td>Git PR #551 · open</td><td>this week</td><td><span class="pill bad">Jira says Done</span></td></tr>
+          <tr><td>CLAUDE.md</td><td>File mtime · 31 Oct</td><td>1 day</td><td><span class="pill warn">stale vs chat</span></td></tr>
+          <tr><td>Confluence</td><td>—</td><td>—</td><td><span class="pill">Not connected</span></td></tr>
+          <tr><td>Sync check</td><td>—</td><td>—</td><td><span class="pill">Not in this build</span></td></tr>
+        </table>
+      </div>
+      <div class="row">
+        <h2>IDX-520 conflict</h2>
+        <table>
+          <tr><th>Layer</th><th>Says</th><th>Date</th></tr>
+          <tr><td>Jira</td><td>Done</td><td>28 Oct</td></tr>
+          <tr><td>Git</td><td>PR #551 open</td><td>31 Oct</td></tr>
+          <tr><td>Memory file</td><td>Unknown until loaded</td><td>—</td></tr>
+        </table>
+        <p class="note">Newest evidence is the open PR. The view does not write to Jira.</p>
+      </div>
+    </div>`
+};
+function render(which){
+  phone.innerHTML = views[which]();
+}
+document.querySelectorAll('[data-variant]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-variant]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+    render(btn.dataset.variant);
+  });
+});
+document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.body.dataset.theme = btn.dataset.themeBtn;
+    document.querySelectorAll('[data-theme-btn]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+  });
+});
+document.querySelectorAll('[data-width]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.getElementById('stage').classList.toggle('wide', btn.dataset.width === 'wide');
+    document.querySelectorAll('[data-width]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+  });
+});
+render('a');
+</script>
+</body>
+</html>
