@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { Connection } from '@idx/phone-core';
+import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
+import type { Message, Permission, Session } from '@idx/protocol/schemas';
+import { ChatScreen } from '../src/screens/Chat';
+import { useApp } from '../src/store';
+
+const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const session = (over: Partial<Session> = {}): Session =>
+  ({ id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask', ...over } as unknown as Session);
+const m = (id: string, role: Message['role'], parts: Message['parts']): Message => ({ id, sessionId: 's', role, parts, ts: 1 } as Message);
+const perm = (id: string, level?: 'safe' | 'caution' | 'serious', over: Partial<Permission> = {}): Permission =>
+  ({ id, tool: 'Bash', input: { command: 'pnpm -r test' }, title: 'Run the test suite?', ...(level ? { risk: { level, reason: 'Reads files and runs tests.' } } : {}), ...over } as unknown as Permission);
+
+function fakeConn() {
+  const calls: Array<[string, unknown]> = [];
+  const conn = { call: jest.fn(async (method: string, params: unknown) => { calls.push([method, params]); if (method === 'safety.get') return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
+    return method === 'session.setMode' ? session({ permissionMode: (params as { mode: never }).mode }) : {}; }) } as unknown as Connection;
+  return { conn, calls };
+}
+const thread = [
+  m('1', 'user', [{ type: 'text', text: 'go' }]),
+  m('2', 'assistant', [{ type: 'text', text: 'Editing.' }, { type: 'tool_use', id: 'e', name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'old', new_string: 'new\nline' } }, { type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'pnpm test' } }]),
+  m('3', 'tool', [{ type: 'tool_result', id: 'b', output: 'fail 1', isError: true }]),
+];
+const setup = (pending: Permission[], labs: unknown, over: Partial<Session> = {}) => {
+  useApp.setState({ conn: 'online', hosts: [], sessions: { s: session(over) }, projects: [], attention: [], labs: labs as never,
+    chats: { s: { messages: thread, pending, streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+};
+const on = [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }];
+const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatScreen id="s" conn={conn} /></SafeAreaProvider>);
+
+describe('Phone chat v2 (IDX-746 P6)', () => {
+  // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
+  jest.setTimeout(30_000);
+  afterEach(() => { jest.useRealTimers(); });
+
+  it('Off (or unknown): the current screen, no cards, no chips, Allow / Deny as before', async () => {
+    setup([perm('p1', 'safe')], null);
+    await view(fakeConn().conn);
+    expect(screen.queryByTestId('chip-model')).toBeNull();
+    expect(screen.queryByTestId('diff')).toBeNull();
+    expect(screen.getByTestId('allow')).toBeTruthy();
+    expect(screen.getByTestId('deny')).toBeTruthy();
+  });
+
+  it('On: tool steps are cards; a tap opens a read-only diff or the output tail', async () => {
+    setup([], on);
+    await view(fakeConn().conn);
+    expect(screen.getAllByTestId('step')).toHaveLength(2);
+    await fireEvent.press(screen.getByTestId('tool-e'));
+    expect(screen.getAllByTestId('diff-add')).toHaveLength(2);
+    expect(screen.getAllByTestId('diff-del')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('tool-b'));
+    expect(screen.getByTestId('tool-output')).toHaveTextContent(/fail 1/);
+  });
+
+  it('low and medium risk: pinned above the box, one tap allows once, no always-allow', async () => {
+    setup([perm('p1', 'safe'), perm('p2', 'caution')], on);
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    expect(screen.getByTestId('pinned-approval')).toBeTruthy();
+    expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelLow);
+    expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
+    expect(screen.queryByText(/always/i)).toBeNull();
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });
+    expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]);
+  });
+
+  it('high risk: a tap or a short press never allows; a full hold does; Deny is one tap', async () => {
+    jest.useFakeTimers();
+    setup([perm('p1', 'serious')], on);
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    expect(screen.queryByTestId('allow')).toBeNull();
+    await fireEvent.press(screen.getByTestId('review-approval'));
+    expect(screen.getAllByTestId('risk-pill').at(-1)).toHaveTextContent(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.queryByTestId('allow')).toBeNull();
+    const hold = screen.getByTestId('allow-hold');
+    await fireEvent(hold, 'pressIn');
+    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.holdMs - 100); });
+    await fireEvent(hold, 'pressOut');
+    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.holdMs); });
+    expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
+    await fireEvent(hold, 'pressIn');
+    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.holdMs + 10); });
+    expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
+  });
+
+  it('high risk Deny answers at once', async () => {
+    setup([perm('p1', 'serious')], on);
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    await fireEvent.press(screen.getByTestId('review-approval'));
+    await act(async () => { await fireEvent.press(screen.getByTestId('deny')); });
+    expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]);
+  });
+
+  it('Limited to other projects reads Off', async () => {
+    setup([], [{ id: PHONE_CHAT_LAB_ID, state: 'limited', projects: ['other'] }]);
+    await view(fakeConn().conn);
+    expect(screen.queryByTestId('chip-model')).toBeNull();
+  });
+
+  it('model / mode sheet: model is read-only, mode switches, Bypass asks first, Stop and Continue', async () => {
+    setup([], on, { status: 'working' });
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    expect(screen.getByTestId('stop')).toBeTruthy();
+    expect(screen.queryByTestId('voice')).toBeNull();
+    await fireEvent.press(screen.getByTestId('chip-mode'));
+    expect(screen.getByTestId('sheet-model')).toHaveTextContent('opus');
+    expect(screen.queryByTestId('mode-auto')).toBeNull();
+    expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
+    await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
+    expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'plan' }]);
+    await fireEvent.press(screen.getByTestId('mode-bypass'));
+    expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
+    expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
+    await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
+    expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
+  });
+
+  it('voice is a disabled placeholder; Continue sends a message when idle', async () => {
+    setup([], on);
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    expect(screen.getByTestId('voice').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByTestId('chip-model'));
+    expect(screen.getByTestId('sheet-stop').props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => { await fireEvent.press(screen.getByTestId('sheet-continue')); });
+    expect(calls.at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.continueText } }]);
+  });
+});
