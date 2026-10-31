@@ -30,6 +30,8 @@
     "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
     "./config-bypass": { "@idx/source": "./src/config-bypass.ts", "types": "./dist/config-bypass.d.ts", "default": "./dist/config-bypass.js" },
     "./config-spend": { "@idx/source": "./src/config-spend.ts", "types": "./dist/config-spend.d.ts", "default": "./dist/config-spend.js" },
+    "./config-layered-defaults": { "@idx/source": "./src/config-layered-defaults.ts", "types": "./dist/config-layered-defaults.d.ts", "default": "./dist/config-layered-defaults.js" },
+    "./layered-defaults": { "@idx/source": "./src/layered-defaults.ts", "types": "./dist/layered-defaults.d.ts", "default": "./dist/layered-defaults.js" },
     "./config-correct-course": { "@idx/source": "./src/config-correct-course.ts", "types": "./dist/config-correct-course.d.ts", "default": "./dist/config-correct-course.js" },
     "./config-away": { "@idx/source": "./src/config-away.ts", "types": "./dist/config-away.d.ts", "default": "./dist/config-away.js" },
     "./bypass-policy": { "@idx/source": "./src/bypass-policy.ts", "types": "./dist/bypass-policy.d.ts", "default": "./dist/bypass-policy.js" },

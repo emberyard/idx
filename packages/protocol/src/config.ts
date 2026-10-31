@@ -10137,6 +10137,12 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      id: 'defaults.layered', name: 'Layered defaults',
+      what: 'Settings > Working rules shows every built-in instruction and template (working rules, the hand-off message, the rules header) with where its text comes from: built-in, yours, or one project. You can edit it for every project or for one, see what changed from the default, and reset it. Off keeps the built-in text for templates and instructions.',
+      writes: 'Only IDX\'s own settings on this Mac. Nothing is written into a project folder.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'usage.bar', name: 'Usage bar',
       what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
       writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',

@@ -1,5 +1,6 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
+import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
@@ -52,6 +53,7 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  layered?: LayeredDefaultsService | undefined;
   /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
   intel?: IntelService | undefined;
   secrets: SecretStore;
@@ -487,6 +489,11 @@ export function registerCoreHandlers(
     if (!s.rules) throw new Error('Working rules are not available');
     return s.rules.state(p.projectId);
   });
+  // IDX-509: layered defaults (project > user > remote > built-in).
+  const layered = (): LayeredDefaultsService => { if (!s.layered) throw new Error('Layered defaults are not available'); return s.layered; };
+  server.handle('defaults.get', (p) => layered().state(p.projectId));
+  server.handle('defaults.set', (p) => layered().set(p.projectId, p.id, p.text));
+  server.handle('defaults.texts', (p) => layered().texts(p.projectId));
   server.handle('rules.forChat', (p) => {
     if (!s.rules) throw new Error('Working rules are not available');
     const session = s.sessions.get(p.sessionId);

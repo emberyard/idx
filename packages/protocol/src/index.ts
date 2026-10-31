@@ -13,6 +13,8 @@ export * from './config-start-failure.js';
 export * from './config-approval-card.js';
 export * from './config-bypass.js';
 export * from './config-correct-course.js';
+export * from './config-layered-defaults.js';
+export * from './layered-defaults.js';
 export * from './command-steps.js';
 export * from './config-db-safety.js';
 export * from './config-project-cards.js';

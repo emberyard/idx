@@ -5,7 +5,7 @@ import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -755,6 +755,12 @@ export const methods = {
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
   /** IDX-547: the working rules as resolved for the user layer, or for a project (project > user > built-in). */
   'rules.get': { params: z.object({ projectId: Id.optional() }), result: WorkingRulesState },
+  /** IDX-509: layered defaults for the user layer or a project (project > user > remote > built-in), each item with its source layer. */
+  'defaults.get': { params: z.object({ projectId: Id.optional() }), result: LayeredDefaultsState },
+  /** IDX-509: set (text) or reset (null) one item in the user layer or a project's layer. */
+  'defaults.set': { params: z.object({ projectId: Id.optional(), id: z.string().max(100), text: z.string().max(8000).nullable() }), result: LayeredDefaultsState },
+  /** IDX-509: the resolved text per item id for consumers (hand-off template). Built-in text when the Labs switch is off. */
+  'defaults.texts': { params: z.object({ projectId: Id.optional() }), result: z.record(z.string(), z.string()) },
   /** IDX-547: what a chat got (system prompt or hidden first message) or will get; shown by "IDX rules: on (view)". */
   'rules.forChat': { params: z.object({ sessionId: Id }), result: ChatRules },
   /** Ticket 487: what writing context pointers into a project would do (nothing is written). */

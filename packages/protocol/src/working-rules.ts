@@ -24,6 +24,8 @@ export interface ResolveInput {
   enabled?: boolean | undefined;
   user?: RuleOverrides | undefined;
   project?: RuleOverrides | undefined;
+  /** IDX-509: the pack header in force (a layered-defaults text); absent = the built-in header. */
+  header?: string | undefined;
 }
 
 const usableText = (t: string | undefined): string | undefined => {
@@ -51,7 +53,7 @@ export function composePack(input: ResolveInput = {}): { text: string; ruleIds: 
   const on = resolveRules(input).filter((r) => r.on);
   if (on.length === 0) return { text: '', ruleIds: [] };
   const body = on.map((r) => `## ${r.title}\n${r.text}`).join('\n\n');
-  return { text: `${WORKING_RULES.packHeader}\n\n${body}`, ruleIds: on.map((r) => r.id) };
+  return { text: `${input.header ?? WORKING_RULES.packHeader}\n\n${body}`, ruleIds: on.map((r) => r.id) };
 }
 
 /** The shipped markdown default file: every built-in rule with its default state, rendered from the table. */
