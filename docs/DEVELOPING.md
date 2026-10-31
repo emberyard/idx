@@ -949,3 +949,32 @@ Words and numbers: `HEALTH` in `packages/protocol/src/config.ts`. Labs `diagnost
 ## Lessons ledger (IDX-522, Labs ▸ Lessons, ships Off)
 
 A local, CLI-independent ledger of issues, errors and fixes the person chose to keep. Table `lessons` (migration v41, additive, no foreign keys): title, symptom, fix, project, CLI, status (`active` / `disputed` / `superseded` / `false`), evidence (JSON list of message / file / link / commit / note), the chat it came from, `by_id` (the newer lesson that disputes or replaces it), dates. **Rows are never deleted**: there is no delete method; a wrong lesson is marked `false`, an outdated one `superseded`. Adding a lesson with `contradicts: [ids]` marks each of those that is `active` as `disputed` (pointing at the new one) in the same transaction; settled ones are left alone. Host `apps/host/src/lessons/lessons-service.ts`; RPC `lesson.search` (words must all appear in title, symptom or fix; filters project / CLI / status; active first), `lesson.add`, `lesson.update` (text only), `lesson.setStatus`; event `lessons.changed`. Every call checks Labs `lessons.ledger` at the moment it acts (Off = a Conflict with `LESSONS.copy.off`, data kept). **On demand only**: nothing is injected into a chat, no model is called, no search runs until the person opens ⌘K ▸ Lessons… or an agent calls `lesson.search`. There is no agent-facing IDX tool/MCP server today (`idx-mcp.json` only shares the user's own MCP servers), so the host RPC is the surface; exposing it to agents is a later ticket. Renderer: `lessons/Lessons.tsx` (list and save dialogs), "Save as lesson" under an answer (`AnswerActions`). Words and limits: `LESSONS` in config.ts. Not built yet: automatic contradiction detection (only an explicit `contradicts`), FTS ranking, evidence picker UI, phone access.
+
+## Report kit (IDX-508)
+
+One template for HTML reports (research, usage reviews, release readiness). A builder turns a JSON spec into ONE self-contained `.html` file. No app UI is touched and nothing runs at app start; it is a script.
+
+```bash
+node scripts/report-kit/build.mjs scripts/report-kit/examples/weekly-usage.json /tmp/weekly-usage.html
+```
+
+Two examples live in `scripts/report-kit/examples/` (made-up numbers; copy one as the start of a real report). Files: `build.mjs` (spec check, markup, CLI), `report.css`, `report.js` (inlined into the output), `validate.mjs` (HTML validity and external-reference checks). Same spec gives the same bytes: no clock is read, so put the date in `generated` / `footer`.
+
+**What every report has.** A sticky bar with one link per section (the current one is marked) and a Light / Balanced / Dark switcher (Balanced is the default; the choice is kept in the page's own `localStorage`, nothing else is stored). First section "Summary": the TL;DR list, then KPI tiles. Then your sections. Tables sort by clicking a column button (real `<button>`s, `aria-sort`, numbers sort by value). Charts are inline SVG (`bar`, `line`), each with a title, a text description and a "Chart data" table for screen readers. Phone width works down to 360 px (tables scroll sideways inside their own box, charts scale). Smooth scrolling and colour transitions apply only under `prefers-reduced-motion: no-preference`; nothing animates otherwise.
+
+**Spec shape.**
+
+| Field | Meaning |
+|---|---|
+| `title`, `subtitle?`, `lang?`, `footer?` / `generated?` | Page text. |
+| `tldr` | 1 or more short sentences. |
+| `kpis` | 1 to `REPORT_KIT.limits.kpis` (8): `label`, `value` (string), optional `trend` (`up` / `down` / `flat`, shown as words and a shape, never colour alone), `note`, `good` (`true` / `false` colours the note). |
+| `sections[]` | `title`, optional `id`, `blocks[]`. |
+| block `text` | `body`; a blank line starts a new paragraph. |
+| block `list` / `callout` | `items[]` / `body` and optional `title`. |
+| block `table` | `title`, `columns[]` (`key`, `label`, `type: "number"` for numeric), `rows[]` (objects; `null` or missing = empty cell, sorted first), **`source`** and **`confidence`** (`high`, `medium`, `low`). |
+| block `chart` | `title`, **`source`**, **`confidence`**, and either `kind: "bar"` with `points[]` (`label`, `value` of 0 or more) and optional `unit`, or `kind: "line"` with `labels[]` and up to 3 `series[]` (`name`, one number per label; series differ by line style as well as colour). |
+
+**Rules (standing).** Every table and chart names its source and says how sure it is: the builder refuses a spec without them. A number nobody measured is left out or written "Not reported", never 0. Spec text is escaped; a URL anywhere in a spec is refused (name the source in words), so the file never links, loads or fetches anything: no `<link>`, `<img>`, `@import`, `src=` or `http(s)://`. `buildChecked` runs `validateHtml` (skeleton, balanced tags, unique ids, in-page links resolve) and `externalReferences` on the output and throws on any finding. Colours are the report's own CSS variables per theme (the file cannot read `packages/tokens`); the three themes are the only place a colour is written. Words of the page itself (Summary, TL;DR, Source, confidence…) are the `REPORT_KIT` table at the top of `build.mjs`. A new block type = one `case` in `block()`, a check in `validateSpec`, a CSS rule, and a test.
+
+**Tests.** `packages/protocol/test/report-kit.test.ts` builds every example in `examples/` and checks: valid HTML, no external URL or load, TL;DR and tiles before the first section, nav link per section, Balanced default, tags on every table and chart, sortable buttons, phone and reduced-motion rules, deterministic output, escaping, and that bad specs and broken HTML are caught. A new example is picked up by the test automatically. Not checked here: how the page looks. Open the example in a browser at 360 and 1280 px in each theme before changing the CSS.
