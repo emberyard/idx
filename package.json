@@ -50,6 +50,7 @@
     "live:consistency": "node scripts/live/consistency-check.mjs",
     "live:acctui": "node --no-warnings scripts/live/account-ui-check.mjs",
     "live:colour": "node --no-warnings scripts/live/colour-check.mjs",
+    "live:climark": "node --no-warnings scripts/live/climark-check.mjs",
     "live:projectcards": "node --no-warnings scripts/live/project-cards-check.mjs",
     "live:phone": "node --no-warnings scripts/live/phone-check.mjs",
     "live:sentfiles": "node --no-warnings scripts/live/sentfiles-check.mjs",

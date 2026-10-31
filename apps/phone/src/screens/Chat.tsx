@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { loadChat, loadSafety, useConn } from '../app';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
-import { BypassSheet, Header, ModeBadge, startOf, statusWord } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, startOf, statusWord, useCliName } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 const NEAR_BOTTOM_PX = 120;
@@ -94,7 +94,7 @@ export function ChatScreen({ id }: { id: string }) {
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
-  const agent = session ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] ?? session.kind : '';
+  const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
 
   return (

@@ -3,6 +3,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { createActions } from './actions';
+import { adoptFromMain } from './adoptEcho';
 import { createIdxStore } from './store';
 
 function setup() {
@@ -104,5 +105,24 @@ describe('IDX-697: Back / Forward in the store', () => {
     expect(saved.length).toBeGreaterThan(0);
     for (const w of saved) expect(w.activeProjectId).toBe('p1');
     expect(store.getState().chatHistory.index).toBe(1);
+  });
+  it('IDX-715: a late echo of an older window state (main sends every save back) is not recorded as a new place', async () => {
+    const { store, actions } = setup();
+    actions.selectSession('p1', 'b');
+    await actions.openProject('p2');
+    store.setState((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, p2: 'c' } }));
+    expect(trail(store)).toEqual(['p1/a', 'p1/b', 'p2/c']);
+    actions.historyStep(-1); // Back across the project switch to p1/b
+    // A busy Mac: main's echo of a state saved before the step arrives after it (front project p2), then the echo of the latest (p1).
+    adoptFromMain(() => store.setState({ activeProjectId: 'p2' }));
+    adoptFromMain(() => store.setState({ activeProjectId: 'p1' }));
+    expect(trail(store)).toEqual(['p1/a', 'p1/b', 'p2/c']);
+    expect(store.getState().chatHistory.index).toBe(1);
+    // So Back goes on to p1/a (not back to p2/c, where you came from), and Forward still reaches p2/c.
+    expect(actions.historyStep(-1)).toBe(true);
+    expect(store.getState().activeSessionByProject.p1).toBe('a');
+    actions.historyStep(1);
+    expect(actions.historyStep(1)).toBe(true);
+    expect(store.getState()).toMatchObject({ activeProjectId: 'p2' });
   });
 });
