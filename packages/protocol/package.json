@@ -21,6 +21,8 @@
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
+    "./config-jira": { "@idx/source": "./src/config-jira.ts", "types": "./dist/config-jira.d.ts", "default": "./dist/config-jira.js" },
+    "./jira-links": { "@idx/source": "./src/jira-links.ts", "types": "./dist/jira-links.d.ts", "default": "./dist/jira-links.js" },
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },

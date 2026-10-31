@@ -43,6 +43,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Try it N ways (Settings > Labs, off by default): send one task to 2 to 4 agents, any mix of CLIs and accounts. In code mode each run gets its own copy of the project (a git worktree on the same starting commit; your folder is not touched); in research mode there is no copy and you compare the answers. A compare view shows each run\'s answer, changes, tests, time, cost and risk notes side by side. You keep one; discarding a copy saves its work to its branch first and keeps the branch. Open it from ⌘K.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+      'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
+      'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
+      'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
+      'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
@@ -52,7 +56,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Try it N ways'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Try it N ways'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

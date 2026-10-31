@@ -10,6 +10,9 @@ import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, Pho
 import type { TimingName } from '#config';
 import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
+import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
+export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
@@ -270,6 +273,14 @@ export interface RpcMap {
   'compare.runTests': { params: { id: string; n: number }; result: CompareRun };
   'compare.keep': { params: { id: string; n: number }; result: CompareRun };
   'compare.discard': { params: { id: string; n: number }; result: CompareRun };
+  /** ticket 726 / 627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
+  'jira.status': { params: Empty; result: JiraStatus };
+  'jira.save': { params: { site: string; email: string; token?: string }; result: JiraStatus };
+  'jira.clear': { params: Empty; result: JiraStatus };
+  'jira.issue': { params: { key: string; projectId?: string | null }; result: JiraIssue };
+  'jira.tag': { params: { sessionId: string; key: string }; result: ChatTicket };
+  'jira.chat': { params: { sessionId: string }; result: ChatTicket | null };
+  'pr.status': { params: { sessionId: string }; result: PrInfo | null };
   'found.list': { params: { kick?: boolean }; result: FoundListResult };
   'found.scan': { params: Record<string, never>; result: FoundListResult };
   'found.ignore': { params: { path: string; scope?: 'folder' | 'parent' }; result: FoundListResult };
