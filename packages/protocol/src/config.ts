@@ -8664,7 +8664,9 @@ export const LABS = {
   section: 'Labs',
   /**
    * The registry. Empty on purpose: register a feature here in the PR that builds it (no sample rows). As of IDX-708
-   * (31 Oct 2026) no switchable feature has landed on main; IDX-705 P4 auto-park is the first one planned.
+   * (31 Oct 2026) no switchable feature has landed on main. Snooze (IDX-698) landed first without a switch: it writes
+   * only to the IDX database and acts only on the person's own choice (their wake time), which the policy lists as
+   * "no flag needed". IDX-705 P4 auto-park (acts on its own) is the first planned entry.
    */
   features: [] as readonly LabFeature[],
   states: LAB_STATES,

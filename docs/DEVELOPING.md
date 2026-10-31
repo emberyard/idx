@@ -511,7 +511,7 @@ Policy (IDX-706 roadmap §2): a feature that writes outside the IDX database (fo
 | Storage | One row per switch in the host `settings` table, key `lab:<id>`, JSON `{ state, projects, cap }`; no migration (an older build opens the file unchanged and ignores the rows). Broadcast `labs.changed` to every window. |
 | Tests | Unit tests pass their own registry (`startHost({ labsFeatures })`, `new LabsService({ features })`); the hidden live check uses `LAB_TEST_FIXTURE` (`IDX_TEST_LABS=1`), which no shipped registry contains. |
 
-Status on 31 Oct 2026: the registry is empty. No switchable feature has landed on main yet; IDX-705 P4 auto-park (and snooze, if it acts on its own) is the first planned entry: its PR adds the row and the `switches` line.
+Status on 31 Oct 2026: the registry is empty. Snooze (IDX-698) landed before this registry without a switch: it writes only to the IDX database (`chat_snoozes`) and acts only on the person's own pick, which the policy puts under "no flag needed" (decision for Rahul if he wants it switchable). IDX-705 P4 auto-park acts on its own and is the first planned entry: its PR adds the row and the `switches` line.
 
 ## Rollback kit: Install previous version (IDX-708)
 
