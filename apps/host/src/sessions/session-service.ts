@@ -35,7 +35,7 @@ import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
-import type { HostDeps } from '../context.js';
+import { logDebug, type HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
@@ -3493,7 +3493,7 @@ export class SessionService {
         return true;
       }
       this.showSynced(id, rows, { count, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
-      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3565,7 +3565,7 @@ export class SessionService {
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = geminiRecordsToMessages(fresh, id, now);
       this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
-      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3659,7 +3659,7 @@ export class SessionService {
       const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
       this.showSynced(id, fresh, { count: turns.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
       for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
-      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {

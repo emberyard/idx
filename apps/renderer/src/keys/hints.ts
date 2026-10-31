@@ -1,4 +1,5 @@
-import { projectSlotKeys, SHORTCUT_LEARNING, type ShortcutId, shortcutInfo, keysFor } from '#config';
+import { menuFeatureId, projectSlotKeys, SHORTCUT_LEARNING, shortcutFeatureId, type ShortcutId, shortcutInfo, keysFor } from '#config';
+import { noteFeature } from '../usage/featureEvents';
 import { formatShortcut } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { toast, useToasts } from '../ui/Toast';
@@ -119,6 +120,7 @@ export function countTabSwitch(now: number = Date.now()): void {
 
 /** The user pressed the shortcut itself. Twice and it is learned: no more tips for it. */
 export function recordKeyUse(id: ShortcutId, now: number = Date.now()): void {
+  noteFeature(shortcutFeatureId(id), 'open', {}, now); // ticket 540: counted by name only, and only while Labs > Usage timeline is on
   if (!fresh('key', id, now)) return;
   const l = useLearn.getState();
   l.set(recordKey(l.state, id));
@@ -136,6 +138,7 @@ export const keyJustUsed = (id: ShortcutId, now: number = Date.now()): boolean =
  */
 export function recordMenuUse(id: ShortcutId, keys: string | undefined, now: number = Date.now()): void {
   if (keyJustUsed(id, now)) return;
+  noteFeature(menuFeatureId(id), 'open', {}, now);
   if (now - lastChordAt < H.dedupeMs) { recordKeyUse(id, now); return; }
   hintShortcut(keys, undefined, now);
 }

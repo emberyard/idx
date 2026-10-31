@@ -106,6 +106,8 @@ export const IPC_ARGS = {
   [IPC.browserSnapshot]: z.tuple([TabId]),
   [IPC.browserConsole]: z.tuple([TabId]),
   [IPC.browserSelection]: z.tuple([TabId]),
+  [IPC.browserAnnotate]: z.tuple([TabId, z.enum(['start', 'take', 'resume', 'stop'])]),
+  [IPC.browserAnnotateShot]: z.tuple([TabId, z.object({ x: z.number().finite(), y: z.number().finite(), w: z.number().finite().positive(), h: z.number().finite().positive(), vw: z.number().finite().positive() }).strict()]),
   [IPC.browserSetTabPanel]: z.tuple([TabId, PanelRectSchema.nullable()]),
   [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
   [IPC.browserDevServers]: z.tuple([ProjectId]),

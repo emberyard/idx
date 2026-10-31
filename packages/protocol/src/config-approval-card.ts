@@ -116,6 +116,8 @@ export const APPROVAL_CARD = {
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,
+    /** ticket 753: a step Bypass held, counted apart from its tag ("1 held · 2 run code"). */
+    held: (n: number) => `${n} held`,
     oneCloud: (what: string, provider: string) => `${what} on ${provider}`,
     /** For a tool that is not a shell command: "<agent> wants to use <tool>". */
     tool: (agent: string, tool: string) => `${agent} wants to use ${tool}`,
