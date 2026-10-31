@@ -7,7 +7,7 @@
  * - `tailLines`: the last lines of a job's output as a terminal shows them (carriage-return progress collapsed, colour codes dropped).
  * - `parseProgress`: percent, ETA and an n/m count from a progress line (rclone, ffmpeg, npm, pytest, curl, plain "12/50").
  */
-import { BACKGROUND_JOBS, STUCK_JOBS } from './config.js';
+import { BACKGROUND_JOBS, BACKGROUND_WORK, STUCK_JOBS } from './config.js';
 
 /** A command line without its heredoc bodies (`<<EOF … EOF`): they are data, not commands. */
 function dropHeredocs(line: string): string {
@@ -143,6 +143,44 @@ export function plainCommand(line: string): string {
     if (r) return `${named[0]} ${r.op} ${baseName(r.target)}`;
   }
   return named.join(' ');
+}
+
+const SCRIPT_EXT = new RegExp(`\\.(${BACKGROUND_JOBS.scriptExtensions.join('|')})$`, 'i');
+
+/**
+ * ticket 756: a short name when the CLI gave no description. A script is its own name (not `python3`), plus the folder that
+ * tells two runs apart, plus flag arguments ("run_invites · anuj · count 10"). Anything that is not a script stays `plainCommand`.
+ */
+export function readableJobName(line: string): string {
+  const plain = plainCommand(line);
+  const parts = chainParts(dropHeredocs(line)).flatMap((p) => { const s = splitBackground(p); return [...s.background, ...(s.rest ? [s.rest] : [])]; });
+  const main = [...parts].reverse().find((p) => !isTrivial(p)) ?? parts.at(-1) ?? line;
+  const { words } = parseSimple(main);
+  const idx = words.findIndex((w) => SCRIPT_EXT.test(unquote(w).split('/').pop() ?? ''));
+  if (idx < 0) return plain;
+  const segs = unquote(words[idx]!).split('/').filter((s) => s !== '');
+  const file = segs.pop() ?? '';
+  const stem = file.replace(SCRIPT_EXT, '');
+  const identity = segs.find((s) => {
+    if (s.startsWith('$') || s.startsWith('~') || s === '.' || s === '..') return false;
+    if (/\d/.test(s)) return false;
+    if (s.length < 2 || s.length > BACKGROUND_JOBS.plainNameSegmentMax) return false;
+    if (s.includes('-') && s.length >= BACKGROUND_JOBS.plainNameBucketMin) return false;
+    if ((BACKGROUND_JOBS.plainNameSkipDirs as readonly string[]).includes(s.toLowerCase())) return false;
+    return /^[A-Za-z][A-Za-z0-9_-]*$/.test(s);
+  });
+  const args: string[] = [];
+  for (let i = idx + 1; i < words.length; i++) {
+    const w = unquote(words[i]!);
+    const long = /^--([A-Za-z][\w-]*)(?:=(.*))?$/.exec(w);
+    if (!long) continue;
+    const value = long[2];
+    const next = words[i + 1];
+    if (value !== undefined) args.push(`${long[1]} ${value}`);
+    else if (next !== undefined && !next.startsWith('-')) { args.push(`${long[1]} ${unquote(next)}`); i++; }
+    else args.push(long[1]!);
+  }
+  return [stem, ...(identity ? [identity] : []), ...args].join(BACKGROUND_WORK.nameJoin);
 }
 
 export interface DetachedJob {
