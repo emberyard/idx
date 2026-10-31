@@ -35,7 +35,7 @@ export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
-export { CLI_MARK, SNOOZE, OUTSIDE_CHATS } from '@idx/protocol/config';
+export { CLI_MARK, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
 export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';

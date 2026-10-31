@@ -14,8 +14,8 @@ import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
-import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Snooze };
+import type { Lesson, LessonAddParams, LessonSearchParams, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Lesson, Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
@@ -352,6 +352,11 @@ export interface RpcMap {
   /** ticket 512: the folders this view has open (project-relative); the host watches the root level plus these, under a budget. */
   'files.watchDirs': { params: { root: string; owner: string; dirs: string[] }; result: FilesWatchState };
   'attention.list': { params: Empty; result: AttentionItem[] };
+  /** ticket 522: the lessons ledger (Labs ▸ Lessons). */
+  'lesson.search': { params: LessonSearchParams; result: Lesson[] };
+  'lesson.add': { params: LessonAddParams; result: Lesson };
+  'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string }; result: Lesson };
+  'lesson.setStatus': { params: { id: string; status: Lesson['status']; byId?: string }; result: Lesson };
   /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
@@ -446,6 +451,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  'lessons.changed': { lesson: Lesson };
   'project.changed': { project: Project };
   'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
