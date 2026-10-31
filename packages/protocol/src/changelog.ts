@@ -31,6 +31,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.60', date: '2026-10-31',
+    headlines: ['New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.'],
+    new: ['Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.'],
+  },
+  {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
     new: [

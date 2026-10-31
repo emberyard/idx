@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS } from '#config';
+import { CHAT_OPTIONS, grokContextWindow } from '#config';
 import type { ChatOptions } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
@@ -21,7 +21,7 @@ export const chatOptionsForProject = (projectId: string | null, provider?: strin
     // The project's pin, else its last pick, else the Settings default.
     const prefs = usePrefs.getState();
     const effort = (projectId ? prefs.grokStartByProject[projectId]?.effort : undefined) ?? (projectId ? read()[keyFor(projectId, provider)]?.effort : undefined) ?? prefs.grokStart.effort ?? undefined;
-    return effort === undefined ? undefined : { effort };
+    return { ...(effort === undefined ? {} : { effort }), contextWindow: grokContextWindow(prefs.grokContextWindow) };
   }
   if (!projectId) return undefined;
   const o = read()[projectId];
