@@ -150,8 +150,13 @@ const DURATION = /(?:(?:~|≈|about|around|roughly|approximately|approx\.?|under
  * is none.
  */
 export function parseExpectation(text: string): Expectation | null {
-  for (const raw of text.split('\n')) {
-    const line = raw.replace(/^[\s>*_#-]+/, '');
+  return findExpectation(text)?.exp ?? null;
+}
+
+function findExpectation(text: string): { index: number; exp: Expectation } | null {
+  const lines = text.split('\n');
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!.replace(/^[\s>*_#-]+/, '');
     if (!/^expected\b/i.test(line)) continue;
     const m = DURATION.exec(line);
     if (!m) continue;
@@ -159,9 +164,23 @@ export function parseExpectation(text: string): Expectation | null {
     const a = Number(m[1]) * unit;
     const b = m[2] !== undefined ? Number(m[2]) * unit : a;
     if (!(a > 0)) continue;
-    return { loMs: Math.min(a, b), hiMs: Math.max(a, b), label: m[0].trim() };
+    return { index, exp: { loMs: Math.min(a, b), hiMs: Math.max(a, b), label: m[0].trim() } };
   }
   return null;
+}
+
+/**
+ * IDX-739: the same text without the "Expected: …" line that `parseExpectation` reads (the app shows it as a chip on the Worked line).
+ * Display only: the stored reply is never changed, and Copy keeps the line. Returns the text untouched when there is no such line.
+ */
+export function withoutExpectation(text: string): string {
+  const found = findExpectation(text);
+  if (!found) return text;
+  const lines = text.split('\n');
+  lines.splice(found.index, 1);
+  // A blank line left behind where the line was (above or below) would leave a gap: keep one at most.
+  if (lines[found.index] !== undefined && lines[found.index]!.trim() === '' && (found.index === 0 || lines[found.index - 1]!.trim() === '')) lines.splice(found.index, 1);
+  return lines.join('\n');
 }
 
 /** IDX-693: more than `TURN_ACTUALS.expected.overRatio` above the expectation's upper end. */

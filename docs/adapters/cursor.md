@@ -42,7 +42,7 @@ Generic ACP code is its own package, `@idx/acp` (connection with an agent label,
 |---|---|
 | Ask | IDX shows an approval card for every `request_permission`. |
 | Accept edits | IDX answers edit/delete/move requests `allow-once` itself; others ask. |
-| Bypass | IDX answers every request `allow-once` itself. `--force` is never passed, so the mode switches live and Cursor's allowlist is untouched. |
+| Bypass | Every request goes to the host, which answers `allow-once` except the Bypass held list (IDX-739: publish, spend, force-push to main, deletes outside the project, sudo, …, shown as a card). `--force` is never passed, so the mode switches live and Cursor's allowlist is untouched. |
 | Plan | Launch flag `--mode plan` (read-only). 2026.10.22: switches live with `session/set_mode plan` / `agent` (ids named valid by the captured error). 2026.01.23 has no modes: the status line says a new chat is needed. Cursor's `ask` mode (Q&A, read-only) is reported by `supportedModes()` but has no IDX mode yet (U: follow-up). |
 | Auto | IDX-711: Cursor's Smart Auto, the root flag `--auto-review` before `acp` (`cursor-agent --help` 2026.10.22: "a server classifier auto-runs safe tool calls and prompts for the rest"; `--auto-review acp` parses and exits 0 on EOF, an unknown flag exits 1). A launch flag: switching a running chat says it applies the next time its process starts. IDX answers nothing by itself in Auto. Whether ACP then sends `request_permission` only for the calls the classifier holds: U (no real Auto chat run yet). |
 | Don't ask | No equivalent. IDX-562: the Mode menu lists it dimmed with the reason (`CURSOR_CLI.modes[..].detail`); it cannot be picked. A chat that somehow holds it behaves as Ask, with a status note (never more permissive). |

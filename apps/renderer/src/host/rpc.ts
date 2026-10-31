@@ -3,15 +3,17 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
-import type { TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
-export type { TimeSessionTotals, TimeStatus, TimeSummary };
+import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
+import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
+export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { ProjectCardsResult } from '@idx/protocol/schemas';
-export type { ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
+export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
@@ -213,6 +215,16 @@ export interface RpcMap {
   'session.recap': { params: { id: string }; result: ChatRecap };
   'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
   'session.mergedPrs': { params: Empty; result: MergedChat[] };
+  /** ticket 460: the chat memory record: read a chat or a project roll-up, add / edit / pin / delete a line, rebuild now. */
+  'context.read': { params: ContextReadParams; result: ContextRecord };
+  'context.append': { params: ContextAppendParams; result: ContextEntry };
+  'context.update': { params: ContextUpdateParams; result: ContextEntry };
+  'context.remove': { params: { entryId: string }; result: { ok: true } };
+  'context.refresh': { params: { chatId: string }; result: ContextRecord };
+  /** ticket 460 A3: Fork to another CLI: the hand-off pack, the link once the fork exists, and a chat's fork links. */
+  'context.pack': { params: { chatId: string }; result: ForkPack };
+  'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
+  'context.forks': { params: { chatId: string }; result: ForkLinks };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 716: chats each CLI saved for this folder outside the app (cached by the host; `refresh` reads the stores again). */
@@ -251,12 +263,19 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  'found.list': { params: { kick?: boolean }; result: FoundListResult };
+  'found.scan': { params: Record<string, never>; result: FoundListResult };
+  'found.ignore': { params: { path: string; scope?: 'folder' | 'parent' }; result: FoundListResult };
+  'found.restore': { params: Record<string, never>; result: FoundListResult };
+  'found.config': { params: Record<string, never>; result: FoundConfigSchema };
+  'found.setConfig': { params: { roots?: string[]; excludes?: string[]; depth?: number; reset?: boolean }; result: FoundConfigSchema };
   /** ticket 708: Settings ▸ Labs and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
+  'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   'usage.reset': { params: Empty; result: { deleted: number } };
@@ -264,6 +283,7 @@ export interface RpcMap {
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
+  'time.insights': { params: { from: number; to: number }; result: TimeInsights };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
   'time.export': { params: { format: 'json' | 'csv' }; result: { path: string; rows: number } };
@@ -390,6 +410,8 @@ export interface RpcMap {
   'approvals.focus': { params: { windowId: string; focused: boolean; sessionId: string | null }; result: { ok: true } };
   'approvals.log': { params: Empty; result: { entries: ApprovalEntry[]; alwaysAsk: string[] } };
   'approvals.alwaysAsk': { params: { ruleId: string; on: boolean }; result: { alwaysAsk: string[] } };
+  /** ticket 739: the answer to "Stop asking for <kind> in this project?". */
+  'approvals.bypassOffer': { params: { sessionId: string; messageId: string; accept: boolean }; result: { ok: boolean } };
   'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
   'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };
   'yantra.detect': { params: Empty; result: { found: boolean } };
@@ -435,6 +457,7 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;
 }

@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
-import { TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
+import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
-  RunningProcesses, ReleaseResult,
+  RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
@@ -12,11 +12,13 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -195,6 +197,8 @@ export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cu
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
+  /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
+  'host.info': { params: Empty, result: HostInfo },
   'profile.list': { params: Empty, result: z.array(Profile) },
   /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
   'profile.setEnv': {
@@ -305,6 +309,18 @@ export const methods = {
    * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
+  /**
+   * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
+   * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.
+   * `found.ignore` hides a folder (or, with scope `parent`, every folder directly inside its parent); `found.restore` brings ignored ones back.
+   * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
+   */
+  'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  'found.scan': { params: Empty, result: FoundListResult },
+  'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
+  'found.restore': { params: Empty, result: FoundListResult },
+  'found.config': { params: Empty, result: FoundConfigSchema },
+  'found.setConfig': { params: z.object({ roots: z.array(z.string().min(1).max(512)).max(12).optional(), excludes: z.array(z.string().min(1).max(512)).max(200).optional(), depth: z.number().int().min(1).max(6).optional(), reset: z.boolean().optional() }), result: FoundConfigSchema },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   /**
@@ -458,10 +474,29 @@ export const methods = {
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
   'session.recap': { params: ById, result: ChatRecap },
+  /** IDX-674 P0: the chat's latest finished answer (spoken-length summary, files changed, diff id); null = no answer yet or a turn is running. */
+  'session.result': { params: ById, result: ChatResult.nullable() },
+  /** IDX-674 P0: what finished while you were away: the latest answer of each live chat that finished since `since`, newest first. */
+  'session.results': { params: ChatResultsParams, result: z.array(ChatResult) },
   /** IDX-705 O2: up to 3 recent chats that look like the same work as the New chat text (ticket, branch, then words). */
   'session.suggest': { params: SuggestParams, result: z.array(ChatSuggestion) },
   /** IDX-705 O4: chats that merged their own pull request (`gh pr merge` that did not fail). */
   'session.mergedPrs': { params: z.object({}), result: z.array(MergedChat) },
+  /** IDX-460 A1: the chat memory record of one chat, or a project's roll-up (IDX-625 interface `context.read`). Read only. */
+  'context.read': { params: ContextReadParams, result: ContextRecord },
+  /** IDX-460: a line the person (or a later feature) adds to a chat's record (IDX-625 interface `context.append`). Marked `user`. */
+  'context.append': { params: ContextAppendParams, result: ContextEntry },
+  /** IDX-460 A2: edit a line's text (marked "edited by you", never overwritten by IDX again) or pin / unpin it. */
+  'context.update': { params: ContextUpdateParams, result: ContextEntry },
+  /** IDX-460 A2: delete a line. An observed line stays deleted: IDX does not bring it back from the chat. */
+  'context.remove': { params: z.object({ entryId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
+  /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
+  'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
+  /** IDX-460 A3: the hand-off pack of a chat (record lines with sources + last turns verbatim + transcript path), capped at `CHAT_FORK.budgetChars`. */
+  'context.pack': { params: z.object({ chatId: Id }).strict(), result: ForkPack },
+  /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
+  'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
+  'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),
@@ -699,6 +734,8 @@ export const methods = {
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
   /** IDX-496: the usage ledger's state (recording on/off, rows held, since when). */
   'usage.status': { params: Empty, result: UsageStatus },
+  /** IDX-709: the daily real-CLI check: whether it is on and the recent runs (Settings > Diagnostics). */
+  'smoke.last': { params: Empty, result: SmokeStatus },
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
@@ -740,6 +777,10 @@ export const methods = {
     params: z.object({ idleMs: z.number().int().nonnegative().max(365 * 86_400_000), locked: z.boolean(), asleep: z.boolean(), appFocused: z.boolean().optional() }),
     result: Ok,
   },
+  /** IDX-732 P5: the Diagnostics history cards for [from, to): turn timeline, needs-you response times, background jobs, releases and updates, share of each day measured. */
+  'time.insights': { params: TimeSummaryParams, result: TimeInsights },
+  /** IDX-732 P5: desktop main reports a release or update event (started on a version, update found / downloaded / restart asked / failed). Times are the host's. */
+  'release.event': { params: z.object({ kind: ReleaseEventKind.exclude(['installed']), version: z.string().min(1).max(64), detail: z.string().max(300).optional() }), result: Ok },
   /** IDX-732: delete every time span (recording stays as the switch has it). */
   'time.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-732: every span as JSON or CSV in the Downloads folder. */

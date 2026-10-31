@@ -13,6 +13,9 @@
 //      nothing, also when it curves sideways at its end (IDX-715).
 //   7. Browser panel in focus: ⌘[ / ⌘] are the Browser's, the chat does not move.
 //   8. The trail is saved with the window layout.
+//   9. IDX-731: window-state pushes are numbered. Across repeated Back/Forward project switches the front project never flashes the one
+//      just left (sampled every frame), and a push made before main saw the window's latest change (a late echo) is ignored, while a
+//      current one is applied. Run it under load: LOAD=1 or another live suite alongside (`pnpm live:history` next to `pnpm live:sidebar`).
 // Pictures (1440x900 window): dimmed / active header. Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +36,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }).catch(() => null);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS);
   const host = await hostRpc(DIR);
 
   const mk = async (name) => {
@@ -194,6 +197,52 @@ try {
   await cmdBack();
   await sleep(700);
   check('7. ⌘[ with the Browser panel in focus leaves the chat alone', (await here()) === beforeBrowser, { beforeBrowser, now: await here() });
+
+  // 9. IDX-731: numbered window-state pushes.
+  if (await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`)) { await key('j', 'KeyJ', 74, META); await sleep(500); } // step 7 opened the Browser panel: close it
+  await M.eval(`(() => { document.activeElement?.blur?.(); document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]')?.focus(); return true; })()`); // step 7 left the Browser panel in focus: its keys are not Back / Forward
+  await M.eval(`(() => { window.__fronts = []; const tick = () => { const p = window.__idxTest.getState().activeProjectId; if (window.__fronts.at(-1) !== p) window.__fronts.push(p); requestAnimationFrame(tick); }; tick(); return true; })()`);
+  const fronts = () => M.eval(`window.__fronts.slice()`);
+  const activeNow = () => M.eval(`window.__idxTest.getState().activeProjectId`);
+  // Walk to a place in beta, then Back / Forward across the project switch several times.
+  await openChat(b1, 'beta'); await front('Beta chat one');
+  await sleep(600);
+  let flashes = [];
+  for (let i = 0; i < 6; i++) {
+    const wantAlpha = i % 2 === 0;
+    await M.eval(`window.__fronts = [window.__idxTest.getState().activeProjectId]`);
+    try {
+      if (wantAlpha) { await cmdBack(); await front('Alpha chat two|Alpha chat one'); } else { await cmdFwd(); await front('Beta chat one'); }
+    } catch (err) { flashes.push({ i, error: String(err?.message ?? err), shown: String(await shown()).slice(0, 80), trail: await trailNow() }); break; }
+    await sleep(700); // a late push from main, if any, lands here
+    const seq = await fronts();
+    const target = wantAlpha ? alpha.id : beta.id;
+    // exactly one change of front project (from -> target); a flash shows as from -> target -> from -> target
+    if (seq.length !== 2 || seq.at(-1) !== target) flashes.push({ i, seq });
+  }
+  check('9. across six Back/Forward project switches the front project changed once each time (no flash of the one just left)', flashes.length === 0, flashes);
+  // A late echo: main numbers its pushes and the window drops one made before main saw the window's latest change.
+  const winId = first.id;
+  const nums = await run.main.eval(`__idxWindows.pushNumbers(${JSON.stringify(winId)})`);
+  const here0 = await activeNow();
+  const other = here0 === alpha.id ? beta.id : alpha.id;
+  const base = await host.call('window.list', {}).then((l) => l?.[0]).catch(() => null);
+  const projectIds = base?.projectIds ?? [alpha.id, beta.id];
+  const stale = { id: winId, projectIds, activeProjectId: other, layout: base?.layout ?? null, seq: (nums.seq ?? 0) + 100, rev: Math.max(0, (nums.rev ?? 0) - 1) };
+  await M.eval(`window.__fronts = [window.__idxTest.getState().activeProjectId]`);
+  await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(stale)})`);
+  await sleep(600);
+  check('a push made before main applied the window\'s latest change (older rev) is ignored', (await activeNow()) === here0 && (await fronts()).length === 1, { here0, now: await activeNow(), fronts: await fronts() });
+  const current = { ...stale, seq: (nums.seq ?? 0) + 101, rev: nums.rev ?? 0 };
+  await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(current)})`);
+  await until('a current push is applied', async () => (await activeNow()) === other, 4000).catch(() => null);
+  check('a current push (it includes the window\'s latest change) is applied', (await activeNow()) === other, { other, now: await activeNow() });
+  const replay = { ...current, seq: (nums.seq ?? 0) + 50, activeProjectId: here0 };
+  await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify(replay)})`);
+  await sleep(600);
+  check('a push with an older number than one already received is ignored', (await activeNow()) === other, { other, now: await activeNow() });
+  await run.main.eval(`__idxWindows.sendState(${JSON.stringify(winId)}, ${JSON.stringify({ ...current, seq: (nums.seq ?? 0) + 102, activeProjectId: here0 })})`);
+  await until('window back on its project', async () => (await activeNow()) === here0, 4000).catch(() => null);
 
   // 8. Saved with the window.
   const saved = await run.main.eval(`JSON.stringify(__idxWindows.list().map((w) => w.layout?.chatHistory ?? null))`).catch(() => null);

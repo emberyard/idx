@@ -80,9 +80,15 @@ try {
   const alpha = projects[4]; const long = projects[0];
   sess('chat-fuzz', alpha.id, LONG);
   sess('chat-rtl', alpha.id, 'محادثة طويلة جدا '.repeat(8));
+  // IDX-626: fake meters for the usage strip (the long account name above is its worst case) and a finished turn with a cache lifetime for the cache chip.
+  mk(join(DIR, 'data', 'accounts'), { recursive: true });
+  const soon = Date.now() + 3 * 3_600_000;
+  wf(join(DIR, 'data', 'accounts', 'account-meta.json'), JSON.stringify({ personal: { usage: { accountId: 'personal', current: 'five_hour', updatedAt: Date.now() - 60_000, windows: [{ id: 'five_hour', percent: 86, resetsAt: soon }, { id: 'seven_day', percent: 40, resetsAt: soon + 4 * 86_400_000 }] } } }));
   sess('chat-cjk', alpha.id, '日本語のとても長いチャットのタイトル'.repeat(4));
   sess('chat-emoji', alpha.id, '🚀🎉🔥'.repeat(30));
   for (let i = 0; i < 4; i++) sess(`chat-long-${i}`, long.id, `${LONG} ${i}`);
+  msg('chat-rtl', 'cache-u', 'user', [{ type: 'text', text: 'hi' }]);
+  msg('chat-rtl', 'cache-a', 'assistant', [{ type: 'text', text: 'ok' }, { type: 'usage', inputTokens: 4200, outputTokens: 5, durationMs: 900, costUsd: 0, totalCostUsd: 0, totalTokens: 4205, cacheReadTokens: 4000, cacheWriteTokens: 200, cacheTtl: '1h' }]);
   msg('chat-fuzz', 'u1', 'user', [{ type: 'text', text: LONG.repeat(6) + ' https://example.com/' + 'very/long/path/'.repeat(30) + '?q=' + 'x'.repeat(200) }]);
   msg('chat-fuzz', 'a1', 'assistant', [{ type: 'text', text: [
     'Unbroken: ' + 'abcdefghij'.repeat(60),
@@ -144,7 +150,9 @@ try {
     }
   };
 
-  // Projects (was Home) and New chat
+  // IDX-727 Home (the landing page: hostile chat titles in Pick up where you left, tickets), Projects and New chat
+  await M.eval(`window.__idxTest.actions.openHome()`); await until('home page', () => M.eval(`!!document.querySelector('[data-home-page]')`), 8000).catch(() => undefined); await sleep(800);
+  await sweep('home');
   await click(M, '^Projects'); await sleep(600);
   await sweep('projects');
   await click(M, '^New chat'); await sleep(600);

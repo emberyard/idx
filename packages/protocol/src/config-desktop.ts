@@ -146,6 +146,11 @@ export const DEV_SERVER = {
   /** lsof / ps output cap (bytes). */
   execMaxBytes: 8_388_608,
   ignoreCommands: ['/.claude/plugins/', 'claude-mem', '/.claude/hooks/'],
+  /** IDX-735 Stop: SIGTERM to that exact process tree by pid, then SIGKILL for what is still alive after this grace. */
+  stopGraceMs: 3_000,
+  stopPollMs: 150,
+  /** IDX-735: how far up the process tree the chat that started a server is looked for (chat CLI, shell, pnpm, node is about 6). */
+  chatChainMax: 32,
 } as const;
 /** "Open in Chrome": the app name `open -a` takes. */
 export const CHROME_APP_NAME = 'Google Chrome';

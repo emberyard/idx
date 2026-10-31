@@ -21,7 +21,8 @@ import { AccountMetaStore } from './accounts/account-meta.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
-import { SecretStore } from './secrets/secret-store.js';
+import { SecretStore, type SecretsProvision } from './secrets/secret-store.js';
+import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
@@ -49,17 +50,22 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
+import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { MacPresence } from './phone/mac-presence.js';
+import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
+import { FoundFoldersService } from './found/found-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
+import { ContextLedger } from './context/context-ledger.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, TURN, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -83,6 +89,12 @@ export interface StartHostOptions {
   labsFeatures?: readonly LabFeature[] | undefined;
   dataDir?: string | undefined;
   port?: number | undefined;
+  /** IDX-701: the address to listen on (default 127.0.0.1). main.ts allows only loopback or a Tailscale address. */
+  bind?: string | undefined;
+  /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
+  headless?: boolean | undefined;
+  /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
+  secretsSelfProvide?: (() => Promise<SecretsProvision>) | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
   drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
@@ -134,6 +146,8 @@ export interface StartHostOptions {
   errors?: ErrorStore | undefined;
   /** IDX-496 tests: where usage Export writes (default: the Downloads folder). */
   usageExportDir?: (() => string) | undefined;
+  /** IDX-709 tests: never start the daily real-CLI timer. */
+  noSmokeScheduler?: boolean | undefined;
   /** IDX-732 tests: where time Export writes (default: the Downloads folder). */
   timeExportDir?: (() => string) | undefined;
   /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
@@ -217,6 +231,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Owner-only data folder, also when an older build or Electron created it with the default 0755.
   for (const dir of [paths.root, paths.logs]) chmodSync(dir, DATA_PERMISSIONS.dirMode);
   reserveLock(paths.lockfile);
+  const bind = options.bind ?? HOST_BIND_ADDRESS;
 
   let db: ReturnType<typeof openDatabase>;
   let server: RpcServer;
@@ -251,7 +266,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   try {
     server = await startRpcServer({
-      host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
+      host: bind, port: options.port ?? HOST_PORT, token,
       onError: (err) => {
         log('rpc handler failed', err);
         // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
@@ -274,6 +289,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     providerToken: options.secretsProviderToken,
     insecureKey: insecure ? loadInsecureKey(paths.root) : undefined,
     hasPlaintext: () => profilesRef?.hasPlaintext() ?? false,
+    selfProvide: options.secretsSelfProvide,
   });
   let accountsRef: AccountService | null = null;
   const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); } });
@@ -283,6 +299,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (moved > 0) log(`moved ${moved} plaintext profile value(s) into the encrypted secret store`);
   });
   secrets.unlockInsecure();
+  if (options.secretsSelfProvide && !insecure) {
+    const st = await secrets.unlockSelf();
+    log(`secrets: ${st.state}${st.message ? ` (${st.message})` : ''}`);
+  }
+  const hostId = phase('host id', () => loadHostId(paths.root), 'unknown');
   const projects = new ProjectService(deps);
   const views = new ViewService(deps);
   const metrics = new MetricsService(db, now);
@@ -303,9 +324,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
+  const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
+  const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: () => runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`) }), now, log });
+  if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
   const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
+  // IDX-460: the chat memory record ("What IDX knows"), behind Labs ▸ Chat memory record. Its own store handle (read-only use).
+  const memoryStore = new SessionStore(db);
+  const memory = new ContextLedger({
+    db, now, log,
+    getSession: (id) => memoryStore.getSession(id),
+    messages: (id, first, last) => memoryStore.messagesForLabels(id, first, last),
+    permissions: (id) => memoryStore.permissionsOf(id),
+    folder: (pid) => { try { return projects.get(pid).path; } catch { return undefined; } },
+    allowed: (pid) => labs.allows(CHAT_MEMORY.labId, { projectId: pid }),
+    changed: (sessionId, projectId) => deps.broadcast('context.changed', { sessionId, projectId }),
+  });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -340,13 +376,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
   const approvals = new ApprovalService({
     now, log, settings, home: homedir(), file: join(paths.root, APPROVALS.logFile),
-    session: (id) => { try { const s = sessionsRef?.get(id); return s && sessionsRef ? { cwd: sessionsRef.cwdFor(s), mode: s.permissionMode ?? 'ask' } : undefined; } catch { return undefined; } },
+    session: (id) => { try { const s = sessionsRef?.get(id); return s && sessionsRef ? { cwd: sessionsRef.cwdFor(s), mode: s.permissionMode ?? 'ask', projectId: s.projectId } : undefined; } catch { return undefined; } },
     resolvePath: realOrSelf,
     allow: (sid, pid) => allowOnce(sid, pid),
   });
   let sessionsRef: SessionService | null = null;
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   const projectCards = new ProjectCardService({ db, now, log, projects });
+  // IDX-725: Found folders (Labs, ships Off). Constructing it reads nothing; a pass starts only when the renderer asks and the switch is not Off.
+  const foundFolders = new FoundFoldersService({ db, now, log, labs, projects });
   const keepAwake = new KeepAwakeService({
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
@@ -354,8 +392,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });
+  // IDX-732 P5: background-job and release history for the Diagnostics cards (same switch as the usage ledger). Jobs a crash left open end at the last heartbeat, before anything is watched again.
+  const history = new DiagHistory({ db, now, log, enabled: () => settings.get().usageTracking !== false });
+  history.recover(now());
   const sessions = new SessionService({
-    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    jobHistory: history,
+    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -386,14 +428,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const time = new TimeLedger({
-    db, now, settings, log,
+    db, now, settings, log, history,
     chat: (id) => {
       const s = sessions.get(id);
       if (s.kind === 'shell') return undefined;
       const agent = ACCOUNT_KIND_INFO[profiles.kind(s.profileId)]?.agent;
       const cliId = agent === 'antigravity' ? 'antigravity' : s.kind;
       const signal = (TURN.signal as Record<string, { chat: 'exact' | 'output'; terminal: 'exact' | 'output' }>)[cliId];
-      return { projectId: s.projectId, cli: agent === 'antigravity' ? 'agy' : s.kind, ticketKey: TICKET_KEY.exec(s.title)?.[1] ?? null, basis: signal?.[s.handoff ? 'terminal' : 'chat'] ?? 'exact' };
+      return { projectId: s.projectId, cli: agent === 'antigravity' ? 'agy' : s.kind, ticketKey: s.labels?.ticket && TICKET_KEY.test(s.labels.ticket) ? TICKET_KEY.exec(s.labels.ticket)![1]! : TICKET_KEY.exec(s.title)?.[1] ?? null, basis: signal?.[s.handoff ? 'terminal' : 'chat'] ?? 'exact' };
     },
     windowProject: (w) => windows.list().find((x) => x.id === w)?.activeProjectId ?? null,
     statuses: () => sessions.list({ includeArchived: false }).map((x) => ({ id: x.id, status: x.status })),
@@ -401,6 +443,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exportDir: options.timeExportDir ?? (() => join(homedir(), TIME_LEDGER.exportDir)),
   });
   attention.onDismiss = (id) => { time.noteDismiss(id); };
+  // IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then), from the same presence samples as the time ledger.
+  const macPresence = new MacPresence(now);
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
@@ -409,8 +453,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, time, outside, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
+    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
@@ -429,7 +474,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const phone = new PhoneService({
     db, now, log, broadcast: deps.broadcast, home: homedir(),
     projects: () => projects.list({ includeArchived: true }),
-    upstreamUrl: () => hostUrl(server.port, token),
+    upstreamUrl: () => hostUrl(server.port, token, bind),
     staticDir: options.phoneDir !== undefined ? options.phoneDir : (process.env[ENV_PHONE_DIR] || fileURLToPath(new URL('../../phone/dist', import.meta.url))),
     loopbackPairing: process.env[ENV_PHONE_LOOPBACK_PAIRING] === '1',
     account: (id) => { try { const p = profiles.get(id ?? DEFAULT_PROFILE_ID); return { provider: p.provider, kind: p.kind, metered: p.metered }; } catch { return null; } },
@@ -456,11 +501,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         }
       },
       badge: () => attention.list().length,
+      atMac: () => macPresence.atMac(),
       ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
   });
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); };
+  // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
+  macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
+  macPresence.start();
   server.handle('phone.status', () => phone.status(true));
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
@@ -472,7 +521,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings } });
+  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept) } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
@@ -499,7 +548,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
@@ -549,7 +598,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   return {
     port: server.port,
     token,
-    url: hostUrl(server.port, token),
+    url: hostUrl(server.port, token, bind),
     paths,
     context,
     eagerResume,
@@ -557,13 +606,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (closed) return;
       closed = true;
       keepAwake.stop();
+      smokeScheduler.stop();
       projectCards.dispose();
+      foundFolders.dispose();
+      memory.dispose();
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
       snooze.stop();
       outside.stop();
       time.close();
+      macPresence.stop();
       await phone.close();
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);

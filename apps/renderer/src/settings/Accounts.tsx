@@ -608,7 +608,7 @@ export function Accounts() {
   const secrets = useSecretsStatus();
   return (
     <div className="flex flex-col gap-4">
-      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' ? <SecretsNote status={secrets} /> : null}
+      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service' ? <SecretsNote status={secrets} /> : null}
       <GlanceStrip accounts={accounts} />
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>

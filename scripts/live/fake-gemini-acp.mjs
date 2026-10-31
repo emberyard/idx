@@ -6,7 +6,7 @@
 // Each child holds FAKE_CLI_MB (default 60) MB of touched memory. Starts are logged to $FAKE_GEMINI_LOG.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,20 @@ if (!process.env.FAKE_GEMINI_CHILD) {
   child.on('exit', (code) => process.exit(code ?? 0));
   // No SIGTERM forwarding (the worst case): the default action ends the parent and orphans the child.
 } else {
+  // IDX-713 START FAULTS (same modes as fake-grok.mjs, IDX-551): `FAKE_GEMINI_START=<mode>` or `FAKE_GEMINI_START_FILE=<file holding a mode>`, read at each spawn.
+  //   hang = stays up and says nothing · garbage = prints non-protocol lines, then stays up · silent = exits 0 at once, printing nothing ·
+  //   garbage-exit = prints non-protocol lines and exits 0 · (anything else / absent = normal). The fault is in the child, which speaks ACP.
+  {
+    const f = process.env.FAKE_GEMINI_START_FILE;
+    const mode = (f && existsSync(f) ? readFileSync(f, 'utf8').trim() : '') || process.env.FAKE_GEMINI_START || '';
+    if (mode) log({ event: 'start_fault', mode });
+    if (mode === 'silent') process.exit(0);
+    if (mode === 'garbage' || mode === 'garbage-exit') {
+      process.stdout.write('Welcome to Gemini CLI v9.9 (fake)\nloading your workspace... ok\nsegmentation fault (core dumped)\n');
+      if (mode === 'garbage-exit') process.exit(0);
+    }
+    if (mode === 'hang' || mode === 'garbage') { process.on('SIGTERM', () => process.exit(143)); setInterval(() => undefined, 1 << 30); await new Promise(() => undefined); }
+  }
   const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
   const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
   // ticket 166: the model each session runs (like the real CLI: starts on `auto`, session/set_model changes it, any id taken).
@@ -79,6 +93,10 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         log({ event: 'start', mode: 'load', sessionId: p.sessionId });
         send({ id: m.id, result: setup(p.sessionId) });
         commands(p.sessionId); // like the real CLI: the commands update follows (and ends) the history replay
+        break;
+      case 'session/set_mode': // IDX-739: logged so a check can prove Bypass never asks for yolo
+        log({ event: 'set_mode', sessionId: p.sessionId, modeId: p.modeId });
+        send({ id: m.id, result: {} });
         break;
       case 'session/set_model':
         current.set(p.sessionId, p.modelId);

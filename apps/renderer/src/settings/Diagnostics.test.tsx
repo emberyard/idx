@@ -84,6 +84,30 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(await screen.findByText('No rows yet')).toBeInTheDocument();
   });
 
+  it('IDX-709: the daily real-CLI check is Off by default, switches on, and lists the last run per CLI', async () => {
+    let enabled = false;
+    const runs = [{ at: 1_700_000_000_000, results: [
+      { cli: 'claude', status: 'pass' as const, version: '2.1.296', ms: 4200, detail: 'ok', harness: 'verified' as const },
+      { cli: 'agy', status: 'pass' as const, version: '1.4.12', ms: 9000, detail: 'ok', harness: 'newer' as const },
+      { cli: 'grok', status: 'signed-out' as const, version: '1.0.70', ms: 800, detail: 'Not signed in (IDX never signs in for you)', harness: 'unknown' as const },
+      { cli: 'cursor', status: 'missing' as const, version: null, ms: 0, detail: 'Not installed', harness: 'unknown' as const },
+    ] }];
+    const h = host();
+    h.handlers['smoke.last'] = () => ({ enabled, runs });
+    h.handlers['settings.set'] = (p) => { enabled = p.dailyRealCliCheck ?? false; return { sandboxCleanupDays: 0 }; };
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
+    const sw = await screen.findByRole('switch', { name: 'Daily real-CLI check' });
+    expect(sw).not.toBeChecked();
+    expect(within(screen.getByTestId('smoke-claude')).getByText('Answered')).toBeInTheDocument();
+    expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the harness')).toBeInTheDocument();
+    expect(within(screen.getByTestId('smoke-grok')).getByText('Signed out')).toBeInTheDocument();
+    expect(within(screen.getByTestId('smoke-cursor')).getByText('Not installed')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 answered')).toBeInTheDocument();
+    await user.click(sw);
+    expect(h.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ dailyRealCliCheck: true });
+    expect(await screen.findByRole('switch', { name: 'Daily real-CLI check' })).toBeChecked();
+  });
+
   it('IDX-107: a Gemini CLI newer than the verified range gets a calm note; a verified one does not', async () => {
     const withGemini = (version: string) => {
       const h = host();

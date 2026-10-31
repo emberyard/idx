@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
-import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
+import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
 
 export interface ChatState {
@@ -22,13 +22,17 @@ export interface PhoneState {
   chats: Record<string, ChatState>;
   /** IDX-679: the Mac's safety prefs (project defaults, Bypass confirmations), read-only. */
   safety: BypassFacts;
+  /** IDX-674 P0: each open chat's latest finished answer (null = none yet, or a turn is running). */
+  results: Record<string, ChatResult | null>;
+  /** IDX-674 P0: what finished since you last cleared the catch-up list, newest first. */
+  catchUp: ChatResult[];
 }
 
 export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [] }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
@@ -165,4 +169,34 @@ export function splitSnoozed(chats: readonly Session[], s: Pick<PhoneState, 'sno
   }
   snoozed.sort((a, b) => (a.snooze.wakeAt ?? Infinity) - (b.snooze.wakeAt ?? Infinity));
   return { listed, snoozed };
+}
+
+/**
+ * IDX-674 P0: the catch-up rows to show: answers that finished while you were away, minus chats that need you now (Needs you is the
+ * one loud list and always wins), archived chats and chats that are working again.
+ */
+export function catchUpRows(s: Partial<Pick<PhoneState, 'catchUp'>> & Pick<PhoneState, 'attention' | 'sessions' | 'projects'>): Array<{ result: ChatResult; session: Session; project: Project | undefined }> {
+  const loud = new Set(needsYou(s).map((r) => r.session.id));
+  const out: Array<{ result: ChatResult; session: Session; project: Project | undefined }> = [];
+  for (const r of s.catchUp ?? []) {
+    const session = s.sessions[r.sessionId];
+    if (!session || session.archived || session.status === 'working' || loud.has(r.sessionId)) continue;
+    out.push({ result: r, session, project: s.projects.find((p) => p.id === r.projectId) });
+  }
+  return out;
+}
+
+/** IDX-674 P0: when the catch-up list was last cleared on this phone (a convenience kept in this browser only; absent = the Mac's default). */
+export const CATCH_UP_KEY = 'idx.phone.catchUpSince';
+export function catchUpSince(): number | undefined {
+  try {
+    const v = Number(window.localStorage.getItem(CATCH_UP_KEY));
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function clearCatchUp(now = Date.now()): void {
+  try { window.localStorage.setItem(CATCH_UP_KEY, String(now)); } catch { /* private mode: the list clears for this visit only */ }
+  usePhone.setState({ catchUp: [] });
 }

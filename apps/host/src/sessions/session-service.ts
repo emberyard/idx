@@ -1,4 +1,5 @@
 import { channelFor } from '@idx/protocol/working-rules';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { ChatLabeler } from './chat-labeler.js';
 import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -62,17 +63,19 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
 import { ChatRecapReader } from '../recap/chat-recap.js';
+import { ChatResultReader } from '../recap/chat-result.js';
 import { transcriptFilePath } from './transcript-file.js';
-import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
-import { BackgroundJobs } from './background-jobs.js';
+import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -88,6 +91,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
+  readonly memory?: { schedule(sessionId: string): void } | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -120,6 +125,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
   /** IDX-496: the local usage ledger (one row per turn, feature events). Absent in tests that don't check it. */
   readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
+  /** IDX-732 P5: the background-job history (optional so older wiring and tests compile). */
+  readonly jobHistory?: BackgroundJobsDeps['history'] | undefined;
   /**
    * IDX-78: per-account signals from a chat's CLI (usage from rate_limit_events, accountInfo(), the model list),
    * keyed by the chat's account. Absent in tests that don't check them.
@@ -139,7 +146,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -337,6 +344,7 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
 export class SessionService {
   private readonly store: SessionStore;
   private readonly recapReader: ChatRecapReader;
+  private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
@@ -344,6 +352,10 @@ export class SessionService {
   private readonly counted = new Set<string>();
   /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
   private readonly launchErrors = new Map<string, unknown>();
+  /** IDX-713: the launch in flight per session. Create's start, a send's resume and Retry all join it: one CLI start at a time, never two in a row. */
+  private readonly launching = new Map<string, Promise<void>>();
+  /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
+  private readonly createFailures = new Map<string, number>();
   /**
    * Polish A: one launch per session at a time. Eager resume, a send and a pop-out can all ask for the same session
    * while its CLI is still spawning; without this each one passed `needsLaunch` and spawned its own driver, and the
@@ -410,6 +422,7 @@ export class SessionService {
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
+    this.resultReader = new ChatResultReader(deps.db);
     this.labeler = new ChatLabeler({
       getSession: (id) => this.store.getSession(id),
       messages: (id, first, last) => this.store.messagesForLabels(id, first, last),
@@ -471,6 +484,7 @@ export class SessionService {
       log: (msg) => deps.log(msg),
       changed: () => { deps.workChanged?.(); },
       isLive: (id) => this.isLive(id),
+      history: deps.jobHistory,
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -539,6 +553,7 @@ export class SessionService {
     try {
       await this.launch(session, { kind: 'start' });
     } catch (err) {
+      this.createFailures.set(session.id, this.deps.now()); // IDX-713: the send that follows shows this failure; it does not start the CLI again
       return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
     }
     return this.get(session.id);
@@ -724,6 +739,17 @@ export class SessionService {
     return this.recapReader.recap(session, transcriptPath);
   }
 
+  /** IDX-674 P0: the chat's latest finished answer (summary, files, diff id); stored rows only. */
+  result(id: string): ChatResult | null {
+    return this.resultReader.result(this.get(id));
+  }
+
+  /** IDX-674 P0: what finished since `since` (default: a day ago), newest first. */
+  results(p: ChatResultsParams): ChatResult[] {
+    const since = p.since ?? this.deps.now() - PHONE_REMOTE.results.catchupDefaultMs;
+    return this.resultReader.results(this.list({ includeArchived: false }), since, p.limit ?? PHONE_REMOTE.results.catchupMax);
+  }
+
   /** IDX-705 O2: New chat suggestions (ticket, branch, then words via the IDX-700 index). */
   suggest(p: SuggestParams): ChatSuggestion[] {
     return this.recapReader.suggest(p, { now: this.deps.now(), ftsReady: this.store.search.ready() });
@@ -761,6 +787,12 @@ export class SessionService {
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
     if (this.needsLaunch(id)) {
+      // IDX-713: the start inside `create` just failed and nothing has started since: that failure is the answer (one wait, not two).
+      if (this.takeCreateFailure(id)) {
+        const cause = this.launchErrors.get(id);
+        if (isClaudeNotFound(cause)) throw cause;
+        throw conflict(this.get(id).lastError ?? 'Session could not be started');
+      }
       const resumed = await this.resume(id);
       if (this.needsLaunch(id)) {
         const cause = this.launchErrors.get(id);
@@ -900,7 +932,8 @@ export class SessionService {
       try {
         const shellContext = this.takeShellContext(id, driver);
         const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
-        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        const sent = await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        this.markDelivered(id, sent.messageId);
         shellContext?.commit();
         this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
@@ -911,6 +944,13 @@ export class SessionService {
     } finally {
       this.dispatching.delete(id);
     }
+  }
+
+  /** IDX-739: a message IDX held (an agent that cannot take one mid-turn) is with the agent now: stored and shown with the "Delivered" chip. */
+  private markDelivered(sessionId: string, messageId: string): void {
+    const row = this.store.listMessages(sessionId, { limit: MID_RUN.recentScan }).find((m) => m.id === messageId);
+    if (!row || row.delivered) return;
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, delivered: true }) });
   }
 
   /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
@@ -1662,12 +1702,27 @@ export class SessionService {
     return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
   }
 
-  resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+  /**
+   * `restart` (IDX-713, the person's Retry): when the chat is on its failed-start screen and an attempt is already running, that attempt
+   * is ended and a fresh one starts, so Retry is never swallowed by a start that began before the person fixed anything. Anything else
+   * (a send, the eager resume) joins the attempt that is running.
+   */
+  resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean } = {}): Promise<Session> {
+    const restart = opts.restart === true && this.launching.has(id) && this.store.getSession(id)?.status === 'error';
     const inFlight = this.resuming.get(id);
-    if (inFlight) return inFlight;
-    const p = this.resumeOnce(id, opts).finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
+    if (inFlight && !restart) return inFlight;
+    const p = (restart ? this.endRunningAttempt(id, inFlight).then(() => this.resumeOnce(id, opts)) : this.resumeOnce(id, opts))
+      .finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
     this.resuming.set(id, p);
     return p;
+  }
+
+  /** IDX-713: ends the start that is running for a chat (its CLI stops; the failure it would have shown is not shown) and waits for it to finish. */
+  private async endRunningAttempt(id: string, waiting: Promise<Session> | undefined): Promise<void> {
+    const running = this.launching.get(id);
+    await this.quietStop(id, 'Retry');
+    await running?.catch(() => undefined);
+    await waiting?.catch(() => undefined); // a resume that was waiting on it has finished with its failure
   }
 
   private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
@@ -1677,6 +1732,13 @@ export class SessionService {
     if (session.handoff) {
       if (opts.quietIfCliMissing) return session;
       throw conflict(CHAT_SYNC.lockedMessage);
+    }
+    // IDX-713: a start is already running (create's, or another Retry): wait for that one; a second CLI is never spawned beside it.
+    const running = this.launching.get(id);
+    if (running) {
+      await running.catch(() => undefined);
+      await Promise.resolve(); // the starter's own failure handling (status, message) runs first
+      return this.get(id);
     }
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
@@ -2565,7 +2627,24 @@ export class SessionService {
    * reused: the contract allows `resume()` on the same instance. A freshly created driver that
    * fails is discarded; a reused one is kept so a later retry can try it again.
    */
-  private async launch(session: Session, from: LaunchFrom): Promise<void> {
+  private launch(session: Session, from: LaunchFrom): Promise<void> {
+    const inFlight = this.launching.get(session.id); // IDX-713: join, never spawn a second CLI for the same chat
+    if (inFlight) return inFlight;
+    this.createFailures.delete(session.id); // a new attempt replaces any remembered failure
+    const p = this.launchTracked(session, from).finally(() => { if (this.launching.get(session.id) === p) this.launching.delete(session.id); });
+    this.launching.set(session.id, p);
+    return p;
+  }
+
+  /** IDX-713: true once, when `create`'s failed start is fresh (inside `START_FAILURE.detect.reuseWindowMs`) and no launch is running. */
+  private takeCreateFailure(id: string): boolean {
+    const at = this.createFailures.get(id);
+    if (at === undefined) return false;
+    this.createFailures.delete(id);
+    return !this.launching.has(id) && this.deps.now() - at <= START_FAILURE.detect.reuseWindowMs;
+  }
+
+  private async launchTracked(session: Session, from: LaunchFrom): Promise<void> {
     try {
       await this.launchOnce(session, from);
       this.launchErrors.delete(session.id);
@@ -2663,6 +2742,7 @@ export class SessionService {
           if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
+          try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
         }
       }),
       on('messageRemoved', (r) => {
@@ -2728,6 +2808,8 @@ export class SessionService {
       message.heldBy = 'cli';
       if (m.queuePosition !== undefined) message.queuePosition = m.queuePosition;
     } else if (!m.partial && m.role === 'user') {
+      // IDX-739: it waited in the outbox (sent mid-run) and the agent has it now: the chat says "Delivered".
+      if (this.store.outboxGet(m.id)) message.delivered = true;
       this.store.outboxRemove(m.id);
     }
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
@@ -2872,15 +2954,18 @@ export class SessionService {
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
-    // IDX-660: a Bypass chat whose CLI asks anyway is answered Allow once here, with no card; a quiet line in the turn says so.
-    let bypass = false;
-    try { bypass = permission.elicitation === undefined && (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false); } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
+    // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
+    // card below waits for the person and says why). A quiet line in the turn names what was allowed (not for plain reads and edits).
+    let bypass: false | 'quiet' | 'noted' = false;
+    try { bypass = permission.elicitation === undefined ? (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false) : false; } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
     if (bypass) {
-      const message: Message = {
-        id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
-        parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
-      };
-      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      if (bypass === 'noted') {
+        const message: Message = {
+          id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+          parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
+        };
+        this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      }
       void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;
     }
@@ -2888,8 +2973,7 @@ export class SessionService {
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
     try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
-    const risk = this.riskOf(permission);
-    this.emit(sessionId, { type: 'permission', permission: { ...permission, ...(risk ? { risk } : {}), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
+    this.emit(sessionId, { type: 'permission', permission: { ...this.withRisk(permission), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
   }
 
@@ -2897,7 +2981,27 @@ export class SessionService {
   private riskOf(p: Permission): PermissionRisk | undefined {
     try { return this.deps.approvals?.riskOf?.(p.sessionId, p); } catch (err) { this.deps.log(`approvals risk failed for ${p.sessionId}`, err); return undefined; }
   }
-  private withRisk(p: Permission): Permission { const risk = this.riskOf(p); return risk ? { ...p, risk } : p; }
+  private withRisk(p: Permission): Permission {
+    const risk = this.riskOf(p);
+    const held = this.heldOf(p);
+    return risk || held ? { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}) } : p;
+  }
+  /** IDX-739: why Bypass held this request (the card's "Held in Bypass: …" line). */
+  private heldOf(p: Permission): Permission['held'] {
+    try { return this.deps.approvals?.heldOf?.(p.id); } catch (err) { this.deps.log(`approvals held lookup failed for ${p.sessionId}`, err); return undefined; }
+  }
+
+  /** IDX-739: the person answered "Stop asking for <kind> in this project?": store it, and the row shows the answer instead of the buttons. */
+  answerBypassOffer(sessionId: string, messageId: string, accept: boolean): boolean {
+    const found = this.store.getMessage(messageId);
+    const m = found?.sessionId === sessionId ? found : undefined;
+    const part = m?.parts.find((x) => x.type === 'notice' && x.bypassOffer !== undefined);
+    if (!m || !part || part.type !== 'notice' || !part.bypassOffer || part.bypassOffer.answer !== undefined) return false;
+    this.deps.approvals?.answerOffer?.(part.bypassOffer.projectId, part.bypassOffer.key, accept);
+    const parts = m.parts.map((x) => (x === part ? { ...part, bypassOffer: { ...part.bypassOffer!, answer: accept ? 'yes' as const : 'no' as const } } : x));
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...m, parts }) });
+    return true;
+  }
 
   /** Resolves a pending row once; returns the stored permission (resolved or not). */
   private onPermissionResolved(sessionId: string, permissionId: string, resolution: PermissionResolution): Permission | undefined {
@@ -2905,7 +3009,17 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
-    this.deps.approvals?.resolved(permissionId, resolution);
+    const offer = this.deps.approvals?.resolved(permissionId, resolution);
+    // IDX-739: the third Allow of one held kind in this project: offer once, quietly, in the chat.
+    if (offer) this.guard(sessionId, 'bypass offer', () => {
+      let project = offer.projectId;
+      try { project = this.deps.projects.get(offer.projectId).name; } catch { /* name unknown: the id */ }
+      const message: Message = {
+        id: `bypass-offer:${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title: BYPASS_HELD.copy.offer(offer.label, project), detail: BYPASS_HELD.copy.offerHint, bypassOffer: { ...offer, project } }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    });
     if (resolution === 'deny') this.deps.metrics?.count('denials');
     else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
     this.emit(sessionId, { type: 'permission', permission: resolved });

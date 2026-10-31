@@ -213,6 +213,28 @@ export const text = {
   xl: ['20px', '28px'],
 } as const satisfies Record<string, readonly [string, string]>;
 
+/**
+ * IDX-743: the native iPhone app's type, Apple's default (Large) Dynamic Type sizes for the iOS text styles in the SF system font
+ * ([size, line height], points). React Native scales them with the iPhone's text size setting up to `maxFontScale`.
+ * `button` is the iOS large button height.
+ */
+export const ios = {
+  text: {
+    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
+    callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['12px', '16px'], code: ['14px', '20px'],
+  },
+  weight: { bold: '700', semibold: '600', regular: '400' },
+  /** The monospaced face for code (SF Mono is not exposed to apps by name; Menlo ships with iOS). */
+  mono: 'Menlo',
+  maxFontScale: 1.6,
+  button: '50px',
+  /** Alpha of the tinted button fill (iOS "tinted" style) and of list separators. */
+  tintAlpha: 0.16,
+  separatorAlpha: 0.7,
+} as const satisfies {
+  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '600' | '700'>; mono: string; maxFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
+};
+
 export const radius = {
   sm: '6px', md: '8px', control: '8px', lg: '10px', xl: '14px', '2xl': '18px', '3xl': '22px', code: '12px',
 } as const;
