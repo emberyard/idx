@@ -5,6 +5,8 @@ import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard } from '../parts/ResultCard';
+import { ResultDetail } from '../parts/ResultDetail';
+import { useV2 } from '../v2';
 import { BypassSheet, Header, ModeBadge, startOf, statusWord, useCliName } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
@@ -52,10 +54,11 @@ export function ChatScreen({ id }: { id: string }) {
   // IDX-674 P0: the result card follows the chat: read again whenever a turn ends (status leaves working) or the socket comes back.
   const status = session?.status;
   const result = usePhone((s) => s.results?.[id] ?? null);
+  const v2On = useV2((s) => s.on);
   useEffect(() => {
     if (!online || status === 'working') return;
-    void loadResult(conn, id);
-  }, [conn, id, online, status]);
+    void loadResult(conn, id, v2On);
+  }, [conn, id, online, status, v2On]);
 
   // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
   const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
@@ -133,7 +136,7 @@ export function ChatScreen({ id }: { id: string }) {
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working && streaming.length === 0 ? <p className="working" role="status">{A.working}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
-        {result && !working && pending.length === 0 ? <ResultCard result={result} /> : null}
+        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} /> : <ResultCard result={result} />) : null}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}

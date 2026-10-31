@@ -4,6 +4,8 @@ import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
 import { BypassSheet, Header } from '../parts/ui';
+import { useV2 } from '../v2';
+import { NewChatSheet } from './NewChatSheet';
 
 const A = PHONE_REMOTE.app;
 const KINDS = new Set<string>(PHONE_REMOTE.kinds);
@@ -19,8 +21,14 @@ export function agentsOf(profiles: readonly Profile[]): PhoneKind[] {
   return PHONE_REMOTE.kinds.filter((k) => KINDS.has(k) && accountFor(profiles, k) !== undefined);
 }
 
-/** New chat in a project: agent, mode (Bypass after its confirmation, IDX-679) and the first message; nothing is made until Start. */
+/** IDX-746 P7: with Labs ▸ Phone: new screens On, New chat is the one-sheet version (project, CLI, model, mode, templates); Off keeps this screen. */
 export function NewChat({ projectId }: { projectId: string }) {
+  const on = useV2((s) => s.on);
+  return on ? <NewChatSheet projectId={projectId} /> : <NewChatV1 projectId={projectId} />;
+}
+
+/** New chat in a project: agent, mode (Bypass after its confirmation, IDX-679) and the first message; nothing is made until Start. */
+function NewChatV1({ projectId }: { projectId: string }) {
   const conn = useConn();
   const project = usePhone((s) => s.projects.find((p) => p.id === projectId));
   const profiles = usePhone((s) => s.profiles);

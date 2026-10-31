@@ -20,6 +20,7 @@
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
     "./config-phone-v2": { "@idx/source": "./src/config-phone-v2.ts", "types": "./dist/config-phone-v2.d.ts", "default": "./dist/config-phone-v2.js" },
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
+    "./config-orchestration": { "@idx/source": "./src/config-orchestration.ts", "types": "./dist/config-orchestration.d.ts", "default": "./dist/config-orchestration.js" },
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
     "./config-sync-check": { "@idx/source": "./src/config-sync-check.ts", "types": "./dist/config-sync-check.d.ts", "default": "./dist/config-sync-check.js" },
