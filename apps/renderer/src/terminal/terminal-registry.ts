@@ -3,7 +3,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
-import { FOLDER_DROP, RUN_SHELL, START_OVER } from '@idx/protocol/config'
+import { FOLDER_DROP, RUN_SHELL, START_OVER, TERMINAL } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
@@ -172,6 +172,8 @@ interface Entry {
   lastRepaint: string | null
   /** ticket 462: wasn't on screen at the last look (hidden panel, other tab): becoming visible again repaints. */
   wasVisible: boolean
+  /** ticket 733: a Redraw nudge in flight (PTY one column narrower, waiting to give the width back); sees every stream event. */
+  nudge?: ((ev: TerminalStreamEvent) => void) | undefined
 }
 
 /**
@@ -310,6 +312,7 @@ export class TerminalRegistry {
   redraw(id: string): boolean {
     const e = this.#entries.get(id)
     if (!e || !e.root.isConnected) return false
+    if (e.nudge) { this.#repaint(e, 'manual', true); return true } // ticket 733: one nudge in flight repaints for this press too
     this.fitAndSync(id)
     this.#repaint(e, 'manual', true)
     this.#syncPtySize(e, true)
@@ -604,6 +607,7 @@ export class TerminalRegistry {
     await this.#deps.fontsReady()
     this.fitAndSync(e.id) // sizes xterm from the container; PTY sync deferred until open
     const off = this.#deps.transport.onEvent(e.id, (ev) => {
+      e.nudge?.(ev)
       if (ev.type === 'resized') { e.hostSize = { cols: ev.cols, rows: ev.rows }; return } // applies even before ready
       if (ev.type === 'exit' && ev.closed === true) { if (this.#entries.get(e.id) === e) this.#forget(e); return } // closed elsewhere
       if (e.ready) this.#write(e, ev); else e.queued.push(ev)
@@ -619,13 +623,39 @@ export class TerminalRegistry {
     this.#syncPtySize(e) // reattached PTY may live at another window's size
   }
 
-  /** `nudge` (Redraw terminal only): also go one column narrower first, so the program gets SIGWINCH at an unchanged size. */
+  /**
+   * `nudge` (Redraw terminal only): go one column narrower first, so the program gets SIGWINCH at an unchanged size. The width
+   * comes back only once the program could have seen the narrow size (ticket 733): the host has confirmed it (`resized` echo) and the
+   * program wrote something after that, or `TERMINAL.recovery.nudgeMaxMs` passed. Sending both sizes at once let a busy host apply
+   * them in one tick, and a Node TUI that reads the size in its SIGWINCH handler then saw no change and repainted nothing.
+   */
   #syncPtySize(e: Entry, nudge = false): void {
     if (!e.ready) return
     const { cols, rows } = e.term
     if (!nudge && e.hostSize && e.hostSize.cols === cols && e.hostSize.rows === rows) return
-    e.hostSize = { cols, rows }
-    for (const c of nudge && cols > 2 ? [cols - 1, cols] : [cols]) this.#deps.transport.resize(e.id, c, rows)
+    const narrow = nudge && cols > 2
+    const c = narrow ? cols - 1 : cols
+    // A size sent here ends a nudge in flight (that size is what the program needs now); a nudge starts its own wait.
+    e.nudge = narrow ? this.#widthBack(e, cols, rows) : undefined
+    e.hostSize = { cols: c, rows }
+    this.#deps.transport.resize(e.id, c, rows)
+  }
+
+  /** ticket 733: the nudge's wait: the real width goes back after the `resized` echo of the narrow size plus output, an exit, or the cap. */
+  #widthBack(e: Entry, cols: number, rows: number): (ev: TerminalStreamEvent) => void {
+    let confirmed = false
+    const restore = (): void => {
+      if (e.nudge !== watch) return // ended by a real resize or a dispose
+      clearTimeout(timer)
+      e.nudge = undefined
+      if (this.#entries.get(e.id) === e) this.#syncPtySize(e) // hostSize is the narrow one: sends the real width
+    }
+    const watch = (ev: TerminalStreamEvent): void => {
+      if (ev.type === 'resized') confirmed = ev.cols === cols - 1 && ev.rows === rows
+      else if (ev.type === 'data' ? confirmed : true) restore()
+    }
+    const timer = setTimeout(restore, TERMINAL.recovery.nudgeMaxMs)
+    return watch
   }
 
   #write(e: Entry, ev: TerminalStreamEvent): void {
@@ -644,6 +674,7 @@ export class TerminalRegistry {
   }
 
   #forget(e: Entry): void {
+    e.nudge = undefined // its timer then finds nothing to restore
     for (const c of e.cleanup.splice(0)) c()
     e.term.dispose()
     e.root.remove()
