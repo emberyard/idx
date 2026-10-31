@@ -49,6 +49,18 @@ describe('⌘K message search', () => {
     expect(await within(await screen.findByRole('group', { name: 'Chats' })).findByRole('option', { name: /Launch post/ })).toBeInTheDocument();
   });
 
+  it('IDX-716: a hit in a chat started elsewhere is tagged with its CLI and opens Started elsewhere on that chat', async () => {
+    const client = createFakeHost({ 'session.search': () => [hit({ sessionId: 'outside|p2|cursor|c-1', messageId: 'outside|p2|cursor|c-1|0', cli: 'cursor', outside: { cli: 'cursor', nativeId: 'c-1', title: 'Migration order' } })] });
+    const { user, store } = renderWithIdx(<CommandPalette />, { state, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'certificate');
+    const row = await screen.findByRole('option', { name: /signing certificate/ });
+    expect(row).toHaveTextContent('Cursor · started elsewhere');
+    expect(row).toHaveTextContent('Migration order');
+    await user.click(row);
+    expect(store.getState().importFor).toBe('p2');
+    expect(store.getState().importFocus).toEqual({ cli: 'cursor', nativeId: 'c-1' });
+  });
+
   it('says when the index is still being built', async () => {
     const client = createFakeHost({ 'session.search': () => [], 'search.status': () => ({ enabled: true, state: 'building', indexed: 400, total: 1000 }) });
     const { user } = renderWithIdx(<CommandPalette />, { state, client });

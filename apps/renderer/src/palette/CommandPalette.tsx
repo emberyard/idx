@@ -1,4 +1,4 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, parseSearchQuery, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -259,6 +259,16 @@ export function CommandPalette() {
   }, [client, open, query]);
   const profiles = useIdx((s) => s.profiles);
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
+    // IDX-716: a hit in a chat started elsewhere (not an IDX chat yet): Enter opens Started elsewhere with that chat's preview.
+    if (h.outside) {
+      const o = h.outside;
+      return [{
+        id: `outside:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]],
+        tag: OUTSIDE_CHATS.copy.paletteHit(CLI_MARK.names[o.cli]),
+        hint: `${relativeAge(Date.now() - h.ts)} · ${o.title || OUTSIDE_CHATS.copy.untitled} · ${placeOf(projects[h.projectId])}`,
+        recency: h.ts, running: false, run: () => actions.openImport(h.projectId, { cli: o.cli, nativeId: o.nativeId }),
+      }];
+    }
     const session = sessions[h.sessionId];
     const archivedEntry = session ? undefined : archive?.entries.find((e) => e.key === `session:${h.sessionId}`);
     const chat = session ?? archivedEntry?.session;

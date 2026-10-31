@@ -1,0 +1,264 @@
+import { createHash } from 'node:crypto';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { geminiRecordsToMessages, parseGeminiConversation, projectTempDirs } from '@idx/adapter-gemini';
+import { grokRecordsToMessages, parseGrokHistory } from '@idx/adapter-grok';
+import { CHAT_SYNC, OUTSIDE_CHATS } from '@idx/protocol/config';
+import type { DriverMessage, Part } from '@idx/protocol/driver';
+import type { OutsideCli } from '@idx/protocol/schemas';
+
+/**
+ * IDX-716: read-only readers of each CLI's own chat store for one folder. Shapes verified 31 Oct 2026 against Claude Code 2.1.295,
+ * Gemini CLI 0.65.0, Grok 1.0.70, cursor-agent 2026.10.22 and agy 1.4.7 (research IDX-716/plan.md, IDX-625/p0-capture.md).
+ * Nothing here writes: files are read with `readFile`, SQLite stores are opened `readonly` + `fileMustExist`. A store that is
+ * missing lists nothing; one that cannot be parsed throws, and the caller says "can't read <CLI> history".
+ */
+
+/** One conversation found in a store. `file` + `fingerprint` key the parse cache; `parse` reads its messages (may be absent). */
+export interface Found {
+  cli: OutsideCli;
+  nativeId: string;
+  lastModified: number;
+  createdAt?: number | undefined;
+  /** The CLI's own title (Grok generated title, Cursor name, agy title, Claude custom title / summary). */
+  title?: string | undefined;
+  firstPrompt?: string | undefined;
+  /** A count the store keeps itself (Grok summary, agy steps), used when the messages are not parsed. */
+  storeCount?: number | undefined;
+  countUnit: 'messages' | 'steps';
+  readable: boolean;
+  /** The CLI's own preview line (agy). */
+  note?: string | undefined;
+  /** What the parse cache is keyed on. */
+  fingerprint: string;
+  size: number;
+}
+
+export interface Parsed { messages: DriverMessage[] }
+
+export interface StoreHomes {
+  /** The user's home (HOME of the host, or a test's scratch home). */
+  home: string;
+  /** `$GROK_HOME`, else `<home>/.grok`. */
+  grokHome: string;
+  /** `$CURSOR_CONFIG_DIR`, else `<home>/.cursor`. */
+  cursorHome: string;
+  /** `$GEMINI_CLI_HOME`, else `<home>`. */
+  geminiHome: string;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const names = async (dir: string): Promise<string[]> => { try { return await readdir(dir); } catch { return []; } };
+const statOf = async (file: string): Promise<{ mtimeMs: number; size: number } | undefined> => { try { const s = await stat(file); return { mtimeMs: s.mtimeMs, size: s.size }; } catch { return undefined; } };
+const readJson = async (file: string): Promise<unknown> => { try { return JSON.parse(await readFile(file, 'utf8')) as unknown; } catch { return undefined; } };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The folder as given and with links resolved (each CLI keys by its process cwd, which the OS reports resolved). */
+export async function cwdForms(cwd: string): Promise<string[]> {
+  return [...new Set([resolve(cwd), await realpath(cwd).catch(() => resolve(cwd))])];
+}
+
+/** Newest first, capped (a huge store never stalls a list). */
+const newest = <T extends { lastModified: number }>(rows: T[]): T[] => rows.sort((a, b) => b.lastModified - a.lastModified).slice(0, OUTSIDE_CHATS.scanLimit);
+
+// ---------------------------------------------------------------- Gemini CLI
+
+/** `<home>/.gemini/tmp/<slug>/chats/session-*.json(l)` for this folder (projects.json slug, or a dir whose `.project_root` names it). */
+export async function listGemini(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+  const g = CHAT_SYNC.gemini;
+  const out: Array<Found & { file: string }> = [];
+  const seen = new Set<string>();
+  for (const form of await cwdForms(cwd)) {
+    for (const dir of await projectTempDirs(h.geminiHome, form)) {
+      const chats = join(dir, g.chatsDir);
+      for (const f of await names(chats)) {
+        if (!f.startsWith(g.filePrefix) || !(f.endsWith('.jsonl') || f.endsWith('.json'))) continue;
+        const file = join(chats, f);
+        if (seen.has(file)) continue;
+        seen.add(file);
+        const st = await statOf(file);
+        if (!st) continue;
+        // The id is in the header line; read only the start of the file for the list.
+        let head = '';
+        try { head = (await readFile(file, 'utf8')).slice(0, 8192); } catch { continue; }
+        const m = /"sessionId"\s*:\s*"([^"]+)"/.exec(head);
+        if (!m) continue;
+        const startTime = /"startTime"\s*:\s*"([^"]+)"/.exec(head);
+        out.push({
+          cli: 'gemini', nativeId: m[1]!, lastModified: st.mtimeMs, ...(startTime ? { createdAt: Date.parse(startTime[1]!) || undefined } : {}),
+          countUnit: 'messages', readable: true, fingerprint: `${st.mtimeMs}:${st.size}`, size: st.size, file,
+        });
+      }
+    }
+  }
+  // Two files with one id (the CLI's collision copies): the newest wins.
+  const byId = new Map<string, Found & { file: string }>();
+  for (const r of out) { const prev = byId.get(r.nativeId); if (!prev || prev.lastModified < r.lastModified) byId.set(r.nativeId, r); }
+  return newest([...byId.values()]);
+}
+
+export async function parseGemini(file: string): Promise<Parsed> {
+  const conv = parseGeminiConversation(await readFile(file, 'utf8'));
+  return { messages: geminiRecordsToMessages(conv.records, 'outside', 0) };
+}
+
+// ---------------------------------------------------------------- Grok
+
+/** `<grok home>/sessions/<encodeURIComponent(cwd)>/<id>/` with `summary.json` and `chat_history.jsonl`. */
+export async function listGrok(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+  const g = CHAT_SYNC.grok;
+  const out: Array<Found & { file: string }> = [];
+  for (const form of await cwdForms(cwd)) {
+    const dir = join(h.grokHome, g.sessionsDir, encodeURIComponent(form));
+    for (const id of await names(dir)) {
+      const file = join(dir, id, g.historyFile);
+      const st = await statOf(file);
+      if (!st || out.some((r) => r.nativeId === id)) continue;
+      const sum = await readJson(join(dir, id, 'summary.json'));
+      const s = isObj(sum) ? sum : {};
+      const str = (k: string): string | undefined => (typeof s[k] === 'string' && (s[k] as string).trim() ? (s[k] as string).trim() : undefined);
+      const info = isObj(s.info) ? s.info : {};
+      if (typeof info.cwd === 'string' && resolve(info.cwd) !== form && (await realpath(info.cwd).catch(() => info.cwd)) !== form) continue; // another folder's session
+      const updated = Date.parse(str('last_active_at') ?? str('updated_at') ?? '') || st.mtimeMs;
+      out.push({
+        cli: 'grok', nativeId: typeof info.id === 'string' && info.id ? info.id : id, lastModified: Math.max(updated, st.mtimeMs),
+        createdAt: Date.parse(str('created_at') ?? '') || undefined, title: str('generated_title') ?? str('session_summary'),
+        ...(typeof s.num_chat_messages === 'number' ? { storeCount: s.num_chat_messages } : {}),
+        countUnit: 'messages', readable: true, fingerprint: `${st.mtimeMs}:${st.size}`, size: st.size, file,
+      });
+    }
+  }
+  return newest(out);
+}
+
+export async function parseGrok(file: string): Promise<Parsed> {
+  return { messages: grokRecordsToMessages(parseGrokHistory(await readFile(file, 'utf8')), 'outside', 0) };
+}
+
+// ---------------------------------------------------------------- Cursor
+
+/** Cursor's project slug: the path without its leading slash, every other character than a letter or digit as `-` (`Users-me-My-App`). */
+export const cursorSlug = (cwd: string): string => cwd.replace(/^\/+/, '').replace(/[^A-Za-z0-9]/g, '-');
+
+/** `<cursor home>/chats/<md5(cwd)>/<id>/meta.json` + `store.db` (name); readable text from `projects/<slug>/agent-transcripts/<id>/<id>.jsonl`. */
+export async function listCursor(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string | undefined }>> {
+  const out: Array<Found & { file: string | undefined }> = [];
+  for (const form of await cwdForms(cwd)) {
+    const dir = join(h.cursorHome, 'chats', createHash('md5').update(form).digest('hex'));
+    for (const id of await names(dir)) {
+      if (!UUID.test(id) || out.some((r) => r.nativeId === id)) continue;
+      const meta = await readJson(join(dir, id, 'meta.json'));
+      const m = isObj(meta) ? meta : {};
+      if (m.hasConversation === false) continue; // an empty chat the CLI made at start
+      const dbStat = await statOf(join(dir, id, 'store.db'));
+      const name = dbStat ? cursorChatName(join(dir, id, 'store.db')) : undefined;
+      const file = await cursorTranscript(h, form, id);
+      const tStat = file ? await statOf(file) : undefined;
+      const updated = typeof m.updatedAtMs === 'number' ? m.updatedAtMs : Math.max(dbStat?.mtimeMs ?? 0, tStat?.mtimeMs ?? 0);
+      if (!updated) continue;
+      out.push({
+        cli: 'cursor', nativeId: id, lastModified: updated, ...(typeof m.createdAtMs === 'number' ? { createdAt: m.createdAtMs } : {}), title: name,
+        countUnit: 'messages', readable: file !== undefined, fingerprint: `${updated}:${tStat?.mtimeMs ?? 0}:${tStat?.size ?? 0}`, size: tStat?.size ?? 0, file,
+      });
+    }
+  }
+  return newest(out);
+}
+
+/** The chat's name from `store.db` table `meta`, key `0` (hex of a JSON object). Only `name` is read; the rest (keys) is never kept or logged. */
+function cursorChatName(file: string): string | undefined {
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(file, { readonly: true, fileMustExist: true });
+    const row = db.prepare("SELECT value FROM meta WHERE key = '0'").get() as { value?: unknown } | undefined;
+    if (typeof row?.value !== 'string') return undefined;
+    const j: unknown = JSON.parse(Buffer.from(row.value, 'hex').toString('utf8'));
+    return isObj(j) && typeof j.name === 'string' && j.name.trim() ? j.name.trim() : undefined;
+  } catch { return undefined; } finally { try { db?.close(); } catch { /* closed */ } }
+}
+
+async function cursorTranscript(h: StoreHomes, cwd: string, id: string): Promise<string | undefined> {
+  const projects = join(h.cursorHome, 'projects');
+  const at = (slug: string): string => join(projects, slug, 'agent-transcripts', id, `${id}.jsonl`);
+  const first = at(cursorSlug(cwd));
+  if (await statOf(first)) return first;
+  // The slug rule is inferred from real folders: fall back to any project folder holding that (unique) chat id.
+  for (const slug of await names(projects)) if (await statOf(at(slug))) return at(slug);
+  return undefined;
+}
+
+const QUERY = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
+
+/** Cursor transcript lines `{role, message: {content: [{type: 'text', text} | {type: 'tool_use', name, input}]}}`. */
+export async function parseCursor(file: string): Promise<Parsed> {
+  const messages: DriverMessage[] = [];
+  const lines = (await readFile(file, 'utf8')).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.trim()) continue;
+    let r: unknown;
+    try { r = JSON.parse(line); } catch { continue; }
+    if (!isObj(r) || (r.role !== 'user' && r.role !== 'assistant')) continue;
+    const content = isObj(r.message) && Array.isArray(r.message.content) ? r.message.content : [];
+    const parts: Part[] = [];
+    for (const p of content) {
+      if (!isObj(p)) continue;
+      if (p.type === 'text' && typeof p.text === 'string') {
+        if (r.role === 'user') {
+          // The user's words ride inside <user_query>; a user row without one is context the CLI added (timestamps, agent lists).
+          const m = QUERY.exec(p.text);
+          const t = m ? m[1]!.trim() : p.text.includes('<') ? '' : p.text.trim();
+          if (t) parts.push({ type: 'text', text: t });
+        } else if (p.text.trim()) parts.push({ type: 'text', text: p.text });
+      } else if (p.type === 'tool_use' && r.role === 'assistant') {
+        parts.push({ type: 'tool_use', id: typeof p.id === 'string' ? p.id : `cursor-tool:${i}`, name: typeof p.name === 'string' ? p.name : 'Tool', input: isObj(p.input) ? p.input : {} });
+      }
+    }
+    if (parts.length > 0) messages.push({ id: `cursor-file:${i}`, sessionId: 'outside', role: r.role, ts: 0, parts });
+  }
+  return { messages };
+}
+
+// ---------------------------------------------------------------- Antigravity (agy)
+
+/**
+ * `<home>/.gemini/antigravity-cli/conversation_summaries.db`: one row per conversation (title, preview, step_count, last_modified_time,
+ * workspace_uris = JSON array of file:// URIs). The conversations themselves are binary (protobuf steps): not read.
+ */
+export function agySummariesFile(h: StoreHomes): string { return join(h.home, '.gemini', 'antigravity-cli', 'conversation_summaries.db'); }
+
+export async function listAgy(h: StoreHomes, cwd: string): Promise<Found[]> {
+  const file = agySummariesFile(h);
+  const st = await statOf(file);
+  if (!st) return [];
+  const forms = new Set(await cwdForms(cwd));
+  let db: Database.Database | undefined;
+  const out: Found[] = [];
+  try {
+    db = new Database(file, { readonly: true, fileMustExist: true });
+    const rows = db.prepare(`SELECT conversation_id AS id, title, preview, step_count AS steps, last_modified_time AS at, workspace_uris AS ws,
+        COALESCE(parent_conversation_id, '') AS parent, COALESCE(nesting_depth, 0) AS depth FROM conversation_summaries`).all() as Array<Record<string, unknown>>;
+    for (const r of rows) {
+      if (typeof r.id !== 'string' || !r.id || (typeof r.parent === 'string' && r.parent) || (typeof r.depth === 'number' && r.depth > 0)) continue;
+      let uris: unknown = [];
+      try { uris = JSON.parse(typeof r.ws === 'string' ? r.ws : '[]'); } catch { /* none */ }
+      const paths = (Array.isArray(uris) ? uris : []).flatMap((u) => { try { return typeof u === 'string' && u.startsWith('file:') ? [resolve(fileURLToPath(u))] : []; } catch { return []; } });
+      if (!paths.some((p) => forms.has(p))) continue;
+      const at = typeof r.at === 'string' ? Date.parse(r.at.replace(' ', 'T')) : NaN;
+      const title = typeof r.title === 'string' && r.title.trim() ? r.title.trim() : undefined;
+      const preview = typeof r.preview === 'string' && r.preview.trim() ? r.preview.trim() : undefined;
+      const steps = typeof r.steps === 'number' ? r.steps : 0;
+      if (steps === 0 && !title && !preview) continue; // opened and left empty
+      out.push({
+        cli: 'antigravity', nativeId: r.id, lastModified: Number.isFinite(at) ? at : st.mtimeMs, title: title ?? preview, ...(preview ? { note: preview } : {}),
+        storeCount: steps, countUnit: 'steps', readable: false, fingerprint: `${Number.isFinite(at) ? at : 0}:${steps}`, size: 0,
+      });
+    }
+  } finally { try { db?.close(); } catch { /* closed */ } }
+  return newest(out);
+}
+
+/** The text of a message's text parts (one per line), or ''. */
+export const textOf = (m: Pick<DriverMessage, 'parts'>): string => m.parts.flatMap((p) => (p.type === 'text' && typeof p.text === 'string' ? [p.text] : [])).join('\n').trim();

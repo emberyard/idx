@@ -1,7 +1,7 @@
-import { PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
+import { OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
-import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
+import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
@@ -12,7 +12,7 @@ import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
 import { isAdopting } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
-import { agentOf, modeForProject, pickMode, rememberMode } from './modes';
+import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
@@ -189,7 +189,9 @@ export interface Actions {
   /** ticket 113: "Open terminal here" from any place's menu (same open rule; another window holding it comes forward). */
   openTerminalIn(projectId: string): Promise<void>;
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
-  openImport(projectId: string | null): void;
+  openImport(projectId: string | null, focus?: { cli: OutsideCli; nativeId: string }): void;
+  /** IDX-716: a chat started elsewhere: open the IDX chat that holds it, else adopt it (the next send resumes it), then open it. */
+  openOutsideChat(chat: OutsideChat): Promise<boolean>;
   /**
    * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All
    * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
@@ -1075,7 +1077,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().activeProjectId !== projectId) await openProject(projectId);
       await api.openTerminal();
     },
-    openImport: (projectId) => set({ importFor: projectId }),
+    openImport: (projectId, focus) => set({ importFor: projectId, importFocus: projectId ? focus ?? null : null }),
     async pinProject(projectId, pinned) {
       const before = get().projects[projectId];
       if (!before) return;
@@ -1786,6 +1788,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail(SENDING.queue.couldNot)(e);
         return null;
       }
+    },
+    async openOutsideChat(chat) {
+      const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli;
+      const session = await client.call('outside.open', { projectId: chat.projectId, cli: chat.cli, nativeId: chat.nativeId, permissionMode: modeForProject(chat.projectId, agent) })
+        .catch(fail(OUTSIDE_CHATS.copy.openFailed));
+      if (!session) return false;
+      set((s) => ({ sessions: { ...s.sessions, [session.id]: session }, outsideRev: s.outsideRev + 1 }));
+      const popped = poppedSession(get(), chat.projectId, session.id);
+      if (popped) { void preload().views.focus(popped.id); return true; }
+      await api.openChat(chat.projectId, session.id);
+      return true;
     },
     async openTerminalChat(chat) {
       let sessionId = chat.sessionId;

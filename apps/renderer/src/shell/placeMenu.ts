@@ -1,4 +1,4 @@
-import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
+import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
 import { Archive, ArchiveRestore, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -88,7 +88,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     ] },
     { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: Ellipsis, onSelect: () => undefined, submenu: [
       ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
-      { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
+      { kind: 'item', id: 'import-terminal', label: OUTSIDE_CHATS.copy.menuItem, icon: Import, onSelect: () => actions.openImport(p.id) },
       // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
       { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${archived > 0 ? ` (${archived})` : ''}`, icon: ArchiveRestore,
         onSelect: () => actions.openArchive({ query: projectLabel(p) }) },

@@ -15,6 +15,8 @@ export type { ChatMeasured };
 export type { ApprovalEntry };
 import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
 export type { OtherFileAsk, OtherFileChange };
+import type { OutsideChat, OutsideCli, OutsideList, OutsidePreview } from '@idx/protocol/schemas';
+export type { OutsideChat, OutsideCli, OutsideList, OutsidePreview };
 
 export type {
   Activity, Attention, Bounds, FileChange, FileDiff, LiveUsage, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
@@ -204,6 +206,12 @@ export interface RpcMap {
   'session.measured': { params: { sessionId: string }; result: ChatMeasured };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
+  /** IDX-716: chats each CLI saved for this folder outside the app (cached by the host; `refresh` reads the stores again). */
+  'outside.list': { params: { projectId: string; refresh?: boolean; includeHidden?: boolean }; result: OutsideList };
+  'outside.preview': { params: { projectId: string; cli: OutsideCli; nativeId: string }; result: OutsidePreview };
+  /** IDX-716: adopt one: the next send resumes it by the CLI's own id in the same folder. */
+  'outside.open': { params: { projectId: string; cli: OutsideCli; nativeId: string; permissionMode?: PermissionMode }; result: Session };
+  'outside.hide': { params: { projectId: string; cli: OutsideCli; nativeId: string; hidden: boolean }; result: OutsideChat | null };
   /** ticket 63: open a terminal chat here (history read from its transcript). */
   'session.importTerminal': { params: { projectId: string; providerSessionId: string; permissionMode?: PermissionMode }; result: Session };
   /** ticket 63: what a new chat inherits from ~/.claude/settings.json. */

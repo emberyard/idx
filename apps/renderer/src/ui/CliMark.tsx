@@ -29,6 +29,11 @@ export function CliMark({ session, className, always = false }: { session: Pick<
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
   if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
+  return <AgentMark agent={agent} {...(className ? { className } : {})} />;
+}
+
+/** IDX-716: the same mark for a CLI by name (a chat that is not an IDX chat yet, e.g. one started elsewhere). */
+export function AgentMark({ agent, className }: { agent: AgentChoice; className?: string }) {
   const label = CLI_MARK.copy.label(CLI_MARK.names[agent]);
   return (
     <span data-cli-mark={agent} role="img" aria-label={label} title={label}

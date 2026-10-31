@@ -46,7 +46,7 @@ import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
-import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
+import { StartedElsewhere } from '../shell/StartedElsewhere';
 import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
 import { RecoveryScreen } from '../startfailure/RecoveryScreen';
@@ -214,7 +214,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
-      <ImportFromTerminal />
+      <StartedElsewhere />
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
