@@ -3889,6 +3889,57 @@ export const HARNESS_VERIFIED = {
 } as const;
 
 /**
+ * IDX-709: the daily real-CLI check. One tiny prompt per installed CLI, in a throwaway git repo, on the logins already on this Mac.
+ * It never opens a login flow (a signed-out CLI is recorded as signed out). It costs a few cents of the person's own plans per run, so
+ * it is Off until switched on (Settings > Diagnostics). `pnpm smoke:real` runs the same code by hand.
+ */
+export const REAL_SMOKE = {
+  prompt: 'Reply with the word ok and nothing else',
+  /** The CLIs checked, in order: the login-shell command name, its prompt flags, and the extra env or flags its headless run needs. */
+  clis: [
+    { id: 'claude', bin: 'claude', label: 'Claude Code', args: ['-p'] },
+    // gemini blocks an untrusted folder in headless mode; its env switch trusts this run only and writes nothing (IDX-625 capture, 31 Oct 2026).
+    { id: 'gemini', bin: 'gemini', label: 'Gemini CLI', args: ['-p'], env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } },
+    { id: 'grok', bin: 'grok', label: 'Grok', args: ['-p'] },
+    // cursor-agent blocks an untrusted folder without --trust, which writes a small marker for the folder (removed after the run).
+    { id: 'cursor', bin: 'cursor-agent', label: 'Cursor CLI', args: ['-p', '--trust'] },
+    { id: 'agy', bin: 'agy', label: 'Antigravity CLI', args: ['-p'] },
+  ] as const,
+  timeoutMs: 90_000,
+  /** After a timeout kill, wait this long for the process to close before moving on; the git set-up steps get this long each. */
+  killGraceMs: 500,
+  gitTimeoutMs: 20_000,
+  /** How much of a CLI's reply or error is kept. */
+  detailChars: 160,
+  signedOutDetail: `Not signed in (${PRODUCT_NAME} never signs in for you)`,
+  /** The version probe is quick; a CLI that cannot print its version in this time is recorded as failed. */
+  versionTimeoutMs: 15_000,
+  /** Runs kept for Diagnostics (newest first). */
+  keepRuns: 14,
+  /** Scheduler: look again this often; run when the last run is older than `dailyMs`. First look is this long after the host starts. */
+  checkEveryMs: 60 * 60 * 1000,
+  firstCheckDelayMs: 5 * 60 * 1000,
+  dailyMs: 24 * 60 * 60 * 1000,
+  /** Where the results live under the data folder. */
+  fileName: 'real-cli-smoke.json',
+  tempPrefix: 'idx-real-smoke-',
+  /** Output of a CLI that is not signed in (tested on the combined output, case-insensitive). Never matched on a passing reply. */
+  signedOut: ['not logged in', 'not signed in', 'please sign in', 'please log in', 'run /login', 'login required', 'authentication required', 'unauthenticated', 'accounts.google.com/o/oauth2', 'no api key', 'not authenticated', 'sign in to continue', 'log in to continue'] as readonly string[],
+  copy: {
+    section: 'Real CLI check',
+    switchLabel: 'Daily real-CLI check',
+    switchOn: `On: once a day ${PRODUCT_NAME} sends one tiny prompt to each CLI you have installed and records whether it still answers. It uses your existing logins and a few cents of your own plans.`,
+    switchOff: 'Off. Turn it on to learn early when a CLI update breaks something.',
+    none: 'No check has run yet.',
+    lastRun: (when: string): string => `Last check ${when}`,
+    pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
+    checkHarness: 'Newer than checked: check the harness',
+    handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
+  },
+} as const;
+export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
+
+/**
  * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
  *
  * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents

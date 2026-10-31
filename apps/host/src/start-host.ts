@@ -49,6 +49,7 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
+import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
@@ -56,7 +57,7 @@ import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -128,6 +129,8 @@ export interface StartHostOptions {
   errors?: ErrorStore | undefined;
   /** IDX-496 tests: where usage Export writes (default: the Downloads folder). */
   usageExportDir?: (() => string) | undefined;
+  /** IDX-709 tests: never start the daily real-CLI timer. */
+  noSmokeScheduler?: boolean | undefined;
   /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
   phoneDir?: string | null | undefined;
   phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
@@ -293,6 +296,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
+  const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
+  const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: () => runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`) }), now, log });
+  if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
   const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
@@ -375,7 +382,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -520,6 +527,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (closed) return;
       closed = true;
       keepAwake.stop();
+      smokeScheduler.stop();
       projectCards.dispose();
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
