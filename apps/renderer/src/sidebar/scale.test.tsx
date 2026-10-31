@@ -142,7 +142,7 @@ describe('ticket 76 sidebar windows', () => {
     s.projects.p400 = { ...s.projects.p400!, pinned: true, pinRank: 1 };
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1', 'p400', ...Array.from({ length: 20 }, (_, i) => `p${i + 2}`)] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
-    expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(20); // the project in front is "This project"; the other 479 are one Projects page away
+    expect(within(screen.getByRole('list', { name: 'Other projects' })).getAllByRole('listitem')).toHaveLength(20); // the project in front is "This project"; the other 479 are one Projects page away
     await user.click(screen.getByRole('button', { name: /^Projects/ }));
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();

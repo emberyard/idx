@@ -219,9 +219,9 @@ try {
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);
 
     // 3. collapse / expand, remembered
-    await clickText(C, 'button[aria-expanded]', '^Open projects');
+    await clickText(C, 'button[aria-expanded]', '^Other projects');
     check('Open projects collapses to its header', await until('collapsed', () => C.eval(`!document.querySelector('[data-project-row]')`), 4000).catch(() => false));
-    await clickText(C, 'button[aria-expanded]', '^Open projects');
+    await clickText(C, 'button[aria-expanded]', '^Other projects');
     await until('expanded', () => C.eval(`!!document.querySelector('[data-project-row]')`), 4000);
     await clickText(C, 'button', '^Project list options$');
     await until('menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
@@ -389,7 +389,7 @@ try {
     check('after a relaunch Open projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     check('after a relaunch Chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
-    const clicked = await clickText(C, 'button[aria-expanded]', '^Open projects');
+    const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
     await sleep(2500);
     const navAfter = await T(C, `return s.getState().nav.otherOpen`);
     const hostNow = await hostRpc(DIR);

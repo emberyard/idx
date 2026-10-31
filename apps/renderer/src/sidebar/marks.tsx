@@ -35,12 +35,12 @@ export function ModeBadge({ info, neutral = false }: { info: ModeBadgeInfo; neut
   );
 }
 
-/** Section header: the one style for This project, Other projects, Quick chats and Needs you (small caps, muted, count after it). */
+/** Section header: the one style for This project, Other projects, Chats and Needs you (sentence case, muted, count after a space). */
 export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
   return (
     <>
       <span className="group-label shrink-0 whitespace-nowrap text-sidebar-subtle-foreground">{label}</span>
-      {count !== undefined && count !== null ? <span data-section-count className="text-xs tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}
+      {count !== undefined && count !== null ? <span data-section-count className="text-xs tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}
     </>
   );
 }

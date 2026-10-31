@@ -169,10 +169,11 @@ function Body({ width }: { width: number | null }) {
   const cards = useIdx((s) => s.projectCards);
   const snoozed = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
+  const live = useIdx((s) => s.live);
   const needsYou = useNeedsYouList();
-  const raw = useMemo(() => homeSections({ sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, now }),
+  const raw = useMemo(() => homeSections({ sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, live, now }),
     // `now` moves every age tick; the lists themselves only change with the store, so the minute tick is enough.
-    [sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, now]);
+    [sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, live, now]);
   // Sections held while the pointer or focus is on the page (holdSections), then rows held in place within each (useHeld).
   const holding = useContext(SidebarHold);
   const last = useRef<HomeSections | null>(null);

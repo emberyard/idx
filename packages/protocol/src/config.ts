@@ -3128,9 +3128,11 @@ export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
     thisProject: 'This project',
-    otherProjects: 'Open projects',
+    otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
     projects: 'Open projects',
+    /** The count after the section name. Waiting chats in that list add the one "N needs you" phrase. */
+    sectionCount: (open: number, waiting: number): string => (waiting > 0 ? `${open} open · ${NEEDS_YOU.count(waiting)}` : `${open}`),
     archived: GLOSSARY.archive,
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
@@ -3345,6 +3347,30 @@ export const BACKGROUND_WORK = {
   openAgent: 'Open in Details',
   /** IDX-398: the state word of a detached job that ended (its exit code is not known). */
   ended: 'Ended',
+  /** IDX-756: Stop always asks. A job that has run at least this long cannot skip the question. */
+  confirmAfterMin: 10,
+  /** Joiner for a short name: script, the folder that tells the jobs apart, then the key arguments. */
+  nameJoin: ' · ',
+  running: 'Running',
+  waiting: 'Waiting',
+  finished: 'Finished',
+  stopped: 'Stopped',
+  /** The log control, with its words on the button (never a bare icon). */
+  viewLog: 'View log',
+  /** Stop, with the ellipsis that means a question follows. */
+  stopAsk: 'Stop…',
+  /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
+  summary: (jobs: number, agents: number, oldest: string | null, failed: number): string => {
+    const parts: string[] = [];
+    if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
+    if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
+    let line = parts.length > 0 ? `${parts.join(' · ')} running` : '';
+    if (oldest) line += `${line ? ' · ' : ''}oldest ${oldest}`;
+    if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background job failed' : `${failed} background jobs failed`}`;
+    return line;
+  },
+  /** Names the job and how long it has run. Stop is the destructive button; Cancel is focused. */
+  confirmJob: (name: string, ran: string): string => `Stop ${name}? It has been running ${ran}. Its output so far is kept.`,
   /** IDX-399: the job's raw command, shown on hover over its name (the name is the plain one). */
   commandHover: (command: string): string => `Command: ${command}`,
   /** IDX-398: hover note on a job IDX found in the command itself (the agent does not track it). */
@@ -3404,6 +3430,14 @@ export const BACKGROUND_JOBS = {
   pollMs: 3000,
   /** A detached job whose pid was not printed: a process started this close to the call (ms) with the same command is taken as it. */
   matchWindowMs: 15_000,
+  /** File endings that name a script. A job is named from the script, not from `python3` or `node`. */
+  scriptExtensions: ['py', 'pyw', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'sh', 'bash', 'rb', 'pl'] as readonly string[],
+  /** Path segments that never tell two jobs apart (`month-pool` is a shared bucket; `anuj` is not). */
+  plainNameSkipDirs: ['users', 'home', 'tmp', 'var', 'usr', 'bin', 'local', 'scripts', 'src', 'lib', 'work', 'opt', 'private', 'library', 'applications', 'node_modules', 'dist', 'projects', 'folders', 'volumes', 'system'] as readonly string[],
+  /** A hyphenated segment at least this long is a shared folder, not a name (`month-pool`). */
+  plainNameBucketMin: 8,
+  /** A path segment longer than this is a generated folder, not a name. */
+  plainNameSegmentMax: 24,
   /** The task type of a detached job (the SDK's own types are local_bash, monitor, local_agent…). */
   taskType: 'detached_shell',
   /** Message id prefix of a detached job's row (not `task:`: the CLI exiting does not end a job it detached). */
@@ -7429,6 +7463,14 @@ export const SUBAGENT_BOARD = {
     scopeNote: 'Only chats opened in this window are listed.',
     running: (n: number): string => `${n} running`,
     treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
+    /** The fold under a chat. Shell work is a background job; an agent task is a sub-agent. */
+    treeSummary: (agents: number, jobs: number, running: number): string => {
+      const parts: string[] = [];
+      if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
+      if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
+      const head = parts.join(' · ');
+      return running > 0 ? `${head} · ${running === 1 ? '1 running' : `${running} running`}` : head;
+    },
     treeToggle: 'Show sub-agents',
     treeToggleHide: 'Hide sub-agents',
     more: (n: number): string => `and ${n} more`,
