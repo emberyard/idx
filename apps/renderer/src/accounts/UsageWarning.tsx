@@ -38,7 +38,7 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
     );
   }
   if (!account || !top || !usageWarns(top) || top.percent === undefined) return null;
-  // IDX-747 P5: when the pace so far says this window runs out BEFORE its reset, say the time instead of only a percent.
+  // ticket 747 P5: when the pace so far says this window runs out BEFORE its reset, say the time instead of only a percent.
   const now = Date.now();
   const outAt = paceOn && top.resetsAt !== undefined ? projectRunOut({ percent: top.percent, resetsAt: top.resetsAt, windowMs: USAGE_STRIP.windowMs[top.id], now }) : null;
   if (outAt !== null && top.resetsAt !== undefined) {

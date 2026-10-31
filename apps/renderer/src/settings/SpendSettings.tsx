@@ -9,7 +9,7 @@ import { Row } from './parts';
 
 const amount = (v: string): boolean => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) <= SPEND_ALERTS.maxUsd;
 
-/** Settings ▸ Usage ▸ Spend alerts (IDX-747 P5): day, month and chat dollar lines and the month-limit action, each with its default and Reset. */
+/** Settings ▸ Usage ▸ Spend alerts (ticket 747 P5): day, month and chat dollar lines and the month-limit action, each with its default and Reset. */
 export function SpendSettings() {
   const C = SPEND_ALERTS.copy;
   const client = useClient();

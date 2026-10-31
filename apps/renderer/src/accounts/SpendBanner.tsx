@@ -6,13 +6,12 @@ import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
 import { isMetered } from '../store/profiles';
 
-/** How often the totals are read again while a chat on a metered account is open (the host sums its ledger; cheap). */
-const REFRESH_MS = 30_000;
+
 const dismissKey = (kind: string, day: string): string => `idx.spend.dismissed.${kind}.${day}`;
 const today = (): string => localDay(Date.now());
 
 /**
- * IDX-747 P5 (Labs ▸ Spend alerts): one calm line above the composer when a chat on a metered (API key) account sits past the
+ * ticket 747 P5 (Labs ▸ Spend alerts): one calm line above the composer when a chat on a metered (API key) account sits past the
  * day, month or chat line from Settings. It names the most pressing alert only, never blocks sending, and "Dismiss for today"
  * hides it until tomorrow (kept in this window's local storage). The amounts are the CLIs' own cost figures, so they lag a turn.
  */
@@ -37,7 +36,7 @@ export function SpendBanner({ profileId, sessionId = null }: { profileId: string
       } catch { /* the line stays as it was; money is never guessed */ }
     };
     void read();
-    const t = setInterval(() => void read(), REFRESH_MS);
+    const t = setInterval(() => void read(), SPEND_ALERTS.refreshMs);
     return () => { live = false; clearInterval(t); };
   }, [active, client, sessionId]);
   if (!active || alert === null || hidden) return null;

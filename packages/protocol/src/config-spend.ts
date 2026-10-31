@@ -13,6 +13,8 @@ export const SPEND_ALERTS = {
   /** The two things "At the month limit" can do. */
   actions: ['warn', 'stop'] as readonly ('warn' | 'stop')[],
   /** A pace line needs this much of the window gone before it projects anything (a first minute says nothing). */
+  /** How often a chat on a metered account reads the totals again (the host sums its ledger; cheap). */
+  refreshMs: 30_000,
   paceMinElapsedFraction: 0.05,
   /** …and this much used (below it, a projection is noise). */
   paceMinPercent: 10,
