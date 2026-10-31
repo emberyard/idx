@@ -202,6 +202,7 @@ export function registerCoreHandlers(
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
+  server.handle('usage.costBar', (p) => s.usage?.costBar(p.sessionId) ?? { chatUsd: null, dayUsd: null, chatTurns: 0, dayTurns: 0, chatUnpriced: 0, dayUnpriced: 0, chatTokens: null, dayTokens: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   // ticket 540: a registry event (panel, page, menu, shortcut) is counted only while Labs > Usage timeline is on; other ids (frecency) are as before.
   server.handle('usage.event', (p) => {

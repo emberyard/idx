@@ -10250,6 +10250,32 @@ export const USAGE_STRIP = {
  * `ephemeral_1h_input_tokens`. The lifetime is therefore NEVER assumed: it is read from that split on the chat's own turns, and with
  * no split the countdown is left out.
  */
+/**
+ * IDX-626: the chat-header cost bar (Labs, off). Dollars come only from the usage ledger's CLI-reported rows
+ * (`cost_source = 'cli'`). A missing figure is "Not reported", never $0. An API-equivalent figure is labelled an estimate;
+ * the price source is the CLI's own number, named here. IDX never prices a turn from a table.
+ */
+export const COST_BAR = {
+  labId: 'usage.cost-bar',
+  /** How often the header re-reads the ledger while the switch is on. */
+  tickMs: 15_000,
+  /**
+   * Where a shown dollar comes from. Claude's `total_cost_usd` is Anthropic's API list-price equivalent for that turn
+   * (a delta), not a charge on a subscription. Other CLIs contribute only when they report a cost the ledger stored as `cli`.
+   */
+  priceSource: 'The CLI’s own per-turn cost (Claude: total_cost_usd, an API list-price equivalent). This app does not price tokens.',
+  copy: {
+    title: 'Cost',
+    chat: 'This chat',
+    today: 'Today',
+    turns: 'Turns',
+    notReported: 'Not reported',
+    unpriced: (n: number) => (n === 1 ? '1 turn reported no cost' : `${n} turns reported no cost`),
+    estimate: 'API-equivalent estimate',
+    aria: (chat: string, day: string) => `Cost. This chat ${chat}. Today ${day}.`,
+  },
+} as const;
+
 export const CACHE_WARM = {
   docsUrl: 'https://platform.claude.com/docs/en/build-with-claude/prompt-caching',
   docsReadOn: '2026-10-31',
@@ -10688,6 +10714,13 @@ export const LABS = {
       id: 'usage.timeline', name: 'Usage timeline',
       what: 'Settings > Diagnostics > Time gets a "How I use" page: a weekday-by-hour map of when you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or flowed. While it is on, IDX also counts each panel, Settings page, menu and shortcut you open (a name and a time, never what you typed).',
       writes: 'Only counts of feature names and times in the IDX database on this Mac. Nothing is sent anywhere. Turning it Off stops counting at once and keeps what was counted until you reset the usage ledger.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-626: read-only over the usage ledger. Ships Off.
+      id: 'usage.cost-bar', name: 'Cost bar',
+      what: 'In a chat’s header, shows what that chat and today cost from the usage ledger, and how many turns reported no cost. A dollar appears only when a CLI reported one, and it is labelled an API-equivalent estimate. Off hides the bar; the ledger is unchanged.',
+      writes: 'Nothing. It reads the usage ledger this app already keeps.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
