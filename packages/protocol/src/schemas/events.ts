@@ -58,6 +58,8 @@ export const events = {
   'snooze.changed': z.object({ items: z.array(Snooze) }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
+  /** IDX-729: a main chat's children changed (state, queue, result). */
+  'orchestration.changed': z.object({ mainId: Id }),
   'lessons.changed': z.object({ lesson: Lesson }),
   /** IDX-699: how much work is running (chats Working, tracked background jobs) and the keep-awake choice. Sent on change, and every KEEP_AWAKE.pollMs while work runs. */
   'power.keepAwake': KeepAwakeWorkSchema,

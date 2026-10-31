@@ -51,7 +51,7 @@ export const ROWS = [
     globs: ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/*.md', 'docs/**', 'LICENSE', '.github/**', 'scripts/bench/**', 'scripts/release/**', 'scripts/release-notes.ts',
       'scripts/release-gate-status.sh', 'scripts/check-harness-versions.mjs', 'scripts/post-install-check.sh', 'scripts/unregister-built-apps.sh',
       'scripts/live/select-suites.mjs', 'scripts/live/suite-map.mjs', '.gitignore', '.nvmrc', '.editorconfig'] },
-  { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts'], note: 'changelog text only feeds What\'s new' },
+  { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts', 'packages/protocol/changelog.d/**'], note: 'changelog text and per-PR fragments feed What\'s new' },
 
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
@@ -62,6 +62,8 @@ export const ROWS = [
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
+  { id: 'orchestration', suites: ['orchestration', 'subagents', 'layout'], note: 'IDX-729 child chats under a main chat: queue, quota gate, board, summary card',
+    globs: ['apps/renderer/src/orchestration/**', 'apps/renderer/src/chat/ChildResultRow.tsx', 'apps/host/src/orchestration/**', 'packages/protocol/src/config-orchestration.ts', 'packages/protocol/src/schemas/orchestration.ts', 'scripts/live/orchestration-check.mjs'] },
   { id: 'subagents', suites: ['subagents', 'details', 'bgjobs'], note: 'IDX-704 sub-agent tree under a chat and the Sub-agents board in Details',
     globs: ['apps/renderer/src/subagents/**', 'scripts/live/subagents-check.mjs', 'scripts/live/fake-claude-subagents.mjs'] },
   { id: 'background-jobs', suites: ['bgjobs', 'gaps', 'status'], note: 'IDX-398/399/403 detached jobs, job output tail, the Background work card',
@@ -76,7 +78,7 @@ export const ROWS = [
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
   { id: 'renderer-core', suites: 'full', globs: ['apps/renderer/index.html', 'apps/renderer/vite.config.ts', 'apps/renderer/src/main.tsx', 'apps/renderer/src/host/**'] },
-  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'details', 'fileopen'],
+  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'details', 'fileopen', 'closemany'],
     note: 'renderer state and actions: the chat, project and CLI flows', globs: ['apps/renderer/src/store/**'] },
   { id: 'r-lib', suites: ['transcript', 'links', 'fileopen', 'sidebar', 'shortcuts', 'consistency', 'menus', 'folderdrop', 'attach'], note: 'renderer helpers: formatting, urls, drop, editor', globs: ['apps/renderer/src/lib/**'] },
 
@@ -139,7 +141,7 @@ export const ROWS = [
   { id: 'r-gemini', suites: ['switchcarry', 'draft'], globs: ['apps/renderer/src/gemini/**'] },
   { id: 'r-grok', suites: ['grok', 'termstart'], globs: ['apps/renderer/src/grok/**'] },
   { id: 'r-archive', suites: ['archive'], globs: ['apps/renderer/src/archive/**'] },
-  { id: 'r-browser', suites: ['devservers', 'browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**'] },
+  { id: 'r-browser', suites: ['devservers', 'browsererrors', 'browseroverlay', 'browsertabs', 'closemany', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**', 'apps/renderer/src/openNow/**'] },
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
   { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },

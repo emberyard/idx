@@ -1,19 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { questionsOf, requestDetail, stepTitle, type Connection } from '@idx/phone-core';
+import { chatV2On, questionsOf, requestDetail, stepTitle, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { loadChat } from '../net';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Btn, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { ChatV2 } from './ChatV2';
+import { CodeBlock, Prose, splitFences } from './ChatParts';
+
+export { splitFences };
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 
 /** One chat: its messages (live), what waits on you (Allow / Deny), Stop while it works, and the message box. */
 export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
+  // IDX-746 P6: the new screen behind Settings ▸ Labs ▸ Phone chat v2 on the Mac; Off (or unknown) is the screen below, unchanged.
+  const v2 = useApp((x) => chatV2On(x.labs, x.sessions[id]?.projectId));
+  return v2 ? <ChatV2 id={id} conn={conn} /> : <ChatV1 id={id} conn={conn} />;
+}
+
+function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -95,40 +105,6 @@ export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
         </View>
       </KeyboardAvoidingView>
     </Screen>
-  );
-}
-
-/** Splits a reply into prose and fenced code blocks (```), so code keeps its lines in a monospaced well. */
-export function splitFences(text: string): Array<{ code: boolean; text: string }> {
-  const out: Array<{ code: boolean; text: string }> = [];
-  const re = /```[^\n]*\n?([\s\S]*?)```/g;
-  let at = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    const before = text.slice(at, m.index).trim();
-    if (before) out.push({ code: false, text: before });
-    out.push({ code: true, text: (m[1] ?? '').replace(/\n$/, '') });
-    at = m.index + m[0].length;
-  }
-  const rest = text.slice(at).trim();
-  if (rest) out.push({ code: false, text: rest });
-  return out;
-}
-
-function Prose({ text, color }: { text: string; color?: string }) {
-  const { c } = useTheme();
-  return (
-    <>
-      {splitFences(text).map((b, i) => (b.code ? <CodeBlock key={i} text={b.text} /> : <T key={i} style={[TYPE.body, { color: color ?? c.foreground }]} selectable>{b.text}</T>))}
-    </>
-  );
-}
-
-function CodeBlock({ text }: { text: string }) {
-  const { c } = useTheme();
-  return (
-    <ScrollView horizontal style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} contentContainerStyle={st.codeInner} showsHorizontalScrollIndicator={false}>
-      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable>{text}</T>
-    </ScrollView>
   );
 }
 
@@ -255,8 +231,6 @@ const st = StyleSheet.create({
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
-  code: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, flexGrow: 0 },
-  codeInner: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm + SPACE.xs / 2 },
   planWell: { padding: SPACE.md, borderRadius: RADIUS.control },
   actions: { flexDirection: 'row', gap: SPACE.md },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },

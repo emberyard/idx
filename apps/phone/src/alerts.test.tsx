@@ -123,7 +123,7 @@ describe('reconnect after the phone sleeps (IDX-624 S2)', () => {
 });
 
 describe('Alerts screen (IDX-624 S2)', () => {
-  const base: PhoneAlerts = { deviceId: 'd1', publicKey: 'BPk', subscribed: true, channels: ['webpush'], enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true }, custom: false };
+  const base: PhoneAlerts = { deviceId: 'd1', publicKey: 'BPk', subscribed: true, channels: ['webpush'], enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, limit: true }, custom: false };
   const conn = (call: ReturnType<typeof vi.fn>) => ({ call } as unknown as Connection);
 
   it('per kind switches call the Mac for this phone only; Reset shows only when something differs', async () => {

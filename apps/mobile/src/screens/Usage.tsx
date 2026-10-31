@@ -1,0 +1,84 @@
+import { useMemo, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { usageView, type Connection, type UsageState } from '@idx/phone-core';
+import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { loadUsage } from '../net';
+import { go, useApp } from '../store';
+import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
+import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago } from '../ui';
+
+
+const C = PHONE_USAGE.copy;
+const N = PHONE_REMOTE.native.copy;
+const BAR_HEIGHT = SPACE.xs + HAIRLINE * 2;
+
+/**
+ * IDX-747 P6 (lab D): what each account last reported, as one calm glance. A window with no figure says "Unknown" and draws no bar
+ * (never 0%); a limit or a near-limit window is the only thing that stands out. Reached from the Inbox header (Labs ▸ Phone usage).
+ */
+export function UsageScreen({ conn }: { conn?: Connection }) {
+  const { c } = useTheme();
+  const usage = useApp((x) => x.usage);
+  const accounts = useMemo(() => usageView(usage), [usage]);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (!conn) return;
+    setRefreshing(true);
+    await loadUsage(conn);
+    setRefreshing(false);
+  };
+  const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c['muted-foreground']);
+  return (
+    <Screen testID="screen-usage">
+      <Bar title={C.title} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <ScrollView testID="usage-list" contentContainerStyle={st.list}
+        refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
+        {usage?.enabled === false ? <EmptyState title={C.off} testID="usage-off" />
+          : accounts.length === 0 ? <EmptyState title={C.empty} testID="usage-empty" />
+            : (
+              <>
+                <T style={[TYPE.subhead, st.intro, { color: c['muted-foreground'] }]}>{C.intro}</T>
+                {accounts.map((a, i) => (
+                  <View key={`${a.label}:${i}`} testID={`usage-account-${i}`}>
+                    <SectionTitle title={a.label} />
+                    <Group>
+                      <View style={st.state}>
+                        <T style={[TYPE.subhead, { color: tone(a.state) }]} testID={`usage-state-${i}`}>{C.state[a.state]}</T>
+                        <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{a.reportedAt === null ? C.unknown : C.reported(ago(a.reportedAt))}</T>
+                      </View>
+                      {a.windows.length === 0 ? <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]} testID={`usage-unknown-${i}`}>{a.provider === 'claude' ? C.unknownHint : C.notReported}</T> : a.windows.map((w) => (
+                        <View key={w.id} style={st.win} testID={`usage-window-${i}-${w.id}`}>
+                          <View style={st.line}>
+                            <T style={[TYPE.body, st.grow, { color: c.foreground }]}>{w.label}</T>
+                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.used(w.percent)}</T>
+                          </View>
+                          {w.percent !== null ? (
+                            <View style={[st.track, { backgroundColor: c.muted }]}>
+                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: tone(w.state === 'ok' ? 'unknown' : w.state) }]} />
+                            </View>
+                          ) : null}
+                          {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}
+                        </View>
+                      ))}
+                    </Group>
+                  </View>
+                ))}
+                <T style={[TYPE.footnote, st.intro, { color: c['subtle-foreground'] }]}>{C.refresh}</T>
+              </>
+            )}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  list: { flexGrow: 1, paddingTop: SPACE.sm, paddingBottom: SPACE.xl },
+  intro: { marginHorizontal: SPACE.lg + SPACE.lg, marginVertical: SPACE.sm },
+  state: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.md },
+  pad: { padding: SPACE.lg },
+  win: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, gap: SPACE.xs },
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  grow: { flex: 1 },
+  track: { height: BAR_HEIGHT, borderRadius: BAR_HEIGHT, overflow: 'hidden' },
+  fill: { height: BAR_HEIGHT },
+});

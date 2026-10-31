@@ -113,9 +113,9 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
       const h = host();
       return createFakeHost({ ...h.handlers, 'gemini.check': () => ({ found: true, path: '/opt/homebrew/bin/gemini', version, auth: 'api-key', agyFound: false, tried: [] }) });
     };
-    const newer = renderWithIdx(<SettingsView />, { ...diag, client: withGemini('0.65.0') });
+    const newer = renderWithIdx(<SettingsView />, { ...diag, client: withGemini('0.66.0') });
     const row = await screen.findByTestId('gemini-cli-version');
-    expect(within(row).getByText('0.65.0')).toBeInTheDocument();
+    expect(within(row).getByText('0.66.0')).toBeInTheDocument();
     expect(within(row).getByText('Newer than checked')).toBeInTheDocument();
     expect(screen.getByText(/Newer than the Gemini CLI versions \S+ was checked with \(up to \d+\.\d+\.\d+\)/)).toBeInTheDocument();
     newer.unmount();

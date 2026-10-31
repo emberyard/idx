@@ -102,3 +102,19 @@ it('IDX-53: closing a tab whose shell runs a command asks first (Cancel keeps it
   await user.click(screen.getByRole('button', { name: 'Close idx' }));
   await waitFor(() => expect(store.getState().terminals.p1).toEqual([]));
 });
+
+it('ticket 598: right-click a terminal tab → Close other terminals asks with the count, then closes the rest', async () => {
+  const { user, store, client } = setup();
+  await user.click(screen.getByRole('button', { name: 'New terminal' }));
+  await act(async () => { store.setState((s) => ({ terminals: { p1: [...(s.terminals.p1 ?? []), { id: 'x2' }, { id: 'x3' }] } })); });
+  const first = screen.getAllByRole('tab')[0]!;
+  const { fireEvent } = await import('@testing-library/react');
+  fireEvent.contextMenu(first);
+  await user.click(await screen.findByRole('menuitem', { name: 'Close other terminals' }));
+  const { useCloseMany } = await import('../openNow/state');
+  await waitFor(() => expect(useCloseMany.getState().ask).toMatchObject({ kind: 'terminals', projectId: 'p1' }));
+  expect(useCloseMany.getState().ask?.ids).toHaveLength(2);
+  expect(useCloseMany.getState().ask?.ids).not.toContain(first.getAttribute('data-tab-id'));
+  expect(client.calls.filter((c) => (c.method as string) === 'terminal.foreground').length).toBe(2);
+  useCloseMany.getState().set(null);
+});

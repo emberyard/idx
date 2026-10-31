@@ -1,4 +1,4 @@
-import { constants, watch, type FSWatcher } from 'node:fs'
+import { constants, lstatSync, readdirSync, watch, type FSWatcher } from 'node:fs'
 import { access, lstat, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { FILES, type FilesChangedEvent, type FilesWatchState, type FsChange } from '@idx/protocol'
@@ -15,6 +15,13 @@ interface Slot {
   dirs: Map<string, FSWatcher>
   fallback: Fallback
   pending: Map<string, 'rename' | 'change'>
+  /** Folder → child name → mtime. A coalesced FSEvents callback often has no filename, or says `change` for a create. */
+  seen: Map<string, Map<string, number>>
+  dirty: Set<string>
+  /** A stat that missed the file (the event beat the directory entry). Tried once more on the next debounce. */
+  missed: Set<string>
+  /** EMFILE while opening the root watch. Retried a few times; a full table falls back. */
+  rootTries: number
   timer: ReturnType<typeof setTimeout> | null
   /** Rate-limited warnings: when the last one went out and how many were swallowed since. */
   lastWarnAt: number
@@ -36,6 +43,16 @@ async function assertWatchableRoot(root: string): Promise<void> {
   try { await access(root, constants.R_OK | constants.X_OK) } catch (err) {
     throw new WatchRootError(`Cannot watch ${root}: ${err instanceof Error ? err.message : String(err)}`)
   }
+}
+
+function readListing(abs: string): Map<string, number> {
+  const out = new Map<string, number>()
+  let names: string[]
+  try { names = readdirSync(abs) } catch { return out }
+  for (const name of names) {
+    try { out.set(name, lstatSync(join(abs, name)).mtimeMs) } catch { /* gone between readdir and lstat */ }
+  }
+  return out
 }
 
 const isFdExhaustion = (err: unknown): boolean => {
@@ -92,7 +109,8 @@ export class FilesWatcher {
       const again = this.#slots.get(root) // a concurrent call may have registered it during the stat above
       if (again) { again.refs++; return this.#state(again) }
       const slot: Slot = {
-        refs: 1, ig: null, owners: new Map(), dirs: new Map(), fallback: null, pending: new Map(), timer: null,
+        refs: 1, ig: null, owners: new Map(), dirs: new Map(), fallback: null, pending: new Map(),
+        seen: new Map(), dirty: new Set(), missed: new Set(), rootTries: 0, timer: null,
         lastWarnAt: Number.NEGATIVE_INFINITY, swallowed: 0, closed: false,
       }
       this.#slots.set(root, slot) // registered before any await so concurrent calls share it
@@ -191,11 +209,22 @@ export class FilesWatcher {
     try {
       w = watch(dir === '' ? root : join(root, dir), { persistent: false })
     } catch (err) {
-      if (isFdExhaustion(err)) this.#enterFallback(root, slot, 'emfile', err)
+      if (isFdExhaustion(err)) {
+        // A burst of watchers (the host test suite, a GUI at its fd limit) can fail the root watch for a moment.
+        // Without the root there are no events at all, so try again before giving the project up.
+        if (dir === '' && slot.dirs.size === 0 && slot.rootTries < FILES.watchRootRetries) {
+          slot.rootTries += 1
+          const wait = slot.rootTries * this.#debounceMs
+          setTimeout(() => { if (!slot.closed && !slot.dirs.has('')) this.#open(root, slot, '') }, wait)
+          return
+        }
+        this.#enterFallback(root, slot, 'emfile', err)
+      }
       // ENOENT (folder vanished) and EACCES (unreadable) just mean this folder is not live; it still lists fine.
       return
     }
     slot.dirs.set(dir, w)
+    slot.seen.set(dir, readListing(dir === '' ? root : join(root, dir)))
     w.on('error', (err: unknown) => {
       if (isFdExhaustion(err)) { this.#enterFallback(root, slot, 'emfile', err); return }
       const message = err instanceof Error ? err.message : String(err)
@@ -203,10 +232,14 @@ export class FilesWatcher {
       if (dir !== '') { w.close(); slot.dirs.delete(dir) } // a folder that errors is dropped; the root level stays
     })
     w.on('change', (eventType: string, filename: string | Buffer | null) => {
+      // macOS FSEvents coalesces under load: one callback, often with a null filename, for a whole burst of creates.
+      slot.dirty.add(dir)
       const name = filename === null ? '' : String(filename)
-      const rel = name === '' ? dir : dir === '' ? name : `${dir}/${name}`
-      const prev = slot.pending.get(rel)
-      slot.pending.set(rel, eventType === 'rename' || prev === 'rename' ? 'rename' : 'change')
+      if (name !== '') {
+        const rel = dir === '' ? name : `${dir}/${name}`
+        const prev = slot.pending.get(rel)
+        slot.pending.set(rel, eventType === 'rename' || prev === 'rename' ? 'rename' : 'change')
+      }
       if (!slot.timer) slot.timer = setTimeout(() => { slot.timer = null; void this.#flush(root, slot) }, this.#debounceMs)
     })
   }
@@ -214,23 +247,60 @@ export class FilesWatcher {
   async #flush(root: string, slot: Slot): Promise<void> {
     const batch = [...slot.pending]
     slot.pending.clear()
+    const dirty = [...slot.dirty]
+    slot.dirty.clear()
     const changes: FsChange[] = []
     const ig = slot.ig
+    const covered = new Set<string>()
+    // Diff the folder itself. A null filename, or a late `change` for a file that already exists, still reports the add.
+    for (const dir of dirty) {
+      const abs = dir === '' ? root : join(root, dir)
+      const prev = slot.seen.get(dir) ?? new Map<string, number>()
+      let names: string[]
+      try { names = readdirSync(abs) } catch { names = [] }
+      if (names.length > FILES.watchBatchStatMax) continue
+      const now = new Map<string, number>()
+      for (const name of names) {
+        const rel = dir === '' ? name : `${dir}/${name}`
+        let st
+        try { st = lstatSync(join(abs, name)) } catch { continue }
+        now.set(name, st.mtimeMs)
+        if (ig === null || isIgnored(ig, rel, st.isDirectory()) || (!st.isFile() && !st.isDirectory())) continue
+        if (!prev.has(name)) changes.push({ type: st.isDirectory() ? 'addDir' : 'add', path: rel })
+        else if (prev.get(name) !== st.mtimeMs) changes.push({ type: 'change', path: rel })
+        covered.add(rel)
+      }
+      for (const name of prev.keys()) {
+        if (now.has(name)) continue
+        const rel = dir === '' ? name : `${dir}/${name}`
+        if (ig !== null && !isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: 'unlink', path: rel })
+        covered.add(rel)
+      }
+      slot.seen.set(dir, now)
+    }
+    const rest = batch.filter(([rel]) => !covered.has(rel))
     // A huge burst (git checkout, build output) is reported as a plain "changed" per path, without a stat each.
-    const cheap = batch.length > FILES.watchBatchStatMax
-    await Promise.all(batch.map(async ([rel, kind]) => {
+    const cheap = rest.length > FILES.watchBatchStatMax
+    let again = false
+    await Promise.all(rest.map(async ([rel, kind]) => {
       if (ig === null) return
       if (cheap) { if (!isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: 'change', path: rel }); return }
       let st
       try { st = await lstat(join(root, rel)) } catch {
-        if (!isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: kind === 'rename' ? 'unlink' : 'change', path: rel })
+        if (ig !== null && !isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) {
+          if (!slot.missed.has(rel)) { slot.missed.add(rel); slot.pending.set(rel, kind); again = true; return }
+          slot.missed.delete(rel)
+          changes.push({ type: kind === 'rename' ? 'unlink' : 'change', path: rel })
+        }
         return
       }
+      slot.missed.delete(rel)
       if (!st.isFile() && !st.isDirectory()) return // FIFOs, sockets and devices are never reported
       if (isIgnored(ig, rel, st.isDirectory())) return
       changes.push({ type: st.isDirectory() ? (kind === 'rename' ? 'addDir' : 'change') : kind === 'rename' ? 'add' : 'change', path: rel })
     }))
     if (slot.closed) return
+    if (again && !slot.timer) slot.timer = setTimeout(() => { slot.timer = null; void this.#flush(root, slot) }, this.#debounceMs)
     // A watched folder that was removed or renamed: its handle is useless now.
     for (const c of changes) {
       if (c.type === 'unlink' && slot.dirs.has(c.path)) { slot.dirs.get(c.path)?.close(); slot.dirs.delete(c.path) }
