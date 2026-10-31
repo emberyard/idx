@@ -16,6 +16,9 @@ cd "$HERE"
 BUILD="$(date +%y%m%d%H%M)"   # monotonically increasing build number
 [ -d ios/IDX.xcworkspace ] || npx expo prebuild --platform ios --no-install
 AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_FILE" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+PLIST=ios/IDX/Info.plist; OLDV="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
+trap '/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $OLDV" "$PLIST"' EXIT
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST"   # Info.plist hardcodes 1, so set it per upload
 xcodebuild -workspace ios/IDX.xcworkspace -scheme IDX -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$OUT/IDX.xcarchive" \
   DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD" "${AUTH[@]}" archive
