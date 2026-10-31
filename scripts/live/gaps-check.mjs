@@ -397,6 +397,18 @@ try {
   check('401: with the switch Off the CLI is not asked, and withheld the suggestion', clog().some((e) => e.event === 'suggest-withheld'));
   });
 
+  await section('747', async () => {
+  // IDX-747 P5 (Labs ▸ Spend alerts, ships On): the host sums the ledger for metered accounts; a plan account (the fake `personal` sign-in) never counts.
+  // RPC only: no money is spent (the fake CLI reports no cost), nothing is clicked.
+  const lab = (await host.call('labs.get', {})).features.find((f) => f.id === 'usage.spend-alerts');
+  check('747: the Spend alerts switch exists and is On', lab?.state === 'on', lab);
+  const spend = await host.call('usage.spend', {});
+  check('747: usage.spend answers numbers, zero for plan accounts, no chat total without a chat', spend.dayUsd === 0 && spend.monthUsd === 0 && spend.chatUsd === null, spend);
+  await host.call('settings.set', { spendAlerts: { dayUsd: 12, atMonthLimit: 'stop' } });
+  check('747: the alert settings are kept as typed', JSON.stringify((await host.call('settings.get', {})).spendAlerts) === JSON.stringify({ dayUsd: 12, atMonthLimit: 'stop' }));
+  await host.call('settings.set', { spendAlerts: {} });
+  });
+
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {

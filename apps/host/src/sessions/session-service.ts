@@ -87,6 +87,8 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   readonly drivers: DriverRegistry;
+  /** IDX-747 P5: a plain reason when a NEW chat on this metered account must not start (month spend past the line, action Stop); null = fine. Absent = never. */
+  readonly spendGate?: (() => string | null) | undefined;
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
@@ -539,6 +541,9 @@ export class SessionService {
     const profile = this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
     // IDX-68: a metered account runs only where the user confirmed it (never picked by IDX on its own).
     this.deps.profiles.requireConsent(profile.id, project.id, input.meteredConsent);
+    // IDX-747: "At the month limit: Stop new API-key chats" (Labs ▸ Spend alerts). Only a new chat; a running one is never cut off.
+    const spendStop = this.deps.profiles.isMetered(profile.id) ? this.deps.spendGate?.() ?? null : null;
+    if (spendStop !== null) throw conflict(spendStop);
     const now = this.deps.now();
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,

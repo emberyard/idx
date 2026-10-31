@@ -10018,6 +10018,13 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
+      id: 'usage.spend-alerts', name: 'Spend alerts',
+      what: 'Warns when an API-key account passes your daily, monthly or per-chat dollar line (new installs: $10 a day, $50 a month), says when a plan limit will run out at the current pace, and can stop new API-key chats at the month line.',
+      writes: 'Only your alert amounts on this Mac. It reads the cost figures the CLIs already reported in the usage ledger; it spends nothing and never cuts off a chat that is running.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
       id: 'approvals.away-answer', name: 'Answer for me when away',
       what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',

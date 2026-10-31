@@ -45,6 +45,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Next-step chips (Settings > Labs > Next-step chips, Off): after a Claude turn, the CLI\'s guess at your next message shows above the box. Tab puts it in the box, or click it; nothing is ever sent for you. Other CLIs show nothing because they offer no suggestions.',
+      'Spend alerts: an API-key account tells you when a day, the month or one chat passes your dollar line (new installs: $10 a day, $50 a month; Settings > General > Spend alerts), and at the month line you can choose to be told or to stop new API-key chats. Chats already running are never cut off.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
@@ -59,6 +60,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+      'The usage line above the message box now says when a plan limit will run out at your pace, for example "runs out ~3:55 PM, before the 4:40 PM reset", not only a percent.',
       'Releases are now cut by one script, so a version bump can no longer miss a file.',
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
       'A permanent fault test runs on every change: damaged or older databases, rows the app cannot read, and CLIs that print garbage, hang, die mid-answer or send huge lines. Your messages are kept in every case.',
@@ -66,7 +68,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

@@ -780,6 +780,8 @@ export const methods = {
   /** IDX-709: the daily real-CLI check: whether it is on and the recent runs (Settings > Diagnostics). */
   'smoke.last': { params: Empty, result: SmokeStatus },
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
+  /** IDX-747 P5: dollars the CLIs reported for metered accounts today and this month (and for one chat). Turns with no reported cost add nothing, never 0 by guess. */
+  'usage.spend': { params: z.object({ sessionId: z.string().optional() }), result: z.object({ dayUsd: z.number(), monthUsd: z.number(), chatUsd: z.number().nullable() }) },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
