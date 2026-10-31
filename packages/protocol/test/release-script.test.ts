@@ -39,6 +39,22 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(out.split('\n')).toHaveLength(log(nextEntry).split('\n').length - 1);
   });
 
+  it('folds fragments into the version entry and names the files the release commit deletes', () => {
+    const fragments = [
+      { key: 'IDX-9', fragment: { headline: 'Ninth', new: ['from nine'] } },
+      { key: 'IDX-8', fragment: { headline: 'Eighth', fixed: ['from eight'] } },
+    ];
+    const { text, delete: gone } = lib.releaseChangelog(log(nextEntry), '0.1.60', '2026-11-08', fragments);
+    expect(text).not.toMatch(/NEXT/);
+    expect(text).toContain("version: '0.1.60', date: '2026-11-08'");
+    expect(text).toContain("headlines: [\n      'new thing',\n      'Eighth',\n    ]");
+    expect(text).toContain("'Ninth'");
+    expect(text).toContain("'from nine'");
+    expect(text).toContain("'from eight'");
+    expect(text).toContain("version: '0.1.59', date: '2026-10-31'");
+    expect(gone).toEqual(['packages/protocol/changelog.d/IDX-9.json', 'packages/protocol/changelog.d/IDX-8.json']);
+  });
+
   it('refuses a changelog it cannot rewrite safely', () => {
     expect(() => lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08')).toThrow(/no "\/\/ NEXT/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry + nextEntry), '0.1.60', '2026-11-08')).toThrow(/more than one/);
