@@ -8,6 +8,7 @@ export * from './project-card.js';
 export * from './sync-check.js';
 export * from './jira-links.js';
 export * from './found-folder.js';
+export * from './bg-agents.js';
 export * from './compare.js';
 export * from './labs.js';
 export * from './snooze.js';

@@ -636,6 +636,19 @@ Status on 31 Oct 2026 (IDX-728 adds `chats.limit-card`, Limit card, ships On): `
 | Helper pages | Labs ▸ Close helper pages with their chat (`chats.close-helpers`, ships Off). `openUrlInPanel(project, url, forChat)` (called with the chat by `openInApp`) records, in memory only, the tab id the app OPENED for that chat (`openNow/helpers.ts`); a tab that already existed (the app reused it) or one the person opened is never recorded. `usePutAwayOps.at` and `putAwayMany` call `closeHelpersFor(chat)` after the snooze is set: with the switch On, tabs still open close and the toast says how many; its Undo opens them again. The record is dropped on put away whatever the switch says. |
 | Tests | `openNow/*.test.ts(x)`, `shell/placeMenuModel.test.ts`, `panel/TerminalPanel.test.tsx`; live: `scripts/live/live-lock.sh closemany pnpm live:closemany` (not yet run on a Mac). |
 
+## Background agents (IDX-236)
+
+Labs `agents.background` ("Background agents", ships Off; Limited = only the chosen projects). One view per project, from the project menu (More ▸ Background agents…): name, started, status and last line of the sessions the Claude CLI itself lists (`claude --bg`), Open (a terminal tab running `claude attach <id>`) and Stop (asks first, Cancel focused, same `StopConfirm` as the background-work panel, IDX-756). Words, argv, limits and the status word map: `BG_AGENTS` in `packages/protocol/src/config-bg-agents.ts`.
+
+| Part | How |
+|---|---|
+| Source | `claude agents --json`, run by `BgAgentsService` (`apps/host/src/bgagents/`) only when the view asks (on open, a Refresh click, every `refreshMs` while open); never at host start, never while the switch is Off. **The output shape is UNVERIFIED**: no capture exists in the repo (only the agent-view docs, listed in docs/design/orchestration/plan.md). `parseBgAgents` (`packages/protocol/src/bg-agents.ts`) accepts a bare array or `{agents|sessions|items}`, several field spellings, ISO or epoch times, and drops what it cannot read (an unknown status reads "Not reported", an unknown time or last line is null, never 0). The stop and attach commands (`stopArgs`, `attachArgs`) are equally unverified. When Rahul has a real capture: fix `BG_AGENTS.cli` and the parser, then update `scripts/live/fake-claude-bgagents.mjs`. |
+| Project | Each agent's `cwd` is matched to the longest project folder holding it (`projectFor`, plain path prefix). The view lists its own project's agents and only counts the rest. |
+| Stop | `bgAgents.stop` re-reads the list and runs `claude stop <id>` only for an id the CLI just listed as running or waiting (and that passes `BG_AGENTS.idPattern`; the id is one argv entry, no shell). It then re-reads and says `stopped`, `failed` (the CLI still lists it running) or `not-listed`. Nothing is written to disk or the database. |
+| Failure | A CLI that is missing, times out or prints something unreadable is "did not answer", never an empty list. |
+| Limits | Not covered: other accounts' agents (the default CLI home only), ⌘K, Home, attention/Needs-you integration, a live stream of the last line (it is polled). |
+| Tests | `packages/protocol/test/bg-agents.test.ts`, `apps/host/test/bg-agents.test.ts`, `apps/renderer/src/bgagents/bgAgents.test.tsx`, `shell/placeMenuModel.test.ts`; live (not run in the cloud): `scripts/live/live-lock.sh bgagents pnpm live:bgagents`. |
+
 ## Frecency (IDX-539)
 
 "The things I open most come first." Settings ▸ Labs ▸ Frecency (`nav.frecency`, ships Off; Limited = only opens inside the chosen projects). No new screens: it only reorders lists that exist. Constants and words: `FRECENCY` in `packages/protocol/src/config-frecency.ts`.

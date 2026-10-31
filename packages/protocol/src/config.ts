@@ -3,6 +3,8 @@
  * Browser-safe: must not import node built-ins (enforced by test/surface.test.ts).
  */
 
+import { BG_AGENTS } from './config-bg-agents.js';
+
 /** Front-facing product name. Everything user-visible reads this; never hardcode the display name. */
 export const PRODUCT_NAME = 'IDX';
 /** Software codename / bundle id. Not user-visible. */
@@ -10790,6 +10792,13 @@ export const LABS = {
       id: 'chats.try-n-ways', name: 'Try it N ways',
       what: 'Sends one task to 2 to 4 agents (any CLI, model and account mix), each in its own copy of the project (a git worktree on the same starting commit) or, for research, with no copy. A compare view shows the answers, changes, tests, time, cost and risk notes side by side. You keep one and discard the others.',
       writes: 'Makes git worktrees and branches named idx/try-… for the runs, under IDX\'s data folder, and starts one chat per run. Your project folder and its current branch are not touched. Discard removes a copy after saving its work to its branch; the branch stays.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
+      id: BG_AGENTS.labId, name: 'Background agents',
+      what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can open one in a terminal or stop it (after a question).',
+      writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, and its stop command when you confirm a Stop. It never starts an agent and writes no file.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
