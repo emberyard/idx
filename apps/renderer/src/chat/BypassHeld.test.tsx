@@ -18,6 +18,20 @@ describe('IDX-739 Bypass held list in the window', () => {
     expect(container.querySelector('[data-bypass-note]')).toBeNull();
   });
 
+  it('ticket 753: the held line is first, with its reason; read-only lines stay folded', () => {
+    const reason = 'Stops processes chosen by a pattern, not by id';
+    const command = ['ls', 'cat README', 'ps', 'git status', 'pwd', 'echo a', 'python3 run.py', 'kill $(pgrep -f vite)'].join('; ');
+    const p = makePermission({ id: 'h2', sessionId: 's1', tool: 'Bash', input: { command }, held: { reason, label: 'x', key: 'system:kill by name' } });
+    const { container } = renderWithIdx(<PermissionCard permission={p} active />, state);
+    const steps = [...container.querySelectorAll('[data-step]')];
+    expect(steps[0]?.getAttribute('data-held')).toBe('');
+    expect(steps[0]?.textContent).toContain('kill $(pgrep -f vite)');
+    expect(steps[0]?.querySelector('[data-held-reason]')?.textContent).toBe(reason);
+    expect(steps.some((s) => s.textContent?.includes('cat README'))).toBe(false);
+    expect(steps.some((s) => s.textContent?.includes('python3 run.py'))).toBe(true);
+    expect(screen.getByRole('heading').textContent).toMatch(/1 held · 1 runs code · 4 read-only/);
+  });
+
   it('the offer row asks once, sends the answer, and shows the choice after', async () => {
     const part = { type: 'notice' as const, kind: 'info' as const, title: 't', bypassOffer: { projectId: 'p1', key: 'publish:vercel deploy', label: 'Publish or deploy: vercel deploy', project: 'site' } };
     const { user, client } = renderWithIdx(<BypassOfferRow part={part} sessionId="s1" messageId="m1" />);
