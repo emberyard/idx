@@ -9,6 +9,10 @@
 export const TRY_N_WAYS = {
   labId: 'chats.try-n-ways',
   runs: { min: 2, max: 4, default: 3 },
+  /** The open compare view asks the host again this often (ms). */
+  refreshMs: 4_000,
+  /** How many of a lane chat's newest messages are looked at for its last answer. */
+  answerScan: 60,
   /** Longest task text taken (characters). */
   maxTaskChars: 20_000,
   /** The title of a run's chat is `<prefix> n/N: <task start>`. */

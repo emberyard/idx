@@ -16,7 +16,8 @@ export const openCompare = (projectId: string): void => { openFor = projectId; f
 const closeCompare = (): void => { openFor = null; for (const s of subs) s(); };
 const useOpenFor = (): string | null => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => openFor);
 
-const statusWord = (l: CompareLane): string => (l.status === 'working' ? C.working : l.status === 'needs_you' ? C.waiting : l.status === 'error' ? C.error : l.status === 'done' ? C.done : l.status === 'idle' ? C.done : C.stopped);
+const STATUS_WORD: Record<string, string> = { working: C.working, needs_you: C.waiting, error: C.error, done: C.done, idle: C.done };
+const statusWord = (l: CompareLane): string => (l.status === null ? C.stopped : STATUS_WORD[l.status] ?? C.stopped);
 
 /** A lane's column: what it did, side by side with the others. Missing figures read "Not reported", never 0. */
 export function LaneColumn({ run, lane, onKeep, onDiscard, onTests, onOpen, busy }: { run: CompareRun; lane: CompareLane; onKeep(): void; onDiscard(): void; onTests(): void; onOpen(): void; busy: boolean }) {
@@ -68,7 +69,7 @@ function CompareView({ client, id, onBack }: { client: HostClient; id: string; o
   const refresh = useCallback(async () => { try { setRun(await client.call('compare.get', { id })); } catch (e) { toast({ title: (e as Error).message, tone: 'error' }); } }, [client, id]);
   useEffect(() => {
     void refresh();
-    const t = setInterval(() => { void refresh(); }, 4000);
+    const t = setInterval(() => { void refresh(); }, TRY_N_WAYS.refreshMs);
     return () => { clearInterval(t); };
   }, [refresh]);
   const act = async (method: 'compare.keep' | 'compare.discard' | 'compare.runTests', n: number, note?: string) => {
