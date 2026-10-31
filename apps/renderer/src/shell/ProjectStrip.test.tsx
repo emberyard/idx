@@ -498,18 +498,13 @@ describe('ticket 638 (panels audit F8): slot numbers show only while ⌘ is held
   });
 });
 
-describe('IDX-656: the Bypass risk shape on project tabs (a calm mode marker)', () => {
-  it('a project that starts chats in Bypass shows the shield on its tab; the others show nothing', async () => {
+describe('IDX-755: Bypass is the composer chip only (no shield on the project tab)', () => {
+  it('a project that starts chats in Bypass does not repeat it on the tab', async () => {
     const { usePrefs, DEFAULT_PREFS } = await import('../theme/prefs');
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p2: 'bypass' }, bypassConfirmed: { p2: true } });
     renderWithIdx(<ProjectStrip />, { state });
-    const tab2 = screen.getByRole('tab', { name: /sandbox-7/ });
-    const mark = within(tab2).getByRole('img', { name: /New chats in this project start in Bypass/ });
-    expect(mark).toHaveAttribute('data-tab-mode', 'bypass');
-    // calm: muted ink, never the Needs-you amber, the danger red or a count badge
-    expect(mark.className).toContain('text-muted-foreground');
-    expect(mark.outerHTML).not.toMatch(/warning|approval|error|danger/);
-    expect(within(screen.getByRole('tab', { name: /idx/ })).queryByRole('img', { name: /start in/ })).toBeNull();
+    expect(screen.getByRole('tablist').querySelectorAll('[data-tab-mode]')).toHaveLength(0);
+    expect(screen.getByRole('tab', { name: /sandbox-7/ }).textContent).not.toMatch(/Bypass/);
     usePrefs.setState({ ...DEFAULT_PREFS });
   });
 
