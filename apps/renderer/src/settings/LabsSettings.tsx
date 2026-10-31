@@ -40,7 +40,7 @@ function LabItem({ row }: { row: LabRow }) {
   const [asking, setAsking] = useState<LabState | null>(null);
   const move = (next: LabState) => { if (extra?.confirmFirst?.(row, next) && extra.Confirm) setAsking(next); else void setLab({ id: row.id, state: next }); };
   return (
-    <li data-lab={row.id} data-lab-state={row.state} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
+    <li data-lab={row.id} data-lab-state={row.state} className="relative flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-row-label-min flex-1">
           <p className="text-sm font-medium">{row.name}</p>

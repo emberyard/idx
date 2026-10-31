@@ -195,10 +195,13 @@ try {
   // Settings pages
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
-  for (const page of ['General', 'Trust', 'Appearance', 'Accounts', 'Connections', 'Shortcuts', 'Archive', 'Data', 'Time', 'Diagnostics', 'About', 'Third-party']) {
-    if (!(await click(M, `^${page}`))) { log('no settings page', page); continue; }
+  // IDX-737: Simpler IDX (On) has 9 sections with tabs; Chats is new, Time opens from Diagnostics. Advanced folds are opened so their rows are audited too, at 1440 and 3840 as well.
+  for (const page of ['general', 'chats', 'permissions', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'context', 'data', 'archive', 'about', 'diagnostics', 'time', 'labs', 'notices']) {
+    if (!(await M.eval(`(() => { const a = window.__idxTest?.actions; if (!a) return false; a.openSettings(${JSON.stringify(page)}); return true; })()`))) { log('no settings page', page); continue; }
     await sleep(700);
-    await sweep(`settings ${page}`, SIZES.filter((s) => s[0] <= 1920));
+    await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`);
+    await sleep(300);
+    await sweep(`settings ${page}`, [[1440, 900], [3840, 2160], ...SIZES.filter((s) => s[0] <= 1920)]);
   }
   host.close();
 } catch (err) {
