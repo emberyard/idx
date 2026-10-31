@@ -1,10 +1,14 @@
 import { MODELS } from '#config';
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
+
+// ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
+beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
 /** IDX-532: a brand-new Grok / Cursor chat shows the remembered list at once, says when it is refreshing or old, and says why when it has none. */
 const grok = makeProfile({ id: 'gk', label: 'Grok', provider: 'grok', kind: 'grok-default' });

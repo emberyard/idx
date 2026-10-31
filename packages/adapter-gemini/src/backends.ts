@@ -54,14 +54,15 @@ export const GEMINI_MODE: Record<IdxPermissionMode, ModeLaunch> = {
   bypass: { args: ['--approval-mode', 'yolo'] },
 }
 /**
- * agy 1.3.3 --help: `--mode accept-edits|plan`; `--dangerously-skip-permissions` "Auto-approve all tool
+ * agy 1.3.3 --help: `--mode accept-edits|plan` (1.4.12 adds `auto`); `--dangerously-skip-permissions` "Auto-approve all tool
  * permission requests without prompting".
  */
 export const AGY_MODE: Record<IdxPermissionMode, ModeLaunch> = {
   ask: { args: [] },
   'accept-edits': { args: ['--mode', 'accept-edits'] },
   plan: { args: ['--mode', 'plan'] },
-  auto: { args: ['--mode', 'accept-edits'], detail: 'agy has no classifier mode; using accept-edits (edits auto-approved, other tools ask).' },
+  // IDX-711: `agy --help` 1.4.12 lists `--mode accept-edits|auto|plan` (antigravity.google/docs/cli/modes: auto is Preview, agy 1.3.5+).
+  auto: { args: ['--mode', 'auto'] },
   'dont-ask': { args: [], detail: "agy has no deny-unless-allowed mode; using its default (asks before tools)." },
   bypass: { args: ['--dangerously-skip-permissions'] },
 }

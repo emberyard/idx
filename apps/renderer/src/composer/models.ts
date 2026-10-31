@@ -1,4 +1,4 @@
-import { ACCOUNTS, CURSOR_CLI, MODELS, parseModelIds, type EarlyModel } from '#config';
+import { ACCOUNTS, CURSOR_CLI, MODELS, MODEL_MENU, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -57,7 +57,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+export interface ModelRow { value: string; label: string; description?: string; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
 /**
  * The model picker, flat: the auto row (always), then every other model. ticket 470: Cursor rows carry `billing`, and `autoTarget`
  * is the included model its Auto row resolves to (undefined = none listed, so the row reads plain "Auto").
@@ -88,6 +88,9 @@ export function cursorAutoTarget(models: readonly ModelInfo[]): string | undefin
   }
   return undefined;
 }
+
+/** ticket 710: the family id only when it is not the value itself (the resolved model behind an alias such as `opus`). */
+const fam = (m: ModelInfo): { familyId?: string } => (idOf(m) !== m.value ? { familyId: idOf(m) } : {});
 
 function truncate(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim();
@@ -156,10 +159,10 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
       // ticket 470: the CLI's own name is the label; the raw id stays in the second line only when the name differs from it.
       const { billing, rest: text } = cursorBilling(m.description ?? '');
       const description = [text ? truncate(text, MODELS.descriptionMaxChars) : null, m.displayName === m.value ? null : `\`${m.value}\``].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: m.displayName, billing, ...(description ? { description } : {}) };
+      return { value: m.value, label: m.displayName, ...fam(m), billing, ...(description ? { description } : {}) };
     }
     const description = m.description ? truncate(m.description, MODELS.descriptionMaxChars) : tierHint(idOf(m));
-    return { value: m.value, label: m.displayName, ...(description ? { description } : {}) };
+    return { value: m.value, label: m.displayName, ...fam(m), ...(description ? { description } : {}) };
   });
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));
@@ -194,8 +197,45 @@ function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
     if (name && name.tier === G.tierOrder[0]) topGiven = true;
     const label = displayNameOf(m);
     const description = [hint, label === m.value ? null : `\`${m.value}\``].filter(Boolean).join(G.separator);
-    return { value: m.value, label, ...(description ? { description } : {}) };
+    return { value: m.value, label, ...fam(m), ...(description ? { description } : {}) };
   });
+}
+
+/**
+ * ticket 710: an id's family and version for the Latest split: `MODEL_MENU.variantWords` (effort, fast, thinking, preview...) are dropped
+ * (never the first word), then `parseModelId` reads the rest, so `claude-opus-4-8-thinking-high-fast` is family `claude-opus` 4.8 and
+ * `gemini-3.1-pro-preview-customtools` is `gemini-pro` 3.1. Words only; no model id is known here.
+ */
+export function modelFamily(id: string): Parsed {
+  const clean = id.toLowerCase().replace(/\[[^\]]*\]$/, '');
+  const words = clean.split('-');
+  const kept = words.filter((w, i) => i === 0 || !MODEL_MENU.variantWords.includes(w));
+  return parseModelId(kept.join('-'));
+}
+
+/** ticket 710: the model menu split into Latest (newest of each featured family) and More (everything else, never dropped). */
+export interface LatestSplit { latest: ModelRow[]; more: ModelRow[] }
+
+/**
+ * ticket 710: which listed rows sit under Latest. Only the newest version of each family qualifies (ties: the CLI's first row); a CLI whose
+ * `MODEL_MENU.families` table names families keeps only those, in the table's order, else every family in the menu's order; at most
+ * `maxLatest`. Custom ids are not part of the split (the caller keeps them in their own group). Pure: the rows come from the CLI.
+ */
+export function splitLatest(menu: Pick<ModelMenu, 'provider' | 'rows'>): LatestSplit {
+  const rows = menu.rows.filter((r) => !r.custom);
+  const info = rows.map((r) => modelFamily(r.familyId ?? r.value));
+  const best = new Map<string, number>();
+  info.forEach((f, i) => {
+    const at = best.get(f.family);
+    // compareVersions(a, b) < 0 when a is newer
+    if (at === undefined || compareVersions(f.version, info[at]!.version) < 0) best.set(f.family, i);
+  });
+  const named = MODEL_MENU.families[menu.provider];
+  const picked = named.length > 0
+    ? named.flatMap((fam) => { const i = best.get(fam); return i === undefined ? [] : [i]; })
+    : [...best.values()].sort((a, b) => a - b);
+  const keep = new Set(picked.slice(0, MODEL_MENU.maxLatest[menu.provider]));
+  return { latest: [...keep].map((i) => rows[i]!), more: rows.filter((_, i) => !keep.has(i)) };
 }
 
 /** True when `current` means "let the agent pick" (no explicit model). */
