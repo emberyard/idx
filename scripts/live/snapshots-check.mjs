@@ -116,13 +116,14 @@ try {
   await until('closed', () => C.eval(`!document.querySelector('[data-testid=rewind-panel]')`), 5000).catch(() => undefined);
 
   // 4. Labs Off: not offered any more, nothing deleted
+  const keptCount = jsonl(join(store, 'idx', 'snapshots.jsonl')).length;
   await host.call('labs.set', { id: LAB, state: 'off' });
   await sleep(400);
   await openPanel();
   await until('panel body', () => C.eval(`!!document.querySelector('[data-testid=rewind-prompt]')`), 10000).catch(() => undefined);
   await sleep(500);
   check('Labs Off: the panel no longer offers the snapshot restore', !(await C.eval(`!!document.querySelector('[data-testid=snapshot-section]')`)));
-  check('Labs Off keeps the store', existsSync(join(store, 'HEAD')) && jsonl(join(store, 'idx', 'snapshots.jsonl')).length === jsonl(join(store, 'idx', 'snapshots.jsonl')).length);
+  check('Labs Off keeps the store and takes no new snapshots', existsSync(join(store, 'HEAD')) && jsonl(join(store, 'idx', 'snapshots.jsonl')).length === keptCount);
   writeFileSync(join(OUT, 'snapshots.json'), JSON.stringify({ entries: jsonl(join(store, 'idx', 'snapshots.jsonl')), turns: jsonl(join(store, 'idx', 'turns.jsonl')) }, null, 2));
   host.close();
 } catch (err) {
