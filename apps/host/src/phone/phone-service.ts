@@ -36,6 +36,8 @@ export interface PhoneServiceDeps {
   bypass?: GuardContext['bypass'];
   /** A phone answered a request: the approvals log records it as from the phone. */
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
+  /** IDX-732: a phone call named this chat (the time ledger's "answered from the phone"). */
+  onSessionCall?: ((sessionId: string) => void) | undefined;
   /** IDX-624 S2: alerts (names, badge, the attention at start, and in tests a fake push service). */
   push: Omit<PhonePushDeps, 'store' | 'now' | 'log'>;
 }
@@ -107,6 +109,7 @@ export class PhoneService {
           allowedHosts: (port) => this.allowedHosts(port),
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
+          onSessionCall: this.deps.onSessionCall,
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
