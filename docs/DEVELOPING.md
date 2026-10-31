@@ -256,6 +256,22 @@ dependency), `phone-push.ts` (when to alert, per-device settings), `apps/phone/s
 
 Unread on the phone: a chat with a finished reply nobody read (the host's `done` attention item, the Mac's New reply mark) shows "New reply" on its row and "N new" on its project; opening it on the phone dismisses the item, so it is read on the Mac too. Waking up: on `visibilitychange`, `pageshow` and `online` the phone pings its socket (`app.resumePingMs`); a frozen one is replaced at once and every screen reloads what it shows.
 
+## Native iPhone app (IDX-674 P1)
+
+`apps/mobile` is an Expo app (iOS first) on the same host gateway as the web phone app. Shared logic is `packages/phone-core` (pure: state updates, the Inbox, result cards, pairing codes, the reconnecting `Connection`); the web app moves onto it after IDX-674 P0 lands (P0 edits `apps/phone/src/store.ts` in parallel).
+
+| Topic | Fact |
+|---|---|
+| Versions | Verified live 31 Oct 2026 (npm registry `npm view`): `expo` 58.0.21 (latest tag, published 28 Oct), `react-native` 0.88.1 (27 Oct), React 19.3.0; module versions from the SDK 58 `bundledNativeModules.json` (expo-camera ~58.0.14, expo-secure-store ~58.0.2, jest-expo ~58.0.13). `npx expo install --check` and `expo-doctor` pass (20/20) with `typescript` excluded: the repo pins TS 7.0.2, Expo expects ~6.0.3 and only uses it for type checks. |
+| Monorepo | Expo sets Metro up for pnpm workspaces itself (SDK 52+, docs.expo.dev/guides/monorepos). `metro.config.js` adds the `@idx/source` condition and maps NodeNext `./x.js` imports inside `packages/` to the `.ts` file. `npx expo export --platform ios` bundles (774 modules). |
+| Pairing | The QR in Settings > Phone is `<origin>/pair#<code>`; `parsePairingUrl` takes the origin and code. `POST /api/pair` with `client: 'native'` and no browser Origin returns `{ token, deviceId }` in the body (no cookie). |
+| Auth | `Authorization: Bearer <64 hex>` on the socket (React Native's WebSocket headers) and on HTTP; same SHA-256 store, allow-list, guard, rate limit and connection cap as the cookie. Never a query-string token. A request with no Origin is accepted only with a bearer token or the native pairing flag; a request with an Origin must name this Mac (`originOk` in `gateway.ts`). |
+| Token | `expo-secure-store`, `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (not iCloud Keychain, not restored to another phone), one key `PHONE_REMOTE.native.secureKeys.hosts` holding the paired-host list (one host today; a remote host later is a second entry). |
+| Screens | Inbox (Needs you first and the only loud part; the rest quiet, newest first; one "N put away" fold for snoozed chats), Chat (messages, Allow / Deny, plan, single questions, Stop, composer), New chat (project, agent, Ask / Accept edits / Plan; Bypass waits for Face ID in P2), Results (latest answer per chat: 1-2 sentence summary, P0's `spokenSummary` when the Mac sends it, files changed). Colours and sizes only from `@idx/tokens` through `src/theme.ts`; words from `PHONE_REMOTE.app` / `.native.copy`. Every control has a testID. |
+| Tests | `pnpm --dir apps/mobile test` (jest-expo: Keychain options, pairing request, theme has no purple, Inbox order) and `packages/phone-core` (vitest). |
+| Simulator | `node apps/mobile/scripts/sim-smoke.mjs [outDir] [--maestro]`: prebuild (CNG; `ios/` is gitignored), pods, a Release build for the simulator signed ad-hoc only ("Sign to Run Locally", identity `-`: no Apple account or certificate; a build with `CODE_SIGNING_ALLOWED=NO` has no entitlements and the Keychain then refuses the device token), a throwaway simulator booted headless with `simctl` (Simulator.app never opens), install, launch, still running, screenshot, optional Maestro flow by testID, then the simulator is deleted. Needs CocoaPods 1.15+ (`IDX_POD=<path>` for a newer one) and the iOS simulator platform matching Xcode. Passed 31 Oct 2026 on Xcode 26.6 / iOS 26.5, and paired against a scratch host (fake CLIs, loopback) with Inbox, Chat, New chat and Results checked in dark and light. |
+| Not done here | No signing, no Apple account, no TestFlight, no EAS. A device build needs Xcode signed in with the team, then `npx expo run:ios --device` (P5 does TestFlight internal). |
+
 ## Phone results and quiet alerts (IDX-674 P0)
 
 | Part | Where | Rule |
