@@ -125,6 +125,10 @@ export function registerCoreHandlers(
   server.handle('context.update', (p) => known(() => memory().update(p)));
   server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
   server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
+  // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
+  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
+  server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
+  server.handle('context.forks', (p) => memory().forks(p.chatId));
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   server.handle('snooze.list', () => snooze().list());

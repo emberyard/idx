@@ -1,13 +1,41 @@
-import { CHAT_MEMORY } from '#config';
+import { CHAT_FORK, CHAT_MEMORY, CLI_MARK } from '#config';
 import { ExternalLink, Pencil, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { ContextEntry, ContextRecord } from '../host/rpc';
+import type { ContextEntry, ContextRecord, ForkLinks } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
-import { useActions, useClient } from '../store/context';
+import { useActions, useClient, useIdxStore } from '../store/context';
 import { Button, IconButton, Segmented, toast } from '../ui';
 
 type Scope = 'chat' | 'project';
+
+/** ticket 460 A3: the chat this one was forked from and the chats forked from it, each one click away (both ways). */
+function ForkLinksRow({ sessionId, projectId, nonce }: { sessionId: string; projectId: string; nonce: number }) {
+  const client = useClient();
+  const actions = useActions();
+  const store = useIdxStore();
+  const [links, setLinks] = useState<ForkLinks | null>(null);
+  useEffect(() => {
+    let live = true;
+    client.call('context.forks', { chatId: sessionId }).then((r) => { if (live) setLinks(r); }, () => { if (live) setLinks(null); });
+    return () => { live = false; };
+  }, [client, sessionId, nonce]);
+  if (!links || (!links.parent && links.children.length === 0)) return null;
+  const cli = (k: string): string => CLI_MARK.names[k as keyof typeof CLI_MARK.names] ?? k;
+  const open = (sid: string) => void actions.openChat(store.getState().sessions[sid]?.projectId ?? projectId, sid);
+  const peers = [...(links.parent ? [{ ...links.parent, label: CHAT_FORK.copy.linkParent(links.parent.title, cli(links.parent.kind)), dir: 'parent' }] : []),
+    ...links.children.map((c) => ({ ...c, label: CHAT_FORK.copy.linkChild(c.title, cli(c.kind)), dir: 'child' }))];
+  return (
+    <ul data-fork-links className="flex flex-col gap-0.5">
+      {peers.map((x) => (
+        <li key={`${x.dir}:${x.sessionId}`}>
+          <button type="button" data-fork-link={x.dir} data-fork-peer={x.sessionId} onClick={() => open(x.sessionId)}
+            className="min-w-0 truncate text-left text-xs text-foreground underline decoration-muted-foreground/50 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title={x.label}>{x.label}</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** Where a line came from, in words (never a guess: the source kind and the role of its message). */
 export function sourceLabel(e: ContextEntry): string {
@@ -122,6 +150,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_MEMORY.copy.tip}</p>
         <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="ghost-muted" data-memory-refresh onClick={refresh}><RefreshCw /></IconButton>
       </div>
+      <ForkLinksRow sessionId={sessionId} projectId={projectId} nonce={nonce} />
       <Segmented<Scope> label={CHAT_MEMORY.copy.title} value={scope} onValueChange={setScope}
         options={[{ value: 'chat', label: CHAT_MEMORY.copy.scopeChat }, { value: 'project', label: CHAT_MEMORY.copy.scopeProject }]} />
       {error ? <p role="alert" className="text-xs text-warning-foreground">{error}</p> : null}

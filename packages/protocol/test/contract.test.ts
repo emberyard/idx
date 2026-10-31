@@ -39,7 +39,8 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */,
   'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */,
 
-  'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */];
+  'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
+  'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

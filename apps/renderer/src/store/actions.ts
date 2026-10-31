@@ -498,6 +498,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * `startClaudeTerminal` (Start / Enter), never by opening the view.
    */
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+    // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
+    if (get().forkPending) set({ forkPending: null });
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
@@ -570,6 +572,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
+      // ticket 460 A3: the draft was a Fork to another CLI: link the new chat to its parent (both ways). A failed link never stops the chat.
+      const fork = get().forkPending;
+      if (fork && fork.projectId === session.projectId) {
+        set({ forkPending: null });
+        void client.call('context.linkFork', { parentId: fork.parentId, childId: session.id }).catch(() => undefined);
+      }
       // ticket 476: a Grok / Cursor terminal start is remembered as the terminal CLI, not as the project's chat CLI (D4: no accidental default).
       if (inTerminal && kind !== 'claude') usePrefs.getState().update({ lastTerminalProfileId: session.profileId });
       else { rememberProfile(session.projectId, session.profileId); if (inTerminal) usePrefs.getState().update({ lastTerminalProfileId: session.profileId }); }

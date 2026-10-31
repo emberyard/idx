@@ -92,3 +92,22 @@ export type ContextUpdateParams = z.infer<typeof ContextUpdateParams>;
 
 export const ContextChanged = z.object({ sessionId: Id, projectId: ProjectId }).strict();
 export type ContextChanged = z.infer<typeof ContextChanged>;
+
+/** IDX-460 A3: the hand-off pack for "Fork to another CLI". Quotes only; `chars` never exceeds `budget`. */
+export const ForkPack = z.object({
+  chatId: Id,
+  text: z.string(),
+  chars: z.number().int().nonnegative(),
+  budget: z.number().int().positive(),
+  /** Record lines and verbatim turns that made it in, and the turns left out to fit. */
+  entries: z.number().int().nonnegative(),
+  turns: z.number().int().nonnegative(),
+  omittedTurns: z.number().int().nonnegative(),
+  transcriptPath: z.string().nullable(),
+}).strict();
+export type ForkPack = z.infer<typeof ForkPack>;
+
+const ForkPeer = z.object({ sessionId: Id, title: z.string(), kind: z.string(), at: z.number().int() }).strict();
+/** A chat's fork links: the chat it was forked from (if any) and the chats forked from it, newest first. */
+export const ForkLinks = z.object({ parent: ForkPeer.nullable(), children: z.array(ForkPeer) }).strict();
+export type ForkLinks = z.infer<typeof ForkLinks>;
