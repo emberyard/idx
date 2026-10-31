@@ -1,6 +1,6 @@
 {
   "name": "@idx/phone-core",
-  "version": "0.1.56",
+  "version": "0.1.60",
   "private": true,
   "description": "IDX phone core (IDX-674): what a phone client holds and shows, with no UI or platform code; shared by the native app and, after P0 lands, the web phone app",
   "type": "module",

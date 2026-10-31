@@ -3,7 +3,7 @@
     "name": "IDX",
     "slug": "idx-phone",
     "scheme": "idx",
-    "version": "0.1.56",
+    "version": "0.1.60",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "../desktop/build/icon-master.png",
