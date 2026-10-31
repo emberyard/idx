@@ -73,6 +73,12 @@ describe('chat results (IDX-674 P0)', () => {
     expect((await guardCall('session.diff', { sessionId: 's', messageId: 'm' }, ctx)).ok).toBe(true);
     expect((await guardCall('session.revert', { sessionId: 's', messageId: 'm', path: 'a' }, ctx)).ok).toBe(false);
   });
+
+  it('IDX-746 P6: the phone reads the Labs switches (labs.get) and can never set one', async () => {
+    const ctx = { folders: async () => [] as string[] };
+    expect((await guardCall('labs.get', {}, ctx)).ok).toBe(true);
+    expect((await guardCall('labs.set', { id: 'phone.chat-v2', state: 'on' }, ctx)).ok).toBe(false);
+  });
 });
 
 describe('at the Mac (IDX-674 P0)', () => {
