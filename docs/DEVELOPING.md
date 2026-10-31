@@ -177,6 +177,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:chatkeys` | Claude Code key habits in the message box: Up recall, Shift+Tab, Esc Esc, Ctrl+R, Ctrl+S, Ctrl+G, Option+P |
 | `live:shell` | `!` shell mode in the message box |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
+| `live:modelmenu` | IDX-710/711 Latest first model menu at 1440 and 3840: Latest group (each family's newest), More models (N) opened by click and by End / ArrowRight / ArrowLeft, Escape back to the chip, a chat on an older model shows it checked with Older, picking from More sets the model, Settings Off = flat list; Mode menu lists six modes with Caution on Auto; pictures to outDir |
 | `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
 | `live:newchat` | ticket 423: a new chat (chat or Claude terminal) creates no session, row or process until the first send / Start; abandon and relaunch leave nothing |
 | `live:draft` | a new chat is a draft until the first send; the chips' model reaches the CLI |
@@ -198,6 +199,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |
 | `live:gaps` | Claude gaps: plan usage, MCP elicitation, MCP servers, effort / fast mode, Chat settings popover (IDX-504), background, agent checklist |
 | `live:bgjobs` | Background jobs (IDX-398/399/403): SDK background shell and a detached `nohup … &` job (fake claude, real child processes): plain name, raw command on hover, live 3-line tail with percent / n of m / ETA, ended vs failed (quiet New reply mark vs Needs you error + notification), the finished-job notification only with the toggle on, Stop on a detached job |
+| `live:projectcards` | IDX-706 the "what is this" project cards: eight fake projects (clean pushed, dirty, dormant clean, dormant dirty, no git, monorepo, hostile 300-char text, 5000+ entries); the first `project.cards` call answers at once from the cache; every card right (description, state, Unsaved work, Suggest archive); the Projects page at 1440 and 3840 (rows stay 44 px, no overlap or clipping, long text cut with hover text); the sidebar project line carries the card on hover and stays inside at widths 200 to 420; nothing in any project folder changed (every file and the git index compared before and after). Pictures go to outDir |
 | `live:colour` | project colour: clear accents in both themes, choose / Automatic in the project menu, same colour on tab, the Projects page and ⌘K, remembered after a relaunch |
 | `live:sentfiles` | sent files under the answer text: readable thumbnails with name and size, file cards, calm missing state, Retry tip below the row |
 | `live:folderdrop` | a Finder folder dropped anywhere in the window opens as a project; message-box drop still attaches; missed drop never replaces the app |

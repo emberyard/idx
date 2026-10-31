@@ -224,6 +224,8 @@ export class CursorAcpDriver implements SessionDriver {
     const spec = CURSOR_CLI.modes[mode]
     if (spec.detail !== undefined) this.events.emit('status', { status: this.#status, detail: spec.detail })
     // The other modes are IDX's own answers to permission requests, so they switch live. Plan is Cursor's own mode.
+    // IDX-711: Smart Auto (`--auto-review`) is a launch flag; a running process keeps what it started with until it starts again.
+    if (this.running && (mode === 'auto') !== (before === 'auto')) this.events.emit('status', { status: this.#status, detail: CURSOR_CLI.copy.autoNeedsRestart })
     const planChanged = (mode === 'plan') !== (before === 'plan')
     if (!this.running || !planChanged) return
     // IDX-515: 2026.10.22 reports real modes (agent / plan / ask), so Plan switches live with session/set_mode (the error text of the
