@@ -27,7 +27,7 @@ export const RELEASE = {
     'packages/adapter-grok/package.json', 'packages/protocol/package.json', 'packages/tokens/package.json',
   ],
   /** The CI checks a PR must have green: check, gate, renderer-test 1-4, ticket-key. */
-  requiredChecks: ['check', 'gate', 'renderer-test (1/4)', 'renderer-test (2/4)', 'renderer-test (3/4)', 'renderer-test (4/4)', 'ticket-key'],
+  requiredChecks: ['check', 'gate', 'renderer-test (1)', 'renderer-test (2)', 'renderer-test (3)', 'renderer-test (4)', 'ticket-key'],
   nextMarker: /^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m,
   changelog: 'packages/protocol/src/changelog.ts',
   config: 'packages/protocol/src/config.ts',
