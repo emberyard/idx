@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, MENU_DANGER, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, MENU_DANGER, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -193,9 +193,9 @@ export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 
 /** ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known); ticket 504: the Chat settings popover lists the same modes. */
 export function useAllowedModes(): readonly string[] {
-  const { gemini, grok, cursor } = useChatAgent();
+  const { gemini, grok, cursor, antigravity } = useChatAgent();
   const agentModes = useIdx((s) => s.agentModes);
-  return useMemo(() => (grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, agentModes]);
+  return useMemo(() => (antigravity ? agyPermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, antigravity, agentModes]);
 }
 
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
@@ -209,11 +209,13 @@ export function ModePicker() {
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const rememberChoice = usePrefs((p) => p.rememberModeChoice);
-  const { agent: chatAgent } = useChatAgent();
-  const agent = chatAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
+  const { agent: memoryAgent, antigravity } = useChatAgent();
+  // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first).
+  const chatAgent = antigravity ? 'antigravity' as const : memoryAgent;
+  const agent = memoryAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
-  const source = !hasChat ? resolveMode(projectId, agent).source : null;
+  const source = !hasChat && !antigravity ? resolveMode(projectId, agent).source : null;
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
@@ -237,7 +239,7 @@ export function ModePicker() {
         entries={[
           ...PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): MenuEntry => ({
             kind: 'item', id: m.id, label: m.label, description: `${m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent)}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`,
-            ...(MODE_RISK.caution.includes(m.id) ? { tag: MODE_RISK.cautionTag } : {}),
+            ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
             checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
           })),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
@@ -245,10 +247,12 @@ export function ModePicker() {
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
           })),
           // ticket 169: on = a pick also becomes the project's default for new chats; off = this chat only.
-          ...(projectId && !alwaysBypass ? [
+          ...(projectId && !alwaysBypass && !antigravity ? [
             { kind: 'separator', id: 'remember-sep' } as MenuEntry,
             { kind: 'item', id: 'remember', label: TRUST.rememberChoice, description: rememberChoice ? 'On: new chats here start in this mode' : 'Off: this chat only', keepOpen: true, onSelect: () => usePrefs.getState().update({ rememberModeChoice: !rememberChoice }) } as MenuEntry,
           ] : []),
+          // ticket 734: agy reads its mode flag at launch, so a running terminal keeps its mode until the next start or resume.
+          ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
           <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>

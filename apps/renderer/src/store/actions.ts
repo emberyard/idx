@@ -1,4 +1,4 @@
-import { OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK } from '#config';
+import { OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -10,7 +10,7 @@ import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
-import { isAdopting } from './adoptEcho';
+import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
@@ -561,7 +561,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
         kind,
-        permissionMode: agy ? 'ask' : s.draft.mode,
+        // ticket 734: an Antigravity chat starts in the mode picked on its Start card (agy has no Don't ask: that steps to Ask first).
+        permissionMode: agy && !agyPermissionModes().includes(s.draft.mode) ? 'ask' : s.draft.mode,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
         ...((kind === 'claude' && !agy) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
@@ -802,7 +803,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (key === lastWindow) return;
     lastWindow = key;
     if (isAdopting()) return; // ticket 569: main pushed this state; writing it back would return a stale copy
-    void preload().persistWindow(state).catch(() => {});
+    const rev = nextWindowRev(); // ticket 731: numbered, so main can tell which pushes already include this change
+    void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).catch(() => { windowRevFailed(rev); });
   });
 
   // ticket 217: a project's chat columns follow the chat in front and which chats still exist: a sidebar click, New chat, an
@@ -1897,7 +1899,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sessionOnly = usePrefs.getState().alwaysBypass && selectActiveSessionId(get()) !== null;
       if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode, switchNote: undefined } }));
       const projectId = get().activeProjectId;
-      pickMode(projectId, mode, agentOf(get().sessions[selectActiveSessionId(get()) ?? '']?.kind ?? get().profiles.find((p) => p.id === get().draft.profileId)?.provider));
+      // ticket 734: an Antigravity pick is that chat's own; it never becomes Gemini's remembered mode.
+      const target = get().sessions[selectActiveSessionId(get()) ?? ''];
+      const agyPick = isAntigravity(get().profiles.find((p) => p.id === (target?.profileId ?? get().draft.profileId)));
+      if (!agyPick) pickMode(projectId, mode, agentOf(target?.kind ?? get().profiles.find((p) => p.id === get().draft.profileId)?.provider));
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId, opts) => {

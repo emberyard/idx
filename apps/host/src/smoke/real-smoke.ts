@@ -38,12 +38,14 @@ const versionOf = (text: string): string | null => /\d+\.\d+\.\d+(?:[-.][0-9A-Za
 const nums = (v: string): number[] | null => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };
 function cmp(a: string, b: string): number { const x = nums(a); const y = nums(b); if (!x || !y) return 0; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! < y[i]! ? -1 : 1; return 0; }
 
-/** The installed version against what IDX was verified on (config.ts). Grok and Cursor have no recorded baseline: unknown. */
+/** The installed version against what IDX was verified on (config.ts). Grok 1.0.70 and Cursor 2026.10.22 are the verified baselines. */
 export function harnessStatus(cli: string, version: string | null): SmokeCliResult['harness'] {
   if (version === null) return 'unknown';
   if (cli === 'gemini') { const s = geminiVersionStatus(version, GEMINI_CLI.verified); return s === 'newer' ? 'newer' : s === 'older' ? 'older' : s === 'verified' ? 'verified' : 'unknown'; }
   if (cli === 'claude') return cmp(version, HARNESS_VERIFIED.claudeCode.max) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.claudeCode.min) < 0 ? 'older' : 'verified';
   if (cli === 'agy') return cmp(version, HARNESS_VERIFIED.agy) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.agy) < 0 ? 'older' : 'verified';
+  if (cli === 'grok') return cmp(version, HARNESS_VERIFIED.grok) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.grok) < 0 ? 'older' : 'verified';
+  if (cli === 'cursor') return cmp(version, HARNESS_VERIFIED.cursor) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.cursor) < 0 ? 'older' : 'verified';
   return 'unknown';
 }
 

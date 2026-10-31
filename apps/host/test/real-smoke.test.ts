@@ -28,12 +28,15 @@ describe('classify', () => {
 });
 
 describe('harnessStatus', () => {
-  it('newer than the verified version says check harness; no baseline is unknown', () => {
+  it('newer than the verified version says check harness; a missing version is unknown', () => {
     expect(harnessStatus('agy', '1.4.12')).toBe('newer');
     expect(harnessStatus('agy', '1.4.2')).toBe('verified');
     expect(harnessStatus('claude', '2.1.290')).toBe('verified');
     expect(harnessStatus('claude', '9.0.0')).toBe('newer');
-    expect(harnessStatus('grok', '1.0.70')).toBe('unknown');
+    expect(harnessStatus('grok', '1.0.70')).toBe('verified');
+    expect(harnessStatus('grok', '1.0.71')).toBe('newer');
+    expect(harnessStatus('cursor', '2026.10.22-27dcf5f')).toBe('verified');
+    expect(harnessStatus('cursor', '2026.11.2-abc1234')).toBe('newer');
     expect(harnessStatus('gemini', null)).toBe('unknown');
   });
 });
@@ -77,7 +80,7 @@ describe('runRealSmoke (fake CLIs)', () => {
     const run = await runRealSmoke({ exec: fake(calls), tmpDir: dir, home: join(dir, 'home'), now: () => 42 });
     expect(run.at).toBe(42);
     expect(run.results.map((r) => [r.cli, r.status, r.version, r.harness])).toEqual([
-      ['claude', 'pass', '2.1.296', 'verified'], ['gemini', 'timeout', '0.64.0', 'verified'], ['grok', 'signed-out', '1.0.70', 'unknown'],
+      ['claude', 'pass', '2.1.296', 'verified'], ['gemini', 'timeout', '0.64.0', 'verified'], ['grok', 'signed-out', '1.0.70', 'verified'],
       ['cursor', 'missing', null, 'unknown'], ['agy', 'pass', '1.4.12', 'newer'],
     ]);
     const prompts = calls.filter((c) => c.args.at(-1) === REAL_SMOKE.prompt);
