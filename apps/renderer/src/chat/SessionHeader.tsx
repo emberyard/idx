@@ -64,6 +64,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
+import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { buildChatMenu } from './chatMenu';
@@ -335,6 +336,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
         <ContextMeter sessionId={sessionId} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
+        {/* ticket 626: a quiet "cache warm ~Nm" / "cache cold" after a Claude turn, only when the CLI reported the cache lifetime. */}
+        <CacheWarmChip sessionId={sessionId} />
       </span>
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}

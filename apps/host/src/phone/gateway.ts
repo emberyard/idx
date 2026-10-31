@@ -107,6 +107,28 @@ export function sameOrigin(req: IncomingMessage, allowed: ReadonlySet<string>): 
 const isHttps = (req: IncomingMessage): boolean =>
   (isLoopback(req) && header(req, 'x-forwarded-proto') === 'https') || namedHosts(req).some((h) => h.split(':')[0]!.endsWith('.ts.net'));
 
+/**
+ * IDX-674 P1: the native app's device token, from `Authorization: Bearer <token>` only (never a query string: URLs end up in
+ * logs and proxies). Anything that is not exactly the token's hex shape is ignored.
+ */
+export function readBearer(req: IncomingMessage): string | null {
+  const v = header(req, 'authorization');
+  if (!v) return null;
+  const m = PHONE_REMOTE.native.bearerPattern.exec(v.trim());
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+/**
+ * A socket or pairing request from the native app carries no browser Origin. Browsers always send Origin on WebSocket
+ * upgrades and cross-site POSTs, and a page cannot set Authorization on a WebSocket, so "no Origin" is only accepted
+ * together with the native client's own proof (a bearer token, or the native pairing flag). A request that does carry an
+ * Origin must still name this Mac.
+ */
+export function originOk(req: IncomingMessage, allowed: ReadonlySet<string>, native: boolean): boolean {
+  if (header(req, 'origin') === undefined) return native;
+  return sameOrigin(req, allowed);
+}
+
 export function readCookie(req: IncomingMessage, name: string): string | null {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {
     const i = part.indexOf('=');
@@ -168,7 +190,12 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** The device is still paired (it may have been removed while its socket was opening). */
   const stillPaired = (id: string): boolean => deps.store.devices().some((d) => d.id === id);
 
-  const deviceOf = (req: IncomingMessage): StoredDevice | null => deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
+  /** The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). */
+  const deviceOf = (req: IncomingMessage): StoredDevice | null => {
+    const bearer = readBearer(req);
+    if (bearer) return deps.store.find(bearer);
+    return deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
+  };
   const touch = (device: StoredDevice, via: Via, force = false): void => {
     const t = deps.now();
     if (!force && t - (lastTouch.get(device.id) ?? 0) < PHONE_REMOTE.limits.lastSeenWriteMs) return;
@@ -184,13 +211,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   const handlePair = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
-    if (!sameOrigin(req, allowed())) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
     const raw = await readBody(req, PHONE_REMOTE.pairBodyMaxBytes);
     let body: Record<string, unknown> = {};
     try {
       const v = raw === null ? null : (JSON.parse(raw) as unknown);
       if (typeof v === 'object' && v !== null) body = v as Record<string, unknown>;
     } catch { /* empty body below */ }
+    // IDX-674 P1: the native app pairs without a browser Origin and gets its token in the reply body (kept in the Keychain).
+    const native = body.client === PHONE_REMOTE.native.pairClient;
+    if (!originOk(req, allowed(), native)) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
     const code = typeof body.code === 'string' ? body.code : '';
     const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
     const result = deps.pairing.consume(code, clientAddress(req));
@@ -202,6 +231,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const added = deps.store.add(name, deps.now());
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req), true);
+    if (native) {
+      deps.log(`phone paired (${added.device.id}, native app)`);
+      deps.onChange();
+      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id }), 'application/json');
+    }
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${PHONE_REMOTE.cookieName}=${added.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${PHONE_REMOTE.cookieMaxAgeSec}${secure}`);
     deps.log(`phone paired (${added.device.id})`);
@@ -269,7 +303,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     if (misdirected(req)) return reject(socket, '421 Misdirected Request');
     if (pathname !== '/ws') return reject(socket, '404 Not Found');
-    if (!sameOrigin(req, allowed())) return reject(socket, '403 Forbidden');
+    if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
     const device = deviceOf(req);
     if (!device) return reject(socket, '401 Unauthorized');
     if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');

@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { access, readdir, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
-import { CLAUDE_CLI, ENV_CLAUDE_PATH, expandHome } from '@idx/protocol/config';
+import { CLAUDE_CLI, ENV_CLAUDE_PATH, expandHome, fallbackShellFor } from '@idx/protocol/config';
 import { cachedLoginShell, loginEnvReady, realLoginShellEnv } from '../env/login-shell.js';
 
 /** What differs between the CLIs IDX looks for (claude, gemini): the binary, its env override and fixed dirs. */
@@ -118,7 +118,7 @@ export async function resolveCli(input: ResolveInput, spec: CliSpec): Promise<Re
     ignoredPath ??= path;
   }
 
-  const shell = env.SHELL || CLAUDE_CLI.fallbackShell;
+  const shell = env.SHELL || fallbackShellFor(process.platform);
   const login = await io.loginShellPath(shell, CLAUDE_CLI.loginShellTimeoutMs);
   if (login.path === null) {
     tried.push(`${shell} -ilc (login shell PATH${login.timedOut ? ` timed out after ${CLAUDE_CLI.loginShellTimeoutMs} ms` : ' unavailable'})`);

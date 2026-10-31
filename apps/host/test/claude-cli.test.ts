@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_CLI } from '@idx/protocol/config';
+import { CLAUDE_CLI, fallbackShellFor } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { candidateDirs, realLoginShellPath, resolveClaudeCli, type ResolverIo } from '../src/claude/cli-resolver.js';
 import { ClaudeCliService, parseVersion, type Run } from '../src/claude/cli-service.js';
@@ -46,7 +46,7 @@ describe('resolveClaudeCli (IDX-46)', () => {
   it('uses the fallback shell when $SHELL is unset', async () => {
     const m = io([]);
     await resolveClaudeCli({ home: HOME, env: {}, io: m });
-    expect(m.shellCalls[0]?.[0]).toBe(CLAUDE_CLI.fallbackShell);
+    expect(m.shellCalls[0]?.[0]).toBe(fallbackShellFor(process.platform)); // IDX-701: zsh on macOS, sh elsewhere
   });
 
   it('4. then the common install locations, in config order', async () => {

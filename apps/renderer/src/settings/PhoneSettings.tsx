@@ -179,8 +179,8 @@ export function PhoneSettings() {
         <Card>
           <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.viaTailscale}</Button>
-              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.viaLan}</Button>
+              <Button size="sm" variant="outline" disabled={!tailscaleReady || s.listening === 'off'} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
+              <Button size="sm" variant="outline" disabled={s.lanUrls.length === 0} data-testid="phone-pair-lan" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
             </div>
           </Row>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="px-4 pb-3 text-sm text-warning-foreground">{C.pairLocked}</p> : null}

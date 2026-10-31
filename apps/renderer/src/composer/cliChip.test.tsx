@@ -51,7 +51,7 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
   });
   it('the Antigravity card leads with the CLI chip', () => {
     renderWithIdx(<AntigravityStart />, { state: draftState('agy') as never });
-    expect(order()).toEqual(['profile']);
+    expect(order()).toEqual(['profile', 'mode']); // IDX-734: the Antigravity card has a Mode menu
     expect(screen.getByRole('button', { name: 'CLI: Antigravity' })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {

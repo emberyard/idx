@@ -50,17 +50,25 @@ describe('ticket 199: a queued message says where it is', () => {
   });
   it('once the CLI replays it (same id, no queued flag) the bubble becomes a normal prompt that says "Seen" once', () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })]) });
-    expect(screen.queryByText(sendingCopyFor('claude').state.seen)).toBeNull();
+    expect(document.querySelector('[data-seen]')).toBeNull();
     act(() => {
       const s = store.getState();
       store.setState(applySessionEvents(s, [{ sessionId: 's1', type: 'message', message: { ...queued(), queued: undefined, ts: 9 } }]));
     });
     expect(document.querySelector('[data-queued]')).toBeNull();
     expect(screen.getAllByText('also run the tests')).toHaveLength(1);
-    expect(screen.getAllByText(sendingCopyFor('claude').state.seen)).toHaveLength(1);
+    // IDX-739: the line is now a "Delivered" chip; the old words are its hover text.
+    const chips = document.querySelectorAll('[data-seen]');
+    expect(chips).toHaveLength(1);
+    expect(chips[0]!.textContent).toBe('Delivered');
+    expect(chips[0]!.getAttribute('title')).toBe(sendingCopyFor('claude').state.seen);
+  });
+  it('a stored message marked delivered shows the chip after a reload, with no live signal', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, { ...queued(), queued: undefined, delivered: true, ts: 9 }]) });
+    expect(document.querySelectorAll('[data-delivered]')).toHaveLength(1);
   });
   it('a prompt that was never queued has no "Seen" line', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt]) });
-    expect(screen.queryByText(sendingCopyFor('claude').state.seen)).toBeNull();
+    expect(document.querySelector('[data-seen]')).toBeNull();
   });
 });

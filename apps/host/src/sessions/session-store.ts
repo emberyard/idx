@@ -68,7 +68,7 @@ const outboxEntry = (r: OutboxRow): OutboxEntry => ({
   id: r.id, sessionId: r.session_id, text: r.text, images: parseColumn<string[]>(r.images, [], { table: 'outbox', id: r.id, column: 'images' }), delivery: r.delivery,
   heldBy: r.held_by, state: r.state, ...(r.reason === null ? {} : { reason: r.reason }), createdAt: r.created_at,
 });
-interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
+interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null; delivered?: number | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
   resolved_as: PermissionResolution | null; ts: number; meta: string | null;
@@ -140,6 +140,7 @@ const toMessage = (r: MessageRow): Message => ({
   id: r.id, sessionId: r.session_id, role: r.role, parts: validParts(r.parts), ts: r.ts,
   ...(r.checkpoint_id === null ? {} : { checkpointId: r.checkpoint_id }),
   ...(r.parent_tool_use_id === null || r.parent_tool_use_id === undefined ? {} : { parentToolUseId: r.parent_tool_use_id }),
+  ...(r.delivered ? { delivered: true as const } : {}),
 });
 
 function toPermission(r: PermissionRow): Permission {
@@ -293,12 +294,13 @@ export class SessionStore {
   }
 
   upsertMessage(m: Message): Message {
-    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id) VALUES (?, ?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET role = excluded.role, parts = excluded.parts,
         checkpoint_id = COALESCE(excluded.checkpoint_id, messages.checkpoint_id),
-        parent_tool_use_id = COALESCE(excluded.parent_tool_use_id, messages.parent_tool_use_id)
+        parent_tool_use_id = COALESCE(excluded.parent_tool_use_id, messages.parent_tool_use_id),
+        delivered = COALESCE(excluded.delivered, messages.delivered)
       WHERE messages.session_id = excluded.session_id`)
-      .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null, m.parentToolUseId ?? null);
+      .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null, m.parentToolUseId ?? null, m.delivered ? 1 : null);
     const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(m.id) as MessageRow | undefined;
     if (!row || row.session_id !== m.sessionId) throw new Error(`Message id collision: ${m.id}`);
     return toMessage(row);
@@ -312,12 +314,12 @@ export class SessionStore {
   listMessages(sessionId: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit: number }): Message[] {
     const before = opts.beforeTs ?? Number.MAX_SAFE_INTEGER;
     const rows = (opts.beforeId === undefined
-      ? this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id FROM (
-          SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, rowid AS seq FROM messages
+      ? this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM (
+          SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered, rowid AS seq FROM messages
           WHERE session_id = ? AND ts < ? ORDER BY ts DESC, seq DESC LIMIT ?
         ) ORDER BY ts ASC, seq ASC`).all(sessionId, before, opts.limit)
-      : this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id FROM (
-          SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, rowid AS seq FROM messages
+      : this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM (
+          SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered, rowid AS seq FROM messages
           WHERE session_id = @sid AND (ts < @before OR (ts = @before AND rowid < COALESCE(
             (SELECT rowid FROM messages WHERE id = @id AND session_id = @sid AND ts = @before), -1)))
           ORDER BY ts DESC, seq DESC LIMIT @limit
@@ -327,7 +329,7 @@ export class SessionStore {
 
   /** IDX-702: what the label rules read: the first `first` messages and the newest `last`, oldest first, each once. Bounded, so a huge chat costs the same as a big one. */
   messagesForLabels(sessionId: string, first: number, last: number): Message[] {
-    const head = this.stmt('SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id FROM messages WHERE session_id = ? ORDER BY ts ASC, rowid ASC LIMIT ?').all(sessionId, first) as MessageRow[];
+    const head = this.stmt('SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages WHERE session_id = ? ORDER BY ts ASC, rowid ASC LIMIT ?').all(sessionId, first) as MessageRow[];
     const tail = this.listMessages(sessionId, { limit: last });
     const seen = new Set<string>();
     return [...head.map(toMessage), ...tail].filter((m) => !seen.has(m.id) && !!seen.add(m.id)).sort((a, b) => a.ts - b.ts);
@@ -590,6 +592,11 @@ export class SessionStore {
   /** IDX-157: a task row (subagent, background shell) of this chat is still running (its CLI must not be stopped). */
   hasRunningTasks(sessionId: string): boolean {
     return this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' LIMIT 1`).get(sessionId) !== undefined;
+  }
+
+  /** IDX-460: every approval of a chat, answered or not, oldest first (what the memory record reads its decisions from). */
+  permissionsOf(sessionId: string): Permission[] {
+    return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
   }
 
   pendingPermissions(sessionId: string): Permission[] {

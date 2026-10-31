@@ -4,6 +4,7 @@ import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, 
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
+import { ContextChanged } from './context.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -70,6 +71,8 @@ export const events = {
   'safety.changed': SafetyPrefsSnapshot,
   /** IDX-708: a Labs switch moved (any window); every window takes the new answer at once, no restart. */
   'labs.changed': LabsSnapshot,
+  /** IDX-460: a chat's memory record changed (rebuilt after a turn, or edited); the open "What IDX knows" view reads it again. */
+  'context.changed': ContextChanged,
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */
   'phone.changed': PhoneRemoteStatus,
 } as const satisfies Record<string, z.ZodType>;

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter } from 'node:path';
-import { CLAUDE_CLI, CLAUDE_SESSION_ENV, LOGIN_ENV, isClaudeSessionEnv, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { CLAUDE_CLI, CLAUDE_SESSION_ENV, LOGIN_ENV, isClaudeSessionEnv, scrubClaudeSessionEnv, fallbackShellFor } from '@idx/protocol/config';
 import type { ShellEnvStatus } from '@idx/protocol/schemas';
 import { candidateDirs, realIo } from '../claude/cli-resolver.js';
 import type { Log } from '../context.js';
@@ -97,7 +97,7 @@ export class ShellEnvService {
 
   private async run(): Promise<ShellEnvStatus> {
     const now = this.deps.now ?? Date.now;
-    const shell = this.base.SHELL || CLAUDE_CLI.fallbackShell;
+    const shell = this.base.SHELL || fallbackShellFor(process.platform);
     const timeoutMs = this.deps.timeoutMs ?? LOGIN_ENV.timeoutMs;
     const t0 = now();
     let r: Awaited<ReturnType<LoginEnvProbe>>;

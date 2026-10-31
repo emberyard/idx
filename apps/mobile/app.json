@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "IDX",
+    "slug": "idx-phone",
+    "scheme": "idx",
+    "version": "0.1.56",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "../desktop/build/icon-master.png",
+    "platforms": [
+      "ios"
+    ],
+    "ios": {
+      "bundleIdentifier": "dev.emberyard.idx.phone",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "Used only when you pair through home Wi-Fi, to reach your Mac on this network.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The camera scans the pairing code shown on your Mac. Nothing is recorded or sent.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

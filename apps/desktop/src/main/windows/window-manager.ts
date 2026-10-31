@@ -90,6 +90,9 @@ export class WindowManager {
   private readonly handles = new Map<string, WindowHandle>();
   private readonly listeners = new Set<(e: WindowEvent) => void>();
   private quitting = false;
+  /** IDX-731: the number of the last state pushed to each window, and the newest renderer change (`rev`) main has applied for it. */
+  private readonly pushSeq = new Map<string, number>();
+  private readonly appliedRev = new Map<string, number>();
   /** IDX-30: the window opened before the host was ready; restore() adopts it instead of opening another. */
   private early: string | undefined;
   /** IDX-7: view windows closed by dock back (their views are already docked). */
@@ -343,6 +346,9 @@ export class WindowManager {
       const owner = this.model.windowOf(p);
       if (owner !== undefined && owner !== windowId) this.moveProject(p, windowId);
     }
+    // IDX-731: the renderer's change number and the newest push it had seen travel with the patch, never into the model.
+    const { rev, seenSeq, ...modelPatch } = patch;
+    patch = modelPatch;
     // IDX-165: the lock is main's: whatever layout the renderer sends, the role key never comes from it.
     const keep = this.model.get(windowId);
     if (patch.layout !== undefined && patch.layout !== null && typeof patch.layout === 'object' && keep) {
@@ -352,12 +358,34 @@ export class WindowManager {
     const r = this.model.patch(windowId, patch);
     this.dropStaleLock(windowId);
     this.schedule(windowId, patch.projectIds !== undefined); // IDX-431: tab open / close / reorder is written at once
+    if (rev !== undefined) this.appliedRev.set(windowId, rev);
+    // IDX-731: the renderer made this change before it saw our latest push (that push was ignored as older than the change):
+    // send the merged result now, so the window ends on the state main holds.
+    if (r && seenSeq !== undefined && seenSeq < (this.pushSeq.get(windowId) ?? 0)) this.push(windowId);
     return r ? toState(r) : undefined;
   }
 
   getState(windowId: string): WindowState | undefined {
     const r = this.model.get(windowId);
     return r ? toState(r) : undefined;
+  }
+
+  /** IDX-731: for the live check: the number of the last push and the renderer change it includes. */
+  pushNumbers(windowId: string): { seq: number; rev: number } {
+    return { seq: this.pushSeq.get(windowId) ?? 0, rev: this.appliedRev.get(windowId) ?? 0 };
+  }
+
+  /** IDX-731: the state with its push number and the renderer change it already includes. */
+  private stamped(windowId: string, r: SavedWindow, seq: number): WindowState {
+    return { ...toState(r), seq, rev: this.appliedRev.get(windowId) ?? 0 };
+  }
+
+  private push(windowId: string): void {
+    const r = this.model.get(windowId);
+    if (!r) return;
+    const seq = (this.pushSeq.get(windowId) ?? 0) + 1;
+    this.pushSeq.set(windowId, seq);
+    this.send(windowId, IPC.windowState, this.stamped(windowId, r, seq));
   }
 
   windowOf(projectId: string): string | undefined { return this.model.windowOf(projectId); }
@@ -552,6 +580,8 @@ export class WindowManager {
     h.on('close', () => this.onClose(w.id));
     h.on('closed', () => {
       this.handles.delete(w.id);
+      this.pushSeq.delete(w.id);
+      this.appliedRev.delete(w.id);
       this.model.remove(w.id);
       this.emit({ type: 'closed', windowId: w.id });
     });
@@ -583,8 +613,7 @@ export class WindowManager {
 
   private afterChange(windowId: string, structural = false): void {
     this.schedule(windowId, structural);
-    const r = this.model.get(windowId);
-    if (r) this.send(windowId, IPC.windowState, toState(r));
+    this.push(windowId);
   }
 
   private schedule(windowId: string, structural = false): void {

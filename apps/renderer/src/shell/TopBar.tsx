@@ -9,6 +9,7 @@ import { focusedProjectId, projectLabel } from '../store/selectors';
 import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
 import { KeepAwakeNote } from './KeepAwakeNote';
+import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { WindowMenuButton } from './WindowControls';
@@ -45,6 +46,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       )}
       <div className="min-w-strip-min flex-1">{strip}</div>
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
+      {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
+      <UsageStrip place="topbar" />
       <KeepAwakeNote compact={compact} />
       <WindowMenuButton />
       <LockToggle />

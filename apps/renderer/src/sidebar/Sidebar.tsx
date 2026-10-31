@@ -53,6 +53,7 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
+import { UsageStrip } from '../usage/UsageStrip';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -120,6 +121,8 @@ export function Sidebar() {
           </div>
         </div>
         <WindowsTip />
+        {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
+        <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
