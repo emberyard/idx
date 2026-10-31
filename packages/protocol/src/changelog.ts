@@ -38,6 +38,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
+    new: [
+      'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',
+    ],
+    improved: [
+      'A compaction now shows as one quiet row, "Context compacted · 75.8k→13.3k tokens", that opens to who started it and the hooks that ran after it. The typed /compact and the hook lines no longer show as separate blocks.',
+    ],
   },
   {
     version: '0.1.57', date: '2026-10-31',
