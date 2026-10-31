@@ -365,11 +365,19 @@ try {
   // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.
   await presence({ idleMs: 0, locked: false, asleep: false });
   const quietFrom = pushSvc.pushes.length;
-  const sD = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Quiet while here', permissionMode: 'ask' }); // alpha confirmed Bypass above: ask explicitly
-  const sE = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Answered on the Mac', permissionMode: 'ask' });
-  await host.call('session.send', { id: sD.id, input: { text: '!permission rm -rf build' } }); // SERIOUS: never answered by the smart approvals
-  await host.call('session.send', { id: sE.id, input: { text: '!permission rm -rf out' } });
-  await until('both waiting', async () => (await host.call('attention.list', {})).filter((a) => (a.sessionId === sD.id || a.sessionId === sE.id) && a.kind === 'permission').length === 2, 15000);
+  // A fresh project: alpha has Bypass confirmed and an "Always allow" for Bash from the checks above, so nothing would ask there.
+  mkdirSync(join(code, 'quiet'), { recursive: true });
+  const quietProject = await host.call('project.create', { path: join(code, 'quiet') });
+  const sD = await host.call('session.create', { projectId: quietProject.id, kind: 'claude', title: 'Quiet while here', permissionMode: 'ask' });
+  const sE = await host.call('session.create', { projectId: quietProject.id, kind: 'claude', title: 'Answered on the Mac', permissionMode: 'ask' });
+  await host.call('session.send', { id: sD.id, input: { text: '!permission sudo ls' } }); // SERIOUS (sudo): the smart approvals never answer it
+  await host.call('session.send', { id: sE.id, input: { text: '!permission sudo true' } });
+  const bothWaiting = await until('both waiting', async () => (await host.call('attention.list', {})).filter((a) => (a.sessionId === sD.id || a.sessionId === sE.id) && a.kind === 'permission').length === 2, 15000).catch(() => false);
+  if (!bothWaiting) {
+    const all = await host.call('session.list', {});
+    log('quiet setup:', JSON.stringify({ attention: (await host.call('attention.list', {})).filter((a) => a.sessionId === sD.id || a.sessionId === sE.id), sessions: all.filter((x) => x.id === sD.id || x.id === sE.id).map((x) => ({ status: x.status, mode: x.permissionMode })), pend: (await host.call('session.messages', { id: sD.id })).pendingPermissions, msgs: (await host.call('session.messages', { id: sD.id })).messages.map((m) => `${m.role}:${JSON.stringify(m.parts).slice(0, 160)}`), log: (await host.call('approvals.log', {})).entries.filter((e) => e.sessionId === sD.id) }));
+  }
+  check('P0: two chats wait for an approval while you are at the Mac', !!bothWaiting);
   await sleep(1500);
   check('P0: while you are at the Mac a waiting chat sends no phone alert', pushSvc.pushes.slice(quietFrom).every((x) => x.payload.sessionId !== sD.id && x.payload.sessionId !== sE.id), pushSvc.pushes.slice(quietFrom).map((x) => x.payload.kind));
   const pendQE = (await host.call('session.messages', { id: sE.id })).pendingPermissions[0];
