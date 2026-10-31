@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { applySessionEvent, emptyCore, type ConnState, type CoreState } from '@idx/phone-core';
+import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
 import type { Message, Permission, Project, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
@@ -18,9 +18,11 @@ export interface AppState extends CoreState {
   offlineSince: number | null;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
   homeLoaded: boolean;
+  /** IDX-746: what the handshake learned about the Mac (null until it ran). */
+  compat: Negotiated | null;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, compat: null }));
 
 export const go = (route: Route): void => useApp.setState({ route });
 

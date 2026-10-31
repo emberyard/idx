@@ -652,6 +652,23 @@ describe('phone gateway end to end', () => {
     await expect((c as unknown as { call: (m: string, p: unknown) => Promise<unknown> }).call('host.hello', { client: 'toaster' })).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
   });
 
+  it('IDX-746: Settings knows each phone\'s version, flags one that is out of range, and a hello updates it', async () => {
+    const port = await enable();
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    const body = JSON.stringify({ code: p.code, name: 'Old phone', client: 'native', appVersion: '0.1.40', protocol: { current: 0, min: 0 } });
+    const { token } = JSON.parse((await http(port, 'POST', '/api/pair', { 'content-type': 'application/json' }, body)).body) as { token: string };
+    let dev = (await desk!.call('phone.status', {})).devices[0]!;
+    expect(dev).toMatchObject({ appVersion: '0.1.40', compat: 'phone-old' });
+    // It updates its app: the next handshake clears the notice. Junk versions are ignored, not stored.
+    const c = createRpcClient(nativeSocket(port, token));
+    await c.ready;
+    await c.call('host.hello', { client: 'native', appVersion: '0.1.60', protocol: PHONE_COMPAT.protocol, features: [] });
+    dev = (await desk!.call('phone.status', {})).devices[0]!;
+    expect(dev.compat).toBeUndefined();
+    await c.call('host.hello', { client: 'native', appVersion: '<script>', protocol: PHONE_COMPAT.protocol, features: [] });
+    expect((await desk!.call('phone.status', {})).devices[0]?.appVersion).toBe('0.1.60');
+  });
+
   it('IDX-674: a token in the URL is never accepted', async () => {
     const port = await enable();
     const { token } = JSON.parse((await pairNative(port)).body) as { token: string };

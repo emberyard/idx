@@ -424,6 +424,9 @@ export const PhoneDevice = z.object({
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
   alerts: PhoneAlertState.optional(),
+  /** IDX-746: the app version this phone last reported (handshake or pairing), and a notice when it and this Mac cannot work together. */
+  appVersion: z.string().optional(),
+  compat: z.enum(['phone-old', 'mac-old']).optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 

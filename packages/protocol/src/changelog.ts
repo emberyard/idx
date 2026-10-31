@@ -38,6 +38,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
     ],
     improved: [
+      'When the iPhone app and your Mac are too far apart in versions, the app now says which one to update (with Try again and Use in Safari) and Settings > Phone shows a note for a phone that is out of date, instead of broken lists.',
       'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
     ],
   },
