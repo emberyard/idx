@@ -199,7 +199,7 @@ try {
   const STORY_LIVE = `(() => {
     const log = document.querySelector('[role=log]');
     const says = [...log.querySelectorAll('[data-interim]')].map((e) => e.innerText.trim());
-    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working for/.test(e.innerText)).length;
+    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working\b/.test(e.innerText)).length;
     return { says, live, open: log.querySelectorAll('[data-steps]').length };
   })()`;
   const mid = await until('both sentences in the flow mid-turn', async () => {
@@ -367,9 +367,9 @@ try {
     const divider = await M.eval(`document.querySelector('[data-synced-self]')?.getAttribute('aria-label') ?? null`);
     check('5a: under a calm "Continued on its own · 1 new message" divider, never "Updated from terminal"', divider === 'Continued on its own · 1 new message' && !(await bodyText(M)).includes('Updated from terminal'), divider);
     check('5a: Grok\'s own wake prompt is not shown as Rahul\'s message', !(await bodyText(M)).includes('scheduled task fired'));
-    // IDX-662: the wake turn carries IDX's own clock like any other turn ("Worked for 1s · 1 step", never a bare "Worked · 1 step").
+    // ticket 755: the wake turn names its steps. The clock is the header, so the row is "Worked · 1 step".
     const wakeRow = await until('5a work row', () => M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim()).at(-1) ?? null`), 8000).catch(() => null);
-    check('5a (662): the wake turn says its time and steps on IDX\'s clock', /^Worked for [1-9]\d*s · 1 step/.test(wakeRow ?? ''), wakeRow);
+    check('5a (755): the wake turn names its steps and does not repeat the clock', /^Worked · 1 step/.test(wakeRow ?? ''), wakeRow);
     check('5a: nothing was sent and Grok was not restarted (same process; its timers live on)', events().filter((e) => e.event === 'prompt').length === promptsBefore && events().filter((e) => e.event === 'spawn').length === spawnsBefore && JSON.stringify(acpProcs5a()) === JSON.stringify(pidsBefore), { pidsBefore, now: acpProcs5a() });
     check('5a: calm: the chat does not ask for attention', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status !== 'needs_you');
     rmSync(join(GROK_HOME, 'sessions'), { recursive: true, force: true }); // 5b checks the "not shown here" note of a chat with no store

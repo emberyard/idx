@@ -137,7 +137,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     // between them, the sentence the agent wrote is a row of its own, in the flow (not inside a fold)
     expect(all.some((i) => i.kind === 'text' && i.interim === true && /Appended "there"/.test(i.text))).toBe(true);
     const { container } = render(<ProjectRootContext.Provider value="/repo">{works.map((w) => <WorkRow key={w.id} item={w} now={0} />)}</ProjectRootContext.Provider>);
-    const heads = screen.getAllByRole('button', { name: /^(Worked|Thought) for \d/ });
+    const heads = screen.getAllByRole('button', { name: /^(Worked|Thought)\b/ });
     expect(heads).toHaveLength(works.length);
     for (const h of heads) await user.click(h);
     const names = [...container.querySelectorAll('[data-tool-step]')].map((s) => s.getAttribute('data-tool-step'));
@@ -159,7 +159,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityB, false));
     const { container } = render(<WorkRow item={work!} now={0} />);
-    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    await user.click(screen.getByRole('button', { name: /Worked/ }));
     const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
     expect(plan).toHaveAttribute('data-status', 'error');
     expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' }, { timeout: 5000 })).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityC, false));
     render(<WorkRow item={work!} now={0} />);
-    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    await user.click(screen.getByRole('button', { name: /Worked/ }));
     expect(screen.getByText('exit 0')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Bash/ }));
     expect(screen.getByText(/\?\? perm-test\.txt/)).toBeInTheDocument();
