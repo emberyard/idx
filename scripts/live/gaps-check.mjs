@@ -5,9 +5,10 @@
 //
 // A hidden scratch IDX Dev (scratch data dir and HOME, CDP only) with the REAL Claude driver on scripts/live/fake-claude-gaps.mjs, a
 // fake `claude` that speaks the SDK's stream-json protocol and scripts the feature from the prompt. No sign-in, no model, no Keychain.
-//   198: `!usage` makes the CLI report plan usage (rate_limit_event); the composer shows the chip with the fullest window, its panel
-//        lists both windows and "As last reported at <time>"; a reached limit turns it red; Settings ▸ Accounts shows the same
-//        with the time. An API-key account shows no chip.
+//   198: `!usage` makes the CLI report plan usage (rate_limit_event). Ticket 754: the composer has no usage chip; the sidebar strip
+//        shows the fullest window and the same percent. A chat that opens already over the warning line does not repeat it above
+//        the composer. A reached limit is the banner (314). Settings ▸ Accounts shows the same reading with the time. An API-key
+//        account shows the one-line reason, not bars.
 //   234: `!elicit` makes the CLI ask for input mid-turn (control_request `elicitation`): a card with the form appears in the thread
 //        and in the Needs-you rail, nothing answers it, Submit sends the typed fields back (the fake CLI logs what it received),
 //        Decline / Cancel say so; URL mode shows the full address and opens nothing until chosen (the open is recorded, never real).
@@ -88,22 +89,15 @@ try {
   await section('198', async () => {
   const a = await chat();
   await openChat(a.id);
-  check('198: no chip before the CLI has reported any usage', (await q('[data-testid=plan-usage]')) === null);
+  check('198: no usage chip in the composer before the CLI has reported any usage', (await q('[data-testid=plan-usage]')) === null);
   await send(a, '!usage warn');
   await calm(a);
-  const chipText = await until('chip', () => q('[data-testid=plan-usage]'), 8000).catch(() => null);
-  check('198: the composer shows the fullest window ("5-hour 86%") once the CLI reported', chipText === '5-hour 86%', chipText);
-  check('198: approaching is flagged (data-tone; neutral text since 632)', (await M.eval(`document.querySelector('[data-testid=plan-usage]')?.dataset.tone`)) === 'approaching');
-  check('198: the chip sits inside the composer, not the page header', await M.eval(`!!document.querySelector('form[aria-label=Composer] [data-testid=plan-usage]')`));
-  await M.eval(`document.querySelector('[data-testid=plan-usage]').click()`);
-  const panel = await until('panel', () => q('[data-testid=plan-usage-panel]'), 4000).catch(() => null);
-  check('198: the panel lists both windows, their reset times and "As last reported at <time>"', !!panel && /Current session/.test(panel) && /This week/.test(panel) && (panel.match(/Resets/g) ?? []).length === 2 && /As last reported at \d/.test(panel), panel);
-  await pressKey('Escape', 'Escape', 27);
-  check('198: Escape closes the panel and focus returns to the chip', await until('closed', async () => (await q('[data-testid=plan-usage-panel]')) === null, 3000).catch(() => false) && (await M.eval(`document.activeElement?.dataset?.testid`)) === 'plan-usage');
+  check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
+  const strip754 = await until('strip', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null);
+  check('198: the sidebar strip shows the fullest window and the same percent the CLI reported ("86%")', /5-hour/.test(strip754 ?? '') && /86%/.test(strip754 ?? ''), strip754);
+  check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
-  const reached = await until('reached chip', async () => (await q('[data-testid=plan-usage]')) === '5-hour limit reached', 8000).catch(() => false);
-  check('198: a reached limit says so, in red', !!reached && (await M.eval(`document.querySelector('[data-testid=plan-usage]').dataset.tone`)) === 'reached' && (await M.eval(`getComputedStyle(document.querySelector('[data-testid=plan-usage]')).color`)) !== (await M.eval(`getComputedStyle(document.body).color`)));
   // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
   const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
   check('314: the strip says which limit, which account and when it resets', /^Action needed from you: Session limit reached on .+ · resets .+/.test(strip ?? ''), strip);
@@ -169,7 +163,7 @@ try {
   check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet/.test(await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('747: the panel lists both windows with an even-pace marker, a Re-check per account and Re-check all', /Current session/.test(bpanel ?? '') && /This week/.test(bpanel ?? '') && await M.eval(`!!document.querySelector('[data-testid=usage-bar-panel] [data-testid=usage-bar-even-pace]') && document.querySelectorAll('[data-testid=usage-bar-panel] button[aria-label^="Re-check "]').length >= 2`), bpanel);
+  check('747: the panel lists both windows with an even-pace marker, a Re-check per account and Re-check all', /Current session/.test(bpanel ?? '') && /This week/.test(bpanel ?? '') && await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); if (!p) return false; const ones = p.querySelectorAll('button[aria-label^="Re-check "]').length; const all = [...p.querySelectorAll('button')].some((b) => /^Re-check all/.test(b.innerText.trim())); return !!p.querySelector('[data-testid=usage-bar-even-pace]') && all && ones >= 1; })()`), bpanel);
   check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   await M.eval(`[...document.querySelectorAll('[data-testid=usage-bar-panel] button')].find((b) => /Re-check all/.test(b.innerText))?.click()`);
   const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
