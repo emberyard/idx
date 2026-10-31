@@ -82,9 +82,11 @@ export interface CollectOptions {
   roots: string[];
   /** Packages that ship but are not production dependencies (Electron), resolved from the first root. */
   extra: string[];
+  /** IDX-670: bundled files that are not packages (fonts): listed as given, with the licence text found in `dir`. */
+  vendored?: { name: string; version: string; license: string; repository: string; dir: string }[];
 }
 
-export function collectNotices({ roots, extra }: CollectOptions): NoticesFile {
+export function collectNotices({ roots, extra, vendored = [] }: CollectOptions): NoticesFile {
   const listed = new Map<string, NoticeEntry>();
   const visited = new Set<string>();
   const rootDirs = new Set(roots.map((r) => realpathSync(r)));
@@ -112,6 +114,11 @@ export function collectNotices({ roots, extra }: CollectOptions): NoticesFile {
     const at = roots[0] ? resolvePackageDir(realpathSync(roots[0]), name) : null;
     if (!at) throw new Error(`third-party notices: ${name} is not installed`);
     visit(at);
+  }
+  for (const v of vendored) {
+    const text = licenseText(v.dir);
+    if (!text) throw new Error(`third-party notices: ${v.name} ships without its licence text in ${v.dir}`);
+    listed.set(`${v.name}@${v.version}`, { name: v.name, version: v.version, license: v.license, repository: v.repository, licenseText: text });
   }
   const packages = [...listed.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version, undefined, { numeric: true }));
   return { source: 'pnpm-lock.yaml (production dependencies of the desktop app, host and renderer, plus the Electron runtime)', packages };

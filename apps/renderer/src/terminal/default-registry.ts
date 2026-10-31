@@ -94,7 +94,7 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
     },
   })
   const refresh = (): void => registry.restyle()
-  new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
+  new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style', 'data-look', 'data-tone'] })
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh)
   installRecoveryTriggers(registry, TERMINAL.recovery) // ticket 462: focus, visibility, wake, display change
   return registry

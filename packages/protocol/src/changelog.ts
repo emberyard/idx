@@ -35,6 +35,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
     new: [
+      'Settings > Labs > New look (Off): the first step of the new look. New colours (blue for working, finer lines and a Balanced theme between Light and Dark), the Inter and JetBrains Mono fonts that now ship inside the app, and Display size Large on a 4K window. It flips at once, without a restart; Off keeps the look you have today.',
       'Put away a chat from its menu, the chat header or the command bar: until it replies, 1 hour, this evening, tomorrow morning, or a time you pick. It folds into one quiet "N put away" row under its project, with Bring back. A chat that needs you is always listed.',
       'Chats you parked with Done with this, and come-back reminders still in the future, are moved into Put away once. Nothing is deleted.',
       'For the next 7 days, Settings > General and the command bar have "Use the old layout", which brings every old control back with its old setting (Settings > Labs > Simpler IDX turns it on again).',
@@ -57,7 +58,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings has 9 sections instead of 15 (General, Chats, Appearance, Accounts & CLIs, Phone, Rules & memory, Trust, Data, About); rarely changed rows are under Advanced. The Chat header and Show usage of each turn switches are gone (the header always shows; usage is on hover).',
       'The clock in the sidebar and Settings > Time are gone: open Where did my time go from Settings > About > Diagnostics or the command bar.',
     ],
-    switches: ['Turn snapshots', 'Simpler IDX'],
+    switches: ['Turn snapshots', 'Simpler IDX', 'New look'],
   },
   {
     version: '0.1.58', date: '2026-10-31',

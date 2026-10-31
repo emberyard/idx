@@ -40,6 +40,17 @@
   @keyframes idx-message-in { from { opacity: 0; transform: translateY(var(--idx-motion-rise)); } }
 }
 
+/*
+ * ticket 670 New look: Inter 4.1 and JetBrains Mono 2.304, bundled (SIL OFL 1.1; licences beside the files and in Settings ▸ About ▸
+ * Third-party notices). Only local files: the page's CSP has no font source but 'self', and nothing here names a network URL (tested).
+ * A face is only read when something uses its family, and only the new look does (`--idx-font-*` under data-look="v2"), so with the
+ * switch Off no font file is even loaded. Families are private names so an Inter installed on the Mac is never picked instead.
+ */
+@font-face { font-family: "Inter Bundled"; font-style: normal; font-weight: 100 900; font-display: block; src: url("./assets/fonts/inter/InterVariable.woff2") format("woff2"); }
+@font-face { font-family: "Inter Bundled"; font-style: italic; font-weight: 100 900; font-display: block; src: url("./assets/fonts/inter/InterVariable-Italic.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono Bundled"; font-style: normal; font-weight: 100 800; font-display: block; src: url("./assets/fonts/jetbrains-mono/JetBrainsMono-Variable.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono Bundled"; font-style: italic; font-weight: 100 800; font-display: block; src: url("./assets/fonts/jetbrains-mono/JetBrainsMono-Variable-Italic.woff2") format("woff2"); }
+
 @layer base {
   html, body, #root { height: 100%; }
   body {
@@ -65,6 +76,8 @@
   /* ticket 617: a mouse click on any sidebar control never draws the ring (Chromium shows it after a header toggles); the keyboard still does. */
   @media not (forced-colors: active) { nav[aria-label='Sidebar'] [data-pointer]:focus-visible { outline: none; } }
   ::selection { background: var(--idx-selection); }
+  /* ticket 670: code in the new look is JetBrains Mono with its ligatures off (=> stays two characters, as typed). */
+  :root[data-look="v2"] :is(code, pre, kbd, samp, .font-mono) { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
