@@ -111,3 +111,30 @@ export function ticketGroups(chats: readonly Session[], f: Pick<HomeFacts, 'need
   }
   return out.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key));
 }
+
+type ChatSectionId = 'needsYou' | 'review' | 'working' | 'pickUp';
+const CHAT_SECTIONS: readonly ChatSectionId[] = ['needsYou', 'review', 'working', 'pickUp'];
+
+/**
+ * Rows never move under the pointer, across sections too: while `holding`, a chat stays in the section it was in when the hold began (a
+ * working chat that turns Stuck stays under Working until the pointer leaves; the sidebar's Needs you rail, the Dock and the title already
+ * show it at once). A chat that was in no section joins the END of its new section; one that left Home (archived, gone) goes. Session data
+ * is always the newest. Released, the new sections apply as they are.
+ */
+export function holdSections(prev: HomeSections | null, next: HomeSections, holding: boolean): HomeSections {
+  if (!prev || !holding) return next;
+  const fresh = new Map<string, HomeChat>();
+  for (const id of CHAT_SECTIONS) for (const r of next[id]) fresh.set(r.session.id, r);
+  const out: HomeSections = { ...next, needsYou: [], review: [], working: [], pickUp: [] };
+  const placed = new Set<string>();
+  for (const id of CHAT_SECTIONS) {
+    for (const r of prev[id]) {
+      const now = fresh.get(r.session.id);
+      if (!now) continue;
+      out[id].push({ ...r, session: now.session });
+      placed.add(r.session.id);
+    }
+  }
+  for (const id of CHAT_SECTIONS) for (const r of next[id]) if (!placed.has(r.session.id)) out[id].push(r);
+  return out;
+}

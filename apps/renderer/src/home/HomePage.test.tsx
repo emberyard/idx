@@ -10,7 +10,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { Sidebar } from '../sidebar/Sidebar';
 import { resetRecapLines } from './recapLine';
-import { ticketGroups, homeSections, type HomeFacts } from './homeSections';
+import { holdSections, ticketGroups, homeSections, type HomeFacts } from './homeSections';
 import { HomePage } from './HomePage';
 
 /** ticket 727: Home (the landing page) and its lists. */
@@ -57,6 +57,18 @@ describe('homeSections (pure)', () => {
     expect(s.tickets).toHaveLength(1);
     expect(s.tickets[0]).toMatchObject({ key: 'IDX-9', state: 'quiet' });
     expect(s.tickets[0]!.chats.map((x) => x.id)).toEqual(['pr', 'old']);
+  });
+  it('held: a chat that changes section stays where it was; a new one joins the end; a gone one leaves; released, the new sections apply', () => {
+    const before = homeSections(f);
+    const stuck = { ...f, needsYou: [entry('wait', NOW - 5 * MIN), entry('work', NOW - MIN)], attention: [...f.attention, makeAttention({ sessionId: 'old', kind: 'done', since: NOW })] };
+    const next = homeSections(stuck);
+    expect(next.needsYou.map((r) => r.session.id)).toEqual(['wait', 'work']);
+    const held = holdSections(before, next, true);
+    expect(held.needsYou.map((r) => r.session.id)).toEqual(['wait']);
+    expect(held.working.map((r) => r.session.id)).toEqual(['work']);
+    expect(held.pickUp.map((r) => r.session.id)).toContain('old'); // stays in Pick up, not moved to Ready for review
+    expect(holdSections(before, homeSections({ ...f, sessions: { ...f.sessions, work: { ...f.sessions.work!, archived: true } } }), true).working).toEqual([]);
+    expect(holdSections(before, next, false)).toBe(next);
   });
   it('ticket state is the loudest of its chats; old chats leave the ticket list', () => {
     const chats = [makeSession({ id: 'a', ...at(1), labels: { ticket: 'X-1' } }), makeSession({ id: 'b', status: 'working', ...at(2), labels: { ticket: 'X-1' } }), makeSession({ id: 'c', ...at(40 * 24 * 60), labels: { ticket: 'X-2' } })];

@@ -1,7 +1,7 @@
 import { ATTENTION_STATE, RENDERER } from '#config';
 import { HOME_PAGE, type HomeSectionId } from '@idx/protocol/config-home';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import type { ProjectCard } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -19,7 +19,7 @@ import { StatusGlyph, Truncate } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
 import { useRecapLine } from './recapLine';
-import { type TicketState, type HomeChat, type HomeSections, homeSections, type HomeTicket, type HomeUnsaved } from './homeSections';
+import { type TicketState, type HomeChat, type HomeSections, homeSections, holdSections, type HomeTicket, type HomeUnsaved } from './homeSections';
 
 const C = HOME_PAGE.copy;
 
@@ -167,9 +167,14 @@ function Body({ width }: { width: number | null }) {
   const snoozed = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
   const needsYou = useNeedsYouList();
-  const s = useMemo(() => homeSections({ sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, now }),
+  const raw = useMemo(() => homeSections({ sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, now }),
     // `now` moves every age tick; the lists themselves only change with the store, so the minute tick is enough.
     [sessions, projects, pendingArchive, attention, needsYou, cards, snoozed, parked, now]);
+  // Sections held while the pointer or focus is on the page (holdSections), then rows held in place within each (useHeld).
+  const holding = useContext(SidebarHold);
+  const last = useRef<HomeSections | null>(null);
+  const s = holdSections(last.current, raw, holding);
+  last.current = s;
   const blocks = useSectionBlocks(s, now);
   const layout = HOME_PAGE.columns.find((c) => width !== null && width >= c.minPx)?.layout ?? [HOME_PAGE.sections];
   return (

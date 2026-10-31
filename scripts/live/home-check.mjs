@@ -9,8 +9,8 @@
 //   1. a main window with nothing in front lands on Home; the sidebar and ⌘K offer Home;
 //   2. the six sections in their fixed order, each chat in its one section, the recap line quoted, the old folder under Unsaved work,
 //      the ticket under My tickets; amber only on the Needs you row;
-//   3. rows never move under the pointer: a newer unread reply joins at the END of Ready for review while the pointer is on the page, and
-//      takes its place (top) after the pointer leaves;
+//   3. rows never move under the pointer: while it is on the page a chat keeps its section (a new reply, a chat that starts needing you)
+//      and no row above it grows; after the pointer leaves, each chat takes its place (newest reply at the top, the waiting chat in Needs you);
 //   4. a row opens its chat;
 //   5. the layout audit is clean at 1440x900, 3840x2160 and 720x600 (columns 2, 3 and 1), pictures to outDir.
 // Exit 0 only when every check passes.
@@ -69,7 +69,7 @@ async function seed() {
   const msg = (sid, role, text, ts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`seed-${++m}`, sid, role, JSON.stringify([{ type: 'text', text }]), ts);
   const chat = (id, title, last, labels, asks = [`${title} first ask`]) => { sess(id, title, last, labels); asks.forEach((a, i) => msg(id, 'user', a, last - (asks.length - i) * 1000)); msg(id, 'assistant', 'Done.', last); };
   chat(CHAT.wait, 'Waits for approval', now - 30 * MIN);
-  chat(CHAT.work, 'Running the tests', now - 20 * MIN);
+  chat(CHAT.work, 'Running the tests', now - MIN); // recent: the Observer calls a working chat silent for 10 min Stuck (Needs you)
   chat(CHAT.unread, 'Finished, not read', now - 40 * MIN);
   chat(CHAT.pr, 'Opened a pull request', now - 2 * H, { pr: 4242 });
   chat(CHAT.back, 'Chat labels', now - 5 * H, { ticket: 'IDX-702' }, ['Build the IDX-702 chat labels', 'now add them to the tab strip']);
@@ -141,17 +141,28 @@ try {
   await shot(C, 'home-1440');
 
   // ---------- 3. rows never move under the pointer ----------
+  const boxes = () => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-home-section]')].map((s) => [s.dataset.homeSection, Math.round(s.getBoundingClientRect().top) + ':' + Math.round(s.getBoundingClientRect().height) + ':' + s.querySelectorAll('li').length]))`);
+  const boxesBefore = await boxes();
   const box = await C.eval(`(() => { const r = document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + 8) }; })()`);
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
   await T(C, `const st = s.getState(); s.setState({ attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.late)}, projectId: ${JSON.stringify(pid)}, kind: 'done', since: Date.now() }] }); return 1`);
   await sleep(600);
-  const held = (await sectionRows(C)).review;
+  const heldAll = await sectionRows(C);
+  const held = heldAll.review;
   const prStill = await C.eval(`(() => { const r = document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect(); return Math.round(r.top + 8); })()`);
-  check('3 with the pointer on the page a newer reply joins at the end; the row under the pointer does not move', JSON.stringify(held) === JSON.stringify([CHAT.unread, CHAT.pr, CHAT.late]) && prStill === box.y, { held, before: box.y, after: prStill });
+  check('3 with the pointer on the page a chat that gets a new reply stays in Pick up; Ready for review and the row under the pointer do not move', JSON.stringify(held) === JSON.stringify([CHAT.unread, CHAT.pr]) && heldAll.pickUp.includes(CHAT.late) && prStill === box.y, { held, pickUp: heldAll.pickUp, before: box.y, after: prStill, boxesBefore, boxesAfter: await boxes() });
+  // A chat that changes section above the pointer stays where it was until the pointer leaves (the working chat now needs you).
+  await T(C, `const st = s.getState(); s.setState({ attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.work)}, projectId: ${JSON.stringify(pid)}, kind: 'question', since: Date.now(), summary: 'Which one?' }] }); return 1`);
+  await sleep(600);
+  const cross = await sectionRows(C);
+  const prCross = await C.eval(`Math.round(document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect().top + 8)`);
+  check('3 with the pointer on the page a chat that starts needing you stays under Working; nothing above the pointer grows', JSON.stringify(cross.working) === JSON.stringify([CHAT.work]) && JSON.stringify(cross.needsYou) === JSON.stringify([CHAT.wait]) && prCross === box.y, { needsYou: cross.needsYou, working: cross.working, before: box.y, after: prCross });
   // Leave the page: the pointer goes to the sidebar (its own hold does not touch Home).
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 860 });
   const sorted = await until('resorted after leaving', async () => { const r = (await sectionRows(C)).review; return r[0] === CHAT.late ? r : null; }, 12000).catch(async () => (await sectionRows(C)).review);
+  const crossAfter = await until('needs you after leaving', async () => { const r = await sectionRows(C); return r.needsYou.includes(CHAT.work) ? r : null; }, 12000).catch(async () => sectionRows(C));
+  check('3 after the pointer leaves, that chat moves to Needs you', JSON.stringify(crossAfter.needsYou) === JSON.stringify([CHAT.wait, CHAT.work]) && crossAfter.working.length === 0, { needsYou: crossAfter.needsYou, working: crossAfter.working });
   check('3 after the pointer leaves, the newest reply takes its place at the top', JSON.stringify(sorted) === JSON.stringify([CHAT.late, CHAT.unread, CHAT.pr]), sorted);
 
   // ---------- 5. layout at 1440, 3840 and narrow ----------
