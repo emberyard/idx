@@ -1118,6 +1118,12 @@ export const HostSettings = z.object({
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
   cursorPath: z.string().max(CURSOR_CLI.pathMaxLength).optional(),
+  /** IDX-747: run `agy -p "/usage"`. Absent = off (new installs). */
+  readAgyUsage: z.boolean().optional(),
+  /** IDX-747: Grok plan-usage reader. Absent = off. The CLI does not report a plan window today. */
+  readGrokUsage: z.boolean().optional(),
+  /** IDX-747: Cursor plan-usage reader. Absent = off. The CLI does not report a plan window today. */
+  readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */
