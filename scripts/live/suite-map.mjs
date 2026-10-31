@@ -61,6 +61,8 @@ export const ROWS = [
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
+  { id: 'subagents', suites: ['subagents', 'details', 'bgjobs'], note: 'IDX-704 sub-agent tree under a chat and the Sub-agents board in Details',
+    globs: ['apps/renderer/src/subagents/**', 'scripts/live/subagents-check.mjs', 'scripts/live/fake-claude-subagents.mjs'] },
   { id: 'background-jobs', suites: ['bgjobs', 'gaps', 'status'], note: 'IDX-398/399/403 detached jobs, job output tail, the Background work card',
     globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
   { id: 'approval-card', suites: ['approvalcard', 'approvals', 'stopped'], note: 'IDX-660 tool approval card: steps, tags, Always allow scope', globs: ['packages/protocol/src/command-steps.ts', 'packages/protocol/src/config-approval-card.ts', 'apps/renderer/src/chat/PermissionCard.tsx', 'apps/renderer/src/chat/CommandSteps.tsx'] },

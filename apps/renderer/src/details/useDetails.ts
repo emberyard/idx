@@ -4,6 +4,7 @@ import type { Actions } from '../store/actions';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { detailsMemory, useChatDetails } from './detailsMemory';
 import { type ItemRef, sameItem } from './itemRef';
+import { useSubagentBoard } from '../subagents/boardStore';
 
 /** The chip that opened the item showing now: Esc in the panel goes back to it (design 4.3). Module state: one panel per window. */
 let opener: { chat: string; ref: ItemRef } | null = null;
@@ -24,6 +25,7 @@ export function focusDetailsHeader(tries: number = DETAILS.focusRetries): void {
  */
 export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string, ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse'): void {
   opener = { chat, ref };
+  useSubagentBoard.getState().set(false); // ticket 704: an item opened on purpose replaces the board
   detailsMemory.open(chat, ref);
   actions.openPanel('details');
   if (by === 'keyboard') focusDetailsHeader();
