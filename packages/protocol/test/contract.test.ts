@@ -27,6 +27,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'labs.get', 'labs.set', 'rollback.losses', // IDX-708
   'power.keepAwake', // IDX-699
   'project.cards', // IDX-706
+  'syncCheck.run', // IDX-520
   'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627

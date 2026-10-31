@@ -8,11 +8,11 @@ import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
-export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
+export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
@@ -265,6 +265,7 @@ export interface RpcMap {
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'syncCheck.run': { params: { projectId?: string; refresh?: boolean }; result: SyncCheckResult };
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
   'compare.list': { params: { projectId?: string }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };

@@ -38,6 +38,7 @@ import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -85,6 +86,8 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
+  syncCheck?: SyncCheckService | undefined;
   foundFolders?: FoundFoldersService | undefined;
   /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
   compare?: CompareService | undefined;
@@ -301,6 +304,7 @@ export function registerCoreHandlers(
 
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
+  server.handle('syncCheck.run', (p) => s.syncCheck?.check(p) ?? { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } });
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
   const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };

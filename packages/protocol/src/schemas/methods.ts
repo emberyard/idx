@@ -12,6 +12,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { SyncCheckResult } from './sync-check.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
@@ -339,6 +340,13 @@ export const methods = {
    * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
+  /**
+   * IDX-520 (Labs `diagnostics.sync-check`): the Sync check list in Settings ▸ Diagnostics. Reads each allowed project's git history of
+   * the last SYNC_CHECK.windowDays days and the chats' stored rows, and (only if Jira is connected) the status of the ticket keys in merged
+   * work. Read-only: it writes nothing anywhere (no git, no Jira, no file); the answer is kept in memory for SYNC_CHECK.cacheMs. `refresh`
+   * asks for a new run (not more often than SYNC_CHECK.minRerunMs); `projectId` limits it to one project. Off answers `enabled: false`.
+   */
+  'syncCheck.run': { params: z.object({ projectId: ProjectId.optional(), refresh: z.boolean().optional() }), result: SyncCheckResult },
   /**
    * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
    * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.

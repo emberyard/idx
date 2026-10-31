@@ -10266,6 +10266,13 @@ export const LABS = {
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-520: SYNC_CHECK.labId. Read-only; it runs only when the Diagnostics list is asked, never at start.
+      id: 'diagnostics.sync-check', name: 'Sync check',
+      what: 'A list in Settings > Diagnostics of drift between git, your chats, Jira and the docs: merged work with no ticket key, a chat with changes and no pull request, a merged ticket Jira still shows as open, and code changed with no docs. Each line opens the chat, pull request or ticket.',
+      writes: 'Nothing. It reads each project\'s git history of the last 14 days and your chats, and, only if Jira is connected, the status of the ticket keys it finds (read-only requests to your Jira site). It never changes git, a pull request or a ticket. Limited = only the chosen projects.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.
       id: 'look.new', name: 'New look',
       what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',

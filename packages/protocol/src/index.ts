@@ -19,6 +19,8 @@ export * from './config-project-cards.js';
 export * from './config-found-folders.js';
 export * from './config-try-n-ways.js';
 export * from './config-jira.js';
+export * from './config-sync-check.js';
+export * from './sync-check.js';
 export * from './jira-links.js';
 export * from './config-phone-v2.js';
 export * from './config-time-ledger.js';
