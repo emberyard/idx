@@ -338,7 +338,7 @@ export interface RpcMap {
   /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
   /** ticket 623: what the app would change in another CLI's own file (nothing written), the user's answer, the list, Undo. */
   'otherFiles.ask': { params: { projectId: string }; result: { asks: OtherFileAsk[] } };
-  'otherFiles.decide': { params: { projectId: string; cli: 'claude' | 'gemini'; choice: 'once' | 'always' | 'never' }; result: { outcome: 'trusted' | 'already' | 'skipped' | 'error' } };
+  'otherFiles.decide': { params: { projectId: string; cli: 'claude' | 'gemini'; choice: 'once' | 'always' | 'never'; kind?: 'trust' | 'claude-md-import' }; result: { outcome: 'trusted' | 'already' | 'skipped' | 'error' } };
   'otherFiles.list': { params: Empty; result: { entries: OtherFileChange[] } };
   'otherFiles.undo': { params: { id: string }; result: { entries: OtherFileChange[] } };
   'trust.rules': { params: Empty; result: { rules: Array<{ projectId: string; projectName: string; rule: string }> } };

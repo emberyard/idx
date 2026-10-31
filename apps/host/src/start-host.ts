@@ -404,7 +404,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log, dataDir: paths.root, now, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
+  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
