@@ -105,10 +105,14 @@ export function jobCommand(task: TaskPart, messages: readonly Message[]): string
 }
 
 /**
- * ticket 687: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output change
- * for `capMinutes`. `outputChangedAt` is the last time this window saw the job's output change.
+ * ticket 687 / 758: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output
+ * change for `capMinutes` while the host's processor sample has stayed near zero for the same stretch. No sample, or a job still
+ * using the processor, stays quiet. `outputChangedAt` is the last time this window saw the job's output change.
  */
-export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes): StuckVerdict | null {
+export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes, cpu?: { pct: number; quietMs: number } | null): StuckVerdict | null {
   if (task.status !== 'running' || task.taskType === 'local_agent') return null;
-  return detectStuck({ command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes });
+  return detectStuck({
+    command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes,
+    cpuQuietMin: capMinutes, ...(cpu ? { cpuPct: cpu.pct, cpuQuietMs: cpu.quietMs } : {}),
+  });
 }
