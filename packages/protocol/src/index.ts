@@ -7,6 +7,7 @@ export * from './working-rules.js';
 export * from './measured.js';
 export * from './context-map.js';
 export * from './context-changes.js';
+export * from './context-review.js';
 export * from './intel-manifest.js';
 export * from './intel-render.js';
 export * from './cli-loaded.js';

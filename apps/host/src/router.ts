@@ -33,7 +33,7 @@ import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
-import type { ChatTimeline } from '@idx/protocol/schemas';
+import type { ChatTimeline, ContextReviewParams, ContextReviewResult } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { ContextChanges } from './context/context-changes.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
@@ -122,6 +122,8 @@ export interface HostServices {
   memory?: ContextLedger | undefined;
   /** Ticket 757 (optional so older test wiring keeps compiling; startHost always passes it). */
   contextChanges?: ContextChanges | undefined;
+  /** Ticket 757 slice 2. Absent in tests that do not build it: the call answers no flags. */
+  contextReview?: ((p: ContextReviewParams) => ContextReviewResult) | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -495,6 +497,7 @@ export function registerCoreHandlers(
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
   server.handle('session.contextMap', (p) => s.sessions.contextMap(p.sessionId));
   server.handle('session.contextChanges', (p) => s.contextChanges?.view(p.sessionId) ?? null);
+  server.handle('session.contextReview', (p) => s.contextReview?.(p) ?? { flags: [] });
   server.handle('session.cliLoaded', (p) => s.sessions.cliLoaded(p.sessionId));
   server.handle('mcp.reconnect', (p) => s.sessions.mcpReconnect(p.sessionId, p.name));
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));

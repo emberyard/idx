@@ -29,6 +29,7 @@ import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 import { ContextChangesView } from './context-changes.js';
+import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -668,6 +669,8 @@ export const methods = {
   'session.contextMap': { params: z.object({ sessionId: Id }), result: ContextMap },
   /** Ticket 757: the last context snapshot and the diff against the one before it. Null when Labs does not allow the chat. */
   'session.contextChanges': { params: z.object({ sessionId: Id }), result: ContextChangesView.nullable() },
+  /** Ticket 757 slice 2: rule flags for a compaction summary or a hand-off pack. Empty when the Labs switch is off. */
+  'session.contextReview': { params: ContextReviewParams, result: ContextReviewResult },
   /** IDX-239: what the CLI loaded for a chat (memory files, hooks, skills, agents, commands). Never starts a process, never sends a prompt. */
   'session.cliLoaded': { params: z.object({ sessionId: Id }), result: CliLoaded },
   /** IDX-350: the project's earlier prompts, newest first, distinct, across all its chats (Up and Ctrl+R in the message box). */

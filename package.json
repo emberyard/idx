@@ -96,6 +96,7 @@
     "live:labels": "node --no-warnings scripts/live/chat-labels-check.mjs",
     "live:memory": "node --no-warnings scripts/live/memory-check.mjs",
     "live:context-changes": "node --no-warnings scripts/live/context-changes-check.mjs",
+    "live:context-review": "node --no-warnings scripts/live/context-review-check.mjs",
     "live:fork": "node --no-warnings scripts/live/fork-check.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
