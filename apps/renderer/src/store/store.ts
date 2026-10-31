@@ -26,7 +26,7 @@ export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects' | 'hom
 export type ProjectsTab = 'projects' | 'noProject' | 'found';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
-export type SettingsSection = 'general' | 'chats' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
+export type SettingsSection = 'general' | 'chats' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'usage' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
@@ -105,6 +105,8 @@ export interface IdxState {
   activity: Record<string, Activity>;
   /** ticket 404: tokens the CLI has reported so far for a working chat's turn. Never persisted; gone when the chat stops working. */
   liveUsage: Record<string, LiveUsage>;
+  /** ticket 401: the CLI's predicted next messages for the chat's last turn (Labs: Next-step chips). Never persisted; gone when the chat works again. */
+  nextSteps: Record<string, string[]>;
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
@@ -248,6 +250,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     permissions: {},
     activity: {},
     liveUsage: {},
+    nextSteps: {},
     attention: [],
     snoozes: {},
     profiles: [],

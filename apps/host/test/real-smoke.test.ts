@@ -29,8 +29,9 @@ describe('classify', () => {
 
 describe('harnessStatus', () => {
   it('newer than the verified version says check harness; a missing version is unknown', () => {
-    expect(harnessStatus('agy', '1.4.12')).toBe('newer');
-    expect(harnessStatus('agy', '1.4.2')).toBe('verified');
+    expect(harnessStatus('agy', '1.4.13')).toBe('newer');
+    expect(harnessStatus('agy', '1.4.12')).toBe('verified');
+    expect(harnessStatus('agy', '1.4.2')).toBe('older');
     expect(harnessStatus('claude', '2.1.290')).toBe('verified');
     expect(harnessStatus('claude', '9.0.0')).toBe('newer');
     expect(harnessStatus('grok', '1.0.70')).toBe('verified');
@@ -81,7 +82,7 @@ describe('runRealSmoke (fake CLIs)', () => {
     expect(run.at).toBe(42);
     expect(run.results.map((r) => [r.cli, r.status, r.version, r.harness])).toEqual([
       ['claude', 'pass', '2.1.296', 'verified'], ['gemini', 'timeout', '0.64.0', 'verified'], ['grok', 'signed-out', '1.0.70', 'verified'],
-      ['cursor', 'missing', null, 'unknown'], ['agy', 'pass', '1.4.12', 'newer'],
+      ['cursor', 'missing', null, 'unknown'], ['agy', 'pass', '1.4.12', 'verified'],
     ]);
     const prompts = calls.filter((c) => c.args.at(-1) === REAL_SMOKE.prompt);
     expect(prompts.map((c) => c.file)).toEqual(['claude', 'gemini', 'grok', 'agy']); // cursor is not installed: no prompt

@@ -1,6 +1,7 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
-import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -22,16 +23,20 @@ import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
+import type { UsageSamples } from './usage/usage-samples.js';
+import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { TimeLedger } from './time/time-ledger.js';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { LessonsService } from './lessons/lessons-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
+import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
@@ -59,6 +64,9 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
+  usageSamples?: UsageSamples | undefined;
+  usageMonitor?: UsageMonitor | undefined;
   /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -71,11 +79,15 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-522: the lessons ledger (Labs ▸ Lessons). */
+  lessons?: LessonsService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
   foundFolders?: FoundFoldersService | undefined;
+  /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
+  compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -139,15 +151,25 @@ export function registerCoreHandlers(
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
+  // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
+  const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
+  server.handle('lesson.search', (p) => lessons().search(p));
+  server.handle('lesson.add', (p) => lessons().add(p));
+  server.handle('lesson.update', (p) => lessons().update(p));
+  server.handle('lesson.setStatus', (p) => lessons().setStatus(p));
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
+  server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
-  server.handle('usage.reset', () => ({ deleted: s.usage?.reset() ?? 0 }));
+  server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
+  server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
+  server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
+  server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
   server.handle('time.status', () => s.time?.status() ?? { enabled: false, rows: 0, since: null, idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 });
   server.handle('time.summary', (p) => {
@@ -174,6 +196,17 @@ export function registerCoreHandlers(
 
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
+  // IDX-746: the handshake. The client's own version and features are read for validation only; the answer is what this Mac has.
+  server.handle('host.hello', () => ({
+    hostVersion: info.version,
+    protocol: { ...PHONE_COMPAT.protocol },
+    features: PHONE_COMPAT.features.map((f) => f.id),
+    methods: [...PHONE_REMOTE.methods],
+    events: [...PHONE_REMOTE.events],
+    deprecated: [],
+    phoneMin: PHONE_COMPAT.phoneMin,
+    phoneLatest: PHONE_COMPAT.phoneLatest,
+  }));
   // IDX-701: which machine this is (the `host` of `{ host, path }`).
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());
@@ -269,6 +302,14 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
+  const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };
+  server.handle('compare.list', (p) => s.compare?.list(p) ?? { enabled: false, runs: [] });
+  server.handle('compare.start', (p) => needCompare().start(p));
+  server.handle('compare.get', (p) => needCompare().get(p.id));
+  server.handle('compare.runTests', (p) => needCompare().runTests(p.id, p.n));
+  server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n));
+  server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
   // IDX-726 / IDX-627: Jira and PR beside the chat (Labs). Without the service (old test wiring) nothing shows and nothing is saved.

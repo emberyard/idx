@@ -64,6 +64,10 @@ The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code s
 | Models | From the running CLI; the Auto row goes back to the model Grok started on. |
 | Files | Grok edits files itself; the files-changed card comes from the diffs it reports. |
 
+## Plan usage (IDX-747, 31 Oct 2026)
+
+`grok --help` lists `usage`: "Print persisted token and cost usage for a session". `grok usage --help` takes a session id and an optional turn. That is tokens and cost for one past session, not the weekly plan window. No other subcommand (`help`, `doctor`, `models`) reports a percent used or a reset time. The reader `read()` in `apps/host/src/usage-readers/grok.ts` returns `{ error: 'Grok CLI does not report usage' }`. Settings ▸ **Read Grok usage** is off until turned on. IDX does not call a billing URL with `~/.grok/auth.json`.
+
 ## Still unverified
 
 Live mode switch (`_x.ai/yolo_mode_changed`, `session/set_mode plan`); `session/set_model`; the signed-out `initialize` shape; whether the interactive TUI (not print mode) started with `--resume` on a session the ACP process just released finds a stale lock; one real run confirming an Auto chat now shows the card for a command the classifier sends for approval (IDX-513); that the telemetry opt-outs stop network traffic (the runs set them and exited cleanly; no network was watched); file-edit tool shapes (only shell and read tools were seen).

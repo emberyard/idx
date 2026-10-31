@@ -1,0 +1,28 @@
+{
+  "version": "0.1.51",
+  "protocol": 1,
+  "phoneMethods": [
+    "host.ping",
+    "host.version",
+    "profile.list",
+    "project.list",
+    "session.list",
+    "session.messages",
+    "attention.list",
+    "session.create",
+    "session.send",
+    "session.interrupt",
+    "session.answerPermission",
+    "session.archive",
+    "attention.dismiss",
+    "project.create",
+    "project.createSandbox",
+    "phone.folders"
+  ],
+  "events": [
+    "session.event",
+    "attention.changed",
+    "project.changed",
+    "project.removed"
+  ]
+}

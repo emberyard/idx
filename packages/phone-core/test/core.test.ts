@@ -34,7 +34,9 @@ describe('pairing codes from the QR', () => {
     const token = 'a'.repeat(64);
     expect(pairOutcome(200, { ok: true, token, deviceId: 'd1' })).toEqual({ ok: true, token, deviceId: 'd1' });
     expect(pairOutcome(200, { ok: true })).toEqual({ ok: false, error: 'failed' });
-    expect(pairOutcome(403, {})).toEqual({ ok: false, error: 'wrong' });
+    expect(pairOutcome(403, { error: 'wrong' })).toEqual({ ok: false, error: 'wrong' });
+    // IDX-746 F2/F3: a 403 the Mac did not explain (unreadable body) is a Mac that is too old, never "wrong code".
+    for (const b of [{}, null, 'Forbidden', { error: 5 }]) expect(pairOutcome(403, b)).toEqual({ ok: false, error: 'outdated' });
     expect(pairOutcome(410, {})).toEqual({ ok: false, error: 'expired' });
     expect(pairOutcome(429, {})).toEqual({ ok: false, error: 'limited' });
     expect(pairOutcome(409, {})).toEqual({ ok: false, error: 'full' });
@@ -43,7 +45,7 @@ describe('pairing codes from the QR', () => {
     expect(pairOutcome(403, { error: 'wrong' })).toEqual({ ok: false, error: 'wrong' });
     expect(pairOutcome(429, { error: 'limited' })).toEqual({ ok: false, error: 'limited' });
     expect(pairOutcome(500, { error: 'expired' })).toEqual({ ok: false, error: 'expired' });
-    expect(pairOutcome(403, { error: 'nonsense' })).toEqual({ ok: false, error: 'wrong' });
+    expect(pairOutcome(403, { error: 'nonsense' })).toEqual({ ok: false, error: 'outdated' });
   });
 });
 

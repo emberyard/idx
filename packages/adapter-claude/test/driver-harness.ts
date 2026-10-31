@@ -26,7 +26,7 @@ export function makeDriver(t: FakeTransport, over: Partial<ClaudeDriverConfig> =
     messages: [] as DriverMessage[], statuses: [] as StatusEvent[], permissions: [] as DriverPermission[],
     resolved: [] as Array<{ id: string; resolvedAs: string }>, providerIds: [] as string[], inits: [] as InitInfo[],
     deltas: [] as string[], checkpoints: [] as Array<{ messageId: string; checkpointId: string }>,
-    commands: [] as CommandInfo[][], paused: [] as HandoffInfo[], failures: [] as string[],
+    commands: [] as CommandInfo[][], suggestions: [] as string[][], paused: [] as HandoffInfo[], failures: [] as string[],
   };
   driver.events.on('message', (m) => seen.messages.push(m));
   driver.events.on('status', (s) => seen.statuses.push(s));
@@ -37,6 +37,7 @@ export function makeDriver(t: FakeTransport, over: Partial<ClaudeDriverConfig> =
   driver.events.on('delta', (d) => seen.deltas.push(d.text));
   driver.events.on('checkpoint', (c) => seen.checkpoints.push(c));
   driver.events.on('commands', (c) => seen.commands.push(c));
+  driver.events.on('suggestions', (s) => seen.suggestions.push(s));
   driver.events.on('paused', (p) => seen.paused.push(p));
   driver.events.on('failure', (f) => seen.failures.push(f.message));
   return { driver, seen };

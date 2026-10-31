@@ -24,6 +24,11 @@ export interface QueryRuntimeExtras {
   cancelAsyncMessage?: ((messageUuid: string) => Promise<boolean>) | undefined;
   /** IDX-239: control request `get_hooks_listing` (what /hooks shows). In 0.3.302 `sdk.mjs` and `core.mjs` but not in `sdk.d.ts`, so the answer is `unknown` and validated by the mapper. */
   getHooksListing?: (() => Promise<unknown>) | undefined;
+  /**
+   * IDX-747: the SDK's usage call. EXPERIMENTAL by its own name in 0.3.302 (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, control request
+   * `get_usage`): plan rate-limit windows without any turn. Optional and `unknown`-typed, so a build that renames or drops it degrades to "Could not check".
+   */
+  usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: ((opts?: { skipBehaviors?: boolean }) => Promise<unknown>) | undefined;
   enableRemoteControl?: ((enabled: boolean, name?: string) => Promise<{ session_url?: unknown } | null | undefined>) | undefined;
 }
 

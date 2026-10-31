@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { acceptWindowPush, nextWindowRev, noteWindowSeq, resetWindowEcho, seenWindowSeq, windowRevFailed } from './adoptEcho';
+import { acceptWindowPush, nextWindowRev, noteWindowSeq, resetWindowEcho, seenWindowSeq, shouldAdoptWindowEcho, windowRevFailed } from './adoptEcho';
 
 beforeEach(() => resetWindowEcho());
 
@@ -54,5 +54,14 @@ describe('IDX-731: window-state pushes are numbered; stale echoes are ignored', 
     noteWindowSeq(7);
     expect(acceptWindowPush({ seq: 7, rev: 0 })).toBe(false);
     expect(acceptWindowPush({ seq: 8, rev: 0 })).toBe(true);
+  });
+});
+
+describe('IDX-576: a host window echo drops only a stale seq or rev', () => {
+  it('adopts an unnumbered record, and drops one older than the change already sent', () => {
+    expect(shouldAdoptWindowEcho({})).toBe(true); // IDX-86: a project moved in or out carries no numbers
+    const r = nextWindowRev();
+    expect(shouldAdoptWindowEcho({ seq: 2, rev: r })).toBe(true);
+    expect(shouldAdoptWindowEcho({ seq: 1, rev: r - 1 })).toBe(false);
   });
 });

@@ -7,9 +7,9 @@ import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
-import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
+import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
@@ -78,6 +78,8 @@ export interface AccountServiceDeps {
   readText?: ((path: string) => Promise<string>) | undefined;
   /** IDX-78: last known plan / usage / model list per account. Absent in tests that don't need it. */
   meta?: AccountMetaStore | undefined;
+  /** IDX-747: where every usage reading is also kept as history. Absent in tests that don't need it. */
+  samples?: Pick<import('../usage/usage-samples.js').UsageSamples, 'record'> | undefined;
   /** IDX-78: the CLI's model list + accountInfo() under an account's env (no turn runs). Absent = none. */
   probe?: AccountProbe | undefined;
   /** IDX-78: the endpoint "Check" (tests pass a fake). */
@@ -376,9 +378,54 @@ export class AccountService {
 
   /** IDX-78: a rate_limit_event's info for this account; returns the merged usage (persisted) or undefined. */
   recordUsage(id: string, info: unknown): AccountUsage | undefined {
+    return this.#record(id, info, 'chat-event');
+  }
+
+  /**
+   * IDX-747: a reading the host asked for (the SDK usage call, via Re-check or the poll). Merged by the same rule as a chat's event; the
+   * figures, the check (ok, source, time) and the history rows are all stored. Returns the merged usage.
+   */
+  recordReading(id: string, info: unknown): AccountUsage | undefined {
+    return this.#record(id, info, 'sdk-usage');
+  }
+
+  #record(id: string, info: unknown, source: UsageSampleSource): AccountUsage | undefined {
+    const now = this.d.now();
     const prev = this.d.meta?.get(id).usage;
-    const next = mergeRateLimit(prev, id, info, this.d.now());
-    if (next && this.d.meta) this.d.meta.patch(id, { usage: next });
+    const merged = mergeRateLimit(prev, id, info, now);
+    // A reading that says nothing usable (a poll with no windows) still proves the account was asked: its check moves, its figures stay.
+    const base = merged ?? (source === 'sdk-usage' ? prev : undefined);
+    if (!base) return undefined;
+    const next: AccountUsage = { ...base, check: { at: now, source, basis: 'measured', ok: true } };
+    if (this.d.meta) this.d.meta.patch(id, { usage: next });
+    this.d.samples?.record(id, next.windows, source, now);
+    return next;
+  }
+
+  /**
+   * IDX-747: a reading failed. The last figures stay (never 0, never blanked); only the check says when it failed and why, in plain words.
+   * With no figures yet the account still gets an (empty) usage so "Could not check" has somewhere to show.
+   */
+  recordCheckFailure(id: string, source: UsageSampleSource, kind: string, nextAt?: number): AccountUsage {
+    const now = this.d.now();
+    const prev = this.d.meta?.get(id).usage;
+    const message = USAGE_SAMPLES.copy.failure[kind] ?? USAGE_SAMPLES.copy.failure.failed!;
+    const check: UsageCheck = { at: now, source, basis: 'measured', ok: false, failure: { kind, message }, ...(nextAt !== undefined ? { nextAt } : {}) };
+    const next: AccountUsage = prev ? { ...prev, check } : { accountId: id, windows: [], check, updatedAt: now };
+    if (this.d.meta) this.d.meta.patch(id, { usage: next });
+    return next;
+  }
+
+  /** IDX-747: the stored usage of one account (with its check), or undefined. */
+  usageOf(id: string): AccountUsage | undefined { return this.d.meta?.get(id).usage; }
+
+  /** IDX-747: when the next automatic reading is due (shown as "next check"). */
+  recordNextCheck(id: string, nextAt: number | undefined): AccountUsage | undefined {
+    const prev = this.d.meta?.get(id).usage;
+    if (!prev?.check) return undefined;
+    const { nextAt: _old, ...rest } = prev.check;
+    const next: AccountUsage = { ...prev, check: { ...rest, ...(nextAt !== undefined ? { nextAt } : {}) } };
+    if (this.d.meta) this.d.meta.patch(id, { usage: next });
     return next;
   }
 

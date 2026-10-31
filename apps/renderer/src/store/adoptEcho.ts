@@ -46,5 +46,14 @@ export function acceptWindowPush(p: { seq?: number | undefined; rev?: number | u
   return p.rev === undefined || p.rev >= sentRev;
 }
 
+/**
+ * ticket 576: a host `window.changed` of this window is the same kind of push as main's IPC state.
+ * Drop it only when its `seq` or `rev` is older (a save from before the project switch). A record
+ * with no numbers is a real change (a project moved in or out, ticket 86) and is applied.
+ */
+export function shouldAdoptWindowEcho(p: { seq?: number | undefined; rev?: number | undefined }): boolean {
+  return acceptWindowPush(p);
+}
+
 /** Tests only. */
 export function resetWindowEcho(): void { revCounter = Date.now(); sentRev = 0; seenSeq = 0; }
