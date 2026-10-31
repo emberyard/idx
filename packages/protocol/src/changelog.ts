@@ -31,9 +31,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.58', date: '2026-10-31',
-    headlines: ['Phone: each finished answer ends with a short result and its changes, and alerts stay quiet while you use this Mac.'],
+    headlines: ['A new chat whose CLI hangs or fails to start now shows the could-not-start screen after one wait, not two.'],
     new: [
       'Your Mac is ready for the coming iPhone app: it pairs by scanning the same code as the web phone app and keeps its key in the iPhone Keychain. Removing a phone in Settings > Phone stops it at once, as before.',
+    ],
+    fixed: [
+      'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
+      'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
   },
   {

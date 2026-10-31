@@ -38,12 +38,15 @@ export type UpdateStatus =
   | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
   | { state: 'error'; message: string; version?: string; failedAt?: number };
 
-export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout }
+/** ticket 731: `seq` / `rev` come from main on a pushed state; `rev` / `seenSeq` go to main on a change (see store/adoptEcho.ts). */
+export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout; seq?: number | undefined; rev?: number | undefined; seenSeq?: number | undefined }
 
 const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
   projectIds: [...w.projectIds],
   activeProjectId: w.activeProjectId,
   layout: layoutFromWire((w.layout ?? {}) as PanelLayout),
+  ...(w.seq !== undefined ? { seq: w.seq } : {}),
+  ...(w.rev !== undefined ? { rev: w.rev } : {}),
 });
 
 export interface IdxPreload {
@@ -311,7 +314,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     prepareAttachments: (paths) => b.shell.prepareAttachments([...paths]),
     pathForFile: (file) => b.shell.pathForFile(file),
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
-    persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout) }),
+    persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout), ...(w.rev !== undefined ? { rev: w.rev } : {}), ...(w.seenSeq !== undefined ? { seenSeq: w.seenSeq } : {}) }),
     onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),
     onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
