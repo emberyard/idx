@@ -48,15 +48,19 @@ import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
-import { UsageLedger } from './usage/usage-ledger.js';
+import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
+import { TimeLedger } from './time/time-ledger.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { OutsideChatsService } from './outside/outside-service.js';
+import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, TURN, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -73,6 +77,8 @@ import type { SessionStoreFns } from '@idx/adapter-claude';
 export interface StartHostOptions {
   /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
   backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
+  /** IDX-716 (tests): where the CLIs' own chat stores are (a scratch home); default: the host's HOME and the CLIs' env overrides. */
+  outsideHomes?: (() => StoreHomes) | undefined;
   /** IDX-708 (tests): the Labs registry to use instead of `LABS.features`. */
   labsFeatures?: readonly LabFeature[] | undefined;
   dataDir?: string | undefined;
@@ -128,6 +134,8 @@ export interface StartHostOptions {
   errors?: ErrorStore | undefined;
   /** IDX-496 tests: where usage Export writes (default: the Downloads folder). */
   usageExportDir?: (() => string) | undefined;
+  /** IDX-732 tests: where time Export writes (default: the Downloads folder). */
+  timeExportDir?: (() => string) | undefined;
   /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
   phoneDir?: string | null | undefined;
   phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
@@ -152,6 +160,8 @@ export interface HostContext {
   readonly grokCli: GrokCliService;
   readonly metrics: MetricsService;
   readonly usage: UsageLedger;
+  /** IDX-732: the time ledger (tests drive focus and presence through it). */
+  readonly time: TimeLedger;
   readonly errors: ErrorStore;
   /** IDX-624 phone remote; IDX-690: tests wait on `phone.push.idle()` instead of sleeping. */
   readonly phone: PhoneService;
@@ -372,12 +382,34 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessionsRef = sessions;
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
+  // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
+  const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
+  // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
+  const time = new TimeLedger({
+    db, now, settings, log,
+    chat: (id) => {
+      const s = sessions.get(id);
+      if (s.kind === 'shell') return undefined;
+      const agent = ACCOUNT_KIND_INFO[profiles.kind(s.profileId)]?.agent;
+      const cliId = agent === 'antigravity' ? 'antigravity' : s.kind;
+      const signal = (TURN.signal as Record<string, { chat: 'exact' | 'output'; terminal: 'exact' | 'output' }>)[cliId];
+      return { projectId: s.projectId, cli: agent === 'antigravity' ? 'agy' : s.kind, ticketKey: TICKET_KEY.exec(s.title)?.[1] ?? null, basis: signal?.[s.handoff ? 'terminal' : 'chat'] ?? 'exact' };
+    },
+    windowProject: (w) => windows.list().find((x) => x.id === w)?.activeProjectId ?? null,
+    statuses: () => sessions.list({ includeArchived: false }).map((x) => ({ id: x.id, status: x.status })),
+    attention: () => attention.list(),
+    exportDir: options.timeExportDir ?? (() => join(homedir(), TIME_LEDGER.exportDir)),
+  });
+  attention.onDismiss = (id) => { time.noteDismiss(id); };
+  // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
+  // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
+  try { time.start(); } catch (err) { log('time ledger start failed', err); }
   keepAwake.start();
   allowOnce = (sid, pid) => sessions.answerPermission(sid, pid, 'allow');
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, time, outside, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -407,6 +439,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       projectOf: (sessionId) => { try { return sessions.get(sessionId).projectId; } catch { return null; } },
     },
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
+    // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
+    onSessionCall: (sessionId) => { time.notePhone(sessionId); },
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
     push: {
       initialAttention: attention.list(),
@@ -426,7 +460,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
   });
-  broadcastTap = (event, payload) => phone.push.observe(event, payload);
+  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); };
   server.handle('phone.status', () => phone.status(true));
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
@@ -438,7 +472,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
+  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
@@ -462,12 +496,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors, phone };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
+    outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
   } catch (err) {
     await subsystemE.dispose();
     await server.close();
@@ -527,6 +562,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
       snooze.stop();
+      outside.stop();
+      time.close();
       await phone.close();
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);

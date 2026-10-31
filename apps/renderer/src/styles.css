@@ -175,6 +175,11 @@
     opacity: var(--idx-effect-grain-opacity);
   }
 }
+/* ticket 732: "not measured" in the time view: thin stripes in the border colour, so a hole never reads as time spent. */
+@utility hatch-unmeasured {
+  --hatch: calc(var(--idx-size-hairline) * 2);
+  background-image: repeating-linear-gradient(135deg, var(--idx-border) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) * 3));
+}
 /* A sideways scroller with no visible scrollbar (trackpad / wheel / keyboard still scroll it). */
 @utility scrollbar-none {
   scrollbar-width: none;

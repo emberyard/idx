@@ -33,6 +33,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
+      'Chats started elsewhere: each project lists the chats Claude Code, Gemini, Grok, Cursor and Antigravity saved for its folder outside the app (in a terminal or another app), newest first, with the CLI, date and size. Preview one, Hide it, or Open in IDX: the next message continues that same conversation in the same folder. A quiet "N started elsewhere" row sits under the project\'s chats, and the project menu has Chats started elsewhere….',
+      '⌘K search also finds words in chats started elsewhere, tagged with their CLI; Enter shows that chat so you can open it in IDX. The files of each CLI are only read, never changed. Antigravity keeps its messages in a format the app cannot read, so only its title and preview are shown and searched.',
       'Every chat now says which CLI it runs on in the same small mark everywhere: the chat header (always), the command bar, the chats list, Needs you and your phone. Hover it for the CLI, model and account. Settings > Appearance > CLI marks can tint each CLI its own colour; monochrome stays the default.',
       'Projects page: each project now says what it is (the README heading and first sentence, or a manifest description), its stack, git remote and branch, and whether it is Active, Quiet (14 days) or Dormant (90 days). A folder with uncommitted changes, unpushed commits or no remote is marked "Unsaved work". A Dormant folder with nothing unsaved gets a quiet "Suggest archive" that only hides it in the app. Hover a project in the sidebar for the same card.',
       'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
@@ -48,6 +50,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > General: switches for the chat recap (with its idle minutes) and for the New chat suggestions, both on, each with Reset.',
       'Settings > Labs > Auto-park old chats (Off): folds chats idle for 7 days, or that merged their own pull request, into the parked row on their own. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back, and Undo is one click. Before you first turn it on, it shows what it would park.',
       'Settings > Labs > Reopen cost hint (Off): on the recap of a big chat idle for over an hour, says how much the CLI would re-read to continue and puts Fresh with hand-off first. A CLI that does not report its size says so.',
+      'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
+      'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
+      'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
       'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
     ],
     improved: [
@@ -57,7 +62,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint', 'Turn snapshots'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere', 'Turn snapshots'],
   },
   {
     version: '0.1.56', date: '2026-10-31',

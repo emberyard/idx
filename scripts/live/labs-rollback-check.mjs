@@ -8,7 +8,9 @@
 //   1. Settings ▸ Labs lists the test switch (IDX_TEST_LABS=1; never in a shipped registry) at its ship state, Off.
 //   2. Two windows on Settings ▸ Labs: flipping On in window A shows On in window B within a moment, with no reload; Off in B reaches A.
 //   3. Limited + a project ticked in A: B shows the same project ticked; the host's answer agrees; the switch survives (host-owned).
-//   4. Settings ▸ About ▸ Install previous version: reads the fake feed, names the previous release (0.1.54 for a 0.1.55 build).
+//   4. Settings ▸ About ▸ Install previous version: reads the fake feed, names the previous release (the newest v* tag below this
+//      build) and offers it. The backup is seeded at THAT release's schema from the real ROLLBACK.knownSchemas, so a bump that forgets
+//      the previous release fails here (IDX-733), not on a person's Mac.
 //   5. Its confirm: severity danger, says the backup is put back, lists what is lost (the chat made in this run, by title), names the backup.
 //   6. Cancel: nothing changes (no idx.db.replaced-*, the backup still there, no download requested).
 //   7. Confirm on a dev build: the updater is never used; the guided DMG + restore steps show instead (nothing clicked further).
@@ -16,7 +18,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeF
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROLLBACK } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-labsrollback-'));
 mkdirSync(OUT, { recursive: true });
@@ -25,7 +29,12 @@ const PORTS = await livePorts(['cdp', 'inspector', 'renderer', 'feed']);
 const { list, check } = results();
 const APP_VERSION = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
 const [maj, min, pat] = APP_VERSION.split('.').map(Number);
-const PREV = `${maj}.${min}.${pat - 1}`;
+// IDX-733: the previous release is the newest v* tag below this build (what the real feed would list), not a guess.
+const vcmp = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+const tags = (() => { try { return execFileSync('git', ['-C', ROOT, 'tag', '--list', 'v*'], { encoding: 'utf8' }).split('\n').map((t) => t.trim().slice(1)).filter((v) => /^\d+\.\d+\.\d+$/.test(v)); } catch { return []; } })();
+const PREV = tags.filter((v) => vcmp(v, APP_VERSION) < 0).sort(vcmp).at(-1) ?? `${maj}.${min}.${pat - 1}`;
+// The real table the app ships (no copy here): a missing entry is the product bug this suite guards.
+const PREV_SCHEMA = ROLLBACK.knownSchemas[PREV];
 
 // ---- the fake release feed (Atom + one latest-mac.yml per tag); any download is refused and recorded ----
 const requests = [];
@@ -40,10 +49,10 @@ const feed = createServer((req, res) => {
 });
 await new Promise((r) => feed.listen(PORTS.feed, '127.0.0.1', r));
 
-// ---- the scratch data folder: one backup at the previous release's schema (28), taken "before the migration" ----
+// ---- the scratch data folder: one backup at the previous release's schema (from the real table), taken "before the migration" ----
 const BACKUPS = join(DIR, 'data', 'backups');
 mkdirSync(BACKUPS, { recursive: true });
-const BACKUP = 'idx-20261028T100000000Z-pre-migration-v28.db';
+const BACKUP = `idx-20261028T100000000Z-pre-migration-v${PREV_SCHEMA ?? 0}.db`;
 const header = Buffer.alloc(4096); Buffer.from('SQLite format 3\0', 'latin1').copy(header);
 writeFileSync(join(BACKUPS, BACKUP), header, { mode: 0o600 });
 
@@ -108,6 +117,7 @@ try {
   await A.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
   const btn = await until('rollback button', () => A.eval(`(() => { const b = document.querySelector('[data-testid="rollback-open"]'); return b ? { text: b.textContent, disabled: b.disabled } : null; })()`), 20000);
   const desc = await A.eval(`document.querySelector('[data-testid="rollback-description"]')?.textContent ?? ''`);
+  check(`4 the shipped ROLLBACK.knownSchemas knows the previous release ${PREV} (schema ${PREV_SCHEMA})`, Number.isInteger(PREV_SCHEMA), { PREV, table: Object.keys(ROLLBACK.knownSchemas).at(-1) });
   check(`4 About names the previous release from the feed (${PREV})`, btn.text.includes(PREV) && !btn.disabled && desc.includes(PREV), { btn, desc });
 
   // ---------- 5. the confirm ----------
