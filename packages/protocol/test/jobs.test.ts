@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectDetached, detectStuck, parseProgress, plainCommand, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
+import { detectDetached, detectStuck, parseProgress, plainCommand, readableJobName, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
 
 describe('IDX-398 plainCommand: a job is named by its main command', () => {
   it('drops cd, wrappers, redirections and &; keeps the script', () => {
@@ -15,6 +15,15 @@ describe('IDX-398 plainCommand: a job is named by its main command', () => {
   it('quotes and sentences are left as written', () => {
     expect(plainCommand('make build && echo "a && b"')).toBe('echo "a && b"');
     expect(plainCommand('Upload the raw files')).toBe('Upload the raw files');
+  });
+});
+
+describe('IDX-756 readableJobName', () => {
+  it('names a script, the folder that tells two runs apart, and the flag arguments', () => {
+    expect(readableJobName('python3 $O/anuj/month-pool/run_invites.py run --count 10')).toBe('run_invites · anuj · count 10');
+    expect(readableJobName('python3 $O/li/month-pool/run_invites.py run --count 40')).toBe('run_invites · li · count 40');
+    expect(readableJobName('python3 /tmp/pull2.py --all')).toBe('pull2 · all');
+    expect(readableJobName('Upload the raw files')).toBe('Upload the raw files');
   });
 });
 

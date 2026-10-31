@@ -1,5 +1,5 @@
 import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
-import { detectStuck, parseProgress, plainCommand, type StuckVerdict } from '@idx/protocol/jobs';
+import { detectStuck, parseProgress, plainCommand, readableJobName, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 
@@ -75,7 +75,7 @@ export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unk
     const d = (inputOf(task.toolUseId) as { description?: unknown } | null | undefined)?.description;
     if (typeof d === 'string' && d.trim() !== '') return clip(d.trim(), BACKGROUND_WORK.titleMaxChars);
   }
-  return clip(plainCommand(firstLine(task.description)) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
+  return clip(readableJobName(firstLine(task.description)) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
 }
 
 /** A percentage the job's last reported line carries ("15%", "Transferred 1.2 GiB / 8 GiB, 15%, ETA 3m"), 0 to 100; null when it has none. */
