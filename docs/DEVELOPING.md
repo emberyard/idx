@@ -594,8 +594,23 @@ Settings ▸ About ▸ Install previous version goes back one release. Code: `ap
 - **Query:** `session.search` uses the index once it is on and filled (bm25 rank, `snippet()` with every match marked, prefix on the last word). While it is off or still building it falls back to the old LIKE scan on the words alone, and ⌘K says the index is still being built. Prefixes `in:<project name>` and `cli:<kind>` are parsed by `parseSearchQuery` (config.ts) in the renderer and the host.
 - **Settings > Data:** "Index chat text for search" (default on; off empties the index and stops the triggers) and Rebuild index (`search.status`, `search.setEnabled`, `search.rebuild`). All words are `SEARCH.copy`.
 - **Budget:** a query under `SEARCH.index.queryBudgetMs` (100 ms) on 50,000 messages: `apps/host/test/chat-search-index.test.ts` seeds that many rows and asserts it, plus the backfill's event-loop gap.
-- **Not indexed (follow-up):** sessions started outside IDX. `session.terminalChats` only lists the Claude transcripts on disk for importing (it reads no message text), so those chats enter the index once imported into IDX.
+- **Chats started elsewhere (IDX-716):** their text goes into the same `chat_fts` under `session_id = outside|<projectId>|<cli>|<id>` (rows mapped as `<key>|<n>` in `chat_fts_map`), only for projects the Labs switch allows. They join no IDX session, so the normal query never returns them; `OutsideChatsService.withHits` adds them with an `outside` tag. They do not count toward "N of M indexed".
 - Live check: `pnpm build && scripts/live/live-lock.sh search pnpm live:search [outDir]`.
+
+## Chats started elsewhere (IDX-716)
+
+Each project lists the conversations its CLIs saved for its folder outside IDX (terminal, Orca, Cursor, other apps). Host: `apps/host/src/outside/` (`stores.ts` readers, `outside-service.ts`), RPC `outside.list` / `outside.preview` / `outside.open` / `outside.hide`; renderer `shell/StartedElsewhere.tsx` (dialog, project menu ▸ Chats started elsewhere…), `sidebar/StartedElsewhereRow.tsx` ("N started elsewhere" under This project), ⌘K hits. Words and limits: `OUTSIDE_CHATS` in config.ts. Labs switch `chats.started-elsewhere` (ships Limited by project); not allowed = only Claude Code chats are listed (the old Import from terminal) and nothing is indexed.
+
+| CLI | Read from (verified 31 Oct 2026) | Text | Open in IDX |
+|---|---|---|---|
+| Claude Code 2.1.295 | Agent SDK `listSessions({dir})` / `getSessionMessages` (`$CLAUDE_CONFIG_DIR` or `~/.claude/projects/<dir>/<id>.jsonl`) | yes | `session.importTerminal` (SDK resume) |
+| Gemini CLI 0.65.0 | `~/.gemini/projects.json` slug or `.project_root`, `tmp/<slug>/chats/session-*.json(l)` | yes | `gemini:<id>`, ACP `session/load` |
+| Grok 1.0.70 | `~/.grok/sessions/<encodeURIComponent(cwd)>/<id>/summary.json` + `chat_history.jsonl` | yes | `<id>`, ACP `session/load` |
+| cursor-agent 2026.10.22 | `~/.cursor/chats/<md5(cwd)>/<id>/meta.json` + `store.db` (`meta` key `0`, name only); `projects/<slug>/agent-transcripts/<id>/<id>.jsonl` | yes when the transcript exists | `<id>`, `--resume` |
+| agy 1.4.7 | `~/.gemini/antigravity-cli/conversation_summaries.db` (title, preview, step_count, workspace_uris) | no (protobuf steps): title + preview only | `agy:<id>`, terminal `agy --conversation` |
+| Codex | not an IDX CLI (no driver); not read | | |
+
+Rules: read-only (`readFile`, SQLite `readonly` + `fileMustExist`), never at startup (first background pass after `background.firstMs`, then every `everyMs`, one project at a time), lists cached `cacheMs`, parses cached by mtime + size, files over `maxParseBytes` listed but not parsed, `scanLimit` files per CLI. A chat IDX holds (any id form) is never listed. Hidden ids: host settings key `outside.hidden:<projectId>`. No migration. Tests: `apps/host/test/outside-chats.test.ts` on the hand-written fixture `scripts/live/outside-fixture.mjs` (never real transcripts); live: `pnpm live:outside`.
 
 ## Where secrets live
 
