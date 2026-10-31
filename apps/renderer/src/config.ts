@@ -72,3 +72,4 @@ export { FOCUS_KEYS } from '@idx/protocol/config';
 export { QUIET_FILES } from '@idx/protocol/config';
 export type { QuietFileChoice, QuietFileCli } from '@idx/protocol/config';
 export { BROWSER_REPORTS } from '@idx/protocol/config';
+export { RECAP, resolveRecapMinutes, SUGGEST, AUTO_PARK, REOPEN_COST } from '@idx/protocol/config';

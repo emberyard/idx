@@ -13,6 +13,7 @@ import { KeepAwakeWorkSchema } from './events.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -412,6 +413,12 @@ export const methods = {
   'phone.alerts.test': { params: z.object({ deviceId: Id }), result: z.object({ sent: z.boolean(), status: z.number().int() }) },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
+  /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
+  'session.recap': { params: ById, result: ChatRecap },
+  /** IDX-705 O2: up to 3 recent chats that look like the same work as the New chat text (ticket, branch, then words). */
+  'session.suggest': { params: SuggestParams, result: z.array(ChatSuggestion) },
+  /** IDX-705 O4: chats that merged their own pull request (`gh pr merge` that did not fail). */
+  'session.mergedPrs': { params: z.object({}), result: z.array(MergedChat) },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),
