@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { PERMISSION_MODE_IDS, PERMISSION_MODES, PHONE_REMOTE } from '../src/config.js';
+import { PERMISSION_MODE_IDS, PERMISSION_MODES, PHONE_REMOTE, TAB_MODE_MARK, TRUST_LEVELS } from '../src/config.js';
+import { AWAY_ANSWER } from '../src/config-away.js';
 import { PanelLayout, PermissionMode, type Project } from '../src/schemas/entities.js';
 import { methods, type MethodParams, type MethodResult } from '../src/schemas/methods.js';
 import { SessionEvent, events } from '../src/schemas/events.js';
@@ -228,6 +229,12 @@ describe('rpc contract', () => {
     expect(PermissionMode.options).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
     expect(methods['session.setMode'].params.safeParse({ id: 's', mode: 'bypassPermissions' }).success).toBe(false);
     expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
+    // ticket 755: trust tabs use those same words. Bypass is not also named on the row or the project tab.
+    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Accept edits', 'Bypass']);
+    expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Bypass');
+    expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Bypass?');
+    expect(AWAY_ANSWER.copy.offerBody.startsWith('Bypass ')).toBe(true);
+    expect(TAB_MODE_MARK.composerOnly).toEqual(['bypass']);
     expect(PERMISSION_MODES.filter((m) => m.dangerous).map((m) => m.id)).toEqual(['bypass']);
     expect([...PERMISSION_MODES.map((m) => m.id)].sort()).toEqual([...PERMISSION_MODE_IDS].sort());
   });

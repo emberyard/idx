@@ -2467,11 +2467,11 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
- * IDX-656 (Rahul, 27 Oct): a project tab carries the same risk shape as the sidebar's Bypass badge (the shield with "!", ShieldAlert)
- * when that project starts chats in a mode that runs tools unasked and the app default does not. A mode marker, not attention: muted
- * ink (never the Needs-you amber or the danger red), no count, no motion; the words are its hover text and accessible name.
+ * ticket 755: Bypass is the composer chip only. Project tabs do not repeat it (the hint remains for any non-Bypass mark a caller still builds).
  */
 export const TAB_MODE_MARK = {
+  /** Modes named on the composer chip and nowhere else (the row badge and the project tab). */
+  composerOnly: ['bypass'] as readonly PermissionModeId[],
   hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
 } as const;
 
@@ -3077,7 +3077,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
-  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'Bypass or Auto when a chat runs in a mode other than its project\u2019s.', default: true },
+  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A mode other than the project\u2019s, on the row. Bypass stays on the composer chip.', default: true },
 ] as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
@@ -8330,9 +8330,10 @@ export const DEFAULT_TRUST_LEVEL: TrustLevelId = 'balanced';
 export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
   readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
 }>> = {
-  careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
-  balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
+  // ticket 755: the tab word is the mode word (Ask first, Accept edits, Bypass). One table, PERMISSION_MODES.
+  careful: { label: permissionModeInfo('ask').label, summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: permissionModeInfo('accept-edits').label, summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: permissionModeInfo('bypass').label, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**

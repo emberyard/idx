@@ -19,13 +19,13 @@ export const trustLine = (level: TrustLevelId | null): string => {
   return `${l.summary} Claude runs in ${l.claude}; Gemini in ${l.gemini}.`;
 };
 
-/** Careful | Balanced | Bypass (plus Custom when the current mode is none of them). */
+/** Ask first | Accept edits | Bypass (plus Custom when the current mode is none of them). ticket 755. */
 function LevelTabs({ label, value, onChange }: { label: string; value: TrustLevelId | null; onChange(l: TrustLevelId): void }) {
   const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label, ...(id === 'full' ? { icon: ShieldAlert, danger: true } : {}) })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
 }
 
-/** ticket 742: Autonomous is Bypass plus the held list, chosen by that name; the tabs show it between Balanced and Bypass. */
+/** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. */
 type GlobalChoice = TrustLevelId | 'autonomous';
 
 /** Settings ▸ Trust & permissions ▸ New chats start in: new chats everywhere that have no level of their own. */
@@ -36,7 +36,9 @@ export function TrustLevelRow() {
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
   const level = globalTrust();
   const autonomous = level === 'full' && settings.data?.autonomousStart === true;
-  const value: GlobalChoice | null = autonomous ? 'autonomous' : level;
+  // ticket 755: one Bypass tab. A second tab appears only when its word is not already Bypass.
+  const ownWord = AWAY_ANSWER.copy.autonomousLabel !== TRUST_LEVELS.full.label;
+  const value: GlobalChoice | null = autonomous && ownWord ? 'autonomous' : level;
   const mark = (on: boolean) => { void client.call('settings.set', { autonomousStart: on }).then(settings.retry, () => {}); };
   const choose = (l: GlobalChoice) => {
     if (l === 'autonomous') { setGlobalTrust('full'); mark(true); return; }
@@ -46,7 +48,7 @@ export function TrustLevelRow() {
   };
   const items = [
     ...TRUST_LEVEL_IDS.filter((id) => id !== 'full').map((id) => ({ value: id as GlobalChoice | 'custom', label: TRUST_LEVELS[id].label })),
-    { value: 'autonomous' as const, label: AWAY_ANSWER.copy.autonomousLabel },
+    ...(ownWord ? [{ value: 'autonomous' as const, label: AWAY_ANSWER.copy.autonomousLabel }] : []),
     { value: 'full' as const, label: TRUST_LEVELS.full.label, icon: ShieldAlert, danger: true },
     ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : []),
   ];

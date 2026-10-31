@@ -93,7 +93,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(screen.getByRole('heading', { name: 'Trust & permissions' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Default permission mode: Ask first' })).toBeInTheDocument();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
-    expect(within(group).getByRole('tab', { name: 'Careful' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
     const sheet = screen.getByRole('dialog', { name: /Turn on Bypass for every project\?/ });
@@ -110,7 +110,7 @@ describe('Always use Bypass (IDX-26)', () => {
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
-    await user.click(within(group).getByRole('tab', { name: 'Balanced' }));
+    await user.click(within(group).getByRole('tab', { name: 'Accept edits' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
     await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
     expect(screen.queryByRole('dialog')).toBeNull();
