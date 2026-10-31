@@ -30,6 +30,8 @@ export function makeSessionEnv(opts: {
   permissionPrefix?: string; metrics?: SessionServiceDeps['metrics'];
   /** IDX-496 */
   usage?: SessionServiceDeps['usage'];
+  /** IDX-728 */
+  labs?: SessionServiceDeps['labs'];
   /** IDX-78 */
   accountSignals?: SessionServiceDeps['accountSignals'];
   /** ticket 166: also register a (fake) gemini driver. */
@@ -87,6 +89,7 @@ export function makeSessionEnv(opts: {
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
+    ...(opts.labs ? { labs: opts.labs } : {}),
     ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
     ...(opts.shellBaseEnv ? { shellBaseEnv: opts.shellBaseEnv } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),

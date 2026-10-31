@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GROK_CLI, GROK_ERRORS, PERMISSION_MODE_IDS, grokPermissionModes } from '#config';
+import { GROK_CLI, GROK_CONTEXT, GROK_ERRORS, GROK_START, PERMISSION_MODE_IDS, grokPermissionModes } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { GrokCheck } from '../host/rpc';
 import { cliNotFound } from '../host/client';
@@ -16,7 +16,7 @@ import { GrokClaudeSetupRow, GrokStartRows, grokStatusLine } from '../settings/G
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
 import { rememberGrokModels } from '../store/grokStart';
-import { GROK_START } from '#config';
+
 import { GrokSetupNotice } from './GrokSetupNotice';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -125,6 +125,15 @@ describe('ticket 499: Grok start defaults (Settings) and the project pin', () =>
     expect(usePrefs.getState().grokStart).toEqual({ model: 'g-b', effort: 'low' });
   });
 
+  it('IDX-557: Context window offers 256k and 500k and stores the pick', async () => {
+    usePrefs.getState().update({ grokContextWindow: 256_000 });
+    const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) } as never);
+    const { user } = renderWithIdx(<GrokStartRows />, { client, state: withGrok });
+    await user.click(await screen.findByRole('button', { name: `${GROK_CONTEXT.settingLabel}: 256k` }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: '500k' }));
+    expect(usePrefs.getState().grokContextWindow).toBe(500_000);
+  });
+
   it('Settings before Grok has run says so instead of offering a made-up list', async () => {
     const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) } as never);
     renderWithIdx(<GrokStartRows />, { client, state: withGrok });
@@ -157,6 +166,6 @@ describe('ticket 499: Grok start defaults (Settings) and the project pin', () =>
     const store = createIdxStore('w1', { ...withGrok, activeProjectId: 'p1', windowProjectIds: ['p1'], dedicatedProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } });
     const actions = createActions(client, store);
     void actions.newChat();
-    expect(store.getState().draft).toMatchObject({ profileId: 'grok', model: 'g-b', chatOptions: { effort: 'high' } });
+    expect(store.getState().draft).toMatchObject({ profileId: 'grok', model: 'g-b', chatOptions: { effort: 'high', contextWindow: 256_000 } });
   });
 });

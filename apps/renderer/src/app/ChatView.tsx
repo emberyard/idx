@@ -26,6 +26,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { InRow } from '../newchat/InRow';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
+import { TicketStart } from '../newchat/TicketStart';
 import { AutonomousOffer } from '../settings/AutonomousOffer';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -216,6 +217,7 @@ export function ChatView() {
       </div>
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {centred && !sessionId && !termDraft && !agyDraft ? <AutonomousOffer /> : null}
+      {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
       {home ? <InRow /> : null}
       <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
