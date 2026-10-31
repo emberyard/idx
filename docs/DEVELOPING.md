@@ -133,6 +133,23 @@ Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubu
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
 vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
+## Fake CLI drift check (IDX-730)
+
+`pnpm drift:fakes` (`scripts/drift-fakes.mjs`, logic in `scripts/drift-fakes-lib.mjs`, CI step "Fake CLIs match their captures", about 2 s, no network, no real CLI) keeps the fake CLIs honest. For Grok, Gemini and Cursor (old shape, signed out, new shape) it spawns the fake with `node`, runs a short ACP session (initialize, session/new, set mode/model/option, a plain prompt, `!edit`, `!permission`, session/load), reduces every message the fake sent to a shape and compares it with the newest real capture fixture of that CLI. Claude is compared on the `result` message's `usage` / `modelUsage` against `claude-2.1.295-result-usage.json`. Agy is not checked: its fake replays the capture file itself.
+
+| Fixture | Fake |
+|---|---|
+| `packages/adapter-grok/src/fixtures/grok-1.0.67-{acp,tool-acp}.jsonl` | `scripts/live/fake-grok.mjs` |
+| `packages/adapter-gemini/src/fixtures/gemini-0.64.0-acp.jsonl` | `scripts/live/fake-gemini-acp.mjs` |
+| `packages/adapter-cursor/src/fixtures/cursor-2026.01.23-{signed-in,signed-out}-acp.jsonl`, `cursor-2026.10.22-session-new.json` | `scripts/live/fake-cursor-acp.mjs` (`FAKE_CURSOR_SHAPE=old|new`) |
+| `packages/adapter-claude/test/fixtures/claude-2.1.295-result-usage.json` | `scripts/live/fake-claude-sdk.mjs` |
+
+A message is keyed by what it is (`session/new#result`, `session/update:tool_call`, a request such as `session/request_permission`). Per key it fails on: `fake-never-sends` / `fake-invents` (a whole message kind), `field-missing` (the capture has a path the fake never sends), `field-extra` (the fake sends a path the capture never shows), `type-mismatch`, `enum-missing` / `enum-invented` (values of `stopReason`, `sessionUpdate`, `kind`, `status`, `type`, `subtype`, `outcome`). Two relaxations, because no fake should copy vendor telemetry: a field only the capture has inside a `_meta` object is not missing, and a Grok `_x.ai/*` message only the capture has is not "never sent" (what the fake invents there still counts). The failure prints each finding with its id.
+
+Known gaps are listed in `scripts/drift-fakes.allow.json` with a reason (`<cli>|<check>|<message>|<path>`, `*` matches anything). An entry that matches nothing fails as stale, so fixing a fake means deleting its line; never add a line to silence new drift, fix the fake or refresh the capture. Most entries today are the fakes' backlog (shapes the real CLI sends that the fake simplifies): the fix is to copy the real shape into the fake and delete the entry, then run the live suite that uses that fake (`live:grok`, `live:cursor`, `live:draft`, ...) because the fakes refuse wrong shapes on purpose.
+
+**Refresh a capture** (after a CLI release, on a Mac, by hand: the check never runs a real CLI and agents must not either). Record the exchange with the CLI you are already signed in to, using a scratch empty folder and no spend (a promptless probe for `initialize` + `session/new`, one cheap prompt for a turn): for the ACP CLIs save one JSON line per message as `{"t":ms,"dir":"out|in","msg":{...}}` (Gemini also `"proc":"A"`), with a first line `{"fixture","version","captured","note"}`. Scrub home and scratch paths, ids, tokens and account details; keep the keys and types exactly (drop whole notifications you will not model, and say so in the note, as the Grok header does). Name it `<cli>-<version>-<what>.jsonl` next to the older one, move the path in the `FX` table in `scripts/drift-fakes.mjs` to the new file, run `pnpm drift:fakes`, and either fix the fake or add an allow line with the reason for each new finding. Then move the version note in the fake's header comment and, for Gemini, `GEMINI_CLI.verified` (see "Gemini CLI versions IDX is verified against" in CLAUDE.md).
+
 ## Tests never start a real CLI (IDX-560)
 
 No unit or e2e test may run a real `claude`, `gemini`, `agy`, `grok` or `cursor-agent`: they time out on a Mac that has them installed and could reach an account. A host test passes `hermeticClis()` (`apps/host/test/helpers.ts`: empty home, no login-shell PATH, nothing executable, every run throws) to `startHost`; a driver test injects `spawn` pointing at a fake. `packages/adapter-gemini/src/fixtures/fake-agy.mjs` refuses wrong shapes on purpose (unknown flag, a flag without its value, half-set stream-json, unknown mode, an input line that is not `{event:'user', message:{content}}`), and a test pins that.

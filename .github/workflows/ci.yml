@@ -68,6 +68,10 @@ jobs:
           git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
           node scripts/check-rollback-schemas.mjs
 
+      # IDX-730: the fake CLIs still speak what the newest real captures show (no network, no real CLI; ~2 s).
+      - name: Fake CLIs match their captures
+        run: pnpm drift:fakes
+
       - name: Typecheck
         run: pnpm typecheck
 
