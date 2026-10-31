@@ -170,7 +170,8 @@ try {
   check('Careful: a Bash call is asked', (await run1(careful, 'careful', '!sudo')) === true);
   check('Balanced: an Edit is not asked', (await run1(balanced, 'balanced', '!edit')) === false);
   check('Balanced: a Bash call is asked', (await run1(balanced, 'balanced', '!sudo')) === true);
-  check('Bypass: Bash is never asked', (await run1(full, 'full', '!sudo')) === false);
+  // IDX-739: sudo is on the Bypass held list now, so Bypass is checked with a command that is not (node build.js).
+  check('Bypass: a Bash call off the held list is never asked', (await run1(full, 'full', '!caution')) === false);
   await sleep(500);
   const ev = events();
   const starts = ev.filter((e) => e.event === 'start').slice(startsBefore);

@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS } from '#config';
+import { CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -129,6 +129,9 @@ describe('ticket 504: Chat settings', () => {
     const { user } = renderWithIdx(<SessionHeader />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'x' }) } } });
     await open(user);
     expect(row('cli')).toHaveTextContent('Antigravity');
-    for (const r of ['model', 'effort', 'mode', 'fast', 'style']) expect(row(r)).toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
+    for (const r of ['model', 'effort', 'fast', 'style']) expect(row(r)).toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
+    // IDX-734: Mode is real for Antigravity (a launch flag); the row says a change waits for the next start or resume.
+    expect(row('mode')).toHaveTextContent(AGY_MODES.appliesNext);
+    expect(row('mode')).not.toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
   });
 });

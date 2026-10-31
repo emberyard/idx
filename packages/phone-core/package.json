@@ -1,0 +1,26 @@
+{
+  "name": "@idx/phone-core",
+  "version": "0.1.56",
+  "private": true,
+  "description": "IDX phone core (IDX-674): what a phone client holds and shows, with no UI or platform code; shared by the native app and, after P0 lands, the web phone app",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@idx/source": "./src/index.ts",
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@idx/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3"
+  }
+}

@@ -63,6 +63,15 @@ it('persists window state through main (wire layout) with the bridge window id',
   });
 });
 
+it('ticket 731: a change carries its number and the newest push seen; a pushed state brings its numbers', async () => {
+  const { b } = bridge();
+  const p = adaptBridge(b as unknown as IdxBridge);
+  await p.persistWindow({ projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } }, rev: 12, seenSeq: 3 });
+  expect(b.window.update).toHaveBeenLastCalledWith(expect.objectContaining({ rev: 12, seenSeq: 3 }));
+  await p.persistWindow({ projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } } });
+  expect(b.window.update).toHaveBeenLastCalledWith(expect.not.objectContaining({ rev: expect.anything() }));
+});
+
 it('clipboard images and dropped-file paths go through the bridge', async () => {
   const { b } = bridge();
   const p = adaptBridge(b as unknown as IdxBridge);

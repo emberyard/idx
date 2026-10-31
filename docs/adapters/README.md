@@ -23,8 +23,8 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Effort | per model | dimmed with reason | dimmed with reason | dimmed with reason (levels exist, not settable mid-chat yet) | dimmed with reason |
 | Modes (IDX-711: all six listed everywhere, a missing one dimmed with its reason; Auto tagged Caution) | 6 (Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass) | 4; Auto and Don't ask dimmed (Gemini CLI 0.65 has default, auto_edit, plan, yolo) | none in the chat UI; a resumed terminal passes `--mode auto` for Auto (agy 1.4.12) | 5; Don't ask dimmed (only a `grok --permission-mode dontAsk` terminal flag; ACP form unknown) | Ask first, Accept edits, Auto (Smart Auto, `--auto-review` at start), Plan, Bypass; Don't ask dimmed |
 | Plan | live | live | none | `session/set_mode plan` (live switch U) | launch flag only; cannot change on a running chat |
-| Bypass | native | yolo | none | `_meta.yoloMode` | IDX answers every request; `--force` never passed in a chat |
-| Modes done by IDX | none | none | none | Accept edits | Ask, Accept edits, Bypass |
+| Bypass (IDX-739: one held list for every chat CLI) | native bypassPermissions + IDX PreToolUse callback that answers `ask` for held calls | Gemini `default`, IDX answers every ask | none (terminal: agy decides) | Grok `ask`, IDX answers every request | IDX answers every request; `--force` never passed in a chat |
+| Modes done by IDX | Bypass held list (callback) | Bypass | none | Accept edits, Bypass | Ask, Accept edits, Bypass |
 | Mode and model on CLI switch | kept if the new CLI supports it, else the safer one, with a one-line note; one memory per CLI | same | same | same | same |
 | Resume | yes | yes | in the terminal | `session/load` | `--resume <chat id>` |
 | Chat \| Terminal switch | yes | yes (print-mode resume not run) | always a terminal | yes (print-mode resume run live) | yes (print-mode resume run live) |
@@ -43,6 +43,18 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
 
 Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config.ts (one sentence per CLI and cause) and `store/turn.ts`; the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
+
+## Bypass held list (IDX-739)
+
+One classifier (`packages/protocol/src/bypass-policy.ts`, table `BYPASS_HELD` in `config-bypass.ts`) decides for every chat CLI. Held = a normal card that says "Held in Bypass: <reason>"; everything else runs with no card (a quiet "Allowed by Bypass" row for non-trivial ones). Learning: after `BYPASS_HELD.learnAfter` (3) Allows of one learnable kind in a project, one offer row; Yes stores the key in host settings `approvalBypassAllowed` (Settings ▸ Trust & permissions lists it with Ask again and Reset). Never learned: spend, secrets, deletes outside the project, "Always ask" kinds.
+
+| CLI | How it is enforced | Evidence (31 Oct 2026) |
+|---|---|---|
+| Claude (chat view) | CLI in `bypassPermissions`; an SDK PreToolUse callback (no matcher, in-process, nothing written to settings) answers `ask` for a held call; `ask` reaches `canUseTool`, so the card is IDX's usual one | M: one-word prompt `pwd`, SDK 0.3.302 + CLI 2.1.295, model alias haiku: callback fired with `permission_mode: bypassPermissions`, an awaited 4 s hold held the call, `ask` → `canUseTool` called (the SDK still prints a "canUseTool shadowed" warning). Cost $0.013 (plan). Docs: callback timeout default 600 s; a timed-out PreToolUse callback blocks the call |
+| Gemini | ACP session stays in `default`; IDX answers every `session/request_permission` | D: geminicli.com policy engine: default mode asks for write tools and shell, reads allowed; yolo would never reach IDX |
+| Grok | ACP session in `ask` (no `_meta.yoloMode`); IDX answers every request | D: docs.x.ai permissions: ask = "Prompt for anything not already allowed"; always-approve skips the request. Not run against the real CLI (no sign-in in agents) |
+| Cursor | unchanged transport: IDX answers every request (`approve: 'none'` in Bypass) | M (existing fake with captured bytes) |
+| Antigravity, every terminal chat | not enforceable: the CLI decides its own approvals in its TUI | M |
 
 ## Working rules delivery (IDX-547)
 

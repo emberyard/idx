@@ -115,7 +115,7 @@ try {
       tags: [...c.querySelectorAll('[data-step-tag]')].map((e) => e.innerText),
       always: [...c.querySelectorAll('button')].find((b) => /^Always allow/.test(b.innerText))?.innerText.replace(/\\s+\\d$/, '').trim() ?? null,
       copy: !!c.querySelector('[data-copy-command]'), showAll: [...c.querySelectorAll('button')].find((b) => /^Show all/.test(b.innerText))?.innerText ?? null,
-      commandTimes: [c.querySelector('header'), c.querySelector('[data-note]'), c.querySelector('[data-command] ol')].map((e) => e?.innerText ?? '').join('\\n').split('describe-key-pairs').length - 1, bypassNote: !!c.querySelector('[data-bypass-note]'),
+      commandTimes: [c.querySelector('header'), c.querySelector('[data-note]'), c.querySelector('[data-command] ol')].map((e) => e?.innerText ?? '').join('\\n').split('describe-key-pairs').length - 1, bypassNote: !!c.querySelector('[data-bypass-note]'), held: c.querySelector('[data-bypass-held]')?.innerText ?? null,
       live: document.querySelector('[data-testid=live-status] [data-live-text]')?.innerText ?? null,
       width: Math.round(r.width), right: Math.round(r.right), winW: innerWidth, pageScroll: document.documentElement.scrollWidth > innerWidth + 1,
       rail: getComputedStyle(c.querySelector('[data-accent-rail]') ?? c).backgroundColor,
@@ -205,8 +205,22 @@ try {
   await open(by);
   const b = await card();
   await M.shot(join(OUT, 'grok-bypass-1440-dark.png'));
-  check('a Grok chat in Bypass that sends a secret still gets the card, and it says why', b?.bypassNote === true, b?.text?.slice(0, 200));
+  check('a Grok chat in Bypass that sends a secret still gets the card, and it says why (IDX-739: "Held in Bypass: …")', /^Held in Bypass: Sends your Hugging Face token/.test(b?.held ?? ''), b?.text?.slice(0, 200));
   await press('1');
+
+  // IDX-739: Gemini in Bypass runs its default mode and IDX answers every ask: a plain command runs with no card, npm publish waits on a
+  // card that says "Held in Bypass: …".
+  const gb = await host.call('session.create', { projectId: project.id, kind: 'gemini', profileId: profileOf.gemini, permissionMode: 'bypass' });
+  await host.call('session.send', { id: gb.id, input: { text: '!permission ls -la' } });
+  await until('gemini bypass: plain command answered by IDX', async () => (await host.call('session.messages', { id: gb.id })).messages.some((m) => m.role === 'assistant'), 30000);
+  check('IDX-739 Gemini Bypass: a plain command is answered by IDX, no card', (await pendingOf(gb.id)).length === 0 && !events('gemini').some((e) => e.event === 'set_mode' && e.modeId === 'yolo'));
+  const gp = await ask('gemini', 'npm publish', 'bypass');
+  check('IDX-739 Gemini Bypass: npm publish is held with its reason', (await pendingOf(gp.id))[0]?.held?.key === 'publish:npm publish', (await pendingOf(gp.id))[0]?.held);
+  await open(gp);
+  const gc = await card();
+  await M.shot(join(OUT, 'gemini-bypass-held-1440-dark.png'));
+  check('IDX-739 Gemini Bypass: the card says "Held in Bypass: npm publish: publishes a package"', gc?.held === 'Held in Bypass: npm publish: publishes a package', gc?.text?.slice(0, 200));
+  await press('3');
 
   for (const cli of Object.keys(LOGS)) check(`${cli}: the fake saw no wrong answer shape`, !events(cli).some((e) => e.event === 'bad_answer'), events(cli).filter((e) => e.event === 'bad_answer'));
 } catch (e) {
