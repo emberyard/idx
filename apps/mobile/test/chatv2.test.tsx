@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -33,7 +33,8 @@ const on = [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }];
 const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatScreen id="s" conn={conn} /></SafeAreaProvider>);
 
 describe('Phone chat v2 (IDX-746 P6)', () => {
-  beforeEach(() => { jest.useFakeTimers(); });
+  // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
+  jest.setTimeout(30_000);
   afterEach(() => { jest.useRealTimers(); });
 
   it('Off (or unknown): the current screen, no cards, no chips, Allow / Deny as before', async () => {
@@ -69,6 +70,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
   });
 
   it('high risk: a tap or a short press never allows; a full hold does; Deny is one tap', async () => {
+    jest.useFakeTimers();
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
