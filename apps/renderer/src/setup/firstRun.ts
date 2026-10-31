@@ -11,7 +11,7 @@ export function cliStates(c: FirstRunChecks): FirstRunCli[] {
   const out: FirstRunCli[] = [];
   out.push(c.claude ? { id: 'claude', state: !c.claude.found ? 'missing' : c.claude.signedIn === false ? 'signed-out' : c.claude.signedIn === true ? 'ok' : 'unknown', version: c.claude.version ?? undefined } : { id: 'claude', state: 'unknown' });
   out.push(c.gemini ? { id: 'gemini', state: !c.gemini.found ? 'missing' : c.gemini.auth === 'none' ? 'signed-out' : 'ok', version: c.gemini.version ?? undefined } : { id: 'gemini', state: 'unknown' });
-  // Antigravity is terminal-only: IDX reads whether it is installed (and the sign-in it reports), nothing else.
+  // Antigravity is terminal-only: the app reads whether it is installed (and the sign-in it reports), nothing else.
   const agy = c.gemini?.agy;
   out.push(!c.gemini ? { id: 'antigravity', state: 'unknown' } : !c.gemini.agyFound ? { id: 'antigravity', state: 'missing' } : { id: 'antigravity', state: agy?.signedIn === false ? 'signed-out' : agy?.signedIn === true ? 'ok' : 'unknown', version: agy?.version ?? undefined });
   out.push(c.grok ? { id: 'grok', state: !c.grok.found ? 'missing' : c.grok.auth === 'none' ? 'signed-out' : 'ok', version: c.grok.version ?? undefined } : { id: 'grok', state: 'unknown' });
