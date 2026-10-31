@@ -22,6 +22,7 @@
 // Control: FAKE_CURSOR_STATE=signed_out|signed_in (default signed_in), FAKE_CURSOR_DEFAULT_MODEL (default `default`, the router),
 //          FAKE_CURSOR_NO_INCLUDED=1 (the account lists billed models only), FAKE_CURSOR_NOT_CURSOR=1 (--version prints "grok ..."),
 //          FAKE_CURSOR_VERSION=<build id> (IDX-475: an old build for the old-build notice).
+//          IDX-713: FAKE_CURSOR_START=hang|garbage|silent|garbage-exit (or FAKE_CURSOR_START_FILE) = a start fault, see below.
 //          FAKE_CURSOR_LOG=<file> gets one JSON line per start / set_mode / prompt. FAKE_CURSOR_HOME=<dir> holds chat stores.
 // Prompts: "!permission <cmd>" asks to run a shell command; "!edit <abs path>" asks to edit a file; "!hold" waits for session/cancel;
 //          "!blocked" ends with the real "Please sign in to continue" reply; "!crash" exits 3; anything else streams a short reply.
@@ -72,6 +73,21 @@ if (!argv.includes('acp') && argv.includes('--resume')) {
   await new Promise(() => undefined);
 }
 if (!argv.includes('acp')) { process.stderr.write('fake cursor-agent: only --version, status, acp and --resume (terminal) are faked\n'); process.exit(2); }
+
+// IDX-713 START FAULTS (same modes as fake-grok.mjs, IDX-551): `FAKE_CURSOR_START=<mode>` or `FAKE_CURSOR_START_FILE=<file holding a mode>`, read at each spawn.
+//   hang = stays up and says nothing · garbage = prints non-protocol lines, then stays up · silent = exits 0 at once, printing nothing ·
+//   garbage-exit = prints non-protocol lines and exits 0 · (anything else / absent = normal).
+{
+  const f = process.env.FAKE_CURSOR_START_FILE;
+  const mode = (f && existsSync(f) ? readFileSync(f, 'utf8').trim() : '') || process.env.FAKE_CURSOR_START || '';
+  if (mode) log({ event: 'start_fault', mode });
+  if (mode === 'silent') process.exit(0);
+  if (mode === 'garbage' || mode === 'garbage-exit') {
+    process.stdout.write('Welcome to Cursor Agent v9.9 (fake)\nloading your workspace... ok\nsegmentation fault (core dumped)\n');
+    if (mode === 'garbage-exit') process.exit(0);
+  }
+  if (mode === 'hang' || mode === 'garbage') { process.on('SIGTERM', () => process.exit(143)); setInterval(() => undefined, 1 << 30); await new Promise(() => undefined); } // a live process that never speaks
+}
 
 const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const startMode = flag('--mode') ?? (argv.includes('--plan') ? 'plan' : 'agent');
