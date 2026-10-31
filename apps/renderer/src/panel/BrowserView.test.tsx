@@ -321,6 +321,9 @@ describe('BrowserView', () => {
     act(() => push(state([tab({ zoom: 1.25 })])));
     const form = screen.getByRole('textbox', { name: 'Address' }).closest('form')!;
     expect(form.className).toContain('flex-nowrap');
+    // ticket 760: the shrinking address slot clips its field, so a narrow panel cannot paint it over Open in my browser.
+    const address = screen.getByRole('textbox', { name: 'Address' });
+    expect(address.parentElement?.className).toContain('overflow-hidden');
     expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
       ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach page to chat', 'Developer tools', 'More browser actions']);
     expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
