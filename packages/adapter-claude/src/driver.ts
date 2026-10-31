@@ -35,6 +35,8 @@ export interface ClaudeDriverConfig {
   macAutomationAllowed?: (() => boolean) | undefined;
   /** IDX-342: read when a chat's CLI starts; true = running sub-agents get a model-written progress line. */
   agentProgressSummaries?: (() => boolean) | undefined;
+  /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined;
   /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
   saveImage?: SaveImage | undefined;
 }
@@ -483,6 +485,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
+      bypassPolicy: this.#cfg.bypassPolicy,
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
     }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });

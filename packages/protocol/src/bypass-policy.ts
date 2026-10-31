@@ -1,0 +1,288 @@
+import { APPROVALS, type ApprovalLevel } from './config.js';
+import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
+import { judgeSegment, judgeTool, secretSend, splitCommand, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+
+/**
+ * IDX-739: the ONE Bypass classifier. Pure: a tool request in, "held or allowed" out, for every chat CLI. Bypass runs everything
+ * except what this holds (`BYPASS_HELD`): publishing and deploys, spending, secrets leaving the Mac, force-push to main, deletes
+ * outside the project, admin rights and kill-by-name, edits to safeguards and shell start-up files, downloaded scripts.
+ *
+ * A shell line is read step by step (`;`, `&&`, `|`, new lines) and every step is checked, so one harmless serious step
+ * (an ssh) never hides a held one (an npm publish) the way "the worst level wins" would. Wrappers are opened: `bash -c '…'`,
+ * `eval`, `xargs`, `npx` / `pnpm dlx` / `npm exec`, `$( … )` and back-ticks. `NAME=value` set earlier in the same line is
+ * substituted, so `D=/tmp/x; rm -rf "$D"` reads as a scratch delete.
+ */
+export interface BypassVerdict {
+  held: boolean;
+  /** Set when held. */
+  category?: HeldCategory | undefined;
+  /** The judge's rule and level for the request (or the held step), for the log and the card's colour. */
+  ruleId: string;
+  level: ApprovalLevel;
+  /** Plain words: what it does. */
+  reason: string;
+  /** Learn key `<category>:<command head>` (lower-cased); set when held. */
+  key?: string | undefined;
+  /** "Stop asking for this in this project" may be offered for it. */
+  learnable: boolean;
+}
+
+export interface BypassContext extends JudgeContext {
+  /** Setting `approvalBypassAskSecrets` (default on): a secret sent off the Mac is held. */
+  askSecrets?: boolean | undefined;
+  /** Setting `approvalAlwaysAsk`: these judge rule ids are held in Bypass too. */
+  alwaysAsk?: readonly string[] | undefined;
+}
+
+const C = BYPASS_HELD;
+const isFlag = (w: string): boolean => w.startsWith('-') && w.length > 1;
+const base = (w: string): string => w.split('/').pop() ?? w;
+const keyOf = (category: HeldCategory, head: string): string => `${category}:${head.replace(/\s+/g, ' ').trim().toLowerCase()}`.slice(0, C.keyMaxChars);
+
+function held(category: HeldCategory, head: string, reason: string, j: Pick<Judgement, 'ruleId' | 'level'>): BypassVerdict {
+  return { held: true, category, key: keyOf(category, head), reason, ruleId: j.ruleId, level: j.level === 'safe' ? 'caution' : j.level, learnable: C.categories[category].learnable };
+}
+const allowed = (j: Judgement): BypassVerdict => ({ held: false, ruleId: j.ruleId, level: j.level, reason: j.reason, learnable: false });
+
+/** Entry point: judge one tool request of a chat in Bypass. */
+export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
+  const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput) ? rawInput as Record<string, unknown> : {};
+  const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
+  if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
+  const j = judgeTool(rawTool, rawInput, ctx);
+  if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
+  const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
+  if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
+  if (j.ruleId === 'write.outside') return held('write-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
+  if (j.ruleId === 'delete.outside') return held('delete-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
+  const mcp = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(rawTool);
+  if (mcp) {
+    const words = mcp[2]!.toLowerCase().split(/[_-]+/);
+    const server = mcp[1]!;
+    const name = mcp[2]!;
+    if (words.some((w) => C.mcpSpendWords.includes(w))) return held('spend', `mcp ${server} ${name}`, `${server}: ${name} can spend money or credits`, { ruleId: 'mcp.serious', level: 'serious' });
+    if (words.some((w) => C.mcpPublishWords.includes(w))) return held('publish', `mcp ${server} ${name}`, `${server}: ${name} publishes or deploys`, { ruleId: 'mcp.serious', level: 'serious' });
+    if (words.some((w) => C.mcpDeleteWords.includes(w))) return held('remote-delete', `mcp ${server} ${name}`, `${server}: ${name} deletes`, { ruleId: 'mcp.serious', level: 'serious' });
+  }
+  return allowed(j);
+}
+
+function shortPath(p: string, ctx: JudgeContext): string {
+  return p.startsWith(ctx.home + '/') ? `~${p.slice(ctx.home.length)}` : p;
+}
+
+// ---- Bash ----
+
+function bashVerdict(command: string, ctx: BypassContext, depth: number): BypassVerdict {
+  const whole: Judgement = { level: 'caution', ruleId: 'bash.unknown', reason: 'A command' };
+  if (depth > C.maxDepth) return allowed(whole);
+  const { segments, pipeToShell } = splitCommand(command);
+  if (pipeToShell || /\b(ba|z|da|k)?sh\s+<\(\s*(curl|wget)\b/.test(command) || /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(env\s+\S+\s+)?(ba|z|da|k)?sh\b/.test(command)) {
+    return held('pipe-to-shell', 'download | sh', 'Downloads a script and runs it', { ruleId: 'pipe-to-shell', level: 'serious' });
+  }
+  const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
+  let worst: Judgement | null = null;
+  for (const raw of segments) {
+    const assigns = raw.words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    if (assigns && raw.redirects.length === 0) {
+      for (const w of raw.words) { const i = w.indexOf('='); const v = subst(w.slice(i + 1), vars); if (!/[$`]/.test(v)) vars.set(w.slice(0, i), v); }
+      continue;
+    }
+    const seg: Segment = { words: raw.words.map((w) => subst(w, vars)), redirects: raw.redirects.map((w) => subst(w, vars)) };
+    const v = segmentVerdict(seg, ctx, depth);
+    if (v.held) return v;
+    const j = judgeSegment(seg, ctx);
+    if (!worst || rank(j.level) > rank(worst.level)) worst = j;
+  }
+  // `$( … )` and back-ticks run too: each one is judged as a line of its own.
+  for (const inner of substitutions(command)) {
+    const v = bashVerdict(inner, ctx, depth + 1);
+    if (v.held) return v;
+  }
+  return allowed(worst ?? { level: 'safe', ruleId: 'bash.noop', reason: 'Nothing to run' });
+}
+
+const rank = (l: ApprovalLevel): number => (l === 'safe' ? 0 : l === 'caution' ? 1 : 2);
+
+function subst(word: string, vars: ReadonlyMap<string, string>): string {
+  return word.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, a: string | undefined, b: string | undefined) => vars.get((a ?? b)!) ?? m);
+}
+
+/** The text inside each top-level `$( … )` and `` `…` `` (nesting followed by counting parentheses). */
+export function substitutions(command: string): string[] {
+  const out: string[] = [];
+  let quote: string | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!;
+    if (quote === "'") { if (c === "'") quote = null; continue; }
+    if (c === '\\') { i++; continue; }
+    if (c === "'" && quote === null) { quote = "'"; continue; }
+    if (c === '"') { quote = quote === '"' ? null : '"'; continue; }
+    if (c === '`') { const end = command.indexOf('`', i + 1); if (end < 0) break; out.push(command.slice(i + 1, end)); i = end; continue; }
+    if (c === '$' && command[i + 1] === '(' && command[i + 2] !== '(') {
+      let n = 0; let j = i + 1;
+      for (; j < command.length; j++) { if (command[j] === '(') n++; else if (command[j] === ')') { n--; if (n === 0) break; } }
+      out.push(command.slice(i + 2, j));
+      i = j;
+    }
+  }
+  return out;
+}
+
+/** Leading `NAME=value`, `env`, `time`, `nohup`, `command`, `exec`, `nice`, `caffeinate` (and their flags) do not change what runs. */
+function stripPrefixes(words: string[]): string[] {
+  const w = [...words];
+  while (w.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!)) w.shift();
+  while (w.length > 0 && ['env', 'time', 'nohup', 'command', 'exec', 'nice', 'caffeinate', 'timeout', 'gtimeout'].includes(base(w[0]!))) {
+    const was = base(w.shift()!);
+    while (w.length > 0 && (isFlag(w[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!))) w.shift();
+    if ((was === 'timeout' || was === 'gtimeout') && w.length > 0 && /^\d/.test(w[0]!)) w.shift();
+  }
+  return w;
+}
+
+const positionals = (words: readonly string[], valueFlags: readonly string[] = []): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    if (isFlag(w)) { if (valueFlags.includes(w)) i++; continue; }
+    out.push(w);
+  }
+  return out;
+};
+
+function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): BypassVerdict {
+  const words = stripPrefixes(seg.words);
+  const j = judgeSegment(seg, ctx);
+  const secret = secretSend({ words, redirects: seg.redirects }, ctx);
+  if (secret && ctx.askSecrets !== false) return held('secret', `${base(words[0] ?? '')} ${secret.what}`, APPROVALS.copy.sendsSecret(secret.what, secret.to), { ruleId: 'secret.send', level: 'serious' });
+  if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
+  // A redirect into a safeguard or a start-up file (`echo x >> ~/.zshrc`) is held whatever the command is.
+  for (const r of seg.redirects) {
+    const rj = judgeSegment({ words: [], redirects: [r] }, ctx);
+    if (rj.ruleId === 'write.safeguard' || rj.ruleId === 'write.dotfile') return held('guardrail', `write ${shortPath(r, ctx)}`, rj.reason, rj);
+    if (rj.ruleId === 'write.outside') return held('write-outside', `write ${shortPath(r, ctx)}`, rj.reason, rj);
+  }
+  if (words.length === 0) return allowed(j);
+  const cmd = base(words[0]!);
+  const rest = words.slice(1);
+  const pos = positionals(rest);
+
+  // Wrappers: judge what they run.
+  if ((C.shells as readonly string[]).includes(cmd)) {
+    const ci = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
+    if (ci >= 0 && rest[ci + 1] !== undefined) return bashVerdict(rest[ci + 1]!, ctx, depth + 1);
+  }
+  if (cmd === 'eval' && rest.length > 0) return bashVerdict(rest.join(' '), ctx, depth + 1);
+  if (cmd === 'xargs') {
+    let i = 0;
+    while (i < rest.length && isFlag(rest[i]!)) i += ['-n', '-I', '-P', '-L', '-s', '-d', '-E'].includes(rest[i]!) ? 2 : 1;
+    if (i < rest.length) return segmentVerdict({ words: rest.slice(i), redirects: [] }, ctx, depth + 1);
+  }
+  const runner = runnerTarget(cmd, rest);
+  if (runner) return segmentVerdict({ words: runner, redirects: [] }, ctx, depth + 1);
+
+  if (cmd === 'git') { const g = gitVerdict(rest, j); if (g) return g; }
+  if (['npm', 'pnpm', 'yarn', 'bun', 'cargo', 'deno'].includes(cmd) && pos.includes('publish')) {
+    return rest.includes('--dry-run') || rest.includes('-n') && cmd === 'cargo' ? allowed({ ...j, reason: `${cmd} publish --dry-run: only checks` })
+      : held('publish', `${cmd} publish`, `${cmd} publish: publishes a package`, { ruleId: 'publish', level: 'serious' });
+  }
+  if (cmd === 'twine' && pos[0] === 'upload') return held('publish', 'twine upload', 'Uploads a Python package', { ruleId: 'publish', level: 'serious' });
+  if ((cmd === 'docker' || cmd === 'podman') && (pos[0] === 'push' || (pos.includes('push') && pos[0] === 'image') || (pos[0] === 'buildx' && rest.includes('--push')))) {
+    return held('publish', `${cmd} push`, `${cmd} push: publishes an image`, { ruleId: 'publish', level: 'serious' });
+  }
+  if (cmd === 'gh') { const g = ghVerdict(rest, j); if (g) return g; }
+  if ((C.deployClis as readonly string[]).includes(cmd)) {
+    const sub = pos[0] ?? '';
+    if (rest.some((w) => w === '--version' || w === '--help' || w === '-h') || (C.deployReadSubs as readonly string[]).includes(sub)) return allowed({ ...j, level: 'caution', reason: `${cmd} ${sub}`.trim() });
+    const head = `${cmd} ${sub === '' && rest.includes('--prod') ? 'deploy --prod' : sub || 'deploy'}`;
+    return held('publish', head, `${head}: deploys`, { ruleId: 'publish', level: 'serious' });
+  }
+  if (cmd === 'mail' || cmd === 'sendmail' || cmd === 'mutt') return held('publish', cmd, `${cmd} sends an email`, { ruleId: 'send', level: 'serious' });
+  if (j.ruleId === 'cloud.spend' || j.ruleId === 'cloud.delete') return held('spend', cloudHead(words), j.reason, j);
+  if (cmd === 'security') {
+    return new RegExp(C.keychainChange).test(pos[0] ?? '') ? held('system', `security ${pos[0]}`, `security ${pos[0]}: changes the keychain`, { ruleId: 'keychain', level: 'serious' }) : allowed(j);
+  }
+  if (j.ruleId === 'sudo') return held('system', cmd, `${cmd}: runs with admin rights`, j);
+  if (cmd === 'kill') {
+    // `kill <PID>` (and job ids, signals, $VAR pids) is allowed; anything else names processes some other way.
+    const args = rest.filter((w) => !/^-(\d+|[A-Z]+|s|l|SIG[A-Z]+)$/.test(w) && !/^(SIG)?[A-Z]+$/.test(w));
+    if (args.every((w) => /^(\d+|%\d+|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|"?\$[A-Za-z_][A-Za-z0-9_]*"?)$/.test(w))) return allowed({ ...j, level: 'caution', ruleId: 'kill.pid', reason: 'Stops a process by its id' });
+    return held('system', 'kill by name', 'Stops processes chosen by a pattern, not by id', j);
+  }
+  if (cmd === 'pkill' || cmd === 'killall') return held('system', cmd, `${cmd}: stops every process whose name matches`, j);
+  if (j.ruleId === 'system.settings') {
+    const reads = C.systemReadSubs[cmd];
+    if (reads && rest.length > 0 && reads.some((r) => rest[0] === r || rest[0]!.startsWith(r))) return allowed({ ...j, level: 'caution', reason: `${cmd} ${rest[0]}: only reads` });
+    return held('system', cmd, j.reason.startsWith(cmd) ? j.reason : `${cmd}: changes system settings`, j);
+  }
+  if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${cmd} ${shortPath(pos.at(-1) ?? '', ctx)}`, j.reason, j);
+  if (j.ruleId === 'write.outside') return held('write-outside', `${cmd} ${shortPath(pos.at(-1) ?? '', ctx)}`, j.reason, j);
+  if (j.ruleId === 'delete.outside') return held('delete-outside', `${cmd} ${shortPath(pos.at(-1) ?? '', ctx)}`, j.reason, j);
+  if (cmd === 'find' && rest.some((w) => w === '-delete' || ((w === '-exec' || w === '-execdir' || w === '-ok') && /^(rm|rmdir|unlink|shred)$/.test(base(rest[rest.indexOf(w) + 1] ?? ''))))) {
+    for (const p of pos.filter((w) => w.startsWith('/') || w.startsWith('~') || w.startsWith('.'))) {
+      const z = judgeSegment({ words: ['rm', '-r', `${p.replace(/\/+$/, '')}/_`], redirects: [] }, ctx); // what is found below p, not p itself
+      if (z.ruleId === 'delete.outside') return held('delete-outside', `find ${shortPath(p, ctx)} -delete`, `Deletes files found outside the project: ${p}`, z);
+    }
+  }
+  if (j.ruleId === 'pipe-to-shell') return held('pipe-to-shell', 'download | sh', j.reason, j);
+  if (j.ruleId === 'force-push') return held('force-push', 'git push --force', j.reason, j);
+  if (j.ruleId === 'publish') return held('publish', `${cmd} ${pos[0] ?? ''}`, j.reason, j);
+  return allowed(j);
+}
+
+function cloudHead(words: readonly string[]): string {
+  return positionals(words).slice(0, 3).join(' ');
+}
+
+/** `npx X …`, `bunx X`, `pnpm dlx X`, `pnpm exec X`, `npm exec -- X`, `yarn dlx X`, `uvx X`: the words of X. */
+function runnerTarget(cmd: string, rest: readonly string[]): string[] | null {
+  let i: number;
+  if (cmd === 'npx' || cmd === 'bunx' || cmd === 'uvx' || cmd === 'pnpx') i = 0;
+  else if ((cmd === 'pnpm' || cmd === 'yarn' || cmd === 'bun') && ['dlx', 'exec', 'x'].includes(positionals(rest)[0] ?? '')) i = rest.indexOf(positionals(rest)[0]!) + 1;
+  else if (cmd === 'npm' && (positionals(rest)[0] === 'exec' || positionals(rest)[0] === 'x')) i = rest.indexOf(positionals(rest)[0]!) + 1;
+  else return null;
+  while (i < rest.length && (isFlag(rest[i]!) || rest[i] === '--')) i += rest[i] === '-p' || rest[i] === '--package' ? 2 : 1;
+  const out = rest.slice(i);
+  return out.length > 0 ? [...out] : null;
+}
+
+function gitVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null {
+  let i = 0;
+  while (i < rest.length && isFlag(rest[i]!)) i += (C.gitValueFlags as readonly string[]).includes(rest[i]!) ? 2 : 1;
+  if (rest[i] !== 'push') return null;
+  const args = rest.slice(i + 1);
+  const short = (ch: string): boolean => args.some((w) => /^-[a-zA-Z]+$/.test(w) && w.includes(ch));
+  const refs = positionals(args, C.gitPushValueFlags).slice(1);
+  const force = args.some((w) => w === '--force' || w.startsWith('--force-with-lease') || w === '--force-if-includes' || w === '--mirror') || short('f') || refs.some((r) => r.startsWith('+'));
+  const del = args.includes('--delete') || short('d') || refs.some((r) => r.startsWith(':'));
+  if (!force && !del) return allowed({ ...j, ruleId: 'git.push', level: 'caution', reason: 'Sends commits to a remote' });
+  const what = del && !force ? 'Deletes a branch on the remote' : 'Force-push overwrites history';
+  const fj = { ruleId: 'force-push', level: 'serious' as ApprovalLevel };
+  if (args.includes('--mirror') || args.includes('--all')) return held('force-push', `git push ${args.includes('--mirror') ? '--mirror' : '--all --force'}`, `${what} on every branch`, fj);
+  if (refs.length === 0) return held('force-push', 'git push --force (current branch)', `${what}; no branch is named, so it may be main`, fj);
+  for (const r of refs) {
+    const dst = (r.includes(':') ? r.slice(r.indexOf(':') + 1) : r).replace(/^\+/, '').replace(/^refs\/heads\//, '');
+    if (dst === '' || (C.protectedBranches as readonly string[]).includes(dst)) {
+      return held('force-push', `git push ${del && !force ? '--delete' : '--force'} ${dst || r}`, `${what} on ${dst || r}`, fj);
+    }
+  }
+  return allowed({ ...j, ruleId: 'force-push.branch', level: 'caution', reason: `${what} on a feature branch (${refs.join(', ')})` });
+}
+
+function ghVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null {
+  const pos = positionals(rest, C.ghValueFlags);
+  const group = pos[0] ?? '';
+  const action = pos[1] ?? '';
+  if (group === 'api') {
+    const m = rest.findIndex((w) => w === '-X' || w === '--method');
+    const method = m >= 0 ? (rest[m + 1] ?? '').toUpperCase() : (rest.find((w) => /^(-X|--method=)/.test(w) && w.length > 2)?.replace(/^(-X|--method=)/, '') ?? '').toUpperCase();
+    return method === 'DELETE' ? held('remote-delete', 'gh api -x delete', 'gh api DELETE: deletes on GitHub', { ruleId: 'publish', level: 'serious' })
+      : allowed({ ...j, level: 'caution', ruleId: 'net.post', reason: 'gh api: calls GitHub' });
+  }
+  const rule = C.ghHeld[group];
+  if (rule === undefined) return j.ruleId === 'publish' ? allowed({ ...j, level: 'caution', reason: `gh ${group} ${action}`.trim() }) : null;
+  const isHeld = rule === '*' ? action !== '' && !(C.ghReadActions as readonly string[]).includes(action) && !rest.includes('--help') : rule.includes(action);
+  if (!isHeld) return allowed({ ...j, level: 'caution', reason: `gh ${group} ${action}`.trim() });
+  return held('publish', `gh ${group} ${action}`, `gh ${group} ${action}: ${group === 'release' ? 'publishes a release' : group === 'workflow' ? 'starts or changes a GitHub workflow' : 'changes a repository on GitHub'}`, { ruleId: 'publish', level: 'serious' });
+}

@@ -309,16 +309,17 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       await d.stop()
     })
 
-    it('bypass in an untrusted folder: gemini refuses yolo, IDX approves on its side (no card, mode holds)', async () => {
-      const untrusted = 'Cannot enable privileged approval modes in an untrusted folder.'
-      const r = replay([...head, out(3, 'session/set_mode'), err(3, untrusted), out(4, 'session/set_mode'), res(4, {}), out(5, 'session/prompt'), ask(200), answer(200), ended(5)], ['A'])
+    it('IDX-739: Bypass runs gemini in its default mode (no yolo) and every ask reaches the host, which applies the held list', async () => {
+      const r = replay([...head, out(3, 'session/prompt'), ask(200), answer(200), ended(3)], ['A'])
       const perms: DriverPermission[] = []
       const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
       d.events.on('permission', (p) => perms.push(p))
       await d.start({ cwd: CWD, mode: 'bypass', profileEnv: {} })
+      expect(r.sent.some((m) => m.method === 'session/set_mode')).toBe(false) // already default: no yolo request
       await d.send({ text: 'WRITE' })
-      await until(() => r.sent.some((m) => m.method === undefined), 'auto answer')
-      expect(perms).toEqual([])
+      await until(() => perms.length === 1, 'request handed to the host')
+      d.answerPermission(perms[0]!.id, { decision: 'allow' })
+      await until(() => r.sent.some((m) => m.method === undefined), 'answer sent')
       expect(r.errors).toEqual([])
       await d.stop()
     })
