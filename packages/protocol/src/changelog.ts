@@ -62,6 +62,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).',
       'Phone app v2 (Off): the iPhone app gets a tab bar. The Inbox splits into Needs you, Running and Done, each approval shows its risk (low, medium, high, question or plan), and a low or medium risk request is allowed with a swipe or the Allow button. High risk, questions and plans always open the chat. Activity lists what each chat did last. With the switch Off the app looks exactly as before.',
       'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
+      'How I use the app (Settings > Labs > Usage timeline, Off): under Settings > Diagnostics > Time, a map of the hours you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or went quickly. Counted on this Mac only; nothing is sent anywhere.',
     ],
     improved: [
       'When the iPhone app and your Mac are too far apart in versions, the app now says which one to update (with Try again and Use in Safari) and Settings > Phone shows a note for a phone that is out of date, instead of broken lists.',
@@ -76,7 +77,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Usage timeline'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

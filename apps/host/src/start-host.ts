@@ -53,6 +53,8 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
+import { UsageTimelineService } from './usage/usage-timeline.js';
+import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
@@ -495,6 +497,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
   const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
+  const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
     db, now, settings, log, history,
     chat: (id) => {
@@ -521,7 +524,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, lessons, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, lessons, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

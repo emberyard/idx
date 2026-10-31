@@ -6,6 +6,8 @@
 import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
+import type { UsageTimeline } from '@idx/protocol/usage-timeline';
+export type { UsageTimeline };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
@@ -306,6 +308,7 @@ export interface RpcMap {
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
+  'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
   'time.export': { params: { format: 'json' | 'csv' }; result: { path: string; rows: number } };

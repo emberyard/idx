@@ -10137,6 +10137,13 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // ticket 540: a read-only page over the usage and time ledgers; also counts which panels, pages and shortcuts are used.
+      id: 'usage.timeline', name: 'Usage timeline',
+      what: 'Settings > Diagnostics > Time gets a "How I use" page: a weekday-by-hour map of when you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or flowed. While it is on, IDX also counts each panel, Settings page, menu and shortcut you open (a name and a time, never what you typed).',
+      writes: 'Only counts of feature names and times in the IDX database on this Mac. Nothing is sent anywhere. Turning it Off stops counting at once and keeps what was counted until you reset the usage ledger.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'usage.bar', name: 'Usage bar',
       what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
       writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',

@@ -1,3 +1,4 @@
+import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
@@ -197,6 +198,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   }
   return (
     <>
+      <UsageTimelineRecorder />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
