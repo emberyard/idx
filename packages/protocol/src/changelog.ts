@@ -28,7 +28,6 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
   {
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
@@ -61,6 +60,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project. Everything else keeps running without a card, the card says why it waited, and after you allow the same kind 3 times in a project it offers once to stop asking there (never for spending, secrets or deletes outside the project). The list is in Settings > Trust & permissions.',
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
+      'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
     switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
   },
