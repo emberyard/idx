@@ -35,6 +35,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
+import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
@@ -104,6 +105,8 @@ export interface HostServices {
   projectCards?: ProjectCardService | undefined;
   /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
   syncCheck?: SyncCheckService | undefined;
+  /** Ticket 757 slice 3 (optional so older test wiring keeps compiling; startHost always passes it). */
+  contextIntel?: ContextIntelService | undefined;
   foundFolders?: FoundFoldersService | undefined;
   /** IDX-236: background agents (Labs ▸ Background agents). */
   bgAgents?: BgAgentsService | undefined;
@@ -178,6 +181,10 @@ export function registerCoreHandlers(
   server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
+  server.handle('context.layers', (p) => {
+    if (!s.contextIntel) throw new RpcError(RpcErrorCode.Conflict, 'Context layers is not available');
+    return s.contextIntel.list(p);
+  });
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   // IDX-729: Orchestration. Without the service (old test wiring) the RPC is a Conflict; the service itself checks the Labs switch.
