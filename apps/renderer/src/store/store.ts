@@ -161,6 +161,8 @@ export interface IdxState {
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
   forkPending: { projectId: string; parentId: string } | null;
+  /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
+  ticketPending: { projectId: string; key: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
   seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
@@ -276,6 +278,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     composerPut: null,
     forkPending: null,
+    ticketPending: null,
     seenMidTurn: {},
     phone: {},
     live: {},
