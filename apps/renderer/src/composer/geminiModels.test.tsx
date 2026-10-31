@@ -1,13 +1,17 @@
 import { MODELS, PERMISSION_MODE_IDS, geminiPermissionModes, permissionModeInfo } from '#config';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Profile } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 import { customModelNote, nextCustomList } from './CustomModelDialog';
 import { savedCustomModels } from './models';
+
+// IDX-710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
+beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
 /** The brand word from config: names come from the id's shape (IDX-92), never a list in IDX. */
 const B = MODELS.gemini.brands[0]![0];

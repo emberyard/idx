@@ -35,7 +35,8 @@ const draftState = (profileId: string, extra: Record<string, unknown> = {}): Rec
 });
 const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).map((e) => e.dataset.picker);
 
-beforeEach(() => usePrefs.setState(sanitizePrefs({})));
+// IDX-710: the flat model list (Latest models first: Off); the split is latestModels.test.tsx.
+beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: CLI chip first, named by the CLI', () => {
   it('composer order is CLI, Model, Effort, Mode, Chat settings', async () => {

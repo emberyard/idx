@@ -35,6 +35,8 @@ export interface Prefs {
   sessionHeader: boolean;
   /** ticket 632: the token line under each answer ("1.8k out"). Off by default. */
   showTurnUsage: boolean;
+  /** IDX-710: the model menu lists each CLI's newest models first and older ones under More models (On by default). */
+  latestModelsFirst: boolean;
   /** Last profile used for a new session, per project id. */
   profileByProject: Record<string, string>;
   /** ticket 288: the account the person pinned as the default for new chats in a project (wins over the last one used there). */
@@ -185,7 +187,7 @@ function parseGrokPin(v: unknown): GrokPin | null {
 }
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
@@ -237,6 +239,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     detailLevel: isDetailLevel(r.detailLevel) ? r.detailLevel : DETAIL_LEVEL.default,
     sessionHeader: r.sessionHeader !== false,
     showTurnUsage: r.showTurnUsage === true,
+    latestModelsFirst: r.latestModelsFirst !== false,
     profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
     defaultAccountByProject: isRecord(r.defaultAccountByProject) ? (r.defaultAccountByProject as Record<string, string>) : {},
     accentByProject: isRecord(r.accentByProject) ? Object.fromEntries(Object.entries(r.accentByProject).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 1 && (e[1] as number) <= PROJECT_ACCENT.count)) : {},

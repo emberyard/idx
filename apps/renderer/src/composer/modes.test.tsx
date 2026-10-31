@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS, MENU_DANGER, PERMISSION_MODES } from '#config';
+import { CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MENU_DANGER, MODE_RISK, PERMISSION_MODES } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -23,7 +23,8 @@ describe('permission mode picker (IDX-12)', () => {
     const { user } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
-    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${m.description}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`));
+    // IDX-711: Auto carries the caution tag after its name.
+    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${MODE_RISK.caution.includes(m.id) ? MODE_RISK.cautionTag : ''}${m.description}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`));
     expect(items.map((i) => within(i).getByText(PERMISSION_MODES[items.indexOf(i)]!.label).textContent))
       .toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
     expect(items[5]).toHaveClass('text-error-foreground');
@@ -98,14 +99,41 @@ describe('Cursor permission mode picker (IDX-562)', () => {
     profiles: [makeProfile({ id: 'cur', provider: 'cursor' })],
     agentModes: ['agent', 'plan', 'ask'],
   });
-  it('offers Bypass and Accept edits next to Ask and Plan, and shows Auto / Don\'t ask dimmed with the reason', async () => {
+  it('offers Bypass, Accept edits and Auto (Smart Auto, IDX-711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     const live = items.filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    for (const label of ['Ask first', 'Accept edits', 'Plan only', 'Bypass']) expect(live.some((t) => t.startsWith(label))).toBe(true);
+    for (const label of ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass']) expect(live.some((t) => t.startsWith(label))).toBe(true);
+    expect(live.find((t) => t.startsWith('Auto'))).toContain(CURSOR_CLI.modeCopy.auto);
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true');
-    expect(dimmed.map((i) => i.textContent ?? '').join('|')).toMatch(/Auto.*no classifier mode/);
-    expect(dimmed.map((i) => i.textContent ?? '').join('|')).toMatch(/Don't ask.*no deny-unless-allowed/);
+    expect(dimmed.map((i) => i.textContent ?? '')).toEqual([expect.stringMatching(/^Don't ask.*no deny-unless-allowed/)]);
+  });
+});
+
+describe('IDX-711: every CLI lists all six modes, a missing one dimmed with its reason', () => {
+  const agentState = (kind: 'gemini' | 'grok', agentModes: string[] | null) => ({
+    ...state(),
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: kind, kind }) },
+    profiles: [makeProfile({ id: kind, provider: kind })],
+    agentModes,
+  });
+  it('Gemini: Auto and Don\'t ask dimmed with Gemini\'s reason; its own four live with its own words', async () => {
+    const { user } = renderWithIdx(<ModePicker />, { state: agentState('gemini', ['default', 'autoEdit', 'yolo', 'plan']) });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const live = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
+    expect(live.map((t) => ['Ask first', 'Accept edits', 'Plan only', 'Bypass'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
+    expect(live[0]).toContain("Gemini's default mode");
+    const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
+    expect(dimmed).toEqual([`Auto${GEMINI_UNAVAILABLE_MODES.auto}`, `Don't ask${GEMINI_UNAVAILABLE_MODES['dont-ask']}`]);
+  });
+  it('Grok: Don\'t ask dimmed (terminal only), Auto live with the caution tag', async () => {
+    const { user } = renderWithIdx(<ModePicker />, { state: agentState('grok', null) });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
+    expect(auto).not.toHaveAttribute('aria-disabled');
+    expect(auto).toHaveTextContent(MODE_RISK.cautionTag);
+    const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
+    expect(dimmed).toEqual([`Don't ask${GROK_CLI.unavailableModes['dont-ask']!.replaceAll('`', '')}`]); // the description renders code spans without backticks
   });
 });
