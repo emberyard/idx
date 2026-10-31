@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
 import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
+import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
 
 /**
@@ -67,6 +68,8 @@ export const events = {
   'account.usage': AccountUsage,
   /** IDX-412: a safety pref changed (any window); every window takes the new answer. */
   'safety.changed': SafetyPrefsSnapshot,
+  /** IDX-708: a Labs switch moved (any window); every window takes the new answer at once, no restart. */
+  'labs.changed': LabsSnapshot,
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */
   'phone.changed': PhoneRemoteStatus,
 } as const satisfies Record<string, z.ZodType>;

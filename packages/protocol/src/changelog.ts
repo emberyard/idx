@@ -20,11 +20,25 @@ export interface ChangelogEntry {
   readonly new?: readonly string[];
   readonly improved?: readonly string[];
   readonly fixed?: readonly string[];
+  /**
+   * IDX-708: the Settings ▸ Labs switches this release adds or moves, by their name (`LABS.features[].name` in config.ts;
+   * a protocol test checks each name is registered). The release notes and the update headlines then say where the switch is.
+   */
+  readonly switches?: readonly string[];
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
   {
-    // NEXT (not yet released)
+    version: '0.1.57', date: '2026-10-31',
+    headlines: ['Settings > Labs: new features arrive behind one switch each, and Off works at once.', 'Settings > About > Install previous version: go back one release, with your data backup put back first if needed.'],
+    new: [
+      'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
+      'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. None is listed yet.',
+      'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
+    ],
+  },
+  {
     version: '0.1.56', date: '2026-10-31',
     headlines: ['The Mac no longer goes to sleep on its own while a chat is working or a background job runs. The screen can still turn off.', '⌘K now searches everything said in every chat and every CLI, ranked, with the match highlighted.'],
     new: [
@@ -33,10 +47,16 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Your phone shows snoozed chats in a quiet row too, with when each comes back and a Wake button.',
       'Keeps the Mac awake while any chat (Claude, Gemini, Grok, Cursor) is working or a background job runs, and lets go a few seconds after the work ends, when you quit, or if the background service stops. A small "Keeping the Mac awake" note in the top bar says when it is holding and why.',
       'Settings > General > "Keep the Mac awake while chats work": Always, On power adapter only (the default, so a MacBook on battery is never held up) or Never, with Reset. You can still sleep the Mac yourself: the Apple menu > Sleep and closing a MacBook lid still sleep it.',
-      'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
+      'Back and Forward between chats and projects, per window. Small arrows at the left of the chat header (dimmed when there is nowhere to go), ⌘[ and ⌘], or a two-finger sideways swipe on the chat. Your sidebar order never changes, your typing is not interrupted, and the Browser panel keeps its own Back and Forward when it has focus. The trail is kept when the window reopens.',
       'Search everything said, from ⌘K. Type a few words: results come from every chat in every CLI, archived ones too, best match first, with the match highlighted and the chat, project, CLI and date beside it. Enter opens the chat at that message and marks it for a moment.',
       'Narrow a search by typing in:project or cli:grok before or after your words.',
       'Settings > Data: "Index chat text for search" (on by default) and Rebuild index. The index lives only on this Mac, holds what you and the agent wrote (not tool output), and is built quietly in the background the first time.',
+    ],
+    fixed: [
+      'A chat on a CLI that never answered waited 30 seconds and then said "timed out". It now stops after 15 seconds and says which CLI did not answer.',
+      'A CLI that printed text IDX could not read, or closed at once without a word, showed a vague error. The failed-start screen now names the cause and shows the CLI\'s last lines, with Retry, Switch to Terminal, Choose another CLI and Copy details.',
+      'One damaged saved window or popped-out view could leave the background service half started, so no windows came back and nothing said why. The damaged item is now skipped and noted quietly under Diagnostics, and everything else starts.',
+      'If the background service does not report ready in time, you now get the Recovery screen with its last output, Retry, Open data folder and Copy details instead of a bare dialog.',
     ],
   },
   {
@@ -994,6 +1014,7 @@ export const CHANGELOG_SECTIONS = [
 export function renderReleaseNotes(e: ChangelogEntry, productName = 'IDX'): string {
   const out: string[] = [`## What's new in ${productName} ${e.version}`, ''];
   for (const h of e.headlines) out.push(`**${h}**`, '');
+  if (e.switches && e.switches.length > 0) out.push(switchLine(e.switches), '');
   for (const s of CHANGELOG_SECTIONS) {
     const lines = e[s.key];
     if (!lines || lines.length === 0) continue;
@@ -1035,6 +1056,11 @@ export function withReleaseNotes(yml: string, notes: string): string {
   return `${out.join('\n')}\n`;
 }
 
+/** IDX-708: the release-notes line naming the Labs switches (same words as `LABS.copy.releaseNote`; this file imports nothing). */
+export function switchLine(names: readonly string[]): string {
+  return `Switch: Settings ▸ Labs ▸ ${names.join(', ')}`;
+}
+
 /** The problems with a changelog list (empty = fine): order, dates, empty entries, ticket numbers in the prose. */
 export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): string[] {
   const bad: string[] = [];
@@ -1052,6 +1078,7 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): 
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
       if (/\b[A-Z][A-Z0-9]+-\d+\b/.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }
+    for (const name of e.switches ?? []) if (name.trim() === '' || name !== name.trim()) bad.push(`${tag}: a switch name is empty or has stray spaces`);
   });
   return bad;
 }

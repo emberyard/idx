@@ -24,6 +24,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-114 (temporary): Pick projects from Yantra.
   'yantra.detect', 'yantra.projects', 'yantra.add',
   'safety.get', 'safety.set', 'safety.import', // IDX-412
+  'labs.get', 'labs.set', 'rollback.losses', // IDX-708
   'power.keepAwake', // IDX-699
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk',
@@ -46,7 +47,7 @@ describe('rpc contract', () => {
     for (const m of PHONE_REMOTE.methods) expect(methods).toHaveProperty([m]);
     for (const e of PHONE_REMOTE.events) expect(events).toHaveProperty([e]);
     const phone = new Set<string>(PHONE_REMOTE.methods);
-    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'safety.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
+    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'safety.set', 'labs.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
       expect(phone.has(m)).toBe(false);
     }
     // IDX-679: Bypass is allowed from a phone (with its confirmation); Don't ask and Auto stay on the Mac, and so does writing safety prefs.

@@ -7,6 +7,7 @@ import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 import { DEFAULT_NAV, type NavState } from './nav';
 import type { ColumnsState } from './columns';
 import type { OutgoingMap } from './outgoing';
+import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
 export interface History { hasMore: boolean; loadingOlder: boolean }
@@ -24,7 +25,7 @@ export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects';
 export type ProjectsTab = 'projects' | 'noProject';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
-export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'rules' | 'context' | 'about' | 'notices';
+export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
@@ -80,6 +81,8 @@ export interface IdxState {
   boot: Load;
   windowProjectIds: string[];
   activeProjectId: string | null;
+  /** ticket 697: the chats and projects this window opened, in order, for Back / Forward (⌘[ / ⌘]). Persisted with the layout. */
+  chatHistory: ChatHistory;
   /** Polish A: closed tabs and popped-out views, newest last (⌘⇧T). Per window, per run; never persisted. */
   closedTabs: ClosedEntry[];
   projects: Record<string, Project>;
@@ -220,6 +223,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     boot: IDLE,
     windowProjectIds: [],
     activeProjectId: null,
+    chatHistory: EMPTY_CHAT_HISTORY,
     closedTabs: [],
     projects: {},
     sessions: {},

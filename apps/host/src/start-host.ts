@@ -12,7 +12,7 @@ import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
-import { clearAck, clearProblem } from './db/recovery-files.js';
+import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
@@ -38,6 +38,7 @@ import { RulesService } from './rules/rules-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
+import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
 import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
@@ -49,10 +50,12 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
+import { LabsService, rollbackLosses } from './labs/labs-service.js';
+import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -69,6 +72,8 @@ import type { SessionStoreFns } from '@idx/adapter-claude';
 export interface StartHostOptions {
   /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
   backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
+  /** IDX-708 (tests): the Labs registry to use instead of `LABS.features`. */
+  labsFeatures?: readonly LabFeature[] | undefined;
   dataDir?: string | undefined;
   port?: number | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
@@ -206,6 +211,19 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let server: RpcServer;
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
+  onRowProblem((p) => {
+    log(`skipped unreadable ${p.table} row ${p.id} (${p.column}): ${p.reason}`);
+    errors.add({ component: 'host.db', kind: 'row', message: `${p.table} ${p.id} (${p.column}): ${p.reason}`, context: { reason: p.table } });
+  });
+  // IDX-550: the host is all-or-degraded, never half. A step after the server is listening that fails is logged, recorded and skipped; 'ready' is always sent after the last one.
+  const phase = <T>(name: string, fn: () => T, fallback: T): T => {
+    try { return fn(); } catch (err) {
+      log(`startup step "${name}" failed; the host carries on without it`, err);
+      errors.add({ component: 'host', kind: 'startup', message: `startup step ${name} failed: ${err instanceof Error ? err.message : String(err)}`, context: { reason: name } });
+      return fallback;
+    }
+  };
   try {
     // IDX-549: apply a requested restore, check the file, and take the backup before a pending migration. Throws DbProblemError
     // when idx.db must not be opened as it is (the desktop shows the Recovery screen); a zero-byte file is never a clean install.
@@ -214,6 +232,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     clearAck(paths.root);
     clearProblem(paths.root);
     recordCleanState(paths.root, migrations.length, now());
+    recordVersionSchema(paths.root, HOST_VERSION, migrations.length);
   } catch (err) {
     releaseLock(paths.lockfile);
     throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
@@ -274,6 +293,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
+  // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
+  const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -352,7 +373,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -363,6 +384,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('db.status', () => backups.status());
   server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
   server.handle('db.setBackupKeep', (p) => ({ keep: backups.setKeep(p.keep) }));
+  // IDX-708: Install previous version lists what restoring a backup would lose (read only).
+  server.handle('rollback.losses', (p) => rollbackLosses(db, p.since));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
@@ -452,33 +475,33 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-624: listens only if the user turned it on (and only on 127.0.0.1 unless home Wi-Fi is on); a busy port shows in Settings.
   void phone.start();
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
-  backups.start();
+  phase('backups', () => { backups.start(); }, undefined);
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
-  budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
+  phase('resource budget', () => { budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs)); }, undefined);
   // IDX-192: the v0.1.17/18 blank-chat leftovers are archived once (with the usual notice); after that only if the person opts in.
   const emptyOnce = settings.firstTime('empty-chats-v1');
   void sessions.archiveEmptyChats(undefined, { once: emptyOnce }).then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
-  sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
-  sessions.startWorkingWatchdog(); // IDX-561
-  snooze.start(); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  phase('chat lifecycle', () => { sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs); }, undefined);
+  phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
+  phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
-  const orphans = sessions.settleOrphans();
+  const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
   const reaped = Promise.all([reapedGroups, reapOrphans(providerIds, { log: (m) => log(m) })]);
   // IDX-157: only the chats on screen start at launch (at most the live cap); every other chat starts on its first send.
-  const onScreen = visibleSessionIds(windows.list(), views.list()).slice(0, lifecycle.maxLive());
+  const onScreen = phase('visible chats', () => visibleSessionIds(windows.list(), views.list()).slice(0, lifecycle.maxLive()), [] as string[]);
   const eagerResume: Promise<void> = options.eagerResume === 0
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
 
   // IDX-422: chats of the projects that reopen and were WORKING when IDX closed carry on, only when the setting (or the project) is on.
-  const reopenedProjects = new Set(windows.list().flatMap((w) => w.projectIds));
+  const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
   void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects)).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
     (err: unknown) => { log('auto-continue after restart failed', err); });

@@ -1,3 +1,4 @@
+import { UNITS } from '@idx/protocol/config';
 import { DB_SAFETY, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import { clearProblem, listBackups, readProblem, restoreBackup, startFresh, writeAck, writeRestoreRequest } from '@idx/host/db-recovery';
 import type { RecoveryResult, RecoveryRun } from '../shared/bridge';
@@ -89,12 +90,36 @@ export class RecoveryController {
     return listBackups(this.d.dataDir).find((b) => b.usable && !this.tried.has(b.name) && (b.schema === null || b.schema <= appSchema));
   }
 
-  private finish(): void {
-    clearProblem(this.d.dataDir);
+  /**
+   * IDX-550: the host did not say it was ready in time. The same screen shows the host's last output and Retry (the startup
+   * loop restarts the host itself when this resolves 'retry', so the controller does not).
+   */
+  askHostSilent(lastOutput: readonly string[], waitedMs: number): Promise<'retry' | 'quit'> {
+    this.hostSilent = true;
+    const detail = `The service gave no ready signal within ${Math.round(waitedMs / UNITS.secondMs)} seconds.${lastOutput.length > 0 ? ` Last output: ${lastOutput.join(' | ')}` : ' It produced no output; see logs/host.log in the data folder.'}`;
+    this.show({ kind: 'host-silent', detail, dataDir: this.d.dataDir, file: `${this.d.dataDir}/idx.db`, bytes: 0, schema: null, appSchema: 0, at: this.d.now(), appVersion: null, backups: [] });
+    return this.decision();
+  }
+
+  private hostSilent = false;
+
+  /** IDX-550: the host came up by itself while the silent-host screen was showing: close it. */
+  dismissHostSilent(): void {
+    if (!this.hostSilent) return;
+    this.hostSilent = false;
     this.report = null;
     this.d.broadcast(null);
     this.settle('retry');
-    this.d.retryHost();
+  }
+
+  private finish(): void {
+    const silent = this.hostSilent;
+    this.hostSilent = false;
+    if (!silent) clearProblem(this.d.dataDir);
+    this.report = null;
+    this.d.broadcast(null);
+    this.settle('retry');
+    if (!silent) this.d.retryHost();
   }
 
   private settle(d: 'retry' | 'quit'): void {

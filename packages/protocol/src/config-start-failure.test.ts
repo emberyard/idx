@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyStartFailure, START_FAILURE } from './config-start-failure.js';
+import { classifyStartFailure, describeStartProblem, START_FAILURE } from './config-start-failure.js';
 
 describe('ticket 531: classifyStartFailure (one table, every fault the fake CLIs inject)', () => {
   const cases: [string, string][] = [
@@ -14,6 +14,9 @@ describe('ticket 531: classifyStartFailure (one table, every fault the fake CLIs
     ['Session ID abc is already in use', 'resume-failed'],
     ['the CLI exited with code 2', 'exited'],
     ['something nobody planned for', 'unknown'],
+    ['Grok did not answer within 15 seconds, so IDX stopped it.', 'hung'],
+    ['Grok printed something IDX could not read: "not found: segfault"', 'garbage'],
+    ['Claude closed right away without printing anything.', 'silent-exit'],
   ];
   for (const [msg, kind] of cases) it(`${kind}: ${msg.slice(0, 40)}`, () => expect(classifyStartFailure(msg)).toBe(kind));
 
@@ -26,5 +29,13 @@ describe('ticket 531: classifyStartFailure (one table, every fault the fake CLIs
   });
   it('the New chat line names both CLIs', () => {
     expect(START_FAILURE.copy.newChatNote('Cursor', 'Claude')).toMatch(/Cursor.*Claude/);
+  });
+  it('IDX-551: the plain sentence leads, the last lines follow, and it classifies back to its own kind', () => {
+    const g = describeStartProblem({ cli: 'Grok', kind: 'garbage', lines: ['Welcome to Grok!!', 'v9 loading...'] });
+    expect(g.split('\n')[0]).toBe('Grok printed something IDX could not read: "Welcome to Grok!!"');
+    expect(g).toMatch(/Last lines from Grok:\n  Welcome to Grok!!\n  v9 loading\.\.\./);
+    expect(classifyStartFailure(g)).toBe('garbage');
+    expect(classifyStartFailure(describeStartProblem({ cli: 'Claude', kind: 'hung', seconds: 15 }))).toBe('hung');
+    expect(describeStartProblem({ cli: 'Claude', kind: 'silent-exit' })).toBe('Claude closed right away without printing anything.');
   });
 });

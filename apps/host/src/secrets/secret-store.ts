@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { parseColumn } from '../util/tolerant.js';
 import { SECRETS } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SecretsStatus } from '@idx/protocol/schemas';
@@ -137,8 +138,8 @@ export class SecretStore {
   reset(): SecretsStatus {
     this.deps.db.transaction(() => {
       for (const r of this.deps.db.prepare('SELECT id, env, config FROM profiles').all() as Array<{ id: string; env: string; config: string }>) {
-        const env = JSON.parse(r.env) as Record<string, unknown>;
-        const config = JSON.parse(r.config) as Record<string, unknown>;
+        const env = parseColumn<Record<string, unknown>>(r.env, {}, { table: 'profiles', id: r.id, column: 'env' }); // IDX-550
+        const config = parseColumn<Record<string, unknown>>(r.config, {}, { table: 'profiles', id: r.id, column: 'config' });
         const kept = Object.fromEntries(Object.entries(env).filter(([, v]) => typeof v === 'string'));
         const keptConfig = Object.fromEntries(Object.entries(config).filter(([, v]) => typeof v === 'string')); // IDX-68 sealed account fields
         if (Object.keys(kept).length !== Object.keys(env).length || Object.keys(keptConfig).length !== Object.keys(config).length) {

@@ -591,4 +591,51 @@ describe('fake grok guards (IDX-513)', () => {
       expect(JSON.stringify(lines)).toContain('No user is available to approve this command in this non-interactive session')
     } finally { proc.kill() }
   })
+  // IDX-551: a CLI that never speaks ACP gets a plain reason and its last lines, not "did not answer initialize within 30000 ms".
+  describe('IDX-551: start faults', () => {
+    const startWith = async (mode: string) => {
+      const t = make({ FAKE_GROK_START: mode })
+      const prev = process.env.IDX_START_NO_OUTPUT_MS
+      process.env.IDX_START_NO_OUTPUT_MS = '1500'
+      const t0 = Date.now()
+      try { await t.d.start(t.opts()) } catch (e) { return { ...t, error: (e as Error).message, ms: Date.now() - t0 } } finally { if (prev === undefined) delete process.env.IDX_START_NO_OUTPUT_MS; else process.env.IDX_START_NO_OUTPUT_MS = prev }
+      throw new Error('the start should have failed')
+    }
+    it('a hung CLI: stopped after the wait with a plain sentence, not the 30 s handshake timeout', async () => {
+      const t = await startWith('hang')
+      expect(t.error).toBe('Grok did not answer within 2 seconds, so IDX stopped it.')
+      expect(t.ms).toBeLessThan(6000)
+      expect(t.failures.at(-1)?.message).toBe(t.error)
+    })
+    it('after a hung start, the same driver starts normally once the fault is gone, and no process is left from the failed one', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'grok-fault-'))
+      const modeFile = join(dir, 'mode'); writeFileSync(modeFile, 'hang')
+      const t = make({ FAKE_GROK_START_FILE: modeFile })
+      const prev = process.env.IDX_START_NO_OUTPUT_MS
+      process.env.IDX_START_NO_OUTPUT_MS = '1500'
+      try { await expect(t.d.start(t.opts())).rejects.toThrow(/did not answer within 2 seconds/) } finally { if (prev === undefined) delete process.env.IDX_START_NO_OUTPUT_MS; else process.env.IDX_START_NO_OUTPUT_MS = prev }
+      const hung = t.log().filter((l) => l.event === 'start_fault')
+      expect(hung).toHaveLength(1)
+      const pid = (t.log().find((l) => l.event === 'spawn') as { pid: number }).pid
+      await new Promise((r) => setTimeout(r, 600))
+      let alive = true; try { process.kill(pid, 0) } catch { alive = false }
+      expect(alive).toBe(false) // the hung CLI was killed, not left running
+      writeFileSync(modeFile, '')
+      await t.d.start(t.opts())
+      expect(t.d.status).toBe('idle')
+    })
+    it('garbage on stdout: names what it printed and shows the last lines', async () => {
+      const t = await startWith('garbage')
+      expect(t.error.split('\n')[0]).toBe('Grok printed something IDX could not read: "Welcome to Grok Build v9.9 (fake)"')
+      expect(t.error).toContain('segmentation fault (core dumped)')
+    })
+    it('garbage then exit 0: the same reason', async () => {
+      const t = await startWith('garbage-exit')
+      expect(t.error).toMatch(/^Grok printed something IDX could not read/)
+    })
+    it('exit 0 with no output: says it closed right away without printing anything', async () => {
+      const t = await startWith('silent')
+      expect(t.error).toBe('Grok closed right away without printing anything.')
+    })
+  })
 })
