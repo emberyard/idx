@@ -5,162 +5,309 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Context layer lab</title>
 <style>
-:root[data-theme="light"]{--bg:#e7ebf0;--surface:#fff;--card:#f3f5f8;--text:#14202b;--muted:#5c6b7c;--line:rgba(20,32,43,.12);--accent:#1d5c8a;--ink:#fff;--warn:#8a5a12;--bad:#8f2d2d;--ok:#1c6b45}
-:root[data-theme="dark"]{--bg:#12161c;--surface:#1b2129;--card:#242b35;--text:#e6ebf2;--muted:#9aabbd;--line:rgba(230,235,242,.12);--accent:#7eb6e2;--ink:#0c1218;--warn:#e0b15a;--bad:#f0a0a0;--ok:#7dcea8}
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --panel2:#eef1f4; --line:#dde2e7; --fg:#1b2127; --muted:#5d6873; --subtle:#8a949e;
+  --ok:#2f8f6b; --okbg:#e3f3ec; --warn:#b7791f; --warnbg:#fbf1df; --crit:#c2412d; --critbg:#fbe7e3;
+  --accent:#2b6cb0; --accentbg:#e4eef9; --track:#e3e7eb; --tick:#1b2127; --est:#6b7c8c;
+  --mac:#e9ecef; --side:#f0f2f4; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04);
+  --pop:0 8px 28px rgba(16,24,32,.16);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#14181c; --panel:#1c2126; --panel2:#232930; --line:#2e353c; --fg:#e4e8ec; --muted:#9aa5af; --subtle:#6f7a84;
+  --ok:#4fb88f; --okbg:#173328; --warn:#e0a84a; --warnbg:#3a2d17; --crit:#ec7a66; --critbg:#3d1f1a;
+  --accent:#6aa7e6; --accentbg:#18293b; --track:#2c333a; --tick:#e4e8ec; --est:#8fa0b0;
+  --mac:#101317; --side:#181c21; --shadow:none; --pop:0 10px 32px rgba(0,0,0,.45);
+}}
+:root[data-theme="dark"]{
+  --bg:#14181c; --panel:#1c2126; --panel2:#232930; --line:#2e353c; --fg:#e4e8ec; --muted:#9aa5af; --subtle:#6f7a84;
+  --ok:#4fb88f; --okbg:#173328; --warn:#e0a84a; --warnbg:#3a2d17; --crit:#ec7a66; --critbg:#3d1f1a;
+  --accent:#6aa7e6; --accentbg:#18293b; --track:#2c333a; --tick:#e4e8ec; --est:#8fa0b0;
+  --mac:#101317; --side:#181c21; --shadow:none; --pop:0 10px 32px rgba(0,0,0,.45);
+}
+:root[data-theme="light"]{
+  --bg:#f4f6f8; --panel:#ffffff; --panel2:#eef1f4; --line:#dde2e7; --fg:#1b2127; --muted:#5d6873; --subtle:#8a949e;
+  --ok:#2f8f6b; --okbg:#e3f3ec; --warn:#b7791f; --warnbg:#fbf1df; --crit:#c2412d; --critbg:#fbe7e3;
+  --accent:#2b6cb0; --accentbg:#e4eef9; --track:#e3e7eb; --tick:#1b2127; --est:#6b7c8c;
+  --mac:#e9ecef; --side:#f0f2f4; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04);
+  --pop:0 8px 28px rgba(16,24,32,.16);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
-.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
-.top h1{font-size:16px;margin:0;font-weight:650}
-.top p{margin:0;color:var(--muted);font-size:13px;flex:1;min-width:200px}
-.seg{display:inline-flex;background:var(--card);border-radius:9px;padding:2px;gap:2px}
-.seg button{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;padding:6px 10px;border-radius:7px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--accent);color:var(--ink)}
-.stage{padding:16px;display:flex;justify-content:center}
-.phone{width:min(390px,100%);background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;min-height:640px;display:flex;flex-direction:column}
-.wide .phone{width:min(880px,100%)}
-.bar{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
-.bar b{font-weight:650}
-.muted{color:var(--muted)}
-.body{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
-.bubble{background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px}
-.row{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
-.row h2{margin:0 0 6px;font-size:13px;font-weight:650}
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-th,td{text-align:left;padding:4px 4px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.pill{display:inline-block;font-size:11px;padding:1px 6px;border-radius:99px;background:var(--card)}
-.pill.warn{color:var(--warn)} .pill.bad{color:var(--bad)} .pill.ok{color:var(--ok)}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-button.act{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer}
-button.act.primary{background:var(--accent);color:var(--ink);border-color:transparent}
-.note{font-size:12px;color:var(--muted)}
-.composer{margin-top:auto;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px;align-items:center}
-.composer .box{flex:1;background:var(--card);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--muted)}
-#sheet{position:sticky;bottom:0}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+nav.rail{position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;gap:4px;min-width:0}
+nav.rail b{font-size:13px;margin:0 8px 10px}
+nav.rail a{color:var(--muted);text-decoration:none;padding:6px 8px;border-radius:6px;font-size:13px}
+nav.rail a:hover{background:var(--panel2);color:var(--fg)}
+.themes{margin-top:auto;display:flex;gap:4px;padding:8px}
+.themes button{flex:1;font:inherit;font-size:12px;padding:5px 4px;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:6px;cursor:pointer}
+.themes button[aria-pressed="true"]{color:var(--fg);border-color:var(--accent)}
+main{padding:28px clamp(12px,3vw,56px) 80px;min-width:0;max-width:100%}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:18px;margin:36px 0 6px}
+p.lead{color:var(--muted);margin:0 0 14px;max-width:820px}
+.pair{display:grid;gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(0,390px);align-items:start}
+.pair .cap{font-size:12px;font-weight:600;color:var(--muted);margin:0 0 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:var(--shadow);min-width:0}
+.vlabel{display:inline-flex;font-size:12px;font-weight:600;color:var(--accent);background:var(--accentbg);padding:2px 8px;border-radius:99px;margin-bottom:8px}
+.why{font-size:12px;color:var(--muted);margin:10px 0 0;border-top:1px dashed var(--line);padding-top:8px}
+.rec{color:var(--ok);font-weight:600}
+/* app chrome */
+.mac{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--mac);min-width:0}
+.titlebar{height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--side);min-width:0}
+.dots{display:flex;gap:5px;flex:none}.dots i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.titlebar .wn{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.appbody{display:flex;min-width:0;align-items:stretch}
+.side{width:168px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:420px;min-width:0}
+.side .hd{padding:10px 10px 4px;font-size:11px;font-weight:650;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.chatrow{display:flex;align-items:center;gap:6px;margin:2px 6px;padding:6px 8px;border-radius:6px;font-size:12px;color:var(--fg);min-width:0}
+.chatrow.on{background:var(--panel);box-shadow:var(--shadow)}
+.chatrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cli{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;font-size:9px;font-weight:700;color:#fff;flex:none}
+.cli.claude{background:#c46a43}.cli.grok{background:#3d4650}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--panel);position:relative}
+.headwrap{position:relative;min-width:0}
+.hdr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);min-width:0}
+.hdr b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--fg);border:1px solid var(--line);background:var(--panel2);max-width:100%}
+.chip.warn{border-color:var(--warn);background:var(--warnbg);color:var(--warn)}
+.ring{--p:72;width:14px;height:14px;border-radius:50%;background:conic-gradient(var(--warn) calc(var(--p)*1%), var(--track) 0);flex:none}
+.transcript{padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.msg{font-size:13px;padding:8px 10px;border-radius:8px;background:var(--panel2);min-width:0;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;max-width:92%;background:var(--accentbg)}
+.quiet{font-size:12px;color:var(--muted);padding:6px 8px;border:1px dashed var(--line);border-radius:8px;background:var(--side);overflow-wrap:anywhere}
+.quiet b{color:var(--fg);font-weight:600}
+.composer{margin-top:auto;border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:8px;align-items:center;min-width:0}
+.box{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--subtle);font-size:13px;padding:8px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{font:inherit;font-size:12px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+/* popover */
+.pop{position:relative;margin:8px 8px 0 auto;width:min(280px,calc(100% - 16px));background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--pop);padding:10px;z-index:3}
+.pop h3{margin:0 0 6px;font-size:12px;font-weight:650}
+.pop table{width:100%}
+table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+th,td{text-align:left;padding:4px 4px 4px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.bar{height:6px;border-radius:99px;background:var(--track);overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:38%;background:var(--warn)}
+/* details panel */
+.details{width:248px;flex:none;border-left:1px solid var(--line);background:var(--side);min-width:0;display:flex;flex-direction:column}
+.details .hd{padding:10px;font-size:12px;font-weight:650;border-bottom:1px solid var(--line);background:var(--panel)}
+.dsec{padding:8px 10px;min-width:0}
+.dsec h4{margin:0 0 6px;font-size:11px;color:var(--muted);font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.file{display:flex;gap:6px;align-items:flex-start;font-size:12px;padding:4px 0;border-bottom:1px solid var(--line);min-width:0}
+.file span{min-width:0;overflow-wrap:anywhere}
+.ico{width:16px;height:16px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;flex:none;font-size:9px;color:var(--muted)}
+/* review sheet */
+.sheet{margin:0 10px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--pop);padding:10px;min-width:0}
+.sheet h3{margin:0 0 4px;font-size:13px}
+.sheet p{margin:0 0 8px;font-size:12.5px;overflow-wrap:anywhere}
+.flag{display:flex;gap:6px;align-items:flex-start;font-size:12px;padding:6px;border-radius:6px;background:var(--critbg);color:var(--fg);margin-bottom:6px;min-width:0}
+.flag b{color:var(--crit)}
+.okrow{font-size:12px;padding:4px 0;color:var(--ok)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.hold{font-size:11px;color:var(--warn);margin-top:6px}
+/* layers */
+.layer{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:6px 8px;align-items:start;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px;min-width:0}
+.layer .nm{font-weight:600;overflow-wrap:anywhere}
+.layer .meta{color:var(--muted);font-size:11px}
+.age{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}
+.conflict{background:var(--critbg);margin:0 -8px;padding:7px 8px;border-radius:6px;border-bottom:0}
+.pill{display:inline-block;font-size:10px;padding:1px 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.pill.bad{color:var(--crit);border-color:transparent;background:var(--critbg)}
+.pill.ok{color:var(--ok);background:var(--okbg);border-color:transparent}
+.phoneframe{max-width:390px}
+.phoneframe .side{display:none}
+.phoneframe .details{display:none}
+.phoneframe .appbody{display:block}
+.phoneframe .phonebar{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--side);border-bottom:1px solid var(--line);font-size:12px;min-width:0}
+.phoneframe .phonebar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wideframe .phonebar{display:none}
+.phonedetail{margin:0 10px 8px;border:1px solid var(--line);border-radius:10px;background:var(--side);overflow:hidden}
+.phonedetail .hd{padding:8px 10px;font-size:12px;font-weight:650;background:var(--panel);border-bottom:1px solid var(--line)}
+body[data-shot] .wrap{display:block}
+body[data-shot] nav.rail,body[data-shot] h1,body[data-shot] .lead,body[data-shot] .why,body[data-shot] .vlabel,body[data-shot] .cap{display:none}
+body[data-shot] main{padding:8px}
+body[data-shot] h2{margin:0 0 8px;font-size:13px}
+body[data-shot] section{display:none}
+body[data-shot="a"] #a,body[data-shot="b"] #b,body[data-shot="c"] #c{display:block}
+body[data-shot="wide"] .phoneframe{display:none}
+body[data-shot="phone"] .wideframe{display:none}
+body[data-shot="phone"] .pair{grid-template-columns:minmax(0,1fr)}
+@media (max-width:820px){
+  .wrap{display:block}
+  nav.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);align-items:center}
+  nav.rail b{width:100%}
+  .themes{margin:0 0 0 auto}
+  main{padding:16px 12px 48px}
+  .pair{grid-template-columns:minmax(0,1fr)}
+  h1{font-size:20px}
+}
 </style>
 </head>
-<body data-theme="light">
-<header class="top">
-  <h1>Context layer</h1>
-  <p>Mock data. Three placements. Nothing here is wired to the app.</p>
-  <div class="seg" role="group" aria-label="Variant">
-    <button type="button" data-variant="a" aria-pressed="true">A Changes</button>
-    <button type="button" data-variant="b" aria-pressed="false">B Review</button>
-    <button type="button" data-variant="c" aria-pressed="false">C Layers</button>
+<body>
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <b>IDX-757 · Context lab</b>
+  <a href="#a">A · Changes</a>
+  <a href="#b">B · Review</a>
+  <a href="#c">C · Layers</a>
+  <div class="themes" role="group" aria-label="Theme">
+    <button type="button" data-t="system">System</button>
+    <button type="button" data-t="light" aria-pressed="true">Light</button>
+    <button type="button" data-t="dark">Dark</button>
   </div>
-  <div class="seg" role="group" aria-label="Theme">
-    <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
-    <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+</nav>
+<main>
+<h1>Context changes, review, intel</h1>
+<p class="lead">Mock data. Each variant is the same chat at wide width and at phone width. Opened from the context chip, Details, or the send gate. Nothing is wired to the app.</p>
+
+<section id="a">
+  <h2>A · Changes</h2>
+  <span class="vlabel">Recommended for the diff</span>
+  <div class="pair">
+    <div class="wideframe">
+      <p class="cap">Wide</p>
+      <div class="mac" id="wide-a"></div>
+    </div>
+    <div class="phoneframe">
+      <p class="cap">Phone · 390</p>
+      <div class="mac" id="phone-a"></div>
+    </div>
   </div>
-  <div class="seg" role="group" aria-label="Width">
-    <button type="button" data-width="phone" aria-pressed="true">Phone</button>
-    <button type="button" data-width="wide" aria-pressed="false">Wide</button>
+  <p class="why"><span class="rec">Popover under the existing chip.</span> Between chats, the same diff sits in Details. No new meter, no transcript banner.</p>
+</section>
+
+<section id="b">
+  <h2>B · Review</h2>
+  <span class="vlabel">Only when the next send would use a summary or a pack</span>
+  <div class="pair">
+    <div class="wideframe"><p class="cap">Wide</p><div class="mac" id="wide-b"></div></div>
+    <div class="phoneframe"><p class="cap">Phone · 390</p><div class="mac" id="phone-b"></div></div>
   </div>
-</header>
-<div class="stage" id="stage">
-  <div class="phone" id="phone"></div>
+  <p class="why">Approve, Edit, or Dismiss. Send stays off until one of those. Claude has already compacted; the note is for you and the next hand-off.</p>
+</section>
+
+<section id="c">
+  <h2>C · Layers</h2>
+  <span class="vlabel">Details, project scope</span>
+  <div class="pair">
+    <div class="wideframe"><p class="cap">Wide</p><div class="mac" id="wide-c"></div></div>
+    <div class="phoneframe"><p class="cap">Phone · 390</p><div class="mac" id="phone-c"></div></div>
+  </div>
+  <p class="why">One list. Newest date, age, and a highlight where two layers disagree. Confluence stays "Not connected".</p>
+</section>
+</main>
 </div>
 <script>
-const phone = document.getElementById('phone');
-const views = {
-  a: () => `
-    <div class="bar"><b>Chat · Claude</b><span class="muted">Context window…</span></div>
-    <div class="body">
-      <div class="bubble">Last reply is in the transcript. The meter was not a new chip; this panel opened from the existing menu.</div>
-      <div class="row">
-        <h2>What fills it · 75.8k of 200k</h2>
-        <table>
-          <tr><th>Kind</th><th>Now</th><th>Since last turn</th></tr>
-          <tr><td>Messages</td><td>41.2k</td><td class="muted">+6.1k</td></tr>
-          <tr><td>Rule and memory files</td><td>8.4k</td><td>CLAUDE.md edited</td></tr>
-          <tr><td>MCP tools</td><td>11.0k</td><td class="muted">same</td></tr>
-          <tr><td>Skills</td><td>3.2k</td><td>one skill added</td></tr>
-        </table>
-        <p class="note">Grok would show only the total. Gemini, Cursor, and Codex say not reported.</p>
-      </div>
-      <div class="row">
-        <h2>Context compacted · 75.8k→13.3k</h2>
-        <p class="note">You ran /compact. Summary stored, not shown in the transcript. Review is variant B.</p>
-        <table>
-          <tr><th>Kept</th><td>Summary, 13.3k tokens (Claude session file)</td></tr>
-          <tr><th>Dropped</th><td>Unknown as a turn list. The summary is the only kept text we have.</td></tr>
-        </table>
-      </div>
-    </div>
-    <div class="composer"><div class="box">Message</div><button class="act primary" type="button">Send</button></div>`,
-  b: () => `
-    <div class="bar"><b>Review before send</b><span class="pill warn">1 conflict</span></div>
-    <div class="body">
-      <div class="row">
-        <h2>Compaction summary</h2>
-        <p>Goal: ship the context layer as docs. Files: docs/design/context-layer/plan.md. PR #551 is merged.</p>
-        <table>
-          <tr><th>Claim</th><th>Check</th></tr>
-          <tr><td>PR #551 is merged</td><td><span class="pill bad">Conflicts</span> Newer note: PR #551 is open</td></tr>
-          <tr><td>plan.md is the deliverable</td><td><span class="pill ok">Matches</span> file is in the repo</td></tr>
-          <tr><td>Codex reports a breakdown</td><td><span class="pill warn">Unknown</span> no capture</td></tr>
-        </table>
-        <p class="note">Claude already applied this summary. Approving saves your edit as a note for you and for the next hand-off. It does not rewrite the CLI.</p>
-        <div class="actions">
-          <button class="act primary" type="button">Approve note</button>
-          <button class="act" type="button">Edit</button>
-          <button class="act" type="button">Dismiss</button>
-        </div>
-      </div>
-      <div class="row">
-        <h2>Hand-off pack</h2>
-        <p class="note">Same flags, then the text goes back to the composer. Nothing is sent until Enter. Claude to Claude still uses Fork chat.</p>
-      </div>
-    </div>
-    <div class="composer" id="sheet"><div class="box">Send stays off until Approve or Dismiss</div></div>`,
-  c: () => `
-    <div class="bar"><b>Details · Layers</b><span class="muted">This project</span></div>
-    <div class="body">
-      <p class="note">Read-only. Newest dated evidence per item. Opened beside What the app knows. No badge on the chat row.</p>
-      <div class="row">
-        <table>
-          <tr><th>Item</th><th>Newest</th><th>Age</th><th></th></tr>
-          <tr><td>IDX-757</td><td>Hand-off note · 1 Nov</td><td>today</td><td><span class="pill ok">one source</span></td></tr>
-          <tr><td>IDX-520</td><td>Git PR #551 · open</td><td>this week</td><td><span class="pill bad">Jira says Done</span></td></tr>
-          <tr><td>CLAUDE.md</td><td>File mtime · 31 Oct</td><td>1 day</td><td><span class="pill warn">stale vs chat</span></td></tr>
-          <tr><td>Confluence</td><td>—</td><td>—</td><td><span class="pill">Not connected</span></td></tr>
-          <tr><td>Sync check</td><td>—</td><td>—</td><td><span class="pill">Not in this build</span></td></tr>
-        </table>
-      </div>
-      <div class="row">
-        <h2>IDX-520 conflict</h2>
-        <table>
-          <tr><th>Layer</th><th>Says</th><th>Date</th></tr>
-          <tr><td>Jira</td><td>Done</td><td>28 Oct</td></tr>
-          <tr><td>Git</td><td>PR #551 open</td><td>31 Oct</td></tr>
-          <tr><td>Memory file</td><td>Unknown until loaded</td><td>—</td></tr>
-        </table>
-        <p class="note">Newest evidence is the open PR. The view does not write to Jira.</p>
-      </div>
-    </div>`
-};
-function render(which){
-  phone.innerHTML = views[which]();
-}
-document.querySelectorAll('[data-variant]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('[data-variant]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
-    render(btn.dataset.variant);
+(function () {
+  var sidebar = ''
+    + '<aside class="side">'
+    + '<div class="hd">Project</div>'
+    + '<div class="chatrow on"><i class="cli claude">C</i><span>Context layer</span></div>'
+    + '<div class="chatrow"><i class="cli grok">G</i><span>Sync check notes</span></div>'
+    + '<div class="chatrow"><span class="pill">Today</span></div>'
+    + '</aside>';
+  var phonebar = '<div class="phonebar"><i class="cli claude">C</i><b>IDX · Context layer</b></div>';
+  function chrome(inner, phone) {
+    return '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+      + '<div class="appbody">' + (phone ? '' : sidebar) + '<div class="col">' + (phone ? phonebar : '') + inner + '</div></div>';
+  }
+  var header = '<div class="headwrap"><header class="hdr"><b>Context layer</b><span class="chip">Claude</span>'
+    + '<span class="chip warn" title="Context window"><span class="ring"></span>72%</span></header>';
+  var msgs = '<div class="transcript"><div class="msg me">Show what changed in context, and let me review a compaction before the next turn.</div>'
+    + '<div class="msg">The meter is unchanged. The new part is the diff under What fills it.</div>'
+    + '<div class="quiet"><b>Context compacted · 75.8k→13.3k tokens</b><br>You ran /compact. Summary kept. Turns dropped: not listed by the CLI.</div></div>';
+  var composer = '<div class="composer"><div class="box">Message</div><button class="btn pri" type="button">Send</button></div>';
+  var pop = '<div class="pop"><h3>What fills it · 75.8k of 200k</h3><div class="bar"><i></i></div>'
+    + '<table><tr><th>Kind</th><th>Now</th><th>Since last turn</th></tr>'
+    + '<tr><td>Messages</td><td>41.2k</td><td>+6.1k</td></tr>'
+    + '<tr><td>Rules</td><td>8.4k</td><td>CLAUDE.md edited</td></tr>'
+    + '<tr><td>MCP</td><td>11.0k</td><td>same</td></tr>'
+    + '<tr><td>Skills</td><td>3.2k</td><td>1 added</td></tr></table>'
+    + '<p class="why" style="margin-top:8px">Gemini, Cursor, Codex: not reported.</p></div>';
+  var files = '<div class="dsec"><h4>Since last turn</h4>'
+    + '<div class="file"><i class="ico">R</i><span>CLAUDE.md edited · memory file</span></div>'
+    + '<div class="file"><i class="ico">S</i><span>Skill added · review</span></div>'
+    + '<div class="file"><i class="ico">M</i><span>Memory line · goal</span></div></div>';
+  function details() {
+    return '<aside class="details"><div class="hd">Details</div>' + files + '</aside>';
+  }
+  function phoneDetails() {
+    return '<div class="phonedetail"><div class="hd">Details · since last turn</div>' + files + '</div>';
+  }
+  var sheet = '<div class="sheet"><h3>Review compaction summary</h3>'
+    + '<p>Goal: ship the context layer as docs. PR #551 is merged.</p>'
+    + '<div class="flag"><span><b>Conflicts.</b> Newer note says PR #551 is still open.</span></div>'
+    + '<div class="okrow">plan.md is in the repo.</div>'
+    + '<div class="acts"><button class="btn pri" type="button">Approve</button><button class="btn" type="button">Edit</button><button class="btn" type="button">Dismiss</button></div>'
+    + '<div class="hold">Send stays off until you pick one. The CLI already applied the summary.</div></div>';
+  var held = '<div class="composer"><div class="box">Waiting on the review</div><button class="btn pri" type="button" disabled>Send</button></div>';
+  var layers = '<div class="dsec"><h4>Layers</h4>'
+    + '<div class="layer"><i class="ico">H</i><div><div class="nm">IDX-757</div><div class="meta">Hand-off note · 1 Nov</div></div><div class="age">today<br><span class="pill ok">1 source</span></div></div>'
+    + '<div class="layer conflict"><i class="ico">G</i><div><div class="nm">IDX-520</div><div class="meta">Git · PR #551 open · 31 Oct</div><div class="meta">Jira says Done · 28 Oct</div></div><div class="age">this week<br><span class="pill bad">conflict</span></div></div>'
+    + '<div class="layer"><i class="ico">F</i><div><div class="nm">CLAUDE.md</div><div class="meta">File · 31 Oct</div></div><div class="age">1 day<br><span class="pill">stale</span></div></div>'
+    + '<div class="layer"><i class="ico">C</i><div><div class="nm">Confluence</div><div class="meta">Not connected</div></div><div class="age">—</div></div>'
+    + '</div>';
+  function mount(id, html) { document.getElementById(id).innerHTML = html; }
+  mount('wide-a', chrome(header + '<div style="position:relative;flex:1;display:flex;flex-direction:column;min-width:0">' + pop + msgs + composer + '</div>', false).replace('</div></div>', '') );
+  // rebuild wide A properly with details sibling
+  document.getElementById('wide-a').innerHTML =
+    '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+    + '<div class="appbody">' + sidebar
+    + '<div class="col">' + header + pop + '</div>' + msgs + composer + '</div>'
+    + details() + '</div>';
+  document.getElementById('phone-a').innerHTML =
+    '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+    + '<div class="appbody"><div class="col">' + phonebar + header + pop + '</div>' + msgs + phoneDetails() + composer + '</div></div>';
+  document.getElementById('wide-b').innerHTML =
+    '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+    + '<div class="appbody">' + sidebar + '<div class="col">' + header + '</div>' + msgs + sheet + held + '</div></div>';
+  document.getElementById('phone-b').innerHTML =
+    '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+    + '<div class="appbody"><div class="col">' + phonebar + header + '</div>' + msgs + sheet + held + '</div></div>';
+  document.getElementById('wide-c').innerHTML =
+    '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+    + '<div class="appbody">' + sidebar + '<div class="col">' + header + '</div>' + msgs + composer + '</div>'
+    + '<aside class="details"><div class="hd">Details · Layers</div>' + layers + '</aside></div>';
+  document.getElementById('phone-c').innerHTML =
+    '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">Context layer</span></div>'
+    + '<div class="appbody"><div class="col">' + phonebar + header + '</div>'
+    + '<div class="phonedetail"><div class="hd">Details · Layers</div>' + layers + '</div>'
+    + msgs + composer + '</div></div>';
+
+  document.querySelectorAll('[data-t]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var t = btn.getAttribute('data-t');
+      if (t === 'system') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', t);
+      document.querySelectorAll('[data-t]').forEach(function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+    });
   });
-});
-document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.body.dataset.theme = btn.dataset.themeBtn;
-    document.querySelectorAll('[data-theme-btn]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
-  });
-});
-document.querySelectorAll('[data-width]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.getElementById('stage').classList.toggle('wide', btn.dataset.width === 'wide');
-    document.querySelectorAll('[data-width]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
-  });
-});
-render('a');
+  var q = new URLSearchParams(location.search);
+  if (q.get('theme') === 'dark' || q.get('theme') === 'light') {
+    document.documentElement.setAttribute('data-theme', q.get('theme'));
+    document.querySelectorAll('[data-t]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-t') === q.get('theme') ? 'true' : 'false');
+    });
+  }
+  if (q.get('v')) document.body.setAttribute('data-shot', q.get('v'));
+  if (q.get('frame')) document.body.setAttribute('data-shot', (document.body.getAttribute('data-shot') || '') );
+  if (q.get('frame') === 'phone' || q.get('frame') === 'wide') {
+    document.body.setAttribute('data-shot', (q.get('v') || 'a'));
+    document.body.classList.add('frame-' + q.get('frame'));
+    document.body.setAttribute('data-frame', q.get('frame'));
+  }
+})();
 </script>
+<style>
+body[data-frame="wide"] .phoneframe{display:none}
+body[data-frame="phone"] .wideframe{display:none}
+body[data-frame="phone"] .pair{grid-template-columns:minmax(0,1fr)}
+</style>
 </body>
 </html>
