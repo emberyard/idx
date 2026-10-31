@@ -6425,6 +6425,48 @@ export const CLI_MARK = {
   headerHideBelow: 420,
 } as const;
 
+/**
+ * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
+ * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
+ * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
+ */
+export const SUBAGENT_BOARD = {
+  /** Most often the lines and times of a running sub-agent redraw; a change of state (running to done or failed) is not held back. */
+  refreshMs: 60_000,
+  /** A burst of messages is read once, this long after the last one (the transcript is not rebuilt on every streamed word). */
+  settleMs: 1500,
+  /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
+  recentMs: 600_000,
+  /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
+  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  /** Rows a chat's tree shows before "and n more" (the board has them all). */
+  treeMaxRows: 6,
+  lastLineMaxChars: 120,
+  copy: {
+    title: 'Sub-agents',
+    open: 'Sub-agents',
+    close: 'Back to items',
+    command: 'Show sub-agents and background jobs',
+    hint: 'Sub-agents and background jobs of the chats open in this window. Read-only; it refreshes about once a minute.',
+    none: 'Nothing is running in the chats open in this window.',
+    noneHint: 'Sub-agents and background jobs show here while they run, and for a while after.',
+    notReported: (cli: string): string => `${cli} does not report sub-agents, so none can be shown.`,
+    notReportedShort: 'not reported',
+    scopeNote: 'Only chats opened in this window are listed.',
+    running: (n: number): string => `${n} running`,
+    treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
+    treeToggle: 'Show sub-agents',
+    treeToggleHide: 'Hide sub-agents',
+    more: (n: number): string => `and ${n} more`,
+    states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
+    kinds: { agent: 'Sub-agent', job: 'Background job' } as const,
+    openChat: 'Open chat',
+    openAgent: 'Open',
+    fresh: (age: string): string => `updated ${age} ago`,
+  },
+} as const;
+
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
   'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
