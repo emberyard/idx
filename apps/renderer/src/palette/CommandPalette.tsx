@@ -259,7 +259,7 @@ export function CommandPalette() {
   }, [client, open, query]);
   const profiles = useIdx((s) => s.profiles);
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
-    // IDX-716: a hit in a chat started elsewhere (not an IDX chat yet): Enter opens Started elsewhere with that chat's preview.
+    // ticket 716: a hit in a chat started elsewhere (not a chat of this app yet): Enter opens Started elsewhere with that chat's preview.
     if (h.outside) {
       const o = h.outside;
       return [{

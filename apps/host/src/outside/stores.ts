@@ -82,7 +82,7 @@ export async function listGemini(h: StoreHomes, cwd: string): Promise<Array<Foun
         if (!st) continue;
         // The id is in the header line; read only the start of the file for the list.
         let head = '';
-        try { head = (await readFile(file, 'utf8')).slice(0, 8192); } catch { continue; }
+        try { head = (await readFile(file, 'utf8')).slice(0, OUTSIDE_CHATS.headBytes); } catch { continue; }
         const m = /"sessionId"\s*:\s*"([^"]+)"/.exec(head);
         if (!m) continue;
         const startTime = /"startTime"\s*:\s*"([^"]+)"/.exec(head);

@@ -190,7 +190,7 @@ export interface Actions {
   openTerminalIn(projectId: string): Promise<void>;
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
   openImport(projectId: string | null, focus?: { cli: OutsideCli; nativeId: string }): void;
-  /** IDX-716: a chat started elsewhere: open the IDX chat that holds it, else adopt it (the next send resumes it), then open it. */
+  /** ticket 716: a chat started elsewhere: open the chat that holds it, else adopt it (the next send resumes it), then open it. */
   openOutsideChat(chat: OutsideChat): Promise<boolean>;
   /**
    * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All

@@ -14,7 +14,7 @@ import { AsyncBoundary, Button, Dialog, EmptyState, SkeletonList } from '../ui';
 const C = OUTSIDE_CHATS.copy;
 
 /**
- * IDX-716 Chats started elsewhere (was ticket 63's Import from terminal…): the chats each CLI saved for this project's folder outside the
+ * ticket 716 Chats started elsewhere (was ticket 63's Import from terminal…): the chats each CLI saved for this project's folder outside the
  * app, newest first: title, CLI, age, size. Preview reads one (read-only), Open here adopts it (the next send resumes it in the same
  * folder), Hide keeps it out of the list (Show again under "N hidden"). Without the Labs switch for this project only Claude Code chats
  * are listed, with one button to turn the switch on here. Opened from any place's menu, the sidebar row, or a ⌘K hit.

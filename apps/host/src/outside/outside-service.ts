@@ -77,7 +77,7 @@ const said = (messages: readonly DriverMessage[]): Array<{ role: 'user' | 'assis
     return text ? [{ role: m.role, text }] : [];
   });
 
-const oneLine = (s: string, max = 200): string => s.replace(/\s+/g, ' ').trim().slice(0, max);
+const oneLine = (s: string, max: number = OUTSIDE_CHATS.firstPromptChars): string => s.replace(/\s+/g, ' ').trim().slice(0, max);
 
 export class OutsideChatsService {
   private readonly lists = new Map<string, ListState>();
@@ -131,7 +131,7 @@ export class OutsideChatsService {
 
   private toChat(projectId: string, e: Entry, hidden: Set<string>): OutsideChat {
     const first = e.summary?.firstPrompt ?? e.firstPrompt;
-    const title = (e.title && e.title !== DEFAULT_SESSION_TITLE ? e.title : undefined) ?? (first ? oneLine(first, 120) : OUTSIDE_CHATS.copy.untitled);
+    const title = (e.title && e.title !== DEFAULT_SESSION_TITLE ? e.title : undefined) ?? (first ? oneLine(first, OUTSIDE_CHATS.titleChars) : OUTSIDE_CHATS.copy.untitled);
     this.titles.set(outsideKey(projectId, e.cli, e.nativeId), title);
     const count = e.summary?.count ?? e.storeCount ?? null;
     return {

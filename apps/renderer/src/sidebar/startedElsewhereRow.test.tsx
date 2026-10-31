@@ -7,7 +7,7 @@ import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
 
-/** IDX-716: the quiet "N started elsewhere" row under the project in front. */
+/** ticket 716: the quiet "N started elsewhere" row under the project in front. */
 const P = '11111111-1111-4111-8111-111111111111';
 const state = { activeProjectId: P, projects: { [P]: makeProject({ id: P, name: 'site' }) } };
 const lab = (projects: string[]) => ({ features: [{ id: OUTSIDE_CHATS.labId, name: 'Chats started elsewhere', what: 'w', writes: 'w', since: '0.1.57', ships: 'limited' as const, limited: { kind: 'projects' as const }, state: 'limited' as const, projects, cap: null }] });

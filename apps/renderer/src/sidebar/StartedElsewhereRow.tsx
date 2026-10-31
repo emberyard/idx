@@ -6,8 +6,8 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
 /**
- * IDX-716: one quiet "N started elsewhere" row under the chats of the project in front (like "N snoozed"), shown only when the Labs
- * switch allows this project and the host found chats for its folder that no IDX chat holds. Click opens the Started elsewhere
+ * ticket 716: one quiet "N started elsewhere" row under the chats of the project in front (like "N snoozed"), shown only when the Labs
+ * switch allows this project and the host found chats for its folder that no chat here holds. Click opens the Started elsewhere
  * dialog. It reads on mount, when the switch moves, after a chat is opened or hidden, and when the window regains focus; the host
  * answers from its cache (OUTSIDE_CHATS.cacheMs), so this never scans on every render.
  */

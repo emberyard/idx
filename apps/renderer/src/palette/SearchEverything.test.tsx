@@ -49,7 +49,7 @@ describe('⌘K message search', () => {
     expect(await within(await screen.findByRole('group', { name: 'Chats' })).findByRole('option', { name: /Launch post/ })).toBeInTheDocument();
   });
 
-  it('IDX-716: a hit in a chat started elsewhere is tagged with its CLI and opens Started elsewhere on that chat', async () => {
+  it('ticket 716: a hit in a chat started elsewhere is tagged with its CLI and opens Started elsewhere on that chat', async () => {
     const client = createFakeHost({ 'session.search': () => [hit({ sessionId: 'outside|p2|cursor|c-1', messageId: 'outside|p2|cursor|c-1|0', cli: 'cursor', outside: { cli: 'cursor', nativeId: 'c-1', title: 'Migration order' } })] });
     const { user, store } = renderWithIdx(<CommandPalette />, { state, client });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'certificate');

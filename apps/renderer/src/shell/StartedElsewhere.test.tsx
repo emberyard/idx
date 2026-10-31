@@ -10,7 +10,7 @@ import { makeSession } from '../test/fixtures';
 import type { OutsideChat, OutsideList } from '../host/rpc';
 import { startLabsFeed, useLabsStore } from '../store/labs';
 
-/** IDX-716 (was ticket 63/113 Import from terminal…): the menu lives on every place; the dialog is mounted once for the window. */
+/** ticket 716 (was ticket 63/113 Import from terminal…): the menu lives on every place; the dialog is mounted once for the window. */
 const ProjectStrip = () => <><Strip /><StartedElsewhere /></>;
 
 const P = '11111111-1111-4111-8111-111111111111';
@@ -38,7 +38,7 @@ const openDialog = async (user: ReturnType<typeof renderWithIdx>['user']) => {
   return screen.getByRole('dialog', { name: OUTSIDE_CHATS.copy.title });
 };
 
-describe('IDX-716: project menu ▸ Chats started elsewhere…', () => {
+describe('ticket 716: project menu ▸ Chats started elsewhere…', () => {
   it('lists every CLI\'s chats (mark, age, size), previews one read-only and opens one here', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('limited', [P])] }, load: 'ready' });
     const client = createFakeHost({
@@ -59,7 +59,7 @@ describe('IDX-716: project menu ▸ Chats started elsewhere…', () => {
     await user.click(within(items[0]!).getByRole('button', { name: 'Preview Retry budget' }));
     expect(await within(items[0]!).findByText('Set the retry budget')).toBeInTheDocument();
     expect(client.calls).toContainEqual({ method: 'outside.preview', params: { projectId: P, cli: 'grok', nativeId: 'g1' } });
-    await user.click(within(items[0]!).getByRole('button', { name: 'Open here Retry budget' }));
+    await user.click(within(items[0]!).getByRole('button', { name: `${OUTSIDE_CHATS.copy.open} Retry budget` }));
     expect(client.calls).toContainEqual({ method: 'outside.open', params: { projectId: P, cli: 'grok', nativeId: 'g1', permissionMode: expect.any(String) } });
     expect(store.getState().activeSessionByProject[P]).toBe('adopted');
     expect(screen.queryByRole('dialog', { name: OUTSIDE_CHATS.copy.title })).toBeNull();

@@ -625,6 +625,11 @@ export const OUTSIDE_CHATS = {
   /** Preview: messages shown, characters per message. */
   previewMessages: 120,
   previewChars: 4000,
+  /** A listed title cut from the first prompt, and the first prompt line itself (characters). */
+  titleChars: 120,
+  firstPromptChars: 200,
+  /** Bytes read from the start of a Gemini session file to find its id for the list. */
+  headBytes: 8192,
   /** Characters of one chat put into the search index (the newest text wins when it is longer). */
   indexChars: 400_000,
   /** Host settings key holding the hidden ids of one project (`<prefix><projectId>` → JSON array of `<cli>:<id>`). */
@@ -637,7 +642,7 @@ export const OUTSIDE_CHATS = {
     rowHint: 'Chats for this folder started outside the app (a terminal, another app). Click to see them.',
     description: (project: string) => `Chats for ${project} that each CLI saved on this Mac, started outside the app. Open one to continue it here.`,
     menuItem: 'Chats started elsewhere…',
-    open: 'Open here',
+    open: `Open in ${PRODUCT_NAME}`,
     opening: 'Opening…',
     preview: 'Preview',
     hide: 'Hide',
