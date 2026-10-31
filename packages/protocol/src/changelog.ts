@@ -46,6 +46,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
       'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
+      'Lessons (Settings > Labs > Lessons, off by default): under an answer, "Save as lesson" keeps a problem and its fix on this Mac. Search them from the command palette (Lessons…); a newer lesson that contradicts an older one marks it disputed, and nothing is ever deleted or added to a chat by itself.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
@@ -55,7 +56,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Lessons'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

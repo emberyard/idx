@@ -46,7 +46,7 @@ export class LessonsService {
     this.gate(p.projectId ?? null);
     const where: string[] = [];
     const args: unknown[] = [];
-    for (const w of (p.query ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 12)) {
+    for (const w of (p.query ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, LESSONS.limits.queryWords)) {
       where.push("(lower(title) LIKE ? ESCAPE '\\' OR lower(symptom) LIKE ? ESCAPE '\\' OR lower(fix) LIKE ? ESCAPE '\\')");
       const like = `%${escapeLike(w)}%`;
       args.push(like, like, like);

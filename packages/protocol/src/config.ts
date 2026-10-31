@@ -10119,7 +10119,7 @@ export function fallbackShellFor(platform: string): string {
 export const LESSONS = {
   labId: 'lessons.ledger',
   statuses: ['active', 'disputed', 'superseded', 'false'] as const,
-  limits: { title: 160, symptom: 4_000, fix: 4_000, evidence: 8, evidenceLabel: 120, evidenceRef: 400, maxRows: 10_000, listDefault: 50, listMax: 200, queryChars: 200, contradicts: 20 },
+  limits: { title: 160, symptom: 4_000, fix: 4_000, evidence: 8, evidenceLabel: 120, evidenceRef: 400, maxRows: 10_000, listDefault: 50, listMax: 200, queryChars: 200, contradicts: 20, queryWords: 12, searchDebounceMs: 120 },
   evidenceKinds: ['message', 'file', 'link', 'commit', 'note'] as const,
   copy: {
     title: 'Lessons',

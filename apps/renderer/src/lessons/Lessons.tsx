@@ -12,7 +12,7 @@ const C = LESSONS.copy;
 const L = LESSONS.limits;
 const field = 'w-full rounded-lg border border-field-border bg-background px-2.5 py-1.5 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-/** IDX-522: mounted once in the app. Both dialogs exist only while Labs ▸ Lessons is on. */
+/** ticket 522: mounted once in the app. Both dialogs exist only while Labs ▸ Lessons is on. */
 export function Lessons() {
   const lab = useLab(LESSONS.labId);
   const list = useLessonsUi((s) => s.list);
@@ -98,7 +98,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
         (r) => { if (live) setRows(r); },
         (err: unknown) => { if (live) { setRows([]); toast({ title: err instanceof Error ? err.message : String(err) }); } },
       );
-    }, 120);
+    }, LESSONS.limits.searchDebounceMs);
     return () => { live = false; clearTimeout(t); };
   }, [client, query, rev]);
   useEffect(() => client.on('lessons.changed', () => setRev((n) => n + 1)), [client]);
