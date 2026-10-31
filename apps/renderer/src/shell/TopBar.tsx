@@ -8,6 +8,7 @@ import { useActions, useIdx } from '../store/context';
 import { focusedProjectId, projectLabel } from '../store/selectors';
 import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
+import { KeepAwakeNote } from './KeepAwakeNote';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { WindowMenuButton } from './WindowControls';
@@ -44,6 +45,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       )}
       <div className="min-w-strip-min flex-1">{strip}</div>
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
+      <KeepAwakeNote compact={compact} />
       <WindowMenuButton />
       <LockToggle />
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}

@@ -24,9 +24,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released)
     version: '0.1.56', date: '2026-10-31',
-    headlines: ['Go back to the chat you were just in: Back and Forward buttons in the chat header, ⌘[ and ⌘], or a two-finger swipe.'],
+    headlines: ['The Mac no longer goes to sleep on its own while a chat is working or a background job runs. The screen can still turn off.', 'Go back to the chat you were just in: Back and Forward buttons in the chat header, ⌘[ and ⌘], or a two-finger swipe.'],
     new: [
+      'Keeps the Mac awake while any chat (Claude, Gemini, Grok, Cursor) is working or a background job runs, and lets go a few seconds after the work ends, when you quit, or if the background service stops. A small "Keeping the Mac awake" note in the top bar says when it is holding and why.',
+      'Settings > General > "Keep the Mac awake while chats work": Always, On power adapter only (the default, so a MacBook on battery is never held up) or Never, with Reset. You can still sleep the Mac yourself: the Apple menu > Sleep and closing a MacBook lid still sleep it.',
       'Back and Forward between chats and projects, per window. Small arrows at the left of the chat header (dimmed when there is nowhere to go), ⌘[ and ⌘], or a two-finger sideways swipe on the chat. Your sidebar order never changes, your typing is not interrupted, and the Browser panel keeps its own Back and Forward when it has focus. The trail is kept when the window reopens.',
     ],
   },

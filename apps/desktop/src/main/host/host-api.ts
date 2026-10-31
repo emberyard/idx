@@ -1,6 +1,7 @@
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
-import { SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
+import type { KeepAwakeWork } from '@idx/protocol/config';
+import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
@@ -159,6 +160,8 @@ export class HostConnection implements HostApi {
   private readonly listeners = new Map<HostEvent, Set<() => void>>();
   private readonly connectedListeners = new Set<() => void>();
   private readonly secretsListeners = new Set<(s: SecretsStatus) => void>();
+  private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
+  private readonly disconnectListeners = new Set<() => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -180,6 +183,14 @@ export class HostConnection implements HostApi {
         try { cb(parsed.data); } catch { /* a listener must not break the others */ }
       }
     }));
+    // IDX-699: the host's keep-awake answer (what work runs, and the choice).
+    this.unsubs.push(client.on('power.keepAwake', (raw) => {
+      const parsed = KeepAwakeWorkSchema.safeParse(raw);
+      if (!parsed.success) return;
+      for (const cb of this.keepAwakeListeners) {
+        try { cb(parsed.data); } catch { /* a listener must not break the others */ }
+      }
+    }));
     client.onClose(() => this.onClientClosed(client));
     for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
     for (const cb of this.connectedListeners) {
@@ -190,6 +201,24 @@ export class HostConnection implements HostApi {
   onConnected(cb: () => void): () => void {
     this.connectedListeners.add(cb);
     return () => { this.connectedListeners.delete(cb); };
+  }
+
+  /** IDX-699: the host's keep-awake answer, on every change and every few seconds while work runs. */
+  onKeepAwake(cb: (w: KeepAwakeWork) => void): () => void {
+    this.keepAwakeListeners.add(cb);
+    return () => { this.keepAwakeListeners.delete(cb); };
+  }
+
+  /** IDX-699: asks the host once (after connecting). */
+  async keepAwakeNow(): Promise<KeepAwakeWork | null> {
+    const parsed = KeepAwakeWorkSchema.safeParse(await this.call('power.keepAwake', {}));
+    return parsed.success ? parsed.data : null;
+  }
+
+  /** IDX-699: the host socket closed without us closing it (the host died or dropped us). */
+  onDisconnected(cb: () => void): () => void {
+    this.disconnectListeners.add(cb);
+    return () => { this.disconnectListeners.delete(cb); };
   }
 
   onSecretsChanged(cb: (s: SecretsStatus) => void): () => void {
@@ -302,6 +331,9 @@ export class HostConnection implements HostApi {
     for (const u of this.unsubs) u();
     this.unsubs = [];
     this.client = null;
+    for (const cb of this.disconnectListeners) {
+      try { cb(); } catch { /* a listener must not break the others */ }
+    }
     // The supervisor handles a dead host (new endpoint → connect()); this covers a dropped socket.
     this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(endpoint); }, this.reconnectDelayMs);
   }

@@ -8304,7 +8304,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,
@@ -8470,3 +8470,39 @@ export const BROWSER_REPORTS = {
     changedCount: (n: number) => `${n} changed on disk`,
   },
 } as const;
+
+/**
+ * IDX-699: keep the Mac awake while work runs. The host decides whether work is running (a chat of any CLI is Working, or a tracked
+ * background job runs) and tells desktop main; main holds ONE Electron `powerSaveBlocker` and drops it when the work ends.
+ * Blocker type, from the `electron.d.ts` of the repo's Electron (44.7.0): `prevent-app-suspension` stops system idle sleep and lets the
+ * display sleep; `prevent-display-sleep` would also keep the screen on and wins over the other, so it is NOT used.
+ * It never stops a manual sleep: Apple menu > Sleep and closing the lid on a MacBook still sleep the Mac (macOS ignores power assertions there).
+ */
+export const KEEP_AWAKE = {
+  /** Settings ▸ General (host setting `keepAwake`): Always / only on the power adapter / Never. */
+  modes: ['always', 'ac', 'never'] as const,
+  defaultMode: 'ac' as 'always' | 'ac' | 'never',
+  blockerType: 'prevent-app-suspension' as const,
+  /** Main lets go this long after the host says all work is idle (a turn goes idle for a moment between steps). */
+  graceMs: 5_000,
+  /** The host re-checks this often, and repeats "still working" at the same pace while work runs. */
+  pollMs: 15_000,
+  /** Main drops the hold when it has heard nothing from the host for this long while holding (a hung or dead host). */
+  leaseMs: 45_000,
+  /** Test hook only: a hold must be released within this long of idle (grace + one tick). */
+  copy: {
+    label: 'Keep the Mac awake while chats work',
+    help: 'While a chat of any CLI is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
+    modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
+    reset: 'Reset',
+    indicatorText: 'Keeping the Mac awake',
+    indicatorTitle: (chats: number, jobs: number): string => {
+      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
+      return `Keeping the Mac awake: ${parts.join(' and ')}. It lets go a few seconds after the work ends. You can still sleep the Mac yourself.`;
+    },
+  },
+} as const;
+export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
+/** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
+export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }

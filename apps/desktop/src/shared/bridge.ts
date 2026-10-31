@@ -369,6 +369,8 @@ export interface IdxBridge {
   };
   onMenuCommand(cb: (command: MenuCommand) => void): Unsubscribe;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): Unsubscribe;
+  /** IDX-699: whether main is keeping the Mac awake (latest value delivered to a new subscriber). */
+  onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): Unsubscribe;
   /** IDX-104: another window asked for a new chat in this window's project (held until the app subscribes). */
   onNewChatIn(cb: (target: { projectId: string }) => void): Unsubscribe;
 }
