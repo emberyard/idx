@@ -28,7 +28,6 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
   {
     version: '0.1.58', date: '2026-10-31',
     headlines: ['Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project.', 'Chat memory record (Settings > Labs): IDX can write down what each chat is about, kept on this Mac, for the projects you pick.'],
