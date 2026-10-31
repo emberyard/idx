@@ -15,6 +15,7 @@ import { ProjectCardsResult } from './project-card.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -32,6 +33,8 @@ export const SessionSearchHit = z.object({
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
   cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']).default('claude'),
+  /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
+  outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
@@ -436,6 +439,14 @@ export const methods = {
   },
   /** IDX-63: open a terminal chat in IDX (its history is read from the transcript; the next send continues it). */
   'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id, permissionMode: PermissionMode.optional() }), result: Session },
+  /** IDX-716: chats each CLI saved for this project's folder, started outside IDX (newest first). `refresh` reads the stores again now. */
+  'outside.list': { params: z.object({ projectId: ProjectId, refresh: z.boolean().optional(), includeHidden: z.boolean().optional() }).strict(), result: OutsideList },
+  /** IDX-716: one of them, read-only (text of the newest messages). */
+  'outside.preview': { params: OutsideRef, result: OutsidePreview },
+  /** IDX-716: adopt it: an IDX chat whose next send resumes the CLI's own conversation in the same folder. A chat IDX already holds is returned. */
+  'outside.open': { params: OutsideRef.extend({ permissionMode: PermissionMode.optional() }), result: Session },
+  /** IDX-716: hide it from the list (or show it again). Nothing is deleted. */
+  'outside.hide': { params: OutsideRef.extend({ hidden: z.boolean() }), result: OutsideChat.nullable() },
   /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
   /** ticket 200: SDK backgroundTasks(): a running foreground task (or all) continues in the background, like Ctrl+B. `moved: false` = it was not running in the foreground. */
   'session.moveToBackground': { params: z.object({ id: Id, toolUseId: z.string().min(1).optional() }), result: z.object({ moved: z.boolean() }) },
