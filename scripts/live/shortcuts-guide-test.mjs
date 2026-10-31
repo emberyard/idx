@@ -44,6 +44,7 @@ try {
   const win = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win.id);
   const host = await hostRpc(DIR);
+  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }); await sleep(600); // IDX-733: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On and hides the turn footer / changes these screens.
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   const proj = await host.call('project.create', { path });
@@ -207,7 +208,8 @@ try {
     await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: vk });
   };
   const sent = await sendHold('!hold build the thing').catch((e) => String(e));
-  await click(c, `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Open')`);
+  // A relaunched window lands on Home now (no 'Open' button on a project card): open the chat directly.
+  await c.eval(`window.__idxTest.actions.openChat(${JSON.stringify(s1.projectId)}, ${JSON.stringify(s1.id)})`);
   await sleep(1500);
   const working = await until('turn running', async () => c.eval(`!!document.querySelector('button[aria-label="Stop"]')`), 10000).catch(() => false);
   check('(Esc) a held turn shows the Stop button', working, working ? undefined : JSON.stringify({ sent, body: (await c.eval(`document.body.innerText.slice(0, 600)`)) }));

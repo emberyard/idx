@@ -32,7 +32,9 @@ const [maj, min, pat] = APP_VERSION.split('.').map(Number);
 // IDX-733: the previous release is the newest v* tag below this build (what the real feed would list), not a guess.
 const vcmp = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 const tags = (() => { try { return execFileSync('git', ['-C', ROOT, 'tag', '--list', 'v*'], { encoding: 'utf8' }).split('\n').map((t) => t.trim().slice(1)).filter((v) => /^\d+\.\d+\.\d+$/.test(v)); } catch { return []; } })();
-const PREV = tags.filter((v) => vcmp(v, APP_VERSION) < 0).sort(vcmp).at(-1) ?? `${maj}.${min}.${pat - 1}`;
+// The confirm that lists what is lost only appears when the previous release cannot open today's data, so the previous release used here is the newest one with a LOWER schema than this build (a release that added no migration has the same schema as its predecessor).
+const NOW_SCHEMA = (readFileSync(join(ROOT, 'apps/host/src/db/migrations.ts'), 'utf8').match(/^  `,$/gm) ?? []).length;
+const PREV = tags.filter((v) => vcmp(v, APP_VERSION) < 0 && (ROLLBACK.knownSchemas[v] ?? NOW_SCHEMA) < NOW_SCHEMA).sort(vcmp).at(-1) ?? `${maj}.${min}.${pat - 1}`;
 // The real table the app ships (no copy here): a missing entry is the product bug this suite guards.
 const PREV_SCHEMA = ROLLBACK.knownSchemas[PREV];
 
