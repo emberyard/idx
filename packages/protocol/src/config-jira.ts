@@ -17,6 +17,9 @@ export const JIRA_LINKS = {
   chatKeyPrefix: 'jira:chat:',
   /** `/rest/api/3/issue/{key}` asks for these fields only (read-only GET). */
   fields: 'summary,description',
+  /** IDX-520 (Sync check): the status only, and the status category that means finished (Jira's own, not a status name). */
+  statusFields: 'status',
+  doneCategory: 'done',
   fetchTimeoutMs: 10_000,
   /** HTTP statuses Jira's answer is sorted by, and how much of a mistyped key is echoed back in an error. */
   http: { ok: 200, redirect: 300, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404 },

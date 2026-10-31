@@ -98,7 +98,7 @@ describe('GeminiAcpDriver (recorded gemini 0.64.0 exchange, IDX-107)', () => {
     expect(statuses.slice(t1).map((s) => s.status)).toEqual(['working', 'done'])
     expect([...messages.values()].flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'usage', inputTokens: 11, outputTokens: 7 }))
 
-    // Approval → needs_you → allow → fs/write_text_file through IDX → done. 0.64 `usage_update` notifications are ignored.
+    // Approval → needs_you → allow → fs/write_text_file through IDX → done. (IDX-238: `usage_update` now feeds the context meter.)
     await driver.send({ text: `WRITE a file cwd=${CWD}` })
     await until(() => perms.length === 1, 'permission')
     expect(perms[0]).toMatchObject({ tool: 'Write', title: 'Writing to hello.txt' })
@@ -159,6 +159,9 @@ describe(`GeminiAcpDriver (recorded gemini ${GEMINI_CLI.verified.max} exchange, 
     expect(text).toContain('ok')
     expect(statuses.slice(before).map((s) => s.status)).toEqual(['working', 'done'])
     expect([...messages.values()].flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'usage', inputTokens: 20846, outputTokens: 1 }))
+    // IDX-238: the capture's `usage_update` { used: 20847, size: 1048576 } is the context meter; `result.usage.thoughtTokens` the reasoning count.
+    expect([...messages.values()].flatMap((m) => m.parts)).toContainEqual({ type: 'context', usedTokens: 20847, maxTokens: 1048576, percentage: (20847 / 1048576) * 100 })
+    expect([...messages.values()].flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'usage', reasoningTokens: 29 }))
     await driver.stop()
     expect(failures).toEqual([])
     expect(r.errors).toEqual([])

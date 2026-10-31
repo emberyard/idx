@@ -26,7 +26,7 @@ describe('never-hide rules (ticket 248)', () => {
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }, { type: 'files_changed', files: [{ path: '/repo/a.ts', add: 1, del: 1 }] }], ts: 5 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs, 'idle', { permissions: { s1: [makePermission({ id: 'perm1', sessionId: 's1' })] } }) });
-    expect(screen.getByRole('button', { name: /^Worked for/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'false');
     expect(insideFold(screen.getByText('All done here.'))).toBe(false);
     expect(document.querySelector('[data-answer]')).not.toBeNull();
     expect(insideFold(screen.getByText(/1 changed file/))).toBe(false);
@@ -35,7 +35,7 @@ describe('never-hide rules (ticket 248)', () => {
   it('a fold you closed stays closed while new steps and a failure stream in; one you opened stays open', async () => {
     const first = [user, asst([use('t1', 'Bash', { command: 'ls' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'a')];
     const { user: u, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(first, 'working') });
-    const row = () => screen.getByRole('button', { name: /^Working for/ });
+    const row = () => screen.getByRole('button', { name: /^Working/ });
     await u.click(row()); await u.click(row()); // open, then close by hand
     expect(row()).toHaveAttribute('aria-expanded', 'false');
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, res('t2', 'Exit code 1\nboom', true)] } })));
@@ -51,7 +51,7 @@ describe('never-hide rules (ticket 248)', () => {
     const msgs = [user, asst([use('t1', 'Bash', { command: 'pnpm test' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'Exit code 1\nx', true), res('t2', 'ok'),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 2 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    const row = screen.getByRole('button', { name: /^Worked for/ });
+    const row = screen.getByRole('button', { name: /^Worked/ });
     expect(row).toHaveTextContent('2 steps · 1 retried');
     expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
   });

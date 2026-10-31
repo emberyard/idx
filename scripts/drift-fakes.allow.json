@@ -23,13 +23,11 @@
     { "id": "gemini|fake-never-sends|session/set_mode#error|", "reason": "The real CLI refuses a mode it does not know (capture: set_mode error); the fake accepts any mode." },
     { "id": "gemini|fake-never-sends|session/update:tool_call|", "reason": "The fake approves a shell command without announcing a tool_call; the real CLI sends tool_call and tool_call_update around every tool." },
     { "id": "gemini|fake-never-sends|session/update:tool_call_update|", "reason": "Same as tool_call." },
-    { "id": "gemini|fake-never-sends|session/update:usage_update|", "reason": "Real 0.64 sends context usage after each turn; the fake does not. Backlog: copy it." },
     { "id": "gemini|fake-never-sends|session/update:user_message_chunk|", "reason": "Sent only while replaying history on session/load; the fake's load replays nothing." },
     { "id": "gemini|field-missing|initialize#result|agentCapabilities.*", "reason": "The fake advertises loadSession and image prompts only; the real CLI also reports audio, embeddedContext and MCP transports. IDX reads loadSession." },
     { "id": "gemini|field-missing|initialize#result|authMethods*", "reason": "The fake lists no auth methods (it needs no login); the real one lists four." },
     { "id": "gemini|field-missing|session/*#result|*.description", "reason": "The fake's model and mode rows carry id and name only." },
     { "id": "gemini|field-extra|session/load#result|sessionId", "reason": "The fake echoes sessionId on session/load; the real result has none (IDX does not read it)." },
-    { "id": "gemini|field-missing|session/prompt#result|usage*", "reason": "The fake reports tokens in _meta.quota only; the real CLI also sends `usage` on the result and usage_update notices. Backlog: copy them." },
     { "id": "gemini|field-missing|session/request_permission|toolCall.*", "reason": "The real edit approval carries diff content and locations; the fake asks for a shell command only." },
     { "id": "gemini|enum-*|session/request_permission|*", "reason": "Real capture: an edit approval (kind edit); the fake: a shell approval (kind execute)." },
 

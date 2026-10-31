@@ -17,7 +17,7 @@ import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './ado
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
-import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
+import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
@@ -255,8 +255,8 @@ export interface Actions {
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
-  /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). */
-  jobTail(sessionId: string, taskId: string): Promise<string[]>;
+  /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). ticket 758: `cpu` is the host's latest sample. */
+  jobTail(sessionId: string, taskId: string): Promise<{ lines: string[]; cpu: { pct: number; quietMs: number } | null }>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).
    * Only ever called by the person's Enter in the message box.
@@ -1345,7 +1345,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 108: one word per kind. A sandbox is discarded to the Archive (deleted only from Settings ▸ Archive).
         title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
         description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good from the Archive page.' : 'Hidden from your lists. The folder is kept.',
-        durationMs: RENDERER.archiveToastMs,
+        durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
@@ -1391,7 +1391,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       toast({
         title: PROJECT_CLOSE.copy.toast(p ? projectLabel(p) : 'project'),
         description: PROJECT_CLOSE.copy.toastDetail,
-        durationMs: PROJECT_CLOSE.undoToastMs,
+        durationMs: tuned('undoToastMs'),
         action: {
           label: 'Undo',
           onClick: () => {
@@ -1556,12 +1556,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
       // ticket 217: an archived chat in a column closes that column (the neighbour takes focus) instead of leaving a blank one.
       if (wasActive && !closeColumnOf(sess.projectId, sessionId)) selectSession(sess.projectId, null);
-      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.archiveToastMs);
+      const timer = setTimeout(() => void commitArchive(sessionId), tuned('archiveToastMs'));
       pendingArchives.set(sessionId, timer);
       toast({
         title: `Archived “${sessionLabel(sess)}”`,
         description: 'Hidden, not deleted. Find it under Archive at the bottom of the sidebar.',
-        durationMs: RENDERER.archiveToastMs,
+        durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
@@ -1870,7 +1870,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     moveToBackground: (sessionId, toolUseId) => client.call('session.moveToBackground', { sessionId, ...(toolUseId ? { toolUseId } : {}) }).then((r) => r.moved, (e: unknown) => { fail("Couldn't move it to the background")(e); return false; }),
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
-    jobTail: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId }).then((r) => (Array.isArray(r?.lines) ? r.lines : []), () => []),
+    jobTail: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId }).then(
+      (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], cpu: r?.cpu && typeof r.cpu.pct === 'number' && typeof r.cpu.quietMs === 'number' ? r.cpu : null }),
+      () => ({ lines: [], cpu: null }),
+    ),
     async runShell(sessionId, command) {
       try {
         await client.call('session.runShell', { sessionId, command });

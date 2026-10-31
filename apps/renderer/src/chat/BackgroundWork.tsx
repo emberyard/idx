@@ -1,8 +1,8 @@
-import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STOP_CONFIRM, STUCK_JOBS, resolveStuckMinutes } from '#config';
-import { Bot, FileText, PanelRight, Square, SquareTerminal, Eye, Layers, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { Bot, Eye, Layers, SquareTerminal, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
-import { formatAge, formatDuration } from '../lib/format';
+import { formatAge, formatDuration, formatDurationWords } from '../lib/format';
 import { create } from 'zustand';
 import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
@@ -22,11 +22,13 @@ const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot
  * ticket 399: the last lines of a running shell job's output, asked of the host every `tailPollMs` while its row is on screen (the host finds
  * and reads the file; nothing is read here). Sub-agents have no output file (their Details view is their output). Empty until there is some.
  */
-function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; changedAt: number | undefined } {
+function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; changedAt: number | undefined; cpu: { pct: number; quietMs: number } | null } {
   const actions = useActions();
   const [lines, setLines] = useState<string[]>([]);
   // ticket 687: when this window last saw the output change (first sight counts), for "Possibly stuck".
   const [changedAt, setChangedAt] = useState<number | undefined>(undefined);
+  // ticket 758: the host's sample from the same read (null until the poll has seen this job's pid).
+  const [cpu, setCpu] = useState<{ pct: number; quietMs: number } | null>(null);
   const seen = useRef<string[] | null>(null);
   const running = task.status === 'running';
   const failed = task.status === 'failed';
@@ -35,8 +37,10 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
     if (!(running || failed) || !shell) return undefined;
     let alive = true;
     const pull = (): void => {
-      void actions.jobTail(sessionId, task.taskId).then((l) => {
+      void actions.jobTail(sessionId, task.taskId).then((r) => {
         if (!alive) return;
+        const l = r.lines;
+        setCpu(r.cpu);
         const same = seen.current !== null && seen.current.length === l.length && seen.current.every((x, i) => x === l[i]);
         if (!same) { seen.current = l; setLines(l); setChangedAt(Date.now()); }
       });
@@ -47,7 +51,7 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
     const t = window.setInterval(pull, BACKGROUND_JOBS.tailPollMs);
     return () => { alive = false; window.clearInterval(t); };
   }, [actions, sessionId, task.taskId, running, failed, shell]);
-  return { lines, changedAt };
+  return { lines, changedAt, cpu };
 }
 
 function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
@@ -58,9 +62,9 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const Icon = jobIcon(task);
   const title = jobTitle(task, messages);
   const file = outputFileOf(task, messages);
-  const { lines: tail, changedAt } = useJobTail(sessionId, task);
+  const { lines: tail, changedAt, cpu } = useJobTail(sessionId, task);
   const capPref = usePrefs((p) => p.stuckJobMinutes);
-  const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref));
+  const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref), cpu);
   // The job's own output when the host can read it; else the SDK's one reported line.
   const shownLines = tail.length > 0 ? tail : task.summary ? [task.summary] : [];
   const progress = parseProgress(shownLines);
@@ -68,22 +72,28 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const stop = useStopConfirm();
   // A detached job without a pid cannot be stopped from here (there is no process to signal).
   const stoppable = !task.detached || task.pid !== undefined;
+  const elapsed = Math.max(0, now - task.startedAt);
+  // ticket 756: every Stop asks. Past confirmAfterMin the question is mandatory (there is no other way to stop).
+  const longJob = elapsed >= BACKGROUND_WORK.confirmAfterMin * UNITS.minuteMs;
+  const stateWord = task.taskType.includes('monitor') ? BACKGROUND_WORK.waiting : BACKGROUND_WORK.running;
   const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}`;
+  const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   return (
-    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span data-bg-name className="min-w-0 truncate text-foreground/90" title={hover}>{title}</span>
-          {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(Math.max(0, now - task.startedAt)))}</span> : null}
+          <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
+          {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
           <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
-            {formatDuration(Math.max(0, now - task.startedAt))}
+            {formatDuration(elapsed)}
             {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
             {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
           </span>
         </span>
-        {/* ticket 399: the last lines of the job's own output (quiet, static), else its last reported line; nothing when it has none (ticket 632). */}
-        {shownLines.map((l, i) => <span key={i} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={l}>{l}</span>)}
+        {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
+        {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
         {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
         {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-warning-foreground">{stuck.reason}</span> : null}
         {percent !== null ? (
@@ -91,14 +101,15 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
           </div>
         ) : null}
-        {stop.asking ? <StopConfirm question={agent ? STOP_CONFIRM.agent : STOP_CONFIRM.job} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        {/* ticket 632: a sub-agent's output is its Details view (the same one its card in the thread opens). */}
-        {agent && task.toolUseId ? <IconButton label={`${BACKGROUND_WORK.openAgent}: ${title}`} size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}><PanelRight /></IconButton> : null}
-        {file ? <IconButton label={`${BACKGROUND_WORK.openOutput}: ${title}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton> : null}
-        {stuck && stoppable && !stop.asking ? <Button size="xs" variant="ghost-muted" data-bg-stuck-stop aria-label={`${BACKGROUND_WORK.stop} ${title}`} onClick={stop.ask}>{STUCK_JOBS.copy.stop}</Button> : null}
-        {stoppable ? <IconButton ref={stop.trigger} label={`${BACKGROUND_WORK.stop} ${title}`} size="xs" variant="ghost-muted" aria-expanded={stop.asking} onClick={stop.ask}><Square /></IconButton> : null}
+        {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDurationWords(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+        <div className="flex min-w-0 items-center justify-between gap-3 pt-0.5">
+          <div className="flex min-w-0 items-center gap-1">
+            {/* ticket 632: a sub-agent's output is its Details view (the same one its card in the thread opens). */}
+            {agent && task.toolUseId ? <Button size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
+            {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
+          </div>
+          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
+        </div>
       </div>
     </li>
   );
@@ -117,14 +128,15 @@ export const useDismissedJobs = create<{ ids: string[]; dismiss(id: string): voi
   }),
 }));
 
-/** ticket 644: a job that failed, in the chat that started it: the failed mark, its name, when it ended, its last lines (or its error), output and Dismiss. */
+/** ticket 644: a job that failed, in the chat that started it: the failed mark, its name, when it ended, its last line (or its error), output and Dismiss. */
 function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
   const editor = useEditor();
   const dismiss = useDismissedJobs((s) => s.dismiss);
   const title = jobTitle(task, messages);
   const file = outputFileOf(task, messages);
   const { lines: tail } = useJobTail(sessionId, task);
-  const shownLines = tail.length > 0 ? tail : [task.error, task.summary].filter((l): l is string => !!l && l.trim() !== '').slice(0, BACKGROUND_JOBS.tailLines);
+  const fallback = [task.error, task.summary].filter((l): l is string => !!l && l.trim() !== '');
+  const lastLine = tail.length > 0 ? tail[tail.length - 1] : fallback[0];
   return (
     <li data-bg-job={task.taskId} data-bg-failed="" className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <XCircle aria-hidden className="mt-0.5 size-icon shrink-0 text-attn-error-foreground" />
@@ -134,10 +146,10 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
           <span data-bg-name className="min-w-0 truncate text-foreground/90" title={BACKGROUND_WORK.commandHover(task.description)}>{title}</span>
           {task.endedAt !== undefined ? <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.failedAgo(formatAge(Math.max(0, now - task.endedAt)))}</span> : null}
         </span>
-        {shownLines.map((l, i) => <span key={i} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={l}>{l}</span>)}
+        {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {file ? <IconButton label={`${BACKGROUND_WORK.openOutput}: ${title}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton> : null}
+        {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
         <IconButton label={`${BACKGROUND_WORK.dismiss}: ${title}`} size="xs" variant="ghost-muted" data-bg-dismiss onClick={() => dismiss(task.taskId)}><X /></IconButton>
       </div>
     </li>
@@ -168,22 +180,27 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
     io.observe(el);
     return () => { io.disconnect(); setFootInView(sessionId, null); };
   }, [sessionId, shownNow]);
+  const [open, setOpen] = useState(false);
   if (jobs.length === 0 && failed.length === 0) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
+  const agents = jobs.filter((t) => t.taskType === 'local_agent').length;
+  const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
+  const summary = BACKGROUND_WORK.summary(jobs.length - agents, agents, jobs.length > 0 ? formatDurationWords(oldest) : null, failed.length);
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
-      <h3 data-bg-header className="flex items-center gap-2 px-2 pt-1.5 font-medium text-muted-foreground">
+      <button type="button" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left font-medium text-muted-foreground">
         {/* ticket 630: one slow spinner per chat, in its header; lists are static. */}
         <Layers aria-hidden className="size-icon-sm shrink-0" />
-        <span>{BACKGROUND_WORK.title}</span>
-        {jobs.length > 0 ? <span className="font-normal tabular-nums">{BACKGROUND_WORK.count(jobs.length)}</span> : null}
-        {failed.length > 0 ? <span data-bg-failed-count className="font-normal tabular-nums text-attn-error-foreground">{BACKGROUND_WORK.failedCount(failed.length)}</span> : null}
-      </h3>
-      <ul>
-        {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
-        {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
-      </ul>
-      {jobs.length > shown.length ? <p className="px-2 pb-1.5 text-muted-foreground">{BACKGROUND_WORK.more(jobs.length - shown.length)}</p> : null}
+        <span data-bg-summary className="min-w-0 truncate font-normal">{summary}</span>
+        {failed.length > 0 ? <span data-bg-failed-count className="shrink-0 font-normal tabular-nums text-attn-error-foreground">{BACKGROUND_WORK.failedCount(failed.length)}</span> : null}
+      </button>
+      {open ? (
+        <ul>
+          {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
+          {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
+        </ul>
+      ) : null}
+      {open && jobs.length > shown.length ? <p className="px-2 pb-1.5 text-muted-foreground">{BACKGROUND_WORK.more(jobs.length - shown.length)}</p> : null}
     </section>
   );
 }

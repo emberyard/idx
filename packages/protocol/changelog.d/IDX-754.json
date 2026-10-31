@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Plan usage is one number per account. The bar in the sidebar is where it stays; the message box no longer repeats it, and the approaching line uses that same number only when the limit is first crossed in that chat. A reading older than 10 minutes says \"as of\" the time it was taken."
+  ]
+}

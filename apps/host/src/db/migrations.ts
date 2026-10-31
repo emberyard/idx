@@ -762,4 +762,60 @@ export const migrations: readonly string[] = [
   CREATE INDEX orch_children_main ON orch_children(main_id, created_at);
   CREATE INDEX orch_children_session ON orch_children(session_id);
   `,
+  // v43 (IDX-539): frecency (Labs ▸ Frecency, ships Off). One row per thing opened (kind: project / chat / file / url; key: its id, path or
+  // page address without query). `score` was true at `last_ts` and halves every FRECENCY.halfLifeDays; `hits` is the plain count. No foreign
+  // keys (a row outlives the chat it names; a missing one is skipped when read). Additive: one new table, an older build ignores it.
+  // Renumbered from v42 so it stays after orch_children.
+  `
+  CREATE TABLE frecency (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    score REAL NOT NULL,
+    hits INTEGER NOT NULL,
+    first_ts INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    PRIMARY KEY (kind, key)
+  ) WITHOUT ROWID;
+  CREATE INDEX frecency_kind_last ON frecency(kind, last_ts);
+  `,
+  // v44 (IDX-516): comments left on pages of the Browser panel (Labs > Annotate). Additive: one new table, no foreign keys (a comment outlives its project's row until the project is removed by the host).
+  // Renumbered from v43 so it stays after frecency.
+  `
+  CREATE TABLE page_annotations (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    page_key TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('ask','comment','change')),
+    note TEXT NOT NULL,
+    target TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open','resolved')),
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX page_annotations_page ON page_annotations(project_id, page_key, created_at);
+  `,
+  // v45 (IDX-566): background jobs that survive a restart (Labs `jobs.survive-restart`). One row per detached job IDX watches: its process id, command,
+  // folder, start, owning chat, the process start time read from ps (to tell the same process from a reused pid) and, once finished, how and the last
+  // output. Additive: one new table, no foreign keys (a row outlives its chat until pruned). An older build ignores it. Number claimed in parallel work: renumber on merge.
+  `
+  CREATE TABLE background_jobs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    pid INTEGER NOT NULL,
+    command TEXT NOT NULL,
+    cwd TEXT,
+    log_path TEXT,
+    started_at INTEGER NOT NULL,
+    proc_started_at INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('running','ended','stopped')),
+    ended_at INTEGER,
+    end_reason TEXT,
+    last_output TEXT
+  ) WITHOUT ROWID;
+  CREATE INDEX background_jobs_status ON background_jobs(status, started_at);
+  CREATE INDEX background_jobs_session ON background_jobs(session_id);
+  `,
 ];

@@ -35,7 +35,7 @@ import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
-import type { HostDeps } from '../context.js';
+import { logDebug, type HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
@@ -68,6 +68,7 @@ import { transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
+import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
@@ -355,6 +356,7 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
 
 export class SessionService {
   private readonly store: SessionStore;
+  private readonly jobLedger: JobLedger;
   private readonly recapReader: ChatRecapReader;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
@@ -435,6 +437,7 @@ export class SessionService {
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.jobLedger = new JobLedger(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
     this.resultReader = new ChatResultReader(deps.db);
     this.labeler = new ChatLabeler({
@@ -499,6 +502,8 @@ export class SessionService {
       changed: () => { deps.workChanged?.(); },
       isLive: (id) => this.isLive(id),
       history: deps.jobHistory,
+      ledger: this.jobLedger,
+      survive: (sessionId) => deps.labs?.allows(BACKGROUND_JOBS.survive.labId, { projectId: this.store.getSession(sessionId)?.projectId ?? null }) ?? false,
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -1406,7 +1411,7 @@ export class SessionService {
   }
 
   /** IDX-399: the last lines of a running background job's output (the host finds and reads the file; see BackgroundJobs.tail). */
-  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
     this.get(id);
     return this.jobs.tail(id, taskId);
   }
@@ -3493,7 +3498,7 @@ export class SessionService {
         return true;
       }
       this.showSynced(id, rows, { count, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
-      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3565,7 +3570,7 @@ export class SessionService {
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = geminiRecordsToMessages(fresh, id, now);
       this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
-      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3659,7 +3664,7 @@ export class SessionService {
       const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
       this.showSynced(id, fresh, { count: turns.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
       for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
-      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {

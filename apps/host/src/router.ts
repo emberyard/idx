@@ -1,5 +1,6 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
+import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
@@ -26,19 +27,28 @@ import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { TimeLedger } from './time/time-ledger.js';
+import { UsageTimelineService } from './usage/usage-timeline.js';
+import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
+import type { HealthService } from './health/health-service.js';
+import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
+import type { ContextIntelService } from './sync/context-intel-service.js';
+import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { AnnotationService } from './annotations/annotation-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { LessonsService } from './lessons/lessons-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
+import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -53,6 +63,7 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  layered?: LayeredDefaultsService | undefined;
   /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
   intel?: IntelService | undefined;
   secrets: SecretStore;
@@ -72,6 +83,8 @@ export interface HostServices {
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
+  /** ticket 540 (optional so older test wiring keeps compiling; startHost always passes it). */
+  usageTimeline?: UsageTimelineService | undefined;
   /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
   presence?: MacPresence | undefined;
   /** IDX-742: the same presence report, for "Answer for me when away". */
@@ -80,6 +93,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-516: comments on Browser pages. */
+  annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
   orchestration?: OrchestrationService | undefined;
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). */
@@ -88,13 +103,24 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
+  syncCheck?: SyncCheckService | undefined;
+  /** Ticket 757 slice 3 (optional so older test wiring keeps compiling; startHost always passes it). */
+  contextIntel?: ContextIntelService | undefined;
   foundFolders?: FoundFoldersService | undefined;
+  /** IDX-236: background agents (Labs ▸ Background agents). */
+  bgAgents?: BgAgentsService | undefined;
+  /** IDX-539: frecency (Labs ▸ Frecency). */
+  frecency?: FrecencyService | undefined;
   /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
   compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
+  /** Ticket 521: Log health and a chat's timeline (read-only). */
+  health?: HealthService | undefined;
+  chatTimeline?: ((sessionId: string) => ChatTimeline) | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
   outside?: OutsideChatsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -126,6 +152,9 @@ export function registerCoreHandlers(
       dbBytes,
     };
   });
+  // Ticket 521: Labs ▸ Health panel and chat timeline. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
+  server.handle('health.summary', (p) => { if (!s.health) throw new RpcError(RpcErrorCode.Conflict, 'Log health is not available'); return s.health.summary(p.window); });
+  server.handle('session.timeline', (p) => { if (!s.chatTimeline) throw new RpcError(RpcErrorCode.Conflict, 'The chat timeline is not available'); return s.chatTimeline(p.id); });
   server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
   // IDX-412: the safety prefs. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
@@ -152,6 +181,10 @@ export function registerCoreHandlers(
   server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
+  server.handle('context.layers', (p) => {
+    if (!s.contextIntel) throw new RpcError(RpcErrorCode.Conflict, 'Context layers is not available');
+    return s.contextIntel.list(p);
+  });
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   // IDX-729: Orchestration. Without the service (old test wiring) the RPC is a Conflict; the service itself checks the Labs switch.
@@ -168,13 +201,26 @@ export function registerCoreHandlers(
   server.handle('lesson.setStatus', (p) => lessons().setStatus(p));
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
+  // IDX-516: comments on Browser pages (Labs > Annotate).
+  const annotations = (): AnnotationService => { if (!s.annotations) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is not available'); return s.annotations; };
+  server.handle('annotate.list', (p) => annotations().list(p.projectId, p.pageKey));
+  server.handle('annotate.add', (p) => annotations().add(p));
+  server.handle('annotate.resolve', (p) => annotations().resolve(p.id, p.resolved));
+  server.handle('annotate.remove', (p) => { annotations().remove(p.id); return ok; });
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
+  server.handle('usage.costBar', (p) => s.usage?.costBar(p.sessionId) ?? { chatUsd: null, dayUsd: null, chatTurns: 0, dayTurns: 0, chatUnpriced: 0, dayUnpriced: 0, chatTokens: null, dayTokens: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
-  server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
+  // ticket 540: a registry event (panel, page, menu, shortcut) is counted only while Labs > Usage timeline is on; other ids (frecency) are as before.
+  server.handle('usage.event', (p) => {
+    if (UsageTimelineService.isRegistered(p.featureId) && !s.labs?.allows(USAGE_TIMELINE.labId)) return ok;
+    s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId });
+    return ok;
+  });
+  server.handle('usage.timeline', (p) => s.usageTimeline?.timeline(p.from, p.to) ?? { on: false, from: p.from, to: p.to, now: Date.now(), recording: false, since: null, coverage: [], heat: [], hours: [], days: [], projects: [], clis: [], surfaces: [], hurdles: [], wins: { count: 0, examples: [] } });
   server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
@@ -310,6 +356,7 @@ export function registerCoreHandlers(
 
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
+  server.handle('syncCheck.run', (p) => s.syncCheck?.check(p) ?? { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } });
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
   const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };
@@ -321,6 +368,10 @@ export function registerCoreHandlers(
   server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
+  // IDX-539: frecency. Without the service (old test wiring) records are dropped and the list is empty.
+  server.handle('frecency.record', (p) => { s.frecency?.record(p.kind, p.key, p.projectId); return ok; });
+  server.handle('frecency.scores', (p) => s.frecency?.scores(p.kind, p.limit) ?? { scores: [], total: 0 });
+  server.handle('frecency.forget', () => ({ removed: s.frecency?.forget() ?? 0 }));
   // IDX-726 / IDX-627: Jira and PR beside the chat (Labs). Without the service (old test wiring) nothing shows and nothing is saved.
   const links = (): LinksService => { if (!s.links) throw new RpcError(RpcErrorCode.Conflict, 'Jira and PR links are not available'); return s.links; };
   server.handle('jira.status', () => s.links?.status() ?? { enabled: false, configured: false, site: null, email: null, tokenHint: null });
@@ -330,6 +381,10 @@ export function registerCoreHandlers(
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
+  // IDX-236: Background agents (Labs). Off answers an empty list and runs nothing.
+  const noBg = { enabled: false, state: 'off' as const, agents: [], dropped: 0, claudePath: null, readAt: null };
+  server.handle('bgAgents.list', () => s.bgAgents?.list() ?? noBg);
+  server.handle('bgAgents.stop', (p) => s.bgAgents?.stop(p.id) ?? noBg);
   server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
   server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
   server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
@@ -496,6 +551,11 @@ export function registerCoreHandlers(
     if (!s.rules) throw new Error('Working rules are not available');
     return s.rules.state(p.projectId);
   });
+  // IDX-509: layered defaults (project > user > remote > built-in).
+  const layered = (): LayeredDefaultsService => { if (!s.layered) throw new Error('Layered defaults are not available'); return s.layered; };
+  server.handle('defaults.get', (p) => layered().state(p.projectId));
+  server.handle('defaults.set', (p) => layered().set(p.projectId, p.id, p.text));
+  server.handle('defaults.texts', (p) => layered().texts(p.projectId));
   server.handle('rules.forChat', (p) => {
     if (!s.rules) throw new Error('Working rules are not available');
     const session = s.sessions.get(p.sessionId);

@@ -3,22 +3,28 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
+import type { UsageTimeline } from '@idx/protocol/usage-timeline';
+export type { UsageTimeline };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { BgAgentsResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
-export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
+export type { BgAgent, BgAgentsResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
-import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
-export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
-import type { Lesson, LessonAddParams, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Lesson, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
+import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
+export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
+import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
+export type { ChatTimeline, HealthNotice, HealthSummary };
+import type { Annotation, Lesson, LessonAddParams, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Annotation, Lesson, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
+import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
@@ -37,7 +43,7 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -146,6 +152,10 @@ export interface RpcMap {
   'settings.get': { params: Empty; result: HostSettings };
   /** ticket 547: the working rules as resolved for all projects, or for one project. */
   'rules.get': { params: { projectId?: string }; result: WorkingRulesState };
+  /** ticket 509: layered defaults per scope, set or reset one item, and the resolved texts for consumers. */
+  'defaults.get': { params: { projectId?: string }; result: LayeredDefaultsState };
+  'defaults.set': { params: { projectId?: string; id: string; text: string | null }; result: LayeredDefaultsState };
+  'defaults.texts': { params: { projectId?: string }; result: Record<string, string> };
   /** ticket 547: what a chat got (or will get) and by which channel. */
   'rules.forChat': { params: { sessionId: string }; result: ChatRules };
   /** ticket 487: preview, write and take back the context pointer files. */
@@ -228,6 +238,8 @@ export interface RpcMap {
   'context.pack': { params: { chatId: string }; result: ForkPack };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
   'context.forks': { params: { chatId: string }; result: ForkLinks };
+  /** Ticket 757 slice 3: Details ▸ Layers for the open project. */
+  'context.layers': { params: { projectId: string; chatId?: string }; result: ContextLayers };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 716: chats each CLI saved for this folder outside the app (cached by the host; `refresh` reads the stores again). */
@@ -242,6 +254,9 @@ export interface RpcMap {
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
   'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
+  /** Ticket 521: warnings and errors in the last hour or day, grouped by message. */
+  'health.summary': { params: { window: 'hour' | 'day' }; result: HealthSummary };
+  'session.timeline': { params: { id: string }; result: ChatTimeline };
   /** ticket 549: backups of idx.db (Settings > Data). */
   'db.status': { params: Empty; result: DbBackupStatus };
   'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
@@ -265,7 +280,12 @@ export interface RpcMap {
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'syncCheck.run': { params: { projectId?: string; refresh?: boolean }; result: SyncCheckResult };
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  /** ticket 539: frecency (Labs ▸ Frecency): note an open, read the decayed scores of one kind, forget everything. */
+  'frecency.record': { params: { kind: 'project' | 'chat' | 'file' | 'url'; key: string; projectId?: string }; result: { ok: true } };
+  'frecency.scores': { params: { kind: 'project' | 'chat' | 'file' | 'url'; limit?: number }; result: { scores: Array<{ key: string; score: number }>; total: number } };
+  'frecency.forget': { params: Empty; result: { removed: number } };
   'compare.list': { params: { projectId?: string }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };
   'compare.get': { params: { id: string }; result: CompareRun };
@@ -280,6 +300,8 @@ export interface RpcMap {
   'jira.tag': { params: { sessionId: string; key: string }; result: ChatTicket };
   'jira.chat': { params: { sessionId: string }; result: ChatTicket | null };
   'pr.status': { params: { sessionId: string }; result: PrInfo | null };
+  'bgAgents.list': { params: Record<string, never>; result: BgAgentsResult };
+  'bgAgents.stop': { params: { id: string }; result: BgAgentsResult };
   'found.list': { params: { kick?: boolean }; result: FoundListResult };
   'found.scan': { params: Record<string, never>; result: FoundListResult };
   'found.ignore': { params: { path: string; scope?: 'folder' | 'parent' }; result: FoundListResult };
@@ -295,6 +317,8 @@ export interface RpcMap {
   'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
+  /** ticket 626: this chat and today from the ledger. A null dollar is not reported. */
+  'usage.costBar': { params: { sessionId: string }; result: UsageCostBar };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
@@ -306,6 +330,7 @@ export interface RpcMap {
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
+  'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
   'time.export': { params: { format: 'json' | 'csv' }; result: { path: string; rows: number } };
@@ -314,7 +339,7 @@ export interface RpcMap {
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   /** ticket 399: the last lines of a running background job's output (the host finds and reads the file). */
-  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } };
+  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
@@ -388,6 +413,11 @@ export interface RpcMap {
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
+  /** ticket 516: comments on Browser pages (Labs Annotate), kept per page address by the host. */
+  'annotate.list': { params: { projectId: string; pageKey?: string }; result: Annotation[] };
+  'annotate.add': { params: { projectId: string; url: string; title: string; kind: AnnotationKind; note: string; target: AnnotationTarget }; result: Annotation };
+  'annotate.resolve': { params: { id: string; resolved: boolean }; result: Annotation };
+  'annotate.remove': { params: { id: string }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */
@@ -480,6 +510,8 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  /** Ticket 521: a warning kept repeating. */
+  'health.notice': HealthNotice;
   /** ticket 729 */
   'orchestration.changed': { mainId: string };
   'lessons.changed': { lesson: Lesson };

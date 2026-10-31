@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, SHORTCUTS, keysFor, menuBarLabel, shortcutAccelerator, type ShortcutId } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, SHORTCUTS, keysFor, menuBarLabel, shortcutAccelerator, type ShortcutId } from '@idx/protocol/config';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate, updateMenuItem } from './app-menu';
 
@@ -28,6 +28,18 @@ describe('buildAppMenuTemplate', () => {
     run('CmdOrCtrl+A');
     expect(deps.selectAll).toHaveBeenCalledOnce();
     expect(items.find((i) => i.label === 'Select All')?.accelerator).toBe('CmdOrCtrl+A');
+  });
+  it('View ▸ Right Panel lists one shortcut per tab and the panel Pop out, and the top of View stays one submenu (ticket 530)', () => {
+    const { sent, items, run, deps } = setup();
+    const view = buildAppMenuTemplate(deps).find((m) => m.label === 'View');
+    const sub = (view?.submenu as MenuItemConstructorOptions[]).find((i) => i.label === PANEL_MENU.viewMenu);
+    const rows = sub?.submenu as MenuItemConstructorOptions[];
+    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Diff', 'Terminal', 'Details', 'Pop Out Panel']);
+    for (const accel of ['Ctrl+Cmd+1', 'Ctrl+Cmd+2', 'Ctrl+Cmd+3', 'Ctrl+Cmd+4', 'Ctrl+Cmd+5']) run(accel);
+    (rows.find((i) => i.label === 'Pop Out Panel')?.click as () => void)();
+    expect(sent).toEqual(['panel-files', 'panel-browser', 'panel-diff', 'panel-terminal', 'panel-details', 'panel-pop-out']);
+    expect(items.filter((i) => i.label === 'Pop Out Panel')).toHaveLength(1);
+    expect(items.filter((i) => i.label === menuBarLabel('Pop out to new window'))).toHaveLength(1);
   });
   it('⌘J toggles the right panel from the View menu, so it works while the Browser view has focus', () => {
     const { sent, items, run } = setup();

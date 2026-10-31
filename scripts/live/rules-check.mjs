@@ -137,6 +137,26 @@ try {
   await host.call('settings.set', { workingRulesEnabled: true, workingRules: {}, workingRulesByProject: {} });
   check('reset: emptying both layers returns the built-in pack', (await host.call('rules.get', {})).pack === pack);
 
+  // ---------- 3b. ticket 509: layered defaults over the host RPC (Labs switch Off, then On; project > user > built-in) ----------
+  const HEAD = 'template:handoff.heading';
+  let refused = false;
+  await host.call('defaults.set', { id: HEAD, text: 'X' }).catch(() => { refused = true; });
+  check('509 switch off: a template cannot be changed and the texts are built-in', refused && (await host.call('defaults.texts', {}))[HEAD] === (await host.call('defaults.get', {})).items.find((i) => i.id === HEAD).defaultText);
+  await host.call('labs.set', { id: 'defaults.layered', state: 'on' });
+  await host.call('defaults.set', { id: HEAD, text: 'USER HEADING' });
+  await host.call('defaults.set', { projectId: project.id, id: HEAD, text: 'PROJECT HEADING' });
+  const dp = (await host.call('defaults.get', { projectId: project.id })).items.find((i) => i.id === HEAD);
+  const du = (await host.call('defaults.get', {})).items.find((i) => i.id === HEAD);
+  check('509 project > user > built-in, each with its source', dp.source === 'project' && dp.text === 'PROJECT HEADING' && dp.inheritedText === 'USER HEADING' && du.source === 'user', { dp: dp.source, du: du.source });
+  check('509 defaults.texts hands the project text to the hand-off', (await host.call('defaults.texts', { projectId: project.id }))[HEAD] === 'PROJECT HEADING');
+  await host.call('defaults.set', { id: 'instruction:pack.header', text: 'MY HEADER (rules follow):' });
+  check('509 the pack header layer reaches the composed pack', (await host.call('rules.get', {})).pack.startsWith('MY HEADER (rules follow):'));
+  await host.call('defaults.set', { projectId: project.id, id: HEAD, text: null });
+  await host.call('defaults.set', { id: HEAD, text: null });
+  await host.call('defaults.set', { id: 'instruction:pack.header', text: null });
+  await host.call('labs.set', { id: 'defaults.layered', state: 'off' });
+  check('509 reset: back to the built-in text and pack', (await host.call('rules.get', {})).pack === pack && (await host.call('defaults.get', {})).items.every((i) => i.source === 'built-in'));
+
   // ---------- 4. the screens: Settings > Working rules and the chat disclosure (1440, light and dark) ----------
   await host.call('settings.set', { workingRulesEnabled: true, workingRules: { 'verify-before-done': { on: true } }, workingRulesByProject: {} });
   const shot = async (name) => { const r = await M.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.data, 'base64')); };
@@ -153,7 +173,7 @@ try {
   const chipNow = await until('measured chip', () => M.eval(`(() => { const e = document.querySelector('[data-testid=chat-measured]'); return e ? { text: e.innerText.trim(), title: e.title } : null; })()`), 15000).catch(() => null);
   check('662 header chip "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, 2 steps, .* over 2 turns\./.test(chipNow.title) && /Last turn: \d+s, 1 step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
   const workRows = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim())`);
-  check('662 each finished turn says its time and steps ("Worked for Ns · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked for \d+s · 1 step/.test(t)), workRows);
+  check('755 each finished turn names its steps, not a second duration ("Worked · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked · 1 step/.test(t) && !/\d+s/.test(t)), workRows);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }
   // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
   await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);

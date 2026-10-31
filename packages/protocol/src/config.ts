@@ -922,6 +922,8 @@ export const PHONE_REMOTE = {
     'session.result', 'session.results', 'session.diff',
     // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
+    // IDX-746 P5: read-only. Project cards (branch, unsaved counts) for the Projects tab; message-text search and whether its index is ready for Search.
+    'project.cards', 'session.search', 'search.status',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -1630,7 +1632,24 @@ export const PANEL_MENU = {
   maximize: 'Maximize panel',
   restore: 'Restore panel',
   close: 'Close panel',
+  /**
+   * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
+   * the panel (the menu after the tabs). The same action is also this submenu row, so the menu bar can reach it; it is not a
+   * second button, and not a second row inside the panel.
+   */
+  viewMenu: 'Right Panel',
+  popOutMenu: 'Pop out panel',
+  popOutCommand: 'panel-pop-out',
+  nothingToPopOut: 'Nothing to pop out in this panel',
+  tabs: [
+    { tab: 'files', shortcut: 'panel.files' },
+    { tab: 'browser', shortcut: 'panel.browser' },
+    { tab: 'diff', shortcut: 'panel.diff' },
+    { tab: 'terminal', shortcut: 'panel.terminal' },
+    { tab: 'details', shortcut: 'panel.details' },
+  ] as const,
 } as const;
+export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
 
 /**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
@@ -2186,8 +2205,10 @@ export const TURN_ACTUALS = {
     tokensOut: (t: string, n: number) => `${t} ${n === 1 ? 'token' : 'tokens'} out`,
     cost: (usd: string) => `≈ $${usd} CLI estimate`,
     use: `The user already sees these figures in ${PRODUCT_NAME}. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.`,
-    /** The header chip: "Worked 1h 2m" (the chat's total on IDX's clock). */
+    /** The header chip when the chat is idle: "Worked 1h 2m" (the chat's total on IDX's clock). */
     chip: (time: string) => `Worked ${time}`,
+    /** IDX-755: the same clock while a turn is open. One phrase, the header only. */
+    workingFor: (time: string) => `Working for ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
     titleLast: (figures: string) => `Last turn: ${figures}.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same turns.`,
@@ -2467,11 +2488,11 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
- * IDX-656 (Rahul, 27 Oct): a project tab carries the same risk shape as the sidebar's Bypass badge (the shield with "!", ShieldAlert)
- * when that project starts chats in a mode that runs tools unasked and the app default does not. A mode marker, not attention: muted
- * ink (never the Needs-you amber or the danger red), no count, no motion; the words are its hover text and accessible name.
+ * ticket 755: Bypass is the composer chip only. Project tabs do not repeat it (the hint remains for any non-Bypass mark a caller still builds).
  */
 export const TAB_MODE_MARK = {
+  /** Modes named on the composer chip and nowhere else (the row badge and the project tab). */
+  composerOnly: ['bypass'] as readonly PermissionModeId[],
   hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
 } as const;
 
@@ -3077,7 +3098,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
-  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'Bypass or Auto when a chat runs in a mode other than its project\u2019s.', default: true },
+  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A mode other than the project\u2019s, on the row. Bypass stays on the composer chip.', default: true },
 ] as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
@@ -3126,9 +3147,11 @@ export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
     thisProject: 'This project',
-    otherProjects: 'Open projects',
+    otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
     projects: 'Open projects',
+    /** The count after the section name. Waiting chats in that list add the one "N needs you" phrase. */
+    sectionCount: (open: number, waiting: number): string => (waiting > 0 ? `${open} open · ${NEEDS_YOU.count(waiting)}` : `${open}`),
     archived: GLOSSARY.archive,
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
@@ -3343,6 +3366,30 @@ export const BACKGROUND_WORK = {
   openAgent: 'Open in Details',
   /** IDX-398: the state word of a detached job that ended (its exit code is not known). */
   ended: 'Ended',
+  /** IDX-756: Stop always asks. A job that has run at least this long cannot skip the question. */
+  confirmAfterMin: 10,
+  /** Joiner for a short name: script, the folder that tells the jobs apart, then the key arguments. */
+  nameJoin: ' · ',
+  running: 'Running',
+  waiting: 'Waiting',
+  finished: 'Finished',
+  stopped: 'Stopped',
+  /** The log control, with its words on the button (never a bare icon). */
+  viewLog: 'View log',
+  /** Stop, with the ellipsis that means a question follows. */
+  stopAsk: 'Stop…',
+  /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
+  summary: (jobs: number, agents: number, oldest: string | null, failed: number): string => {
+    const parts: string[] = [];
+    if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
+    if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
+    let line = parts.length > 0 ? `${parts.join(' · ')} running` : '';
+    if (oldest) line += `${line ? ' · ' : ''}oldest ${oldest}`;
+    if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background job failed' : `${failed} background jobs failed`}`;
+    return line;
+  },
+  /** Names the job and how long it has run. Stop is the destructive button; Cancel is focused. */
+  confirmJob: (name: string, ran: string): string => `Stop ${name}? It has been running ${ran}. Its output so far is kept.`,
   /** IDX-399: the job's raw command, shown on hover over its name (the name is the plain one). */
   commandHover: (command: string): string => `Command: ${command}`,
   /** IDX-398: hover note on a job IDX found in the command itself (the agent does not track it). */
@@ -3369,15 +3416,22 @@ export const BACKGROUND_WORK = {
 export const STUCK_JOBS = {
   /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
   capMinutes: 30,
+  /**
+   * IDX-758: minutes the job's own process (or its process group, when it leads one) must also sit at or under `cpuQuietPct`
+   * before silence counts as "Possibly stuck". The Settings minutes replace this the same way they replace `capMinutes`.
+   */
+  cpuQuietMin: 30,
+  /** Processor use at or under this percent counts as idle ("~0"). A job above it is still working and stays quiet. */
+  cpuQuietPct: 1,
   limits: { min: 1, max: 1440 },
   copy: {
     label: (age: string): string => `Possibly stuck \u00b7 ${age}`,
-    reasonIdle: (age: string): string => `No new output for ${age}.`,
+    reasonIdle: (age: string): string => `No new output for ${age}, and it is using almost no processor time.`,
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
     settingLabel: 'Flag silent background jobs after (minutes)',
-    settingHelp: 'A background job with no new output for this long is marked "Possibly stuck". Nothing is stopped for you.',
+    settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -3402,6 +3456,14 @@ export const BACKGROUND_JOBS = {
   pollMs: 3000,
   /** A detached job whose pid was not printed: a process started this close to the call (ms) with the same command is taken as it. */
   matchWindowMs: 15_000,
+  /** File endings that name a script. A job is named from the script, not from `python3` or `node`. */
+  scriptExtensions: ['py', 'pyw', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'sh', 'bash', 'rb', 'pl'] as readonly string[],
+  /** Path segments that never tell two jobs apart (`month-pool` is a shared bucket; `anuj` is not). */
+  plainNameSkipDirs: ['users', 'home', 'tmp', 'var', 'usr', 'bin', 'local', 'scripts', 'src', 'lib', 'work', 'opt', 'private', 'library', 'applications', 'node_modules', 'dist', 'projects', 'folders', 'volumes', 'system'] as readonly string[],
+  /** A hyphenated segment at least this long is a shared folder, not a name (`month-pool`). */
+  plainNameBucketMin: 8,
+  /** A path segment longer than this is a generated folder, not a name. */
+  plainNameSegmentMax: 24,
   /** The task type of a detached job (the SDK's own types are local_bash, monitor, local_agent…). */
   taskType: 'detached_shell',
   /** Message id prefix of a detached job's row (not `task:`: the CLI exiting does not end a job it detached). */
@@ -3421,6 +3483,28 @@ export const BACKGROUND_JOBS = {
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
     stoppedByYou: 'Stopped by you',
+  },
+  /**
+   * IDX-566: background work that outlives an app restart (Labs `jobs.survive-restart`, ships Off). With the switch On, every detached job IDX
+   * starts to watch is recorded in its own table (pid, command, folder, start, owning chat, how to recognise the process). On the next host
+   * start a recorded job whose process is still the same process is watched again; one that is gone, or whose pid now belongs to another
+   * program, is marked finished with its last output. IDX never kills a job because of a restart.
+   */
+  survive: {
+    labId: 'jobs.survive-restart',
+    /** The process-start time read from `ps` is only this exact (ps `etime` has whole seconds, and the clock moves between two reads). */
+    startToleranceMs: 5000,
+    /** Lines of output kept on a finished job's row (the last ones). */
+    lastOutputLines: 5,
+    /** Finished rows are kept this long, then pruned (running rows never are). */
+    keepFinishedDays: 30,
+    copy: {
+      /** Added to the quiet "ended" row when the job was found gone after a restart. */
+      goneAfterRestart: 'It ended while IDX was closed.',
+      /** Added when the pid now belongs to a different program (pid reuse): the job is gone, the other program is left alone. */
+      pidReused: 'It ended while IDX was closed (its process number now belongs to another program, which IDX left alone).',
+      lastOutput: (lines: readonly string[]): string => `Last output: ${lines.join(' / ')}`,
+    },
   },
 } as const;
 
@@ -4624,6 +4708,40 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
  * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
  */
+/**
+ * IDX-238: Gemini over ACP, depth. Labs ▸ "Gemini runs commands through IDX" (`chats.gemini-terminal`, ships Off) makes IDX tell the CLI
+ * it can run commands (`clientCapabilities.terminal`); the CLI then asks IDX to start, read, wait for, kill and release them
+ * (`terminal/*`). A command still running when the turn ends is a background shell and shows in the Background work list.
+ * Shapes follow the ACP schema (`terminal/create|output|wait_for_exit|kill|release`); the 0.65.0 capture holds no terminal exchange yet.
+ */
+export const GEMINI_TERMINAL = {
+  labId: 'chats.gemini-terminal',
+  /** Commands one chat may hold at once (running or finished and not released); more are refused. */
+  maxPerChat: 8,
+  /** Output kept per command when the CLI names no limit, and the most it may ask for (bytes). The oldest output is dropped first. */
+  defaultOutputBytes: 1_048_576,
+  maxOutputBytes: 8_388_608,
+  /** Grace between SIGTERM and SIGKILL when a command is killed or released while it runs (ms). */
+  killGraceMs: 2000,
+  /** Updates the CLI sends with no prompt running (a late reply, a finished background command): the reply they started ends after this much silence (ms). */
+  afterTurnQuietMs: 1500,
+  /** Task type of a background command in the Background work list (the SDK's own name for a shell). */
+  taskType: 'local_bash',
+  /** Characters of the command's last output line kept on its finished row. */
+  summaryChars: 200,
+  /** Shell used when the CLI sends one string (no args) that needs it. */
+  shell: '/bin/sh',
+  /** Message id prefixes: a command's task row, the context reading. */
+  messagePrefix: 'gemini-term:',
+  contextMessageId: 'gemini-context',
+  copy: {
+    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Labs.',
+    tooMany: (n: number) => `Too many commands at once for one chat (limit ${n}).`,
+    notAbsolute: (p: string) => `Not an absolute folder: ${p}`,
+    unknown: (id: string) => `No such terminal: ${id}`,
+  },
+} as const;
+
 export const GEMINI_CLI = {
   /** Built-in sub-agents of Gemini CLI 0.64 (bundle read, not run): a tool title naming one of them gives the Agent chip its name. */
   subagentNames: ['codebase_investigator', 'cli_help', 'generalist'] as readonly string[],
@@ -5423,6 +5541,171 @@ export function formatPageContext(i: PageContextInput): string {
   return out.join('\n');
 }
 
+/** IDX-516: the Labs id of Annotate (shared by the LABS row and the ANNOTATE table). */
+export const ANNOTATE_LAB_ID = 'browser.annotate';
+/**
+ * IDX-516: "Annotate" in the Browser panel. A mode where hovering a page highlights the element under the pointer and a click or a drag
+ * picks an element or an area; the pick is then sent to the chat as Markdown (address, selector, trimmed HTML, key computed styles,
+ * selected text) plus a cropped screenshot, or saved as a comment on that page. Comments are kept per page address (host table
+ * `page_annotations`) and can be marked resolved. Plain text + one image, so every CLI can read it. Labs ▸ Annotate (`browser.annotate`).
+ */
+export const ANNOTATE = {
+  labId: ANNOTATE_LAB_ID,
+  /** The isolated world the page script lives in (blankWorldId is 524). */
+  worldId: 516,
+  /** What the note is: a question for the agent, a remark kept on the page, or a change the agent should make. */
+  kinds: ['ask', 'comment', 'change'] as const,
+  limits: {
+    /** Characters kept per field of a pick (longer is cut with an ellipsis). */
+    htmlChars: 1_200,
+    textChars: 400,
+    selectionChars: 1_000,
+    selectorChars: 300,
+    noteChars: 2_000,
+    styleValueChars: 120,
+    /** Most comments kept per page address; the host refuses more. */
+    perPage: 200,
+    /** The smallest drag that counts as a drag, not a click (CSS px). */
+    minDragPx: 6,
+    /** Margin added around the pick in the screenshot (CSS px) and the longest side of it. */
+    cropPadPx: 12,
+    cropMaxPx: 2_400,
+    /** How often the panel asks the page whether something was picked while the mode is on. */
+    pollMs: 150,
+  },
+  /** Computed styles listed in the text (a short, useful set; never the whole computed style). */
+  styleProps: ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border', 'border-radius', 'opacity', 'z-index'] as const,
+  /** Attributes dropped from the HTML sent (they can hold secrets or are noise). */
+  dropAttrs: ['value', 'nonce', 'integrity', 'srcset', 'style'] as const,
+  /** Drawn by the page overlay (a page has no access to IDX tokens, so these are the only literal colours, kept here). */
+  overlay: { outline: '2px solid #3b82f6', fill: 'rgba(59,130,246,0.14)', labelBg: '#1e3a8a', labelFg: '#ffffff', zIndex: 2147483647 },
+  copy: {
+    action: 'Annotate',
+    actionOn: 'Stop annotating',
+    help: 'Point at an element or drag over an area of the page, then ask about it, comment on it or request a change',
+    shortcutLabel: 'Annotate the page',
+    hint: 'Click an element or drag over an area. Esc stops.',
+    picked: (what: string) => `Selected ${what}`,
+    area: 'an area',
+    kindLabels: { ask: 'Ask', comment: 'Comment', change: 'Request change' } as Readonly<Record<'ask' | 'comment' | 'change', string>>,
+    kindHelp: {
+      ask: 'Sends a question about this to the chat',
+      comment: 'Saves a note on this page. Nothing is sent',
+      change: 'Sends a change request about this to the chat',
+    } as Readonly<Record<'ask' | 'comment' | 'change', string>>,
+    notePlaceholder: { ask: 'What do you want to know?', comment: 'Your note', change: 'What should change?' } as Readonly<Record<'ask' | 'comment' | 'change', string>>,
+    send: 'Send to chat',
+    save: 'Save comment',
+    cancel: 'Cancel',
+    sent: 'Added to your message',
+    saved: 'Comment saved',
+    sentFailed: "Couldn't add it to your message",
+    shotFailed: "Couldn't capture that part of the page, so the message has no screenshot",
+    saveFailed: "Couldn't save the comment",
+    pickFailed: "Couldn't read that part of the page",
+    listTitle: 'Comments on this page',
+    listEmpty: 'No comments on this page yet. Annotate it to add one.',
+    listOpen: (n: number) => `${n} open`,
+    listResolved: (n: number) => `${n} resolved`,
+    resolve: 'Mark resolved',
+    reopen: 'Reopen',
+    remove: 'Delete comment',
+    sendAgain: 'Send to chat',
+    showResolved: 'Show resolved',
+    hideResolved: 'Hide resolved',
+    close: 'Close the list',
+    openList: 'Comments on this page',
+    countBadge: (n: number) => `${n} open comment${n === 1 ? '' : 's'}`,
+  },
+  /** The text block (Markdown). */
+  text: {
+    heading: (kind: 'ask' | 'comment' | 'change') => ({ ask: 'Question about the page', comment: 'Comment on the page', change: 'Change requested on the page' })[kind],
+    note: 'Note',
+    url: 'Address',
+    title: 'Title',
+    target: 'Target',
+    selector: 'Selector',
+    html: 'HTML',
+    text: 'Text',
+    styles: 'Computed styles',
+    selection: 'Selected text',
+    area: 'Area (CSS px, from the page top-left)',
+    viewport: 'Viewport',
+    screenshot: 'A cropped screenshot of the target is attached.',
+    cut: '…',
+    areaKind: 'area',
+  },
+} as const;
+export type AnnotationKind = (typeof ANNOTATE.kinds)[number];
+
+/** What a pick reads from the page (shared by the page script, the host table and the formatter). */
+export interface AnnotationTarget {
+  kind: 'element' | 'area';
+  /** A CSS selector that finds the element again ('' for an area). */
+  selector: string;
+  tag: string;
+  /** The element's outer HTML, trimmed (attributes in `ANNOTATE.dropAttrs` removed, children cut). */
+  html: string;
+  /** Visible text of the element. */
+  text: string;
+  /** Text selected on the page when it was picked. */
+  selection: string;
+  /** Key computed styles (`ANNOTATE.styleProps`), only those that have a value. */
+  styles: Record<string, string>;
+  /** The box in CSS px, relative to the page's top-left (scroll included). */
+  rect: { x: number; y: number; w: number; h: number };
+  viewport: { w: number; h: number };
+}
+
+export interface AnnotationTextInput {
+  kind: AnnotationKind;
+  note: string;
+  url: string;
+  title: string;
+  target: AnnotationTarget;
+  hasScreenshot: boolean;
+}
+
+function annCut(v: string, max: number): string {
+  const t = v.replace(/\r\n?/g, '\n');
+  return t.length > max ? `${t.slice(0, max)}${ANNOTATE.text.cut}` : t;
+}
+
+/** The page address a comment belongs to: scheme + host + path + query, no fragment, no trailing slash on a path (so `/a`, `/a/` and `/a#x` are one page). '' for an address that is not http(s) or file. */
+export function annotationPageKey(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:' && u.protocol !== 'file:') return '';
+    const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname;
+    return `${u.protocol}//${u.host}${path}${u.search}`;
+  } catch { return ''; }
+}
+
+/** The pick as one Markdown block any CLI can read. Pure; the screenshot travels as an attachment. */
+export function formatAnnotation(i: AnnotationTextInput): string {
+  const T = ANNOTATE.text;
+  const L = ANNOTATE.limits;
+  const t = i.target;
+  const out: string[] = [`**${T.heading(i.kind)}**`, ''];
+  const note = i.note.trim();
+  if (note) out.push(`${T.note}: ${annCut(note, L.noteChars)}`, '');
+  out.push(`- ${T.url}: ${i.url}`);
+  if (i.title.trim()) out.push(`- ${T.title}: ${annCut(i.title.trim(), L.textChars).replace(/\n/g, ' ')}`);
+  out.push(`- ${T.target}: ${t.kind === 'area' ? T.areaKind : `<${t.tag}>`}`);
+  if (t.selector) out.push(`- ${T.selector}: \`${annCut(t.selector, L.selectorChars).replace(/`/g, "'")}\``);
+  out.push(`- ${T.area}: x ${Math.round(t.rect.x)}, y ${Math.round(t.rect.y)}, ${Math.round(t.rect.w)} x ${Math.round(t.rect.h)}`);
+  out.push(`- ${T.viewport}: ${Math.round(t.viewport.w)} x ${Math.round(t.viewport.h)}`);
+  const text = t.text.trim();
+  if (text) out.push(`- ${T.text}: ${annCut(text, L.textChars).replace(/\s+/g, ' ')}`);
+  const sel = t.selection.trim();
+  if (sel) out.push(`- ${T.selection}: ${annCut(sel, L.selectionChars).replace(/\n/g, ' ')}`);
+  const styles = Object.entries(t.styles).filter(([k, v]) => (ANNOTATE.styleProps as readonly string[]).includes(k) && v);
+  if (styles.length > 0) out.push(`- ${T.styles}: ${styles.map(([k, v]) => `${k}: ${annCut(v, L.styleValueChars).replace(/\s+/g, ' ')}`).join('; ')}`);
+  if (t.html.trim()) out.push('', `${T.html}:`, '```html', annCut(t.html.trim(), L.htmlChars).replace(/```/g, "'''"), '```');
+  if (i.hasScreenshot) out.push('', T.screenshot);
+  return out.join('\n');
+}
+
 export const BROWSER_LOAD = {
   /** Wait this long after a page finishes loading before judging it empty (late-rendering apps get a moment). */
   blankCheckDelayMs: 1_200,
@@ -5566,6 +5849,12 @@ export const SHORTCUTS = [
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
   { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
+  { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
+  { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Diff', scope: 'app', menu: 'view', menuLabel: 'Diff', command: 'panel-diff' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-details' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
@@ -5696,6 +5985,8 @@ export const SHORTCUTS = [
   { id: 'browser.hardReload', keys: ['mod+shift+r'], label: 'Hard reload (skip the cache)', scope: 'browser' },
   { id: 'browser.devtools', keys: ['mod+alt+i'], label: 'Developer tools', scope: 'browser' },
   { id: 'browser.device', keys: ['mod+shift+m'], label: 'Device toolbar', scope: 'browser' },
+  // IDX-516: Annotate mode (Labs ▸ Annotate).
+  { id: 'browser.annotate', keys: ['mod+alt+a'], label: 'Annotate the page', scope: 'browser' },
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
@@ -5747,6 +6038,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
+  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
   'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
@@ -5760,7 +6052,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
-  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true), 'browser.allTabs': G('browser'), 'browser.annotate': G('browser'),
   'link.open': G('chat'), 'link.otherWay': G('chat'), 'terminal.find': G('terminal', true),
   'details.open': G('chat'), 'details.next': G('files'), 'details.prev': G('files'), 'details.closeItem': G('files'), 'details.dismiss': G('files'),
   'details.back': G('files'), 'details.forward': G('files'), 'details.follow': G('files'),
@@ -7260,6 +7552,14 @@ export const SUBAGENT_BOARD = {
     scopeNote: 'Only chats opened in this window are listed.',
     running: (n: number): string => `${n} running`,
     treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
+    /** The fold under a chat. Shell work is a background job; an agent task is a sub-agent. */
+    treeSummary: (agents: number, jobs: number, running: number): string => {
+      const parts: string[] = [];
+      if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
+      if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
+      const head = parts.join(' · ');
+      return running > 0 ? `${head} · ${running === 1 ? '1 running' : `${running} running`}` : head;
+    },
     treeToggle: 'Show sub-agents',
     treeToggleHide: 'Hide sub-agents',
     more: (n: number): string => `and ${n} more`,
@@ -8282,6 +8582,51 @@ export const USAGE_PAGE = {
 export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
 
 /**
+ * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health
+ * panel (Settings > Diagnostics > Log health, Labs `diagnostics.health`) groups warnings and errors by message; a warning that keeps
+ * repeating raises one notice; Details > Timeline lists one chat's events. Files stay where `OBSERVABILITY.log` puts them.
+ */
+export const HEALTH = {
+  labId: 'diagnostics.health',
+  /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
+  dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
+  /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
+  notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
+  /** The two ranges the panel offers. */
+  windows: { hour: 60 * 60_000, day: 24 * 60 * 60_000 },
+  /** Reading the logs: only the newest bytes of each file, at most this many groups sent. */
+  read: { maxBytesPerFile: 8 * 1024 * 1024, maxGroups: 100 },
+  /** One chat's timeline: newest events kept beyond this. */
+  timeline: { maxEvents: 400, minWaitMs: 1_000 },
+  /** Plain explanations, first match wins. Matched against the message text. */
+  explanations: [
+    { id: 'emfile', pattern: /EMFILE|ENFILE|too many open files/i, text: `The Mac ran out of open-file slots. ${PRODUCT_NAME} falls back to refreshing folders when you open them; closing big projects or other apps that watch files helps.` },
+    { id: 'enospc', pattern: /ENOSPC|no space left|inotify/i, text: 'The disk is full or a file-watching limit was reached. Free some space; nothing is lost.' },
+    { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Trust & permissions.' },
+    { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the CLI.' },
+    { id: 'network', pattern: /ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed/i, text: 'A network call failed. Usually a dropped connection; it is retried.' },
+    { id: 'rpc', pattern: /rpc handler failed/i, text: 'A request from a window failed inside the background service. The window shows its own error; this line is the host side of it.' },
+  ] as readonly { id: string; pattern: RegExp; text: string }[],
+  copy: {
+    section: 'Log health',
+    blurb: 'Warnings and errors from the log files, grouped by message. Repeats are counted, not listed.',
+    hour: 'Last hour', day: 'Last day',
+    empty: { hour: 'No warnings or errors in the last hour.', day: 'No warnings or errors in the last day.' },
+    count: (n: number) => (n === 1 ? '1 time' : `${n.toLocaleString('en-US')} times`),
+    firstLast: (first: string, last: string) => `first ${first} · last ${last}`,
+    levelWarn: 'Warning', levelError: 'Error',
+    noticeTitle: (n: number) => `A warning repeated ${n.toLocaleString('en-US')} times`,
+    noticeOpen: 'See Log health',
+    timelineOpen: 'Timeline', timelineClose: 'Hide timeline',
+    timelineTip: 'What happened in this chat, in order: start, turns, failed tools, approvals and waits. From stored rows only.',
+    timelineEmpty: 'Nothing recorded for this chat yet.',
+    timelineKinds: { start: 'Started', turn: 'Turn started', turn_end: 'Turn finished', tool_failure: 'Tool failed', approval: 'Approval asked', wait: 'Waited for you' } as Record<string, string>,
+    approvalOutcome: { allow: 'allowed', deny: 'denied', always: 'always allowed', cancelled: 'cancelled' } as Record<string, string>,
+    pending: 'not answered',
+  },
+} as const;
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -8351,9 +8696,10 @@ export const DEFAULT_TRUST_LEVEL: TrustLevelId = 'balanced';
 export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
   readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
 }>> = {
-  careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
-  balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
+  // ticket 755: the tab word is the mode word (Ask first, Accept edits, Bypass). One table, PERMISSION_MODES.
+  careful: { label: permissionModeInfo('ask').label, summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: permissionModeInfo('accept-edits').label, summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: permissionModeInfo('bypass').label, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**
@@ -8918,6 +9264,10 @@ export const FOLDS = {
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
 export const WORK_ROW = {
+  /** IDX-755: a row names the run. The clock is the header's, so a row never repeats a duration. */
+  working: 'Working',
+  worked: 'Worked',
+  thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
 } as const;
@@ -9872,6 +10222,42 @@ export const CHAT_FORK = {
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
+/**
+ * Ticket 757 slice 3: Details ▸ Layers. One read-only list for the open project. Dates and the stale limit live here.
+ * Confluence has no reader. Ticket status is not fetched from here (Sync check does that, and only when asked).
+ */
+export const CONTEXT_INTEL = {
+  labId: 'chats.context-intel',
+  /** A row with a date older than this is stale. */
+  staleDays: 14,
+  staleAfterMs: 14 * DAY_MS,
+  /** Rows kept after the join (newest dated first, then undated). */
+  maxRows: 40,
+  /** Loaded memory files whose dates we stat. */
+  maxFiles: 20,
+  sources: ['memory', 'file', 'git', 'handoff'] as const,
+  copy: {
+    title: 'Layers',
+    open: 'Layers',
+    close: 'Back to item',
+    tip: 'Dated evidence for this project: memory links, loaded memory files, git subjects and hand-off packs. Read only. Nothing is fetched.',
+    empty: 'Nothing dated in this project yet.',
+    loading: 'Reading layers…',
+    failed: 'Could not read the layers.',
+    off: 'Context layers is off',
+    confluence: 'Confluence',
+    notConnected: 'Not connected',
+    jira: 'Ticket status is not read in this list. Sync check reads it in Settings, and only when you press Check now.',
+    noDate: 'No date',
+    stale: 'Stale',
+    conflict: 'Conflicts',
+    newest: 'Newest',
+    sources: { memory: 'Memory', file: 'Memory file', git: 'Git', handoff: 'Hand-off' } as Record<string, string>,
+    date: (ms: number) => new Date(ms).toISOString().slice(0, 10),
+  },
+} as const;
+export type ContextLayerSource = (typeof CONTEXT_INTEL.sources)[number];
+
 /** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
 export const SUGGEST = {
   windowDays: 14,
@@ -10015,6 +10401,32 @@ export const USAGE_STRIP = {
  * `ephemeral_1h_input_tokens`. The lifetime is therefore NEVER assumed: it is read from that split on the chat's own turns, and with
  * no split the countdown is left out.
  */
+/**
+ * IDX-626: the chat-header cost bar (Labs, off). Dollars come only from the usage ledger's CLI-reported rows
+ * (`cost_source = 'cli'`). A missing figure is "Not reported", never $0. An API-equivalent figure is labelled an estimate;
+ * the price source is the CLI's own number, named here. IDX never prices a turn from a table.
+ */
+export const COST_BAR = {
+  labId: 'usage.cost-bar',
+  /** How often the header re-reads the ledger while the switch is on. */
+  tickMs: 15_000,
+  /**
+   * Where a shown dollar comes from. Claude's `total_cost_usd` is Anthropic's API list-price equivalent for that turn
+   * (a delta), not a charge on a subscription. Other CLIs contribute only when they report a cost the ledger stored as `cli`.
+   */
+  priceSource: 'The CLI’s own per-turn cost (Claude: total_cost_usd, an API list-price equivalent). This app does not price tokens.',
+  copy: {
+    title: 'Cost',
+    chat: 'This chat',
+    today: 'Today',
+    turns: 'Turns',
+    notReported: 'Not reported',
+    unpriced: (n: number) => (n === 1 ? '1 turn reported no cost' : `${n} turns reported no cost`),
+    estimate: 'API-equivalent estimate',
+    aria: (chat: string, day: string) => `Cost. This chat ${chat}. Today ${day}.`,
+  },
+} as const;
+
 export const CACHE_WARM = {
   docsUrl: 'https://platform.claude.com/docs/en/build-with-claude/prompt-caching',
   docsReadOn: '2026-10-31',
@@ -10032,6 +10444,40 @@ export const CACHE_WARM = {
     coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,
   },
 } as const;
+
+/**
+ * IDX-517: behaviours that used to be fixed numbers, now one setting each with its default and Reset (Settings ▸ General ▸ Fine tuning).
+ * A person's value is kept only when it differs from the default; an out-of-range value reads as the default. Safety timings
+ * (approval arming, the quit guard) are deliberately NOT here.
+ */
+export interface TuningRow { id: string; label: string; help: string; unit: string; default: number; min: number; max: number }
+export const TUNING = {
+  rows: [
+    { id: 'toastMs', label: 'Notice time', help: 'How long a message at the corner stays before it fades. Hovering holds it.', unit: 'ms', default: RENDERER.toastDurationMs, min: 1000, max: 60_000 },
+    { id: 'toastErrorMs', label: 'Error notice time', help: 'How long an error notice stays. Errors stay longer than other notices by default.', unit: 'ms', default: RENDERER.toastErrorMs, min: 1000, max: 120_000 },
+    { id: 'toastMax', label: 'Notices at once', help: 'Most notices shown together per corner; a new one pushes the oldest out.', unit: 'notices', default: RENDERER.toastMax, min: 1, max: 8 },
+    { id: 'undoToastMs', label: 'Undo time after closing a project', help: 'How long “Closed <project>” offers Undo.', unit: 'ms', default: PROJECT_CLOSE.undoToastMs, min: 2000, max: 60_000 },
+    { id: 'archiveToastMs', label: 'Undo time after archiving', help: 'How long an archived chat or project can be undone before it is filed away.', unit: 'ms', default: RENDERER.archiveToastMs, min: 2000, max: 60_000 },
+    { id: 'tooltipDelayMs', label: 'Hover text delay', help: 'How long the pointer rests on a button before its hover text appears.', unit: 'ms', default: RENDERER.tooltipDelayMs, min: 0, max: 3000 },
+    { id: 'toolOutputLines', label: 'Tool output lines shown', help: 'Lines of a tool’s output shown in a chat before “Show more”.', unit: 'lines', default: RENDERER.toolOutputPreviewLines, min: 3, max: 200 },
+    { id: 'toolDiffLines', label: 'Edit lines shown', help: 'Lines of an edit’s diff shown in a chat before “Show more”.', unit: 'lines', default: RENDERER.toolDiffPreviewLines, min: 3, max: 400 },
+    { id: 'promptHistory', label: 'Prompts remembered', help: 'How many earlier prompts the message box can recall with the Up key.', unit: 'prompts', default: RENDERER.historyLimit, min: 10, max: 2000 },
+    { id: 'paletteResults', label: '⌘K results', help: 'Most results the command palette lists.', unit: 'results', default: RENDERER.paletteLimit, min: 10, max: 200 },
+  ] as readonly TuningRow[],
+  copy: {
+    section: 'Fine tuning',
+    reset: 'Reset to default',
+    invalid: (r: TuningRow): string => `Enter a whole number from ${r.min} to ${r.max}.`,
+  },
+} as const;
+export type TuningId = (typeof TUNING.rows)[number]['id'];
+
+/** A person's tuned value for a row, else its default. */
+export function resolveTuning(id: string, raw: unknown): number {
+  const row = TUNING.rows.find((r) => r.id === id);
+  if (!row) return 0;
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= row.min && raw <= row.max ? raw : row.default;
+}
 
 export const SETTINGS_RESET = {
   /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
@@ -10059,6 +10505,7 @@ export const SETTINGS_RESET = {
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
       { keys: ['browserSearch'], label: BROWSER_PREFS.copy.searchLabel, show: resetText('browserSearch') },
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
+      { keys: ['tuning'], label: TUNING.copy.section, show: (v) => { const t = (v.tuning ?? {}) as Record<string, number>; const n = Object.keys(t).length; return n === 0 ? 'All defaults' : TUNING.rows.filter((r) => t[r.id] !== undefined).map((r) => `${r.label} ${t[r.id]}`).join(', '); } },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
@@ -10408,6 +10855,26 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      id: 'defaults.layered', name: 'Layered defaults',
+      what: 'Settings > Working rules shows every built-in instruction and template (working rules, the hand-off message, the rules header) with where its text comes from: built-in, yours, or one project. You can edit it for every project or for one, see what changed from the default, and reset it. Off keeps the built-in text for templates and instructions.',
+      writes: 'Only IDX\'s own settings on this Mac. Nothing is written into a project folder.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // ticket 540: a read-only page over the usage and time ledgers; also counts which panels, pages and shortcuts are used.
+      id: 'usage.timeline', name: 'Usage timeline',
+      what: 'Settings > Diagnostics > Time gets a "How I use" page: a weekday-by-hour map of when you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or flowed. While it is on, IDX also counts each panel, Settings page, menu and shortcut you open (a name and a time, never what you typed).',
+      writes: 'Only counts of feature names and times in the IDX database on this Mac. Nothing is sent anywhere. Turning it Off stops counting at once and keeps what was counted until you reset the usage ledger.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-626: read-only over the usage ledger. Ships Off.
+      id: 'usage.cost-bar', name: 'Cost bar',
+      what: 'In a chat’s header, shows what that chat and today cost from the usage ledger, and how many turns reported no cost. A dollar appears only when a CLI reported one, and it is labelled an API-equivalent estimate. Off hides the bar; the ledger is unchanged.',
+      writes: 'Nothing. It reads the usage ledger this app already keeps.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'usage.bar', name: 'Usage bar',
       what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
       writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',
@@ -10468,6 +10935,20 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-237: reads only what the CLI's task events and the Workflow call already carry; nothing is written outside the IDX database.
+      id: 'chats.workflow-rows', name: 'Workflow rows',
+      what: 'When a Claude chat runs a multi-agent Workflow, shows it as one collapsed row (name, declared phases, tokens and steps so far, link to its transcripts folder). Anything Claude Code does not report is shown as "Not reported", never guessed.',
+      writes: 'Nothing new. The row reads the chat\'s stored task rows; "Open transcripts folder" only reveals a folder in Finder.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
+      id: 'chats.gemini-terminal', name: 'Gemini runs commands through IDX',
+      what: 'Gemini chats let IDX run the shell commands Gemini asks for (instead of Gemini running them itself). A command that keeps running after the answer shows under Background work, with its end.',
+      writes: 'Starts processes in the chat\'s folder when Gemini asks (after the usual approval). Keeps their output in memory only; nothing is written to disk. Ends them when the chat stops.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-747 P6: read-only on the Mac; the phone gets a new screen and one more alert kind, so it is a Labs feature (Off).
       id: 'phone.usage', name: 'Phone usage',
       what: 'On a paired phone, adds a Usage screen (each account\'s plan windows as the CLI last reported them, with "Unknown" where nothing was reported) and an alert when a chat hits a usage limit.',
@@ -10510,10 +10991,32 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
+      id: 'agents.background', // = BG_AGENTS.labId (config-bg-agents.ts; config.ts stays import-free, release.mjs loads it raw; a test ties the two)
+      name: 'Background agents',
+      what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can open one in a terminal or stop it (after a question).',
+      writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, and its stop command when you confirm a Stop. It never starts an agent and writes no file.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'projects.found-folders', name: 'Found folders',
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
       since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+    },
+    {
+      // IDX-566: keeps a record of the detached background jobs IDX watches, in IDX's own database, and watches them again after a restart.
+      id: 'jobs.survive-restart', name: 'Background work survives restart',
+      what: 'Remembers each background job IDX watches (a command a chat sent to the background with &) and, after you quit and reopen IDX, watches the ones still running again. A job that finished meanwhile is shown as finished with its last output. IDX never stops a job because it restarted.',
+      writes: 'Only a small list in IDX\'s own database: process number, command, folder, start time, the chat it belongs to, and the last few lines of output once it ends. It reads the process list to make sure a number is still the same program. It never kills or starts anything. Limited = only jobs of chats in the chosen projects. Off: the older behaviour (jobs are watched again by process number alone); nothing saved is deleted.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-539: remembers opens (projects, chats, files, page addresses) in IDX's own database and orders existing lists by it.
+      id: 'nav.frecency', name: 'Frecency',
+      what: 'Remembers how often and how lately you open each project, chat, file and web page, and uses that to put the ones you use most first in ⌘K, Go to project and the New chat project row. No new screens; typed matches still win.',
+      writes: 'Only a small list on this Mac: ids, file paths and page addresses without the part after ?, never titles, messages or contents. Limited = only opens inside the chosen projects are remembered. Turning it Off stops recording and restores the usual order; Forget clears the list.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
@@ -10521,6 +11024,13 @@ export const LABS = {
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
       since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      // Ticket 757 slice 3: read-only join. It runs git log only when Details ▸ Layers is opened.
+      id: 'chats.context-intel', name: 'Context layers',
+      what: 'Details ▸ Layers lists dated evidence for the open project: memory-record links, memory files the CLI loaded, git subjects and hand-off packs linked on the chat. Each row shows its source, date and age. Two rows on the same ticket or path whose claims differ are marked as a conflict; a row older than 14 days is stale. Confluence stays "Not connected".',
+      writes: 'Nothing. It reads the memory record, file dates and local git history. It does not call Confluence, Jira or GitHub.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'chats.memory-record', name: 'Chat memory record',
@@ -10557,10 +11067,38 @@ export const LABS = {
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-516: the Browser panel's Annotate mode. It highlights the page the person is looking at and reads the element they pick; comments go to the IDX database only. Ships On (the ticket's call).
+      id: ANNOTATE_LAB_ID, name: 'Annotate',
+      what: 'In the Browser panel, Annotate lets you point at an element or drag over an area of a page, then Ask, Comment or Request a change: the address, selector, trimmed HTML, key styles and a cropped screenshot go to the chat for any CLI. Comments are kept per page and can be marked resolved.',
+      writes: 'Only the IDX database (comments per page address). While the mode is on it adds a highlight to the page you are looking at and reads the element you pick; the page itself is never changed or saved.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-520: SYNC_CHECK.labId. Read-only; it runs only when the Diagnostics list is asked, never at start.
+      id: 'diagnostics.sync-check', name: 'Sync check',
+      what: 'A list in Settings > Diagnostics of drift between git, your chats, Jira and the docs: merged work with no ticket key, a chat with changes and no pull request, a merged ticket Jira still shows as open, and code changed with no docs. Each line opens the chat, pull request or ticket.',
+      writes: 'Nothing. It reads each project\'s git history of the last 14 days and your chats, and, only if Jira is connected, the status of the ticket keys it finds (read-only requests to your Jira site). It never changes git, a pull request or a ticket. Limited = only the chosen projects.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-746 P6: the phone app's new Chat screen. A display and answer change on the phone; it writes nothing on the Mac.
       id: PHONE_CHAT_LAB_ID, name: 'Phone chat v2',
       what: 'The iPhone app\'s new Chat screen: tool steps as cards, read-only diffs, a risk level on every approval (low and medium answer with one tap, high needs a press and hold), the approval pinned above the message box, a sheet for model and mode, and Stop / Continue. Off is the current screen.',
       writes: 'Nothing new. Answers and mode changes use the same calls the phone already makes; "always allow" is never offered on the phone.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-521: HEALTH.labId. The log de-duplication itself is always on (it only writes fewer lines); the panel, notice and timeline are the switch.
+      id: 'diagnostics.health', name: 'Health panel and chat timeline',
+      what: 'Settings ▸ Diagnostics ▸ Log health lists warnings and errors from the last hour or day, grouped by message with counts, first and last seen and a plain explanation where known; a warning that keeps repeating raises one notice. Details ▸ Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
+      writes: `Nothing outside the ${PRODUCT_NAME} data folder: it reads the log files and the chat's stored rows. The log files stay where they are.`,
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-519: several projects in one window as a tile grid. It writes only this window's layout (local storage) and acts on the person's own pick.
+      id: 'windows.project-tiles', name: 'Several projects in one window',
+      what: 'Lay up to six of a window\'s open projects out side by side as tiles, each at Glance, Compact or Full density. Drag a tile header to reorder; one tile is focused and gets the keyboard. The layout is saved per window.',
+      writes: 'Nothing outside this window: the layout is kept in its own local storage. It never opens, closes or moves a project or chat. Limited = only windows showing one of the chosen projects.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
@@ -10575,6 +11113,20 @@ export const LABS = {
       id: 'phone.new-screens', name: 'Phone: new screens',
       what: 'The phone app gets four redesigned screens: New chat as one sheet (project, CLI, model, mode, templates), a detailed Result (what changed, why, what was not done, checks, files, one next action), a read-only Usage glance, and Settings with the paired Mac. Switch it On and reload the phone app.',
       writes: 'Nothing. The phone only reads what the Mac already holds (usage the CLIs reported, the models an account offers); the Mac builds the detailed summary from stored messages with no model call.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-517: the first-run setup card for a brand-new data folder.
+      id: 'setup.first-run', name: 'First-run setup',
+      what: 'On a brand-new install, one skippable card shows which of the five CLIs are installed and signed in, lets you pick the CLI new chats start with, shows how the theme follows your system and where your data lives.',
+      writes: 'Only two settings on this Mac (New chats start with, and that the card was shown). It checks the CLIs read-only: it never signs in, installs, updates or sends a message.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-400: follow mode in the chat transcript. Renderer only.
+      id: 'chats.follow-mode', name: 'Follow mode',
+      what: 'While a chat works, the newest step opens by itself and older passing steps fold. Scrolling or clicking in the chat pauses it until the turn ends. A failed step stays open.',
+      writes: 'Nothing. It changes only which steps are open on screen while a turn runs; your own open and close clicks always win. Limited = only windows showing one of the chosen projects.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
@@ -10738,6 +11290,37 @@ export function fallbackShellFor(platform: string): string {
 }
 
 /**
+ * IDX-517: the first-run setup card (Labs `setup.first-run`). It only reads: the same read-only CLI checks the New chat page uses
+ * (`claude.check`, `gemini.check`, `grok.check`, `cursor.check`), never a sign-in, an install or a message. Skippable at every step.
+ */
+export const FIRST_RUN = {
+  labId: 'setup.first-run',
+  /** The CLIs it lists, in order (Antigravity is read from the Gemini check). */
+  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly CliId[],
+  copy: {
+    title: `Welcome to ${PRODUCT_NAME}`,
+    intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything, and you can skip it.',
+    cliHeading: 'Your CLIs',
+    checking: 'Checking…',
+    state: { ok: 'Ready', missing: 'Not installed', 'signed-out': 'Not signed in', 'old-build': 'Old build', unknown: 'Could not check' } as Readonly<Record<string, string>>,
+    nextStep: { missing: 'Install it yourself, then Check again.', 'signed-out': 'Sign in from a terminal, then Check again.', 'old-build': 'Update it yourself in a terminal.', unknown: 'Check again in a moment.' } as Readonly<Record<string, string>>,
+    checkAgain: 'Check again',
+    noneReady: 'No CLI is ready yet. You can still look around; set one up whenever you like.',
+    defaultHeading: 'New chats start with',
+    defaultHint: 'Only the CLIs that are ready are listed. You can change this later in Settings.',
+    lastUsed: 'Last used',
+    themeHeading: 'Appearance',
+    themeLine: (resolved: string): string => `Follows your Mac’s setting (now ${resolved}).`,
+    themeChange: 'Change in Settings ▸ Appearance.',
+    dataHeading: 'Where your data lives',
+    dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
+    dataUnknown: 'Shown in Settings ▸ Diagnostics.',
+    skip: 'Skip for now',
+    done: 'Done',
+  },
+} as const;
+
+/**
  * IDX-522 Lessons ledger (first slice). A local, CLI-independent ledger of issues, errors and fixes the person chose to keep: title, symptom,
  * fix, project, CLI, date, status and evidence links. Entries are never deleted (a wrong one is marked `false`, an outdated one `superseded`,
  * one a newer entry contradicts becomes `disputed`). Searched on demand only (⌘K "Lessons", the host RPC `lesson.search`); nothing is ever
@@ -10771,5 +11354,40 @@ export const LESSONS = {
     cancel: 'Cancel',
     close: 'Close',
     noProject: 'No project',
+  },
+} as const;
+
+/**
+ * IDX-237 (Labs `chats.workflow-rows`, ships Off): a Claude `Workflow` run as one row. Every field is read from what Claude Code reports
+ * (SDK 0.3.314 types, no live capture yet): `task_started.workflow_name` / `run_id`, the Workflow call's `meta.phases` literal, the
+ * call's result (`runId`, `transcriptDir`, `scriptPath`), and the task's aggregate usage. NOT reported by any event: which phase is
+ * running, per-agent progress (agents inside a workflow have no task id), per-workflow cost, per-agent transcript file names. Those
+ * read "Not reported", never a guess.
+ */
+export const WORKFLOW_ROWS = {
+  labId: 'chats.workflow-rows',
+  /** The SDK's task_type for an in-process Workflow run. */
+  taskType: 'local_workflow',
+  maxPhases: 20,
+  /** Clock tick while a run is going / when none is (elapsed time only). */
+  clockTickMs: 1000,
+  idleTickMs: 60_000,
+  titleMaxChars: 80,
+  detailMaxChars: 200,
+  copy: {
+    section: 'Workflows',
+    unknown: 'Not reported by Claude Code',
+    state: { running: 'Running', completed: 'Done', failed: 'Failed', stopped: 'Stopped' } as Readonly<Record<string, string>>,
+    unnamed: 'Workflow',
+    phases: (n: number) => `${n} phase${n === 1 ? '' : 's'} declared`,
+    noPhases: 'Phases: not declared',
+    currentPhase: 'Current phase',
+    agents: 'Agents',
+    cost: 'Cost so far',
+    tokens: (n: string) => `${n} tokens`,
+    steps: (n: number) => `${n} step${n === 1 ? '' : 's'}`,
+    transcripts: 'Open transcripts folder',
+    transcriptsUnknown: 'Transcripts folder: not reported',
+    expand: (name: string) => `Show details of ${name}`,
   },
 } as const;

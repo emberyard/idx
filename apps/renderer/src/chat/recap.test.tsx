@@ -73,6 +73,10 @@ describe('recap words (pure)', () => {
     expect(t).toContain('> now open the PR');
     expect(t).toContain(RECAP.copy.handoff.pr(PR_URL, true));
     expect(t).toContain('a.ts, b.ts');
+    const mine = handoffMessage(facts(), { id: 's1', title: 'Labels' }, { 'template:handoff.heading': 'MY HEADING', 'template:handoff.next': 'MY NEXT' });
+    expect(mine.startsWith('MY HEADING\n')).toBe(true);
+    expect(mine).toContain('MY NEXT');
+    expect(mine).not.toContain(RECAP.copy.handoff.heading);
     expect(handoffMessage(facts({ transcriptPath: null }), { id: 's1', title: 'L' })).toContain(RECAP.copy.handoff.noTranscript);
   });
 });

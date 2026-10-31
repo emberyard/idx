@@ -1,9 +1,13 @@
-import type { ABOUT, CHAT_STOP, ProjectMenuCommand, WHATS_NEW, BrowserLoadErrorKind, BrowserThrottleId, ChatMenuCommand, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { ABOUT, CHAT_STOP, PanelMenuCommand, ProjectMenuCommand, WHATS_NEW, BrowserLoadErrorKind, BrowserThrottleId, ChatMenuCommand, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { AnnotateTake } from '@idx/protocol/annotate-page';
+export type { AnnotateTake, AnnotatePick } from '@idx/protocol/annotate-page';
+/** IDX-516: the box of an Annotate pick in the page's CSS px (viewport-relative), and the viewport's width (to scale the screenshot). */
+export interface AnnotateView { x: number; y: number; w: number; h: number; vw: number }
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
@@ -118,12 +122,12 @@ export type BrowserCommand =
   | { type: 'openIn'; app: 'default' | 'chrome' };
 /** A browser shortcut pressed while the page had focus that the panel's UI handles (find bar, address field, device toolbar). */
 /** IDX-53: `close` = ⌘W in the page (the tab closes; in a pop-out window, that window). */
-export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' | 'close' | 'allTabs' | 'maximize' }
+export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' | 'close' | 'allTabs' | 'maximize' | 'annotate' }
 
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | ProjectMenuCommand;
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | ProjectMenuCommand | PanelMenuCommand;
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {
@@ -302,6 +306,10 @@ export interface IdxBridge {
     console(tabId: string): Promise<ConsoleEntry[]>;
     /** IDX-559: the text selected in the tab's page ('' = none). */
     selection(tabId: string): Promise<string>;
+    /** IDX-516: Annotate. start / take (the pick, and whether the page script is still there) / resume / stop. */
+    annotate(tabId: string, op: 'start' | 'take' | 'resume' | 'stop'): Promise<AnnotateTake>;
+    /** IDX-516: the cropped screenshot of a pick saved under the screenshots folder (null = failed). */
+    annotateShot(tabId: string, view: AnnotateView): Promise<string | null>;
     /** Full-page PNG under `<data dir>/screenshots/`; null when it failed. */
     captureFull(tabId: string): Promise<string | null>;
     /** IDX-556: a still of the tab as shown now (null = not on screen or the capture failed). */

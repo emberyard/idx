@@ -7,7 +7,7 @@
  * - `tailLines`: the last lines of a job's output as a terminal shows them (carriage-return progress collapsed, colour codes dropped).
  * - `parseProgress`: percent, ETA and an n/m count from a progress line (rclone, ffmpeg, npm, pytest, curl, plain "12/50").
  */
-import { BACKGROUND_JOBS, STUCK_JOBS } from './config.js';
+import { BACKGROUND_JOBS, BACKGROUND_WORK, STUCK_JOBS } from './config.js';
 
 /** A command line without its heredoc bodies (`<<EOF … EOF`): they are data, not commands. */
 function dropHeredocs(line: string): string {
@@ -143,6 +143,44 @@ export function plainCommand(line: string): string {
     if (r) return `${named[0]} ${r.op} ${baseName(r.target)}`;
   }
   return named.join(' ');
+}
+
+const SCRIPT_EXT = new RegExp(`\\.(${BACKGROUND_JOBS.scriptExtensions.join('|')})$`, 'i');
+
+/**
+ * ticket 756: a short name when the CLI gave no description. A script is its own name (not `python3`), plus the folder that
+ * tells two runs apart, plus flag arguments ("run_invites · anuj · count 10"). Anything that is not a script stays `plainCommand`.
+ */
+export function readableJobName(line: string): string {
+  const plain = plainCommand(line);
+  const parts = chainParts(dropHeredocs(line)).flatMap((p) => { const s = splitBackground(p); return [...s.background, ...(s.rest ? [s.rest] : [])]; });
+  const main = [...parts].reverse().find((p) => !isTrivial(p)) ?? parts.at(-1) ?? line;
+  const { words } = parseSimple(main);
+  const idx = words.findIndex((w) => SCRIPT_EXT.test(unquote(w).split('/').pop() ?? ''));
+  if (idx < 0) return plain;
+  const segs = unquote(words[idx]!).split('/').filter((s) => s !== '');
+  const file = segs.pop() ?? '';
+  const stem = file.replace(SCRIPT_EXT, '');
+  const identity = segs.find((s) => {
+    if (s.startsWith('$') || s.startsWith('~') || s === '.' || s === '..') return false;
+    if (/\d/.test(s)) return false;
+    if (s.length < 2 || s.length > BACKGROUND_JOBS.plainNameSegmentMax) return false;
+    if (s.includes('-') && s.length >= BACKGROUND_JOBS.plainNameBucketMin) return false;
+    if ((BACKGROUND_JOBS.plainNameSkipDirs as readonly string[]).includes(s.toLowerCase())) return false;
+    return /^[A-Za-z][A-Za-z0-9_-]*$/.test(s);
+  });
+  const args: string[] = [];
+  for (let i = idx + 1; i < words.length; i++) {
+    const w = unquote(words[i]!);
+    const long = /^--([A-Za-z][\w-]*)(?:=(.*))?$/.exec(w);
+    if (!long) continue;
+    const value = long[2];
+    const next = words[i + 1];
+    if (value !== undefined) args.push(`${long[1]} ${value}`);
+    else if (next !== undefined && !next.startsWith('-')) { args.push(`${long[1]} ${unquote(next)}`); i++; }
+    else args.push(long[1]!);
+  }
+  return [stem, ...(identity ? [identity] : []), ...args].join(BACKGROUND_WORK.nameJoin);
 }
 
 export interface DetachedJob {
@@ -296,17 +334,61 @@ export interface StuckInput {
   outputChangedAt?: number | undefined;
   /** Minutes of silence before an idle job is flagged. */
   capMinutes: number;
+  /**
+   * IDX-758: the job's latest processor sample (percent). Absent = the host has not sampled this job, so silence alone is not enough.
+   * A number above `cpuQuietPct` means the job is still working.
+   */
+  cpuPct?: number | undefined;
+  /** How long the samples have stayed at or under `cpuQuietPct` (ms). */
+  cpuQuietMs?: number | undefined;
+  /** Minutes of ~0 processor use required. Defaults to `STUCK_JOBS.cpuQuietMin` (Settings passes the same minutes as `capMinutes`). */
+  cpuQuietMin?: number | undefined;
+}
+
+/** One `ps -axo pid=,pgid=,pcpu=` row. */
+export interface JobCpuRow { pid: number; pgid: number; cpu: number }
+
+/** `ps` lines of `pid pgid %cpu`. A line that is not that shape is skipped. */
+export function parseJobCpu(text: string): JobCpuRow[] {
+  const out: JobCpuRow[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+([0-9]+(?:\.[0-9]+)?)\s*$/.exec(line);
+    if (!m) continue;
+    out.push({ pid: Number(m[1]), pgid: Number(m[2]), cpu: Number(m[3]) });
+  }
+  return out;
+}
+
+/**
+ * IDX-758: processor use of one job. The exact pid always counts. When that pid leads its process group (`pgid === pid`), every member of
+ * the group counts too (a job and the children it started). A pid that sits in someone else's group is not charged their work. Null when
+ * the pid is not in the list.
+ */
+export function jobCpuPercent(pid: number, rows: readonly JobCpuRow[]): number | null {
+  const self = rows.find((r) => r.pid === pid);
+  if (!self) return null;
+  const sum = self.pgid === pid ? rows.reduce((n, r) => (r.pgid === pid ? n + r.cpu : n), 0) : self.cpu;
+  return Math.round(sum * 10) / 10;
+}
+
+/** Next quiet-since mark: a sample above the idle percent clears it; the first idle sample starts it. */
+export function nextCpuQuiet(prevSince: number | null | undefined, pct: number, now: number): number | null {
+  if (pct > STUCK_JOBS.cpuQuietPct) return null;
+  return prevSince ?? now;
 }
 
 /**
  * IDX-687: is a running background job "Possibly stuck"? A polling loop that waits on its own command line is flagged at once; any other
- * job when its output has not changed for `capMinutes` (counted from the later of its start and the last change seen). Never kills.
+ * job when its output has not changed for `capMinutes` (counted from the later of its start and the last change seen) AND its process has
+ * used almost no processor time for `cpuQuietMin` (IDX-758). A job that is still working stays quiet. Never kills.
  * `ageText` formats a duration in ms for the one-line reason.
  */
 export function detectStuck(i: StuckInput, ageText: (ms: number) => string = (ms) => `${Math.round(ms / 60_000)}m`): StuckVerdict | null {
   const pattern = selfMatchingPgrep(i.command);
   if (pattern !== null) return { kind: 'self-match', reason: STUCK_JOBS.copy.reasonSelfMatch(pattern) };
   const idleMs = i.now - Math.max(i.startedAt, i.outputChangedAt ?? 0);
-  if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
+  const cpuMin = i.cpuQuietMin ?? STUCK_JOBS.cpuQuietMin;
+  const cpuQuiet = typeof i.cpuPct === 'number' && i.cpuPct <= STUCK_JOBS.cpuQuietPct && (i.cpuQuietMs ?? 0) >= cpuMin * 60_000;
+  if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000 && cpuQuiet) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
   return null;
 }

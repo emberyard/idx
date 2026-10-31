@@ -64,6 +64,15 @@ export interface TaskPartShape {
   detached?: boolean | undefined;
   pid?: number | undefined;
   exitUnknown?: boolean | undefined;
+  /** IDX-237: see TaskPart.workflow. */
+  workflow?: WorkflowFactsShape | undefined;
+}
+export interface WorkflowFactsShape {
+  name?: string | undefined;
+  runId?: string | undefined;
+  phases?: { title: string; detail?: string | undefined }[] | undefined;
+  transcriptDir?: string | undefined;
+  scriptPath?: string | undefined;
 }
 export interface NoticePartShape {
   type: 'notice';

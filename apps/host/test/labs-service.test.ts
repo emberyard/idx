@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, LIMIT_CARD, ROLLBACK, SCHEDULED_WORK, SIMPLER_LAB_ID, USAGE_PAGE, type LabFeature } from '@idx/protocol/config';
+import { LABS, LIMIT_CARD, ROLLBACK, SCHEDULED_WORK, ANNOTATE_LAB_ID, SIMPLER_LAB_ID, USAGE_PAGE, type LabFeature } from '@idx/protocol/config';
 import { SPEND_ALERTS } from '@idx/protocol/config-spend';
 import { labAllows, labCap } from '@idx/protocol/labs';
 import type { LabsSnapshot } from '@idx/protocol/schemas';
@@ -41,7 +41,8 @@ describe('LABS registry (IDX-708)', () => {
       // IDX-747: Spend alerts ships On by the ticket's own words (a notice, and a refusal only if the owner chose Stop).
       // IDX-235: Scheduled work ships On by the ticket's own words (a read-only list; Cancel is a click).
       // IDX-747 P4: the Usage page ships On (a read-only view).
-      if (!f.retired && f.id !== SIMPLER_LAB_ID && f.id !== LIMIT_CARD.labId && f.id !== SPEND_ALERTS.labId && f.id !== SCHEDULED_WORK.labId && f.id !== USAGE_PAGE.labId) expect(['off', 'limited']).toContain(f.ships);
+      // IDX-516: Annotate ships On by the ticket's own words (a mode the person turns on; it writes only comments to the IDX database).
+      if (!f.retired && f.id !== SIMPLER_LAB_ID && f.id !== LIMIT_CARD.labId && f.id !== SPEND_ALERTS.labId && f.id !== SCHEDULED_WORK.labId && f.id !== USAGE_PAGE.labId && f.id !== ANNOTATE_LAB_ID) expect(['off', 'limited']).toContain(f.ships);
       expect(f.id.startsWith('test.')).toBe(false);
     }
   });

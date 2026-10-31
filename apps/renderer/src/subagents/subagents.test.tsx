@@ -66,7 +66,7 @@ describe('IDX-704 tree and board', () => {
   it('the tree is a closed fold with the count; opening it lists each child with state, elapsed and last line; nothing opens by itself', async () => {
     const s = state();
     const { user } = renderWithIdx(<SubagentTree session={s.sessions.s1} nested />, { state: s as never });
-    const tree = await screen.findByText(/2 sub-agents · 2 running/);
+    const tree = await screen.findByText(/1 sub-agent · 1 background job · 2 running/);
     expect(tree).toBeInTheDocument();
     expect(document.querySelector('[data-sub-row]')).toBeNull();
     await user.click(screen.getByRole('button', { name: SUBAGENT_BOARD.copy.treeToggle }));
@@ -76,7 +76,7 @@ describe('IDX-704 tree and board', () => {
     expect(row).toHaveTextContent('Running · 1m');
     expect(row).toHaveTextContent('Reading src/app.ts');
     expect(row.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
-    expect(document.querySelector('[data-sub-row="job:j1"]')).toHaveTextContent('pull2.py');
+    expect(document.querySelector('[data-sub-row="job:j1"]')).toHaveTextContent('pull2 · all');
   });
 
   it('a chat with nothing to show has no tree at all', () => {
