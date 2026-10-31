@@ -1,4 +1,4 @@
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, View as PoppedView } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -102,6 +102,8 @@ export interface IdxState {
   /** ticket 404: tokens the CLI has reported so far for a working chat's turn. Never persisted; gone when the chat stops working. */
   liveUsage: Record<string, LiveUsage>;
   attention: AttentionItem[];
+  /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
+  snoozes: Record<string, Snooze>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -234,6 +236,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     activity: {},
     liveUsage: {},
     attention: [],
+    snoozes: {},
     profiles: [],
     models: [],
     modelsAccount: null,

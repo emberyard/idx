@@ -123,7 +123,7 @@ describe('chat menus agree (ticket 529)', () => {
     const found: string[] = [];
     for (const id of ACTION_IDS.filter((x) => ROW[x]!.on.includes('palette'))) {
       if (id === 'stop' || id === 'runShell' || id === 'markHandled') continue; // ticket 632: left out unless it can work (Stop while live, Mark as handled while the chat waits on you, Run last shell command with one to run)
-      if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark') continue; // the other state of pin / pop out / show terminal / come back / park
+      if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark' || id === 'wakeChat') continue; // the other state of pin / pop out / show terminal / come back / park
       await user.clear(input);
       await user.type(input, ROW[id]!.label);
       const options = screen.queryAllByRole('option').map((o) => o.textContent ?? '');

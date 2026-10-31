@@ -161,7 +161,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
-          <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
+          <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <button type="button" data-new-chat-in={project.id} aria-label={newChat.label} title={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))}

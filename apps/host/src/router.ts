@@ -22,6 +22,7 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
+import type { SnoozeService } from './snooze/snooze-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import { sdkVersions } from './util/package-versions.js';
@@ -52,6 +53,8 @@ export interface HostServices {
   usage?: UsageLedger | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
   safety?: SafetyPrefsService | undefined;
+  /** IDX-698: snoozed chats. */
+  snooze?: SnoozeService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -91,6 +94,11 @@ export function registerCoreHandlers(
   server.handle('safety.get', () => safety().get());
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
+  // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
+  const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
+  server.handle('snooze.list', () => snooze().list());
+  server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
+  server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
@@ -307,6 +315,10 @@ export function registerCoreHandlers(
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   server.handle('session.search', (p) => s.sessions.search(p.query, p.limit));
+  // IDX-700: the search index (switch, state, rebuild).
+  server.handle('search.status', () => s.sessions.searchIndex().status());
+  server.handle('search.setEnabled', (p) => s.sessions.searchIndex().setEnabled(p.enabled));
+  server.handle('search.rebuild', () => s.sessions.searchIndex().rebuild());
   server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit }));
 
   server.handle('attention.list', () => s.attention.list());

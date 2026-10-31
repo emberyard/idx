@@ -38,7 +38,7 @@ describe('sidebar session row menu', () => {
     // ticket 632: only rows that can work (no Fork for Gemini, no Retry/Rewind/Stop before anything ran); Copy ▸ and More ▸ hold the rest.
     const tree = (title: string) => { const t = menuTree(openVia('hover', title)); fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }); return { ...t, top: t.top.filter((x) => !x.startsWith('Move ')) }; };
     const gem = tree('Gem chat');
-    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
+    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Snooze', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
     expect(gem.Copy).toEqual(['Copy chat ID', 'Copy resume command']);
     expect(gem.More).toEqual(['Snooze Watch alerts', 'Expect this to take or cost', 'Show terminalThe gemini CLI in a terminal (same conversation)']);
     expect(gem.top.some((t) => t.startsWith('Fork'))).toBe(false); // Gemini chats cannot be forked: left out
@@ -75,7 +75,7 @@ describe('sidebar session row menu', () => {
     expect(a).toEqual(b);
     // ticket 632: Copy ▸ and More ▸ open in place; rows that cannot work now (Mark as handled, Retry, Rewind, Stop) are left out.
     expect(a).toEqual({
-      top: ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
+      top: ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Snooze', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
       Copy: ['Copy chat ID', 'Copy resume command'],
       More: ['Snooze Watch alerts', 'Expect this to take or cost', 'Show terminalThe claude CLI in a terminal (same conversation)'],
     });

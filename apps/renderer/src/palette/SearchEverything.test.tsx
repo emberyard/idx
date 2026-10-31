@@ -1,0 +1,66 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { SessionSearchHit } from '../host/rpc';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { Marked } from '../ui/Listbox';
+import { CommandPalette } from './CommandPalette';
+
+/** IDX-700: ⌘K over the chat-text index: highlighted snippet, CLI mark, chat, project and date; prefixes; the "still building" line. */
+
+const state = {
+  paletteOpen: true,
+  activeProjectId: 'p1',
+  projects: { p1: makeProject({ id: 'p1', name: 'idx', lastOpenedAt: 2 }), p2: makeProject({ id: 'p2', name: 'blog', lastOpenedAt: 1 }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p2', kind: 'grok', title: 'Launch post' }) },
+};
+const hit = (over: Partial<SessionSearchHit> = {}): SessionSearchHit => ({
+  sessionId: 's1', projectId: 'p2', messageId: 'm9', role: 'assistant', ts: Date.now() - 3 * 3_600_000,
+  snippet: 'rotate the signing certificate before release', matchStart: 19, matchLength: 11, matches: [[19, 11]], cli: 'grok', ...over,
+});
+
+describe('Marked', () => {
+  it('wraps the given ranges in <mark> and ignores ones outside the text', () => {
+    const { container } = renderWithIdx(<Marked text="abc def abc" marks={[[0, 3], [8, 3], [40, 2]]} />);
+    expect([...container.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['abc', 'abc']);
+    expect(container.textContent).toBe('abc def abc');
+  });
+});
+
+describe('⌘K message search', () => {
+  it('shows the match highlighted with the CLI, chat, project and age', async () => {
+    const client = createFakeHost({ 'session.search': () => [hit()] });
+    const { user } = renderWithIdx(<CommandPalette />, { state, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'certificate');
+    const row = await screen.findByRole('option', { name: /signing certificate/ });
+    expect(row.querySelector('mark')?.textContent).toBe('certificate');
+    expect(row).toHaveTextContent('Grok');
+    expect(row).toHaveTextContent('Launch post');
+    expect(row).toHaveTextContent('3h ago');
+  });
+
+  it('sends the whole query to the host, prefixes included, and still ranks projects and chats on the words alone', async () => {
+    const client = createFakeHost({ 'session.search': () => [hit()] });
+    const { user } = renderWithIdx(<CommandPalette />, { state, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'launch cli:grok');
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'session.search')?.params).toEqual({ query: 'launch cli:grok' }));
+    // the chat "Launch post" still matches "launch" although the box also holds cli:grok
+    expect(await within(await screen.findByRole('group', { name: 'Chats' })).findByRole('option', { name: /Launch post/ })).toBeInTheDocument();
+  });
+
+  it('says when the index is still being built', async () => {
+    const client = createFakeHost({ 'session.search': () => [], 'search.status': () => ({ enabled: true, state: 'building', indexed: 400, total: 1000 }) });
+    const { user } = renderWithIdx(<CommandPalette />, { state, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'certificate');
+    expect(await screen.findByTestId('palette-index-note')).toHaveTextContent('still being built (40%)');
+  });
+
+  it('no note once the index is ready', async () => {
+    const client = createFakeHost({ 'session.search': () => [] });
+    const { user } = renderWithIdx(<CommandPalette />, { state, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'certificate');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'search.status')).toBe(true));
+    expect(screen.queryByTestId('palette-index-note')).toBeNull();
+  });
+});

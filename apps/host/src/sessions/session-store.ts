@@ -7,6 +7,7 @@ import { ACCOUNTS, LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
+import { ChatSearchIndex } from '../search/chat-search-index.js';
 
 interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
@@ -140,7 +141,9 @@ function toPermission(r: PermissionRow): Permission {
 }
 
 export class SessionStore {
-  constructor(private readonly db: Db) {}
+  /** IDX-700: the full-text index over chat text (its triggers live in the database; this object fills and queries it). */
+  readonly search: ChatSearchIndex;
+  constructor(private readonly db: Db) { this.search = new ChatSearchIndex(db); }
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
@@ -316,11 +319,11 @@ export class SessionStore {
    */
   searchMessages(query: string, opts: { limit: number; radius: number }): SessionSearchHit[] {
     const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id FROM messages m
+    const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id, s.kind FROM messages m
       JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
       WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
         AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
-      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
+      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string; kind: SessionKind }>;
     const needle = query.toLowerCase();
     return rows.flatMap((r) => {
       for (const part of JSON.parse(r.parts) as Part[]) {
@@ -331,7 +334,7 @@ export class SessionStore {
         const end = Math.min(part.text.length, at + query.length + opts.radius);
         const lead = start > 0 ? '…' : '';
         const snippet = `${lead}${part.text.slice(start, end)}${end < part.text.length ? '…' : ''}`.replace(/\s/g, ' ');
-        return [{ sessionId: r.session_id, projectId: r.project_id, messageId: r.id, role: r.role, ts: r.ts, snippet, matchStart: lead.length + at - start, matchLength: query.length }];
+        return [{ sessionId: r.session_id, projectId: r.project_id, messageId: r.id, role: r.role, ts: r.ts, snippet, matchStart: lead.length + at - start, matchLength: query.length, matches: [[lead.length + at - start, query.length]], cli: r.kind }];
       }
       return [];
     });

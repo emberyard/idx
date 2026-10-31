@@ -12,6 +12,7 @@ import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
+import { Snooze, SnoozeSetParams } from './snooze.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -24,8 +25,22 @@ export const SessionSearchHit = z.object({
   /** Where the match sits inside `snippet` (for highlighting). */
   matchStart: z.number().int().nonnegative(),
   matchLength: z.number().int().positive(),
+  /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
+  matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
+  /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
+  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']).default('claude'),
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
+
+/** IDX-700: the search index: `off` (switch off), `building` (first fill, or a rebuild) or `ready`. */
+export const SearchIndexStatus = z.object({
+  enabled: z.boolean(),
+  state: z.enum(['off', 'building', 'ready']),
+  /** Messages in the index / messages to index in all (a progress ratio while building). */
+  indexed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type SearchIndexStatus = z.output<typeof SearchIndexStatus>;
 
 const TurnMeasured = z.object({ ms: z.number().nonnegative(), steps: z.number().int().nonnegative(), outTokens: z.number().nonnegative().optional(), costUsd: z.number().nonnegative().optional(), cliMs: z.number().nonnegative().optional() });
 /** IDX-662: a chat's measured totals (`@idx/protocol/measured` ChatMeasure). Absent = not reported by the CLI, never 0. */
@@ -514,6 +529,11 @@ export const methods = {
     }),
     result: z.array(SessionSearchHit),
   },
+  /** IDX-700: the search index's state (Settings > Data, ⌘K). */
+  'search.status': { params: z.object({}), result: SearchIndexStatus },
+  'search.setEnabled': { params: z.object({ enabled: z.boolean() }), result: SearchIndexStatus },
+  /** Empties the index and fills it again in the background. */
+  'search.rebuild': { params: z.object({}), result: SearchIndexStatus },
 
   'terminal.open': { params: TerminalOpenParams, result: TerminalOpenResult },
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },
@@ -537,6 +557,11 @@ export const methods = {
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
+  'snooze.list': { params: Empty, result: z.array(Snooze) },
+  'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
+  /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
+  'snooze.wake': { params: z.object({ sessionId: Id, quiet: z.boolean().optional() }), result: Ok },
 
   'window.register': {
     params: z.object({
