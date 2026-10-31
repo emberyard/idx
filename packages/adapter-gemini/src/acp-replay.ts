@@ -12,6 +12,7 @@ export interface FixtureLine { proc: string; dir: 'in' | 'out'; msg: Record<stri
 
 export function loadFixture(url: URL): FixtureLine[] {
   return readFileSync(url, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l) as FixtureLine)
+    .filter((l) => l.dir === 'in' || l.dir === 'out')
 }
 
 export interface Replay {

@@ -48,6 +48,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
     ],
     improved: [
+      'Gemini CLI 0.65.0 was checked live: a chat still starts, lists its models and finishes a short reply.',
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
       'Releases are now cut by one script, so a version bump can no longer miss a file.',
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
