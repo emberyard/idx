@@ -45,10 +45,10 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>, { metered: true })).toBe('7k in · 300 out · 43s · ≈ $0.05');
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s');
     const { unmount } = render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
-    expect(screen.getByRole('button', { name: /Worked for 43s/ })).toHaveAttribute('title', '7k in · 300 out · 43s · ≈ $0.05');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s · ≈ $0.05');
     unmount();
     render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked for 43s/ })).toHaveAttribute('title', '7k in · 300 out · 43s');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s');
   });
   it('metered account: the header shows the running cost; the summed tokens are labelled "processed", not context', () => {
     const messages = [...turn(1, usage()), ...turn(2, usage({ costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15_700 }))];

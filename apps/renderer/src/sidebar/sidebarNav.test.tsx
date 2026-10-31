@@ -1,5 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
@@ -18,6 +19,14 @@ const sessions = {
   c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
 };
 const state = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
+
+describe('IDX-755 sidebar section names', () => {
+  it('Needs you, Chats and Other projects are one sentence-case name each, and the count is spaced', () => {
+    expect([NEEDS_YOU.label, GLOSSARY.chats, SIDEBAR_NAV.copy.otherProjects]).toEqual(['Needs you', 'Chats', 'Other projects']);
+    expect(SIDEBAR_NAV.copy.sectionCount(1, 1)).toBe('1 open · 1 needs you');
+    expect(SIDEBAR_NAV.copy.sectionCount(0, 0)).toBe('0');
+  });
+});
 
 describe('IDX-295 sidebar sections', () => {
   it('no Needs you section while nothing waits', () => {
@@ -40,7 +49,7 @@ describe('IDX-295 sidebar sections', () => {
     expect(chats).toEqual(['b', 'a']);
     // IDX-382: one "New chat" line (the last row) plus the project's hover "+", both named for the project.
     expect(mine.querySelector('[data-new-chat-in="p1"]')).toHaveAccessibleName('New chat in idx');
-    const other = screen.getByRole('region', { name: 'Open projects' });
+    const other = screen.getByRole('region', { name: 'Other projects' });
     expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes is not open: it is one All projects… away
     expect(other.querySelector('[data-project-row="p1"]')).toBeNull();
   });
@@ -69,7 +78,7 @@ describe('IDX-295 sidebar sections', () => {
 
   it('Other projects collapses to its header and opens again', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state });
-    const head = screen.getByRole('button', { name: /Open projects/ });
+    const head = screen.getByRole('button', { name: /Other projects/ });
     expect(head).toHaveAttribute('aria-expanded', 'true');
     await user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'false');
@@ -80,7 +89,7 @@ describe('IDX-295 sidebar sections', () => {
 describe('IDX-249 sidebar folds', () => {
   it('the Other projects fold is remembered in the window nav (saved with the layout) and restored', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
-    await user.click(screen.getByRole('button', { name: /Open projects/ }));
+    await user.click(screen.getByRole('button', { name: /Other projects/ }));
     expect(store.getState().nav.otherOpen).toBe(false);
     expect(navFromSaved(JSON.parse(JSON.stringify(store.getState().nav))).otherOpen).toBe(false);
     expect(navFromSaved({ expanded: [] }).otherOpen).toBe(true);

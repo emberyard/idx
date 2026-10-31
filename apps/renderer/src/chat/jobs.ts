@@ -1,5 +1,5 @@
 import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
-import { detectStuck, parseProgress, plainCommand, type StuckVerdict } from '@idx/protocol/jobs';
+import { detectStuck, parseProgress, plainCommand, readableJobName, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 
@@ -75,7 +75,7 @@ export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unk
     const d = (inputOf(task.toolUseId) as { description?: unknown } | null | undefined)?.description;
     if (typeof d === 'string' && d.trim() !== '') return clip(d.trim(), BACKGROUND_WORK.titleMaxChars);
   }
-  return clip(plainCommand(firstLine(task.description)) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
+  return clip(readableJobName(firstLine(task.description)) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
 }
 
 /** A percentage the job's last reported line carries ("15%", "Transferred 1.2 GiB / 8 GiB, 15%, ETA 3m"), 0 to 100; null when it has none. */
@@ -105,10 +105,14 @@ export function jobCommand(task: TaskPart, messages: readonly Message[]): string
 }
 
 /**
- * ticket 687: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output change
- * for `capMinutes`. `outputChangedAt` is the last time this window saw the job's output change.
+ * ticket 687 / 758: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output
+ * change for `capMinutes` while the host's processor sample has stayed near zero for the same stretch. No sample, or a job still
+ * using the processor, stays quiet. `outputChangedAt` is the last time this window saw the job's output change.
  */
-export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes): StuckVerdict | null {
+export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes, cpu?: { pct: number; quietMs: number } | null): StuckVerdict | null {
   if (task.status !== 'running' || task.taskType === 'local_agent') return null;
-  return detectStuck({ command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes });
+  return detectStuck({
+    command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes,
+    cpuQuietMin: capMinutes, ...(cpu ? { cpuPct: cpu.pct, cpuQuietMs: cpu.quietMs } : {}),
+  });
 }

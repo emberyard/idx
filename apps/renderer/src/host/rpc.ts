@@ -3,7 +3,8 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
@@ -12,15 +13,15 @@ import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 export type { UsageTimeline };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
+import type { BgAgentsResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
-export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
+export type { BgAgent, BgAgentsResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
-import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
-export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
+import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
+export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
 import type { Annotation, Lesson, LessonAddParams, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
@@ -239,6 +240,8 @@ export interface RpcMap {
   'context.pack': { params: { chatId: string }; result: ForkPack };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
   'context.forks': { params: { chatId: string }; result: ForkLinks };
+  /** Ticket 757 slice 3: Details ▸ Layers for the open project. */
+  'context.layers': { params: { projectId: string; chatId?: string }; result: ContextLayers };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 716: chats each CLI saved for this folder outside the app (cached by the host; `refresh` reads the stores again). */
@@ -299,6 +302,8 @@ export interface RpcMap {
   'jira.tag': { params: { sessionId: string; key: string }; result: ChatTicket };
   'jira.chat': { params: { sessionId: string }; result: ChatTicket | null };
   'pr.status': { params: { sessionId: string }; result: PrInfo | null };
+  'bgAgents.list': { params: Record<string, never>; result: BgAgentsResult };
+  'bgAgents.stop': { params: { id: string }; result: BgAgentsResult };
   'found.list': { params: { kick?: boolean }; result: FoundListResult };
   'found.scan': { params: Record<string, never>; result: FoundListResult };
   'found.ignore': { params: { path: string; scope?: 'folder' | 'parent' }; result: FoundListResult };
@@ -314,6 +319,8 @@ export interface RpcMap {
   'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
+  /** ticket 626: this chat and today from the ledger. A null dollar is not reported. */
+  'usage.costBar': { params: { sessionId: string }; result: UsageCostBar };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
@@ -336,7 +343,7 @@ export interface RpcMap {
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   /** ticket 399: the last lines of a running background job's output (the host finds and reads the file). */
-  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } };
+  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;

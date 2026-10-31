@@ -50,6 +50,7 @@ export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed
 const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
 type FragmentList = (typeof FRAGMENT_LISTS)[number];
 
+/** Ticket key, or the same key plus a short suffix when one ticket ships as several PRs (`IDX-755-a`, `IDX-755-c`, `IDX-755-e`). */
 const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+(?:-[a-z0-9]+)?$/;
 const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
 

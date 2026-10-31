@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
 import { PROJECT_MENU, menuBarLabel } from '#config';
+import { useLabsStore } from '../store/labs';
 import { makeProject } from '../test/fixtures';
 import { findMenuEntry, type MenuEntry, topRows } from '../ui';
 import { rememberGrokModels } from '../store/grokStart';
@@ -84,5 +86,18 @@ describe('ticket 639: the project menu on the one menu model', () => {
     expect(a.openNow).toHaveBeenCalledWith('p1');
     leafRows(m).find((r) => r.id === 'put-away-finished')!.onSelect();
     expect(a.putAwayFinished).toHaveBeenCalledWith('p1');
+  });
+});
+
+describe('IDX-236: Background agents… in the project menu', () => {
+  const setLab = (state: 'on' | 'off' | 'limited', projects: string[] = []) => useLabsStore.setState({ snapshot: { features: [{ id: BG_AGENTS.labId, name: 'n', what: 'w', writes: 'x', since: '0.1.60', ships: 'off', limited: { kind: 'projects' }, state, projects, cap: null }] } as never, load: 'ready' });
+  const has = (p: typeof folder) => all(placeMenu(p, actions(), everything)).some((e) => e.label === BG_AGENTS.copy.menu);
+  it('is there only while the Labs switch allows that project', () => {
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
+    expect(has(folder)).toBe(false);
+    setLab('on'); expect(has(folder)).toBe(true);
+    setLab('limited', ['p1']); expect(has(folder)).toBe(true); expect(has(sandbox)).toBe(false);
+    setLab('off'); expect(has(folder)).toBe(false);
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
   });
 });

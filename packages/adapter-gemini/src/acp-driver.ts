@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
-import { GEMINI_CLI, GEMINI_ERRORS, MODELS } from '@idx/protocol/config'
+import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -10,6 +10,7 @@ import type {
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import { AcpTerminals, type AcpTerminal, type TerminalSpawn } from './acp-terminals.js'
 import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
 import type {
   AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
@@ -41,6 +42,15 @@ export interface GeminiAcpDeps {
   writeTextFile?: ((path: string, content: string) => Promise<void>) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
   isFile?: ((path: string) => Promise<boolean>) | undefined
+  /**
+   * IDX-238: Labs ▸ "Gemini runs commands through IDX". Asked when a CLI starts (the `terminal` capability it is told) and again when the
+   * CLI asks for a command, so the switch works without a restart. Absent = off.
+   */
+  terminalsAllowed?: (() => boolean) | undefined
+  /** IDX-238: test seam for the commands the CLI asks IDX to run. */
+  terminalSpawn?: TerminalSpawn | undefined
+  /** IDX-238: how long a reply the CLI began on its own may stay silent before it counts as finished (ms). */
+  ambientQuietMs?: number | undefined
 }
 
 const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
@@ -64,6 +74,11 @@ interface Turn {
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
+  /**
+   * IDX-238: set for a reply the CLI began on its own (no `session/prompt` is running): it has no prompt result, so it ends after a quiet
+   * moment. `silent` = nothing visible happened yet (a late update for a tool of the last turn), so the chat does not turn Working for it.
+   */
+  ambient?: { silent: boolean; timer: ReturnType<typeof setTimeout> | undefined; resolve: () => void } | undefined
 }
 interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
@@ -99,6 +114,10 @@ export class GeminiAcpDriver implements SessionDriver {
   #stopping = false
   #lastEditTool = ''
   #totalTokens = 0
+  /** IDX-238: commands the CLI asked IDX to run (Labs switch); undefined when the CLI was told it cannot. */
+  #terminals: AcpTerminals | undefined
+  /** IDX-238: the tools of the turn that just ended, so a late `tool_call_update` still finds its call. */
+  #prevTools = new Map<string, AcpToolCall>()
   /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
   #alwaysAllowed = new AlwaysAllowMemory()
@@ -131,6 +150,7 @@ export class GeminiAcpDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     const conn = this.#require()
+    if (this.#turn?.ambient) this.#endAmbient(this.#turn) // IDX-238: the CLI's own reply gives way to the person's message
     if (this.#turn) {
       if (input.redirect === true) await this.interrupt()
       await this.#turn?.done
@@ -294,10 +314,16 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#openConn = conn
     const ms = this.#handshakeMs()
     const first = Math.min(ms, startNoOutputMs(process.env)) // IDX-551: silence on the first answer is a hang
+    // IDX-238: the commands Gemini asks for run through IDX only while the Labs switch is on (read here, and again per request).
+    const terminals = this.#d.terminalsAllowed?.() === true
+    this.#terminals = terminals ? new AcpTerminals({
+      cwd: () => this.#cwd, env: () => Object.fromEntries(Object.entries(base).filter((e): e is [string, string] => typeof e[1] === 'string')),
+      spawn: this.#d.terminalSpawn, now: this.#d.now, onExit: (t) => this.#terminalEnded(t),
+    }) : undefined
     const init = await conn.request<AcpInitializeResult>('initialize', {
       protocolVersion: GEMINI_CLI.acpProtocolVersion,
       // Writes inside the project come to IDX (fs/write_text_file) so turn snapshots see the old content first.
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: true }, terminal: false },
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: true }, terminal: terminals },
       clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
     }, first)
     this.#version = init.agentInfo?.version ?? ''
@@ -386,12 +412,64 @@ export class GeminiAcpDriver implements SessionDriver {
       await (this.#d.writeTextFile ?? defaultWrite)(path, String(params.content ?? ''))
       return null
     }
+    if (method.startsWith('terminal/')) return this.#terminalRequest(method, params)
     throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
   }
 
+  /** IDX-238: terminal/create, output, wait_for_exit, kill, release. Only for this chat's own session and only while the switch is on. */
+  #terminalRequest(method: string, params: Record<string, unknown>): unknown {
+    const terms = this.#terminals
+    if (!terms) throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
+    if (params.sessionId !== this.#acpSessionId) throw new AcpRequestError(-32602, `Unknown session: ${String(params.sessionId)}`)
+    const id = params.terminalId
+    switch (method) {
+      case 'terminal/create': {
+        // Checked at the moment it acts: turning the switch Off stops new commands at once (running ones can still be read and ended).
+        if (this.#d.terminalsAllowed?.() !== true) throw new AcpRequestError(-32000, GEMINI_TERMINAL.copy.refusedOff)
+        const made = terms.create(params)
+        return made
+      }
+      case 'terminal/output': return terms.output(String(id))
+      case 'terminal/wait_for_exit': return terms.waitForExit(String(id))
+      case 'terminal/kill': return terms.kill(String(id))
+      case 'terminal/release': return terms.release(String(id))
+      default: throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
+    }
+  }
+
+  /** A command ended. One that was already in the Background work list gets its end there (a foreground one is the tool step's result). */
+  #terminalEnded(t: AcpTerminal): void {
+    if (t.background) this.#emitTask(t) // also when the chat stops: the row must not stay Running
+  }
+
+  #emitTask(t: AcpTerminal): void {
+    const now = this.#d.now ?? Date.now
+    const x = t.exit
+    const status = x === undefined ? 'running' as const : t.killed ? 'stopped' as const : x.exitCode === 0 ? 'completed' as const : 'failed' as const
+    const last = x === undefined || !this.#terminals ? '' : this.#terminals.text(t).trimEnd().split('\n').filter((l) => l.trim() !== '').at(-1)?.trim().slice(0, GEMINI_TERMINAL.summaryChars) ?? ''
+    this.events.emit('message', {
+      id: `${GEMINI_TERMINAL.messagePrefix}${t.id}`, sessionId: this.sessionId, role: 'system', ts: now(),
+      parts: [{
+        type: 'task', taskId: `${GEMINI_TERMINAL.messagePrefix}${t.id}`, ...(t.toolCallId ? { toolUseId: t.toolCallId } : {}), taskType: GEMINI_TERMINAL.taskType,
+        description: t.command, status, background: true, startedAt: t.startedAt,
+        ...(t.endedAt !== undefined ? { endedAt: t.endedAt, durationMs: Math.max(0, t.endedAt - t.startedAt) } : {}),
+        ...(last ? { summary: last } : {}),
+        ...(status === 'failed' && x ? { error: x.signal ? `Ended by ${x.signal}` : `Exited with code ${x.exitCode ?? 'unknown'}` } : {}),
+      }],
+    })
+  }
+
+  /** A command still running moves to the Background work list (the turn ended, or its tool step finished while it kept going). */
+  #backgroundTerminal(t: AcpTerminal): void {
+    if (t.background || t.exit) return
+    t.background = true
+    this.#emitTask(t)
+  }
+
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
-    const turn = this.#turn
-    if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
+    // IDX-238: a request the CLI makes with no prompt running (its own follow-up) is asked like any other, never silently cancelled.
+    const turn = this.#turn ?? this.#ambientTurn(false)
+    if (turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
     this.#trackTool(turn, req.toolCall)
     const tool = geminiToolName(req.toolCall.toolCallId)
     const kind = req.toolCall.kind
@@ -426,8 +504,22 @@ export class GeminiAcpDriver implements SessionDriver {
       return
     }
     if (this.#replaying) return
-    const turn = this.#turn
-    if (!turn) return // e.g. `[MODE_UPDATE] plan` echoed outside a turn
+    // IDX-238: the context meter follows `usage_update` (gemini 0.65: { used, size }) in a turn, after it, or with none running.
+    if (u.sessionUpdate === 'usage_update') { this.#contextReading(u as Extract<AcpSessionUpdate, { sessionUpdate: 'usage_update' }>); return }
+    let turn = this.#turn
+    if (!turn) {
+      // IDX-238: an update with no prompt running. A known tool's late update or a reply the CLI began itself is shown; anything
+      // else (`[MODE_UPDATE] plan` echoed outside a turn, mode changes) is still dropped.
+      const known = (u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'tool_call') && this.#prevTools.has((u as AcpToolCall).toolCallId)
+      const visible = u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk' || u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'plan'
+      if (!visible) return
+      if ((u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk') && MODE_ECHO.test((u as { content: { text?: string } }).content.text ?? '')) return
+      turn = this.#ambientTurn(known)
+    } else if (turn.ambient?.silent && !((u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'tool_call') && this.#prevTools.has((u as AcpToolCall).toolCallId))) {
+      turn.ambient.silent = false
+      this.#setStatus('working')
+    }
+    if (turn.ambient) this.#armAmbient(turn)
     this.#armQuiet(turn)
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
@@ -459,6 +551,47 @@ export class GeminiAcpDriver implements SessionDriver {
     }
   }
 
+  /** IDX-238: the context meter reading (the whole window, as the CLI counts it). A malformed reading is skipped; the meter keeps the last one. */
+  #contextReading(u: { used?: unknown; size?: unknown }): void {
+    const used = Number(u.used)
+    const size = Number(u.size)
+    if (!Number.isFinite(used) || !Number.isFinite(size) || used < 0 || size <= 0) return
+    const now = this.#d.now ?? Date.now
+    this.events.emit('message', {
+      id: GEMINI_TERMINAL.contextMessageId, sessionId: this.sessionId, role: 'system', ts: now(),
+      parts: [{ type: 'context', usedTokens: Math.round(used), maxTokens: Math.round(size), percentage: (used / size) * 100 }],
+    })
+  }
+
+  /** IDX-238: a reply the CLI began with no `session/prompt` running. It ends after a quiet moment (there is no prompt result to wait for). */
+  #ambientTurn(silent: boolean): Turn {
+    const now = this.#d.now ?? Date.now
+    let resolve: () => void = () => undefined
+    const turn: Turn = {
+      startedAt: now(), open: undefined, tools: new Map(this.#prevTools), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,
+      done: new Promise<void>((r) => { resolve = r }), ambient: { silent, timer: undefined, resolve },
+    }
+    this.#turn = turn
+    if (!silent) this.#setStatus('working')
+    this.#armAmbient(turn)
+    return turn
+  }
+
+  #armAmbient(turn: Turn): void {
+    const a = turn.ambient
+    if (!a) return
+    if (a.timer) clearTimeout(a.timer)
+    a.timer = setTimeout(() => this.#endAmbient(turn), this.#d.ambientQuietMs ?? GEMINI_TERMINAL.afterTurnQuietMs)
+    a.timer.unref?.()
+  }
+
+  #endAmbient(turn: Turn): void {
+    const a = turn.ambient
+    if (!a || this.#turn !== turn) return
+    if (a.timer) clearTimeout(a.timer)
+    this.#endTurn(turn, undefined, undefined)
+  }
+
   #appendText(turn: Turn, kind: 'text' | 'thinking', text: string): void {
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
@@ -479,6 +612,7 @@ export class GeminiAcpDriver implements SessionDriver {
   }
 
   #trackTool(turn: Turn, t: AcpToolCall): AcpToolCall {
+    for (const c of t.content ?? []) if (c.type === 'terminal') this.#terminals?.link(c.terminalId, t.toolCallId)
     const prev = turn.tools.get(t.toolCallId)
     if (prev) {
       const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
@@ -501,10 +635,14 @@ export class GeminiAcpDriver implements SessionDriver {
     if (u.status !== 'completed' && u.status !== 'failed') return
     const failed = u.status === 'failed'
     const now = this.#d.now ?? Date.now
+    // IDX-238: a command run through IDX shows its output; one still running when its step finishes moves to Background work.
+    const terms = (u.content ?? t.content ?? []).flatMap((c) => (c.type === 'terminal' ? [c.terminalId] : []))
+    const termText = terms.map((id) => { const x = this.#terminals?.get(id); return x ? this.#terminals!.text(x).trimEnd() : '' }).filter((x) => x !== '').join('\n')
     this.events.emit('message', {
       id: `tool:${t.toolCallId}`, sessionId: this.sessionId, role: 'tool', ts: now(),
-      parts: [{ type: 'tool_result', id: t.toolCallId, output: toolOutput(u.content ?? t.content) || (failed ? 'Failed' : 'Done'), isError: failed }],
+      parts: [{ type: 'tool_result', id: t.toolCallId, output: toolOutput(u.content ?? t.content) || termText || (failed ? 'Failed' : 'Done'), isError: failed }],
     })
+    for (const id of terms) { const x = this.#terminals?.get(id); if (x) this.#backgroundTerminal(x) }
     if (!failed) {
       const content = u.content ?? t.content ?? []
       turn.changes.push(...fileChanges({ ...t, content }, this.#cwd))
@@ -526,6 +664,11 @@ export class GeminiAcpDriver implements SessionDriver {
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null
+    this.#prevTools = turn.tools
+    turn.ambient?.resolve()
+    if (turn.ambient?.timer) clearTimeout(turn.ambient.timer)
+    // IDX-238: a command still running when the answer ends is a background shell.
+    for (const t of this.#terminals?.running() ?? []) this.#backgroundTerminal(t)
     this.#cancelPermissions()
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
@@ -533,7 +676,10 @@ export class GeminiAcpDriver implements SessionDriver {
     if (turn.toolCount > 0) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
     const files = aggregateChanges(turn.changes)
     if (files.length > 0) parts.push({ type: 'files_changed', files })
-    const tc = result?._meta?.quota?.token_count
+    // IDX-238: 0.65 reports the turn's tokens as `result.usage` too (with thought and cache counts); the older quota block still wins when both are there.
+    const ru = result?.usage ?? undefined
+    const tc = result?._meta?.quota?.token_count ?? (ru ? { input_tokens: ru.inputTokens, output_tokens: ru.outputTokens } : undefined)
+    const nat = (n: unknown): number | undefined => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : undefined)
     // A local slash command (e.g. /about) reports 0/0: no usage line for it.
     if (tc && ((tc.input_tokens ?? 0) > 0 || (tc.output_tokens ?? 0) > 0)) {
       const inputTokens = tc.input_tokens ?? 0
@@ -542,10 +688,17 @@ export class GeminiAcpDriver implements SessionDriver {
       // The Gemini CLI reports no cost; 0 means "not reported" (the chat omits it).
       // IDX-155: the model that answered: the busiest of the turn's `model_usage`, else the chat's explicit model.
       const model = turnModel(result?._meta?.quota?.model_usage) ?? [this.#currentModel, this.#model].find((m) => m && !isAutoModel(m))
-      parts.push({ type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
+      const reasoning = nat(ru?.thoughtTokens)
+      const cacheRead = nat(ru?.cachedReadTokens)
+      const cacheWrite = nat(ru?.cachedWriteTokens)
+      parts.push({
+        type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(model ? { model } : {}),
+        ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}), ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
+      })
     }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
+    if (turn.ambient?.silent) return // a late update for an old tool: the chat never turned Working for it, so nothing to settle
     if (err !== undefined) {
       if (err instanceof AcpClosedError) return // #onExit reports it
       const { text, cause } = geminiFailureText(errMsg(err), err instanceof AcpRequestError ? err.code : undefined)
@@ -592,6 +745,11 @@ export class GeminiAcpDriver implements SessionDriver {
   }
 
   #teardown(): void {
+    this.#terminals?.releaseAll() // IDX-238: nothing keeps running after the chat's CLI is gone
+    this.#terminals = undefined
+    const a = this.#turn?.ambient
+    if (a?.timer) clearTimeout(a.timer)
+    a?.resolve()
     this.#endReplay()
     this.#conn = null
     this.#turn = null

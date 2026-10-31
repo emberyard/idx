@@ -3,7 +3,7 @@
  * and the words that make a question critical (money, destructive, secrets, publishing), which are never answered for the person.
  * Its own file, not config.ts, so other work on config does not collide. Browser-safe: no node built-ins.
  */
-import { PRODUCT_NAME } from './config.js';
+import { PRODUCT_NAME, permissionModeInfo } from './config.js';
 
 export const AWAY_ANSWER = {
   /** Labs switch id (`LABS.features`). Off = IDX never answers for the person. */
@@ -50,11 +50,12 @@ export const AWAY_ANSWER = {
     change: 'Change',
     changeDraft: (what: string) => `About the choice ${PRODUCT_NAME} made while I was away ("${what}"): I want to change it. Instead, please `,
     diagnostics: 'Chose for you (away)',
-    offerTitle: 'Start new chats in Autonomous?',
-    offerBody: 'Autonomous runs without asking, except for the held list: publishing, spending, secrets, deletes outside the project. It also answers simple agent questions when you are away.',
+    // ticket 755: the offer uses the mode word. There is no fourth name.
+    offerTitle: `Start new chats in ${permissionModeInfo('bypass').label}?`,
+    offerBody: `${permissionModeInfo('bypass').label} runs without asking, except for the held list: publishing, spending, secrets, deletes outside the project. It also answers simple agent questions when you are away.`,
     offerYes: 'Yes',
     offerNo: 'Not now',
-    autonomousLabel: 'Autonomous',
+    autonomousLabel: permissionModeInfo('bypass').label,
     autonomousHint: 'Asks only for held actions',
     autonomousSummary: 'Runs without asking, except the held list (publishing, spending, secrets, deletes outside the project).',
   },

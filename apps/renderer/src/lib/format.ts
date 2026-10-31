@@ -9,6 +9,11 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(m / perHour)}h ${m % perHour}m`;
 }
 
+/** The same clock with a space in each unit, for a sentence: "3 h 44 m". */
+export function formatDurationWords(ms: number): string {
+  return formatDuration(ms).replace(/(\d+)([hms])/g, '$1 $2');
+}
+
 /** 950 · 7.3k · 1.3M (one decimal, trailing .0 dropped). */
 export function formatTokens(n: number): string {
   const short = (v: number, unit: string) => `${v.toFixed(1).replace(/\.0$/, '')}${unit}`;

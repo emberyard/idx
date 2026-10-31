@@ -1,4 +1,4 @@
-import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo } from '#config';
+import { GLOSSARY, MODELS, TAB_MODE_MARK, type PermissionModeId, permissionModeInfo } from '#config';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
 
@@ -48,7 +48,8 @@ export interface ModeBadgeInfo { label: string; danger: boolean; hint: string }
  * (or on New chat), never repeated on every row (ticket 330: never silent).
  */
 export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId): ModeBadgeInfo | null {
-  if (!mode || mode === inherited) return null;
+  // ticket 755: Bypass is the composer chip only. Other modes still badge where they differ from the parent.
+  if (!mode || mode === inherited || TAB_MODE_MARK.composerOnly.includes(mode)) return null;
   const info = permissionModeInfo(mode);
   return { label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
 }

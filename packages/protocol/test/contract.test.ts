@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { PERMISSION_MODE_IDS, PERMISSION_MODES, PHONE_REMOTE } from '../src/config.js';
+import { PERMISSION_MODE_IDS, PERMISSION_MODES, PHONE_REMOTE, TAB_MODE_MARK, TRUST_LEVELS } from '../src/config.js';
+import { AWAY_ANSWER } from '../src/config-away.js';
 import { PanelLayout, PermissionMode, type Project } from '../src/schemas/entities.js';
 import { methods, type MethodParams, type MethodResult } from '../src/schemas/methods.js';
 import { SessionEvent, events } from '../src/schemas/events.js';
@@ -8,7 +9,7 @@ const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.snapshotPlan', 'session.snapshotRestore', 'session.snapshotUndo', 'session.send', 'session.interrupt',
   'session.cancelQueued', 'session.promoteQueued', 'session.takeQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.setPhoneAccess', 'session.phoneState', 'session.measured', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
-  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* ticket 506 */ 'supervisor.list', /* ticket 540 */ 'usage.timeline', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
+  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.costBar', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* ticket 506 */ 'supervisor.list', /* ticket 540 */ 'usage.timeline', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
@@ -29,6 +30,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'project.cards', // IDX-706
   'syncCheck.run', // IDX-520
   'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
+  'bgAgents.list', 'bgAgents.stop', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
@@ -44,6 +46,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
   'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */,
+  'context.layers' /* IDX-757 slice 3 */,
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus' /* IDX-522 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
@@ -229,6 +232,12 @@ describe('rpc contract', () => {
     expect(PermissionMode.options).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
     expect(methods['session.setMode'].params.safeParse({ id: 's', mode: 'bypassPermissions' }).success).toBe(false);
     expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
+    // ticket 755: trust tabs use those same words. Bypass is not also named on the row or the project tab.
+    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Accept edits', 'Bypass']);
+    expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Bypass');
+    expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Bypass?');
+    expect(AWAY_ANSWER.copy.offerBody.startsWith('Bypass ')).toBe(true);
+    expect(TAB_MODE_MARK.composerOnly).toEqual(['bypass']);
     expect(PERMISSION_MODES.filter((m) => m.dangerous).map((m) => m.id)).toEqual(['bypass']);
     expect([...PERMISSION_MODES.map((m) => m.id)].sort()).toEqual([...PERMISSION_MODE_IDS].sort());
   });

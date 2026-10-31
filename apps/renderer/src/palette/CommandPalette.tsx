@@ -186,10 +186,11 @@ export function CommandPalette() {
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
       cmd('open-link-other', OPEN_LINKS.copy.paletteOther, () => { if (!openLastTheOtherWay()) toast({ title: OPEN_LINKS.copy.paletteNone }); }),
-      cmd('files', 'Show files', () => actions.openPanel('files')),
-      cmd('browser', 'Show browser', () => actions.openPanel('browser')),
-      cmd('diff', 'Show diff', () => actions.openPanel('diff')),
-      cmd('details', 'Show details', () => actions.openPanel('details')),
+      sc('panel.files', shortcutInfo('panel.files').label, () => actions.openPanel('files')),
+      sc('panel.browser', shortcutInfo('panel.browser').label, () => actions.openPanel('browser')),
+      sc('panel.diff', shortcutInfo('panel.diff').label, () => actions.openPanel('diff')),
+      sc('panel.details', shortcutInfo('panel.details').label, () => actions.openPanel('details')),
+      sc('panel.terminal', shortcutInfo('panel.terminal').label, () => actions.openPanel('terminal')),
       // ticket 704: the Sub-agents board in Details (a choice of the user's; nothing opens it by itself).
       cmd('subagents', SUBAGENT_BOARD.copy.command, () => { useSubagentBoard.getState().set(true); actions.openPanel('details'); }),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
@@ -209,7 +210,6 @@ export function CommandPalette() {
       // ticket 7: pop-out / dock back, from ⌘K too.
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
-      ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),

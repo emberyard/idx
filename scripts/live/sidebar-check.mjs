@@ -204,7 +204,7 @@ try {
     check('IDX-382 every chat row starts with a labelled status glyph', rules.rows >= 4 && rules.glyphFirst, rules);
     check('IDX-382 no row repeats its title as its preview (second line on)', rules.repeats === 0 && rules.rows > 0, rules);
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
-    check('IDX-382 the mode badge shows only on the chat in a mode other than its project\'s (and never as "Mode:" text)', JSON.stringify(rules.badges) === JSON.stringify(['00000000-0000-4000-8000-000000000001']) && !rules.modeText, rules);
+    check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat has no row badge (and never "Mode:" text)', JSON.stringify(rules.badges) === '[]' && !rules.modeText, rules);
     check('IDX-382 one "New chat" line (This project); every section header in one style; every time says what it counts', rules.newChatLines === 1 && rules.headers === 1 && rules.ages, rules);
 
     // 2. Needs you
@@ -219,9 +219,9 @@ try {
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);
 
     // 3. collapse / expand, remembered
-    await clickText(C, 'button[aria-expanded]', '^Open projects');
+    await clickText(C, 'button[aria-expanded]', '^Other projects');
     check('Open projects collapses to its header', await until('collapsed', () => C.eval(`!document.querySelector('[data-project-row]')`), 4000).catch(() => false));
-    await clickText(C, 'button[aria-expanded]', '^Open projects');
+    await clickText(C, 'button[aria-expanded]', '^Other projects');
     await until('expanded', () => C.eval(`!!document.querySelector('[data-project-row]')`), 4000);
     await clickText(C, 'button', '^Project list options$');
     await until('menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
@@ -389,7 +389,7 @@ try {
     check('after a relaunch Open projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     check('after a relaunch Chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
-    const clicked = await clickText(C, 'button[aria-expanded]', '^Open projects');
+    const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
     await sleep(2500);
     const navAfter = await T(C, `return s.getState().nav.otherOpen`);
     const hostNow = await hostRpc(DIR);

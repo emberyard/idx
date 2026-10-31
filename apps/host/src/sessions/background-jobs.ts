@@ -4,8 +4,9 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
-import { detectDetached, plainCommand, selfMatchingPgrep, tailLines } from '@idx/protocol/jobs';
+import { detectDetached, jobCpuPercent, nextCpuQuiet, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
+import type { LedgerJob } from './job-ledger.js';
 
 type TaskPart = Extract<Part, { type: 'task' }>;
 
@@ -34,10 +35,20 @@ export interface BackgroundJobsDeps {
   isLive?: ((sessionId: string) => boolean) | undefined;
   /** IDX-732 P5: the job history (started / ended / watched again), kept across restarts. Optional so older wiring and tests compile. */
   history?: { jobStart(j: { id: string; sessionId: string; kind: 'sdk' | 'detached'; taskType: string | null; at: number; stuck: 'self-match' | null }): void; jobEnd(id: string, outcome: 'completed' | 'failed' | 'stopped' | 'ended', at: number): void; jobResume(id: string): void } | undefined;
+  /** IDX-566: the record of detached jobs, and whether Labs `jobs.survive-restart` is On right now. Without both nothing is recorded and adoption is the older pid-only one. */
+  ledger?: {
+    record(j: Omit<LedgerJob, 'status' | 'endedAt' | 'endReason' | 'lastOutput'>): void;
+    get(id: string): LedgerJob | undefined;
+    finish(id: string, status: 'ended' | 'stopped', at: number, reason: string | null, lastOutput: string | null): void;
+    prune?(before: number): number;
+  } | undefined;
+  survive?: ((sessionId: string) => boolean) | undefined;
   home?: string | undefined;
   /** Seams for tests: process checks, the process list, file reads, signals and the clock. */
   alive?: ((pid: number) => boolean) | undefined;
   ps?: (() => Promise<ProcRow[]>) | undefined;
+  /** IDX-758: one `ps` of pid, process group and %cpu for the poll. Absent = the real `ps`. */
+  psCpu?: (() => Promise<JobCpuRow[]>) | undefined;
   readTail?: ((path: string, bytes: number) => string | null) | undefined;
   realpath?: ((path: string) => string) | undefined;
   kill?: ((pid: number) => void) | undefined;
@@ -66,6 +77,10 @@ export function parsePs(text: string): ProcRow[] {
 
 const realPs = (): Promise<ProcRow[]> => new Promise((done) => {
   execFile('/bin/ps', ['-axo', 'pid=,etime=,args='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parsePs(stdout)));
+});
+/** IDX-758: one process list for every watched job. `%cpu` is the system's own recent average, not a new timer. */
+const realPsCpu = (): Promise<JobCpuRow[]> => new Promise((done) => {
+  execFile('/bin/ps', ['-axo', 'pid=,pgid=,pcpu='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parseJobCpu(stdout)));
 });
 const realAlive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
@@ -115,6 +130,9 @@ export class BackgroundJobs {
   private readonly sdkRunning = new Map<string, string>();
   private timer: unknown = null;
   private ticking = false;
+  /** IDX-758: latest processor sample per task id, taken on the liveness poll. */
+  private readonly cpu = new Map<string, { pct: number; quietSince: number | null }>();
+  private sampling = false;
 
   constructor(private readonly d: BackgroundJobsDeps) {}
 
@@ -177,10 +195,23 @@ export class BackgroundJobs {
         ...(logPath ? { outputFile: logPath } : {}),
       };
       this.d.put(call.sessionId, { id: messageId, sessionId: call.sessionId, role: 'system', parts: [part], ts: this.d.now() });
+      if (pid !== undefined) await this.record(taskId, messageId, call, job.command, pid, folder, logPath);
       this.d.history?.jobStart({ id: taskId, sessionId: call.sessionId, kind: 'detached', taskType: BACKGROUND_JOBS.taskType, at: call.ts, stuck: selfMatchingPgrep(job.command) === null ? null : 'self-match' });
       if (pid === undefined) this.ended(call.sessionId, part, messageId);
       else this.watch({ sessionId: call.sessionId, messageId, pid });
     }
+  }
+
+  private survives(sessionId: string): boolean { return this.d.ledger !== undefined && (this.d.survive?.(sessionId) ?? false); }
+
+  /** IDX-566: write the job's record (with the process's own start time, so a later program on the same pid is told apart). */
+  private async record(taskId: string, messageId: string, call: Pending, command: string, pid: number, folder: string | undefined, logPath: string | undefined): Promise<void> {
+    if (!this.survives(call.sessionId)) return;
+    try {
+      const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
+      const row = rows.find((r) => r.pid === pid);
+      this.d.ledger!.record({ id: taskId, sessionId: call.sessionId, messageId, pid, command, cwd: folder ?? null, logPath: logPath ?? null, startedAt: call.ts, procStartedAt: row ? this.d.now() - row.elapsedMs : null });
+    } catch (err) { this.d.log(`record background job ${taskId}: ${String(err)}`); }
   }
 
   /** A path as the command wrote it, from the chat's folder (`~` = home). */
@@ -214,7 +245,7 @@ export class BackgroundJobs {
     this.timer = (this.d.setInterval ?? ((fn: () => void, ms: number) => { const t = setInterval(fn, ms); t.unref?.(); return t; }))(() => this.tick(), BACKGROUND_JOBS.pollMs);
   }
 
-  /** One liveness pass over every watched detached job (tests call it directly). */
+  /** One liveness pass over every watched detached job (tests call it directly). The processor sample is the same pass, not a second timer. */
   tick(): void {
     if (this.ticking) return;
     this.ticking = true;
@@ -225,30 +256,66 @@ export class BackgroundJobs {
         this.d.changed?.();
         const m = this.d.getMessage(w.messageId);
         const t = m?.parts.find((p): p is TaskPart => p.type === 'task');
+        if (t) this.cpu.delete(t.taskId);
         if (!m || !t || t.status !== 'running') continue;
         const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
         this.d.put(w.sessionId, { ...m, parts: [part] });
         this.ended(w.sessionId, part, w.messageId);
       }
+      void this.sampleCpu();
     } finally {
       this.ticking = false;
       if (this.watched.size === 0 && this.timer !== null) { (this.d.clearInterval ?? ((t: unknown) => clearInterval(t as ReturnType<typeof setInterval>)))(this.timer); this.timer = null; }
     }
   }
 
+  /** IDX-758: one `ps` for every job this poll still watches. A missing pid is left without a sample (silence alone does not flag it). */
+  private async sampleCpu(): Promise<void> {
+    if (this.sampling || this.watched.size === 0) return;
+    this.sampling = true;
+    try {
+      const rows = await (this.d.psCpu ?? realPsCpu)();
+      const now = this.d.now();
+      const live = new Set<string>();
+      for (const w of this.watched.values()) {
+        const task = this.taskOf(w.messageId);
+        if (!task) continue;
+        const pct = jobCpuPercent(w.pid, rows);
+        if (pct === null) continue;
+        live.add(task.taskId);
+        const prev = this.cpu.get(task.taskId);
+        this.cpu.set(task.taskId, { pct, quietSince: nextCpuQuiet(prev?.quietSince, pct, now) });
+      }
+      for (const id of this.cpu.keys()) if (!live.has(id)) this.cpu.delete(id);
+    } catch (err) {
+      this.d.log(`job cpu sample: ${String(err)}`);
+    } finally {
+      this.sampling = false;
+    }
+  }
+
   /** The quiet row that says a detached job ended (its exit code is not known), and the attention report. */
-  private ended(sessionId: string, part: TaskPart, messageId: string): void {
+  private ended(sessionId: string, part: TaskPart, messageId: string, reason?: string): void {
     const name = plainCommand(part.description);
     this.d.history?.jobEnd(part.taskId, 'ended', this.d.now());
+    let detail: string = BACKGROUND_JOBS.copy.endedDetail;
+    if (this.survives(sessionId)) {
+      // IDX-566: the last output is kept with the record and shown with the quiet row.
+      const last = this.lastOutput(sessionId, part.outputFile);
+      this.d.ledger!.finish(part.taskId, 'ended', this.d.now(), reason ?? null, last.length > 0 ? last.join('\n') : null);
+      if (reason) detail += ` ${reason}`;
+      if (last.length > 0) detail += ` ${BACKGROUND_JOBS.survive.copy.lastOutput(last)}`;
+    }
     this.d.put(sessionId, {
       id: `job-ended:${messageId}`, sessionId, role: 'system', ts: this.d.now(),
-      parts: [{ type: 'notice', kind: 'task_done', taskId: part.taskId, title: BACKGROUND_JOBS.copy.ended(name), detail: BACKGROUND_JOBS.copy.endedDetail, tone: 'info' }],
+      parts: [{ type: 'notice', kind: 'task_done', taskId: part.taskId, title: BACKGROUND_JOBS.copy.ended(name), detail, tone: 'info' }],
     });
     this.d.onEnded(sessionId, part, 'ended');
   }
 
   /** Host start: detached jobs a previous host watched are watched again (their processes outlive IDX). */
   adopt(rows: readonly Message[]): void {
+    if (this.d.ledger !== undefined && rows.some((m) => this.survives(m.sessionId))) { void this.adoptRecorded(rows); return; }
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
@@ -256,6 +323,38 @@ export class BackgroundJobs {
       this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid });
     }
     if (this.watched.size > 0) this.tick();
+  }
+
+  /**
+   * IDX-566 (Labs On): a job with a record is watched again only when its process is still the same one (same start time, else the same
+   * program words); a gone process, or a pid now used by another program, ends the job with its last output. Nothing is ever signalled.
+   * A job without a record (started before the switch) and a process list that could not be read fall back to the pid-only watch.
+   */
+  private async adoptRecorded(rows: readonly Message[]): Promise<void> {
+    const ps = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
+    const now = this.d.now();
+    try { this.d.ledger!.prune?.(now - BACKGROUND_JOBS.survive.keepFinishedDays * BACKGROUND_JOBS.etimeUnitsMs[0]!); } catch (err) { this.d.log(`prune background jobs: ${String(err)}`); }
+    for (const m of rows) {
+      const t = m.parts.find((p): p is TaskPart => p.type === 'task');
+      if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
+      if (!this.survives(m.sessionId)) { this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid }); continue; }
+      const rec = this.d.ledger!.get(t.taskId);
+      const watch = (): void => { this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid! }); };
+      if (!this.alive(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.goneAfterRestart); continue; }
+      const row = ps.find((r) => r.pid === t.pid);
+      if (!rec || !row) { watch(); continue; }
+      const same = rec.procStartedAt !== null
+        ? Math.abs((now - row.elapsedMs) - rec.procStartedAt) <= BACKGROUND_JOBS.survive.startToleranceMs
+        : signature(rec.command).every((w) => row.args.split(/\s+/).map(base).includes(w));
+      if (same) watch(); else this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.pidReused);
+    }
+    if (this.watched.size > 0) this.tick();
+  }
+
+  private finishGone(m: Message, t: TaskPart, reason: string): void {
+    const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
+    this.d.put(m.sessionId, { ...m, parts: [part] });
+    this.ended(m.sessionId, part, m.id, reason);
   }
 
   /** True when `taskId` is a detached job IDX watches (Stop goes to its process, not to the agent). */
@@ -280,6 +379,7 @@ export class BackgroundJobs {
       const part: TaskPart = { ...t, status: 'stopped', endedAt: this.d.now(), error: BACKGROUND_JOBS.copy.stoppedByYou };
       this.d.put(sessionId, { ...m, parts: [part] });
       this.d.history?.jobEnd(part.taskId, 'stopped', this.d.now());
+      if (this.survives(sessionId)) this.d.ledger!.finish(part.taskId, 'stopped', this.d.now(), BACKGROUND_JOBS.copy.stoppedByYou, null);
       this.d.onEnded(sessionId, part, 'stopped');
     }
     return true;
@@ -289,9 +389,19 @@ export class BackgroundJobs {
    * IDX-399: the last lines of a job's output. The file is the one the job itself names (the SDK's output file, the tool result's
    * "Output is being written to", or a detached job's log) and is read only in the chat's folder or a scratch folder.
    */
-  tail(sessionId: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+  tail(sessionId: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
+    const cpu = this.cpuOf(taskId);
     const task = this.findTask(sessionId, taskId);
     const file = task ? this.fileOf(sessionId, task) : undefined;
+    return { ...this.tailFile(sessionId, file), ...cpu };
+  }
+
+  /** The last lines of a finished job's output file (same refusals as `tail`; nothing readable = none). */
+  private lastOutput(sessionId: string, file: string | undefined): string[] {
+    return this.tailFile(sessionId, file, BACKGROUND_JOBS.survive.lastOutputLines).lines;
+  }
+
+  private tailFile(sessionId: string, file: string | undefined, lines: number = BACKGROUND_JOBS.tailLines): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
     if (!file) return { lines: [], reason: 'no_file' };
     const folder = this.d.folder(sessionId);
     if (!folder) return { lines: [], reason: 'refused' };
@@ -301,7 +411,15 @@ export class BackgroundJobs {
     if (zone !== 'project' && zone !== 'scratch' && zone !== 'cli-scratch') return { lines: [], reason: 'refused' };
     const text = (this.d.readTail ?? realReadTail)(real, BACKGROUND_JOBS.tailBytes);
     if (text === null) return { lines: [], reason: 'unreadable' };
-    return { lines: tailLines(text) };
+    return { lines: tailLines(text, lines) };
+  }
+
+  /** IDX-758: the latest sample for this job, if the poll has seen its pid. `quietMs` is 0 while it is using the processor. */
+  private cpuOf(taskId: string): { cpu?: { pct: number; quietMs: number } } {
+    const s = this.cpu.get(taskId);
+    if (!s) return {};
+    const quietMs = s.quietSince === null ? 0 : Math.max(0, Math.floor(this.d.now() - s.quietSince));
+    return { cpu: { pct: s.pct, quietMs } };
   }
 
   private findTask(sessionId: string, taskId: string): TaskPart | undefined {

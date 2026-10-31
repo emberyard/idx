@@ -1,5 +1,6 @@
 import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
-import { Archive, ArchiveRestore, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
+import { Archive, ArchiveRestore, Bot, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -10,6 +11,8 @@ import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
 import type { IdxState } from '../store/store';
 import { windowLabel } from './windowLabel';
+import { useBgAgentsView } from '../bgagents/state';
+import { labs } from '../store/labs';
 import { type MenuEntry, menuModel } from '../ui';
 import { chosenSlot, setProjectAccent } from '../lib/projectAccent';
 import { resolveSurface, setProjectSurface, usePrefs } from '../theme/prefs';
@@ -90,6 +93,8 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
       // ticket 598: everything the project has open in one list, and one step to put away its finished chats (both ask or list; neither deletes).
       { kind: 'item', id: 'open-now', label: CLOSE_MANY.copy.openNow, icon: ListChecks, onSelect: () => actions.openNow(p.id) },
+      // ticket 236: only while Labs ▸ Background agents allows this project; the view reads the Claude CLI's own list and can stop one.
+      ...(labs.allows(BG_AGENTS.labId, { projectId: p.id }) ? [{ kind: 'item' as const, id: 'agents-view', label: BG_AGENTS.copy.menu, icon: Bot, onSelect: () => useBgAgentsView.getState().open(p.id) }] : []),
       { kind: 'item', id: 'put-away-finished', label: CLOSE_MANY.copy.menuFinished, icon: Archive, onSelect: () => actions.putAwayFinished(p.id) },
       { kind: 'item', id: 'import-terminal', label: OUTSIDE_CHATS.copy.menuItem, icon: Import, onSelect: () => actions.openImport(p.id) },
       // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.

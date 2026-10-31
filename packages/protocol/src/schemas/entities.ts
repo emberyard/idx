@@ -660,6 +660,15 @@ export const TaskPart = z.object({
   outputFile: z.string().optional(),
   error: z.string().optional(),
   parentTaskId: z.string().optional(),
+  /** IDX-237: a Claude Workflow run's facts; every field present only when Claude Code reported it. */
+  workflow: z.object({
+    name: z.string().optional(),
+    runId: z.string().optional(),
+    /** Phases declared in the script's `meta.phases` literal (titles only; which one runs is not reported). */
+    phases: z.array(z.object({ title: z.string(), detail: z.string().optional() })).optional(),
+    transcriptDir: z.string().optional(),
+    scriptPath: z.string().optional(),
+  }).optional(),
   /** IDX-398: a job a shell command left running (`… &`); IDX found it in the command and watches its process, the agent does not track it. */
   detached: z.boolean().optional(),
   /** IDX-398: the detached job's process id (printed by the call, or matched by command and start time). */

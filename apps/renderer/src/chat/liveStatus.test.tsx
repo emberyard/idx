@@ -152,14 +152,14 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   afterEach(() => vi.useRealTimers());
   const state = (status: SessionStatus, messages: Message[]) => ({ activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) }, messages: { s1: messages } });
 
-  it('shows the step with a clock that ticks, then the no-output hint with Stop; goes away when the chat goes idle', () => {
+  it('shows the step without the chat clock, then the no-output hint with Stop; goes away when the chat goes idle', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const line = () => screen.getByTestId('live-status');
-    expect(line().textContent).toContain('Working · Bash npm test · 9s');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
     act(() => { vi.advanceTimersByTime(5000); });
-    expect(line().textContent).toContain('14s');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
     act(() => { vi.advanceTimersByTime(100_000); });
     expect(line().textContent).toMatch(/No output for 1m \d+s, still working/);

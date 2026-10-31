@@ -2,7 +2,7 @@
  * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { CLAUDE_HOOKS, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import { CLAUDE_HOOKS, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
 import { OutputIdle, type ActivityKind } from './terminal/output-idle.js';
 import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claude-hooks.js';
 import { accountCustomModels } from './accounts/account-env.js';
@@ -19,6 +19,7 @@ import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
 import type { Which } from '@idx/adapter-gemini';
+import type { LabsService } from './labs/labs-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { HandoffTarget } from './sessions/session-service.js';
 import type { HostContext } from './start-host.js';
@@ -172,7 +173,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
@@ -195,6 +196,8 @@ export function subsystemEContextFrom(
       path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
       agyPath: () => host.geminiCli!.agyPath(), agyModels: () => host.geminiCli!.agyModels(),
       customModelsFor: (sessionId: string) => accountCustomModels(host.profiles.get(host.sessions.get(sessionId).profileId)),
+      // IDX-238: read per request, so the Labs switch works without a restart.
+      terminalsAllowed: (sessionId: string) => host.labs?.allows(GEMINI_TERMINAL.labId, { projectId: host.sessions.get(sessionId).projectId }) ?? false,
     } } : {}),
     ...extra,
   };

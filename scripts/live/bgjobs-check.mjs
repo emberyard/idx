@@ -5,8 +5,8 @@
 //
 // A hidden scratch IDX Dev (scratch data dir and HOME, CDP only) with the REAL Claude driver on scripts/live/fake-claude-bgjobs.mjs (a
 // fake `claude` that never signs in or calls a model). Real child processes print progress, then exit.
-//   A  an SDK background shell (run_in_background) that exits 0: the Background work row has the plain name ("python3 pull2.py --all"),
-//      the raw command only on hover, the last lines of its output (at most 3), a bar, "n of m" and ETA. When it ends while another chat is
+//   A  an SDK background shell (run_in_background) that exits 0: the Background work row has the plain name ("pull2 · all"),
+//      the raw command only on hover, the last line of its output, a bar, "n of m" and ETA. When it ends while another chat is
 //      in front: the quiet New reply mark (host `done`), NOT Needs you, and no notification ("Notify when a chat finishes" is off).
 //   B  the same job exiting 1: Needs you (error) with "Background job failed: python3 pull2.py --all" in the rail, and one notification
 //      saying that line.
@@ -58,11 +58,19 @@ try {
   };
   const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
   const attn = async (s) => (await host.call('attention.list', {})).find((a) => a.sessionId === s.id) ?? null;
-  const row = (taskId) => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
+  const row = async (taskId) => {
+    const read = () => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
     name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') ?? null,
     tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
     bar: r.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
-    stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')) }; })()`);
+    stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')),
+    stuck: r.querySelector('[data-bg-stuck-label]')?.textContent ?? null,
+    cpu: r.getAttribute('data-bg-cpu') }; })()`);
+    const first = await read();
+    if (first) return first;
+    await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
+    return read();
+  };
   const needsRow = (s) => M.eval(`(() => { const r = document.querySelector('[data-needs-row="${s.id}"]'); return r ? { reason: r.getAttribute('data-needs-reason'), text: r.innerText.replace(/\\s+/g, ' ') } : null; })()`);
   const newReplyMark = (s) => M.eval(`[...document.querySelectorAll('[data-chat-row="${s.id}"] [role=img], [data-chat-row="${s.id}"] [aria-label]')].some((e) => /New reply/.test((e.getAttribute('aria-label') ?? '') + (e.getAttribute('title') ?? '')))`);
   /** The chat's SDK background task (its id is the fake CLI's). */
@@ -79,10 +87,10 @@ try {
     await calm(a);
     const id = await sdkTask(a);
     const r1 = await until('job row', () => row(id), 10000);
-    check('A: the row has the plain name, not the shell line', r1.name === 'python3 pull2.py --all', r1);
+    check('A: the row has the plain name, not the shell line', r1.name === 'pull2 · all', r1);
     check('A: the raw command only on hover', /^Command: cd \/.+ && python3 \/.+\/pull2\.py --all$/.test(r1.hover ?? ''), r1.hover);
-    const r2 = await until('tail lines', async () => { const r = await row(id); return r && r.tail.length >= 2 ? r : null; }, 12000);
-    check('A: the last lines of its own output (at most 3), as the job wrote them', r2.tail.length <= 3 && r2.tail.every((l) => /^step \d+\/14, \d+%, ETA \d+s$/.test(l)), r2.tail);
+    const r2 = await until('tail lines', async () => { const r = await row(id); return r && r.tail.length >= 1 ? r : null; }, 12000);
+    check('A: the last line of its own output, as the job wrote it', r2.tail.length === 1 && /^step \d+\/14, \d+%, ETA \d+s$/.test(r2.tail[0]), r2.tail);
     check('A: a bar from the newest percent, "n of 14" and the ETA beside the clock', Number(r2.bar) > 0 && /\d+ of 14/.test(r2.meta) && /ETA \d+s/.test(r2.meta), r2);
     // The turn's own finished reply is seen (dismissed); from here only the job's end can mark the chat.
     await host.call('attention.dismiss', { sessionId: a.id });
@@ -118,11 +126,11 @@ try {
     // The rail follows the host's broadcast a moment later: wait for the row to go instead of reading it once.
     const railGone = await until('rail row gone', async () => ((await needsRow(b)) === null ? true : null), 8000).catch(() => false);
     check('B: IDX-686 a later turn that ends well clears the failure item (the chat shows no error; the failure stays in its transcript)', afterTurn !== null && afterTurn.kind !== 'error' && railGone === true, { afterTurn, railGone, row: await needsRow(b) });
-    // IDX-644: the chat that started it keeps a trace: its Background work card shows the job as failed, with its last lines.
+    // IDX-644: the chat that started it keeps a trace: its Background work card shows the job as failed, with its last line.
     await openChat(b.id);
     const fr = await until('failed row in its own chat', async () => { const r = await row(id); return r && r.tail.length > 0 ? r : null; }, 12000).catch(() => null);
     const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
-    check('B: IDX-644 its own chat shows the job row as Failed, with its last lines and "1 failed"', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === '1 failed' && fr.name === 'python3 pull2.py --all' && fr.tail.length >= 1 && fr.tail.length <= 3, { fr, failedRow });
+    check('B: IDX-644 its own chat shows the job row as Failed, with its last line and "1 failed"', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === '1 failed' && fr.name === 'pull2 · all' && fr.tail.length === 1, { fr, failedRow });
     await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
     await sleep(400);
     check('B: IDX-644 Dismiss removes the failed row', (await row(id)) === null);
@@ -186,6 +194,22 @@ try {
     check('E: the row is gone', (await until('row gone', async () => (await row(t.taskId)) === null, 5000).catch(() => false)) === true);
   });
 
+  // IDX-566 (written without a Mac run): Labs "Background work survives restart" On keeps a record, and the quiet row of a finished job
+  // carries the last lines of its log. The restart cases (same process watched again, reused pid, gone) are unit-tested in
+  // apps/host/test/background-jobs-survive.test.ts; a relaunch walk belongs to the integrator's run.
+  await section('G', async () => {
+    await host.call('labs.set', { id: 'jobs.survive-restart', state: 'on' });
+    const g = await chat();
+    await openChat(g.id);
+    await send(g, '!detach 3');
+    await calm(g);
+    const msgs = async () => (await host.call('session.messages', { id: g.id, limit: 200 })).messages;
+    const job = await until('detached job row stored', async () => (await msgs()).find((m) => m.id.startsWith('job:')) ?? null, 10000);
+    const notice = await until('ended row', async () => (await msgs()).find((x) => x.id === `job-ended:${job.id}`)?.parts[0] ?? null, 25000).catch(() => null);
+    check('G: with the switch On the quiet row also shows the last lines of the job\'s log', /Last output: .*step \d+\/3/.test(notice?.detail ?? ''), notice);
+    await host.call('labs.set', { id: 'jobs.survive-restart', state: 'off' });
+  });
+
   await section('F', async () => {
     const dayStart = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
     const ins = await host.call('time.insights', { from: dayStart - 86_400_000, to: dayStart + 2 * 86_400_000 });
@@ -197,6 +221,42 @@ try {
     check('F: Settings > Diagnostics > Background jobs lists them (newest first)', card >= 5, card);
     const text = await M.eval(`document.querySelector('[data-diag=jobs]')?.innerText ?? ''`);
     check('F: outcomes read in plain words', /Completed/.test(text) && /Failed/.test(text) && /Stopped/.test(text) && /Ended/.test(text), text.slice(0, 400));
+  });
+
+  await section('G', async () => {
+    // IDX-758: one minute (the floor) of silence is not enough while the job is using the processor.
+    await M.eval(`window.__idxTest.prefs.getState().update({ stuckJobMinutes: 1 })`);
+    const g = await chat();
+    // Section F left the window on Settings, which has no chat rows.
+    await M.eval(`window.__idxTest.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); true`);
+    await sleep(600);
+    await send(g, '!cpu');
+    await calm(g);
+    const msgs = async () => (await host.call('session.messages', { id: g.id, limit: 200 })).messages;
+    const jobs = await until('two cpu jobs stored', async () => {
+      const rows = (await msgs()).filter((m) => m.id.startsWith('job:') && m.parts[0]?.status === 'running');
+      return rows.length >= 2 ? rows : null;
+    }, 15000);
+    const byName = (desc) => jobs.find((m) => m.parts[0].description.includes(desc))?.parts[0];
+    const spin = byName('cpu-spin');
+    const quiet = byName('cpu-sleep');
+    check('G: both jobs are watched by pid', spin?.pid > 0 && quiet?.pid > 0, { spin: spin?.pid, quiet: quiet?.pid });
+    const sampled = await until('processor samples', async () => {
+      const s = await row(spin.taskId);
+      const q = await row(quiet.taskId);
+      if (!s?.cpu || !q?.cpu) return null;
+      return { s, q };
+    }, 20000).catch(() => null);
+    check('G: the spinning job is using the processor and the waiting job is near zero', sampled && Number(sampled.s.cpu) > 1 && Number(sampled.q.cpu) <= 1, sampled);
+    check('G: neither is Possibly stuck in the first moments', sampled && !sampled.s.stuck && !sampled.q.stuck, sampled);
+    const later = await until('quiet job flagged', async () => {
+      const s = await row(spin.taskId);
+      const q = await row(quiet.taskId);
+      return q?.stuck ? { s, q } : null;
+    }, 90000).catch(() => null);
+    check('G: the waiting job is Possibly stuck after a minute of silence and ~0 processor use', !!later?.q.stuck, later?.q);
+    check('G: the spinning job stays quiet', later && !later.s.stuck && Number(later.s.cpu) > 1, later?.s);
+    for (const pid of [spin?.pid, quiet?.pid]) { try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ } }
   });
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

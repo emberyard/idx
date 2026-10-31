@@ -54,6 +54,7 @@ export type AcpSessionUpdate =
   | ({ sessionUpdate: 'tool_call_update' } & AcpToolCall)
   | { sessionUpdate: 'available_commands_update'; availableCommands: Array<{ name: string; description?: string; input?: { hint?: string } | null }> }
   | { sessionUpdate: 'current_mode_update'; currentModeId: string }
+  | { sessionUpdate: 'usage_update'; used: number; size: number; cost?: { amount: number; currency: string } | null }
   | { sessionUpdate: 'plan'; entries: Array<{ content: string; status: string; priority?: string }> }
   | { sessionUpdate: string; [k: string]: unknown }
 
@@ -64,6 +65,8 @@ export type AcpPermissionOutcome = { outcome: 'cancelled' } | { outcome: 'select
 export type AcpStopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled'
 export interface AcpPromptResult {
   stopReason: AcpStopReason
+  /** gemini 0.65 (ACP unstable usage): the turn's token counts; `cachedReadTokens` / `cachedWriteTokens` only when the CLI sends them. */
+  usage?: { inputTokens?: number; outputTokens?: number; thoughtTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; totalTokens?: number } | null
   /** gemini 0.63: `_meta.quota.token_count` + per-model `model_usage`. */
   _meta?: { quota?: { token_count?: { input_tokens?: number; output_tokens?: number }; model_usage?: Array<{ model: string; token_count?: { input_tokens?: number; output_tokens?: number } }> } }
 }

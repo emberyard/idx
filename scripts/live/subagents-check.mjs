@@ -85,7 +85,7 @@ try {
     check('A: a child has its name, role, Cc mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'Cc' && /^Running · \d+s$/.test(ex.stateText ?? ''), ex);
     check('A: a child shows its last line', /^explorer: step \d+ of 25$/.test(ex?.last ?? ''), ex);
     const job = o.rows.find((r) => r.key.startsWith('job:'));
-    check('A: the background job is a child too', job?.state === 'running' && /pull2\.py/.test(job.name ?? ''), job);
+    check('A: the background job is a child too', job?.state === 'running' && /pull2/.test(job.name ?? ''), job);
     check('A: running children are not amber (state word uses the muted ink)', await M.eval(`!document.querySelector('[data-sub-tree="${a.id}"] [class*="warning"]')`));
   });
 

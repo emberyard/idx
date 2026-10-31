@@ -47,7 +47,7 @@ describe('Transcript', () => {
     });
     expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
-    const fold = screen.getByRole('button', { name: /Worked for 11s/ });
+    const fold = screen.getByRole('button', { name: /Worked/ });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('greet.js', { selector: '[data-tool-summary]' })).toBeNull();
     await user.click(fold);

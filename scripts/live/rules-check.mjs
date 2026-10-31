@@ -173,7 +173,7 @@ try {
   const chipNow = await until('measured chip', () => M.eval(`(() => { const e = document.querySelector('[data-testid=chat-measured]'); return e ? { text: e.innerText.trim(), title: e.title } : null; })()`), 15000).catch(() => null);
   check('662 header chip "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, 2 steps, .* over 2 turns\./.test(chipNow.title) && /Last turn: \d+s, 1 step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
   const workRows = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim())`);
-  check('662 each finished turn says its time and steps ("Worked for Ns · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked for \d+s · 1 step/.test(t)), workRows);
+  check('755 each finished turn names its steps, not a second duration ("Worked · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked · 1 step/.test(t) && !/\d+s/.test(t)), workRows);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }
   // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
   await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);

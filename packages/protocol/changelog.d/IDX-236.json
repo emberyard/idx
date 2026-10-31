@@ -1,0 +1,6 @@
+{
+  "new": [
+    "Background agents (Settings ▸ Labs, off by default): a project's menu can list the sessions the Claude CLI runs in the background, with name, start time, status and last line, open one in a terminal, or stop one after a question."
+  ],
+  "switches": ["Background agents"]
+}
