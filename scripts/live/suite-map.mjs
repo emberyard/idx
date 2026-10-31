@@ -51,7 +51,7 @@ export const ROWS = [
     globs: ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/*.md', 'docs/**', 'LICENSE', '.github/**', 'scripts/bench/**', 'scripts/release/**', 'scripts/release-notes.ts',
       'scripts/release-gate-status.sh', 'scripts/check-harness-versions.mjs', 'scripts/post-install-check.sh', 'scripts/unregister-built-apps.sh',
       'scripts/live/select-suites.mjs', 'scripts/live/suite-map.mjs', '.gitignore', '.nvmrc', '.editorconfig'] },
-  { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts'], note: 'changelog text only feeds What\'s new' },
+  { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts', 'packages/protocol/changelog.d/**'], note: 'changelog text and per-PR fragments feed What\'s new' },
 
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },

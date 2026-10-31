@@ -12,6 +12,7 @@
     "./rpc/server": { "@idx/source": "./src/rpc/server.ts", "types": "./dist/rpc/server.d.ts", "default": "./dist/rpc/server.js" },
     "./approvals": { "@idx/source": "./src/approvals.ts", "types": "./dist/approvals.d.ts", "default": "./dist/approvals.js" },
     "./changelog": { "@idx/source": "./src/changelog.ts", "types": "./dist/changelog.d.ts", "default": "./dist/changelog.js" },
+    "./changelog-app": { "@idx/source": "./src/changelog-app.ts", "types": "./dist/changelog-app.d.ts", "default": "./dist/changelog-app.js" },
     "./context-map": { "@idx/source": "./src/context-map.ts", "types": "./dist/context-map.d.ts", "default": "./dist/context-map.js" },
     "./cli-loaded": { "@idx/source": "./src/cli-loaded.ts", "types": "./dist/cli-loaded.d.ts", "default": "./dist/cli-loaded.js" },
     "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" },
