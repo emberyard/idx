@@ -6,7 +6,7 @@ import { assistant, emit, init, promptSuggestion, replay, result } from './fixtu
 import { makeDriver, startOpts } from './driver-harness.js';
 
 /** IDX-401 / IDX-241: the SDK's `prompt_suggestion` becomes a driver `suggestions` event, only when the chat asked for it. */
-const turn = (suggestion: string): Fixture => ({ name: 'suggestion-turn', sdkVersion: '0.3.302', steps: [
+const turn = (suggestion: string): Fixture => ({ name: 'suggestion-turn', sdkVersion: '0.3.296', steps: [
   { kind: 'awaitInput' }, emit(init()), emit(replay('hi')),
   emit(assistant('msg_1', { type: 'text', text: 'Done.' })), emit(result()), emit(promptSuggestion(suggestion)), { kind: 'awaitInput' },
 ] });

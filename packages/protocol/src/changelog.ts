@@ -41,6 +41,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Next-step chips (Settings > Labs > Next-step chips, Off): after a Claude turn, the CLI\'s guess at your next message shows above the box. Tab puts it in the box, or click it; nothing is ever sent for you. Other CLIs show nothing because they offer no suggestions.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
@@ -55,7 +56,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Next-step chips'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
