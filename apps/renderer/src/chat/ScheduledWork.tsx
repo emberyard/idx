@@ -11,7 +11,7 @@ import { Button } from '../ui';
 
 const C = SCHEDULED_WORK.copy;
 
-/** IDX-235: the pure row text, so a test reads it without a DOM. */
+/** ticket 235: the pure row text, so a test reads it without a DOM. */
 export function jobLine(j: ScheduledJob, now: number): string {
   const kind = j.kind === 'wakeup' ? C.wakeup : j.recurring ? C.repeats : C.once;
   const when = j.nextAt === null ? C.nextUnknown : C.next(compactTime(j.nextAt, now));
@@ -19,7 +19,7 @@ export function jobLine(j: ScheduledJob, now: number): string {
 }
 
 /**
- * IDX-235: the jobs this chat's CLI is waiting to run (/loop, CronCreate, ScheduleWakeup): when each fires next, its prompt, and Cancel,
+ * ticket 235: the jobs this chat's CLI is waiting to run (/loop, CronCreate, ScheduleWakeup): when each fires next, its prompt, and Cancel,
  * which sends the CLI's own cancel as a message (the person's click; nothing else changes). Read from the chat's own tool calls; shown
  * only while the CLI runs (a stopped CLI lost its jobs). Settings ▸ Labs ▸ Scheduled work.
  */
@@ -28,7 +28,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const live = useIdx((s) => s.live[sessionId] === true);
   const client = useClient();
-  const now = useNow(60_000);
+  const now = useNow(SCHEDULED_WORK.clockTickMs);
   const jobs = useMemo(() => (on && live ? scheduledJobs(messages, now) : []), [on, live, messages, now]);
   if (jobs.length === 0) return null;
   const shown = jobs.slice(0, SCHEDULED_WORK.maxRows);

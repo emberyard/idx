@@ -3072,6 +3072,8 @@ export const SCHEDULED_WORK = {
   fireGraceMs: 30 * 60 * 1000,
   /** How far ahead a cron expression is searched for its next match (a pinned date in the next year). */
   searchDays: 366,
+  /** The list's "next time" clock ticks this often. */
+  clockTickMs: 60_000,
   /** Rows shown in the chat list before "N more". */
   maxRows: 5,
   /** Prompt text shown per row; the full text is the hover title. */
