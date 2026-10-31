@@ -31,6 +31,7 @@ import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { ContextLedger } from './context/context-ledger.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { LessonsService } from './lessons/lessons-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
@@ -79,6 +80,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
+  orchestration?: OrchestrationService | undefined;
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). */
   lessons?: LessonsService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -151,6 +154,12 @@ export function registerCoreHandlers(
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
+  // IDX-729: Orchestration. Without the service (old test wiring) the RPC is a Conflict; the service itself checks the Labs switch.
+  const orch = (): OrchestrationService => { if (!s.orchestration) throw new RpcError(RpcErrorCode.Conflict, 'Orchestration is not available'); return s.orchestration; };
+  server.handle('orchestration.board', (p) => orch().board(p.mainId));
+  server.handle('orchestration.delegate', (p) => orch().delegate(p));
+  server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
+  server.handle('orchestration.collect', (p) => orch().collect(p.childId));
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));
@@ -412,7 +421,7 @@ export function registerCoreHandlers(
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
   server.handle('session.recap', (p) => s.sessions.recap(p.id));
   // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
-  server.handle('session.result', (p) => s.sessions.result(p.id));
+  server.handle('session.result', (p) => s.sessions.result(p.id, { detail: p.detail === true }));
   server.handle('session.results', (p) => s.sessions.results(p));
   server.handle('session.suggest', (p) => s.sessions.suggest(p));
   server.handle('session.mergedPrs', () => s.sessions.mergedPrs());

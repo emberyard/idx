@@ -74,8 +74,23 @@ export async function loadHome(c: Connection): Promise<void> {
     // An older Mac does not know snoozes: none.
     snoozes: snoozes.status === 'fulfilled' ? snoozes.value : [],
   });
+  // ticket 746 P6: which Labs switches are on (a Mac without this read-only call, or a failure, reads every switch Off).
+  const labs = await c.call('labs.get', {}).then((l) => (l ? l.features.map((f) => ({ id: f.id, state: f.state, projects: f.projects })) : null), () => null);
+  useApp.setState({ labs });
+  void loadUsage(c);
+  await loadSafety(c);
+}
+
+/** The Mac's trust and Bypass facts (read-only); a failure keeps the careful values already held. */
+export async function loadSafety(c: Connection): Promise<void> {
   const s = await c.call('safety.get', {}).catch(() => null);
   if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
+}
+
+/** IDX-747 P6: asks the Mac for the Usage glance. An older Mac refuses the method: that reads as "no usage screen", never an error. */
+export async function loadUsage(c: Connection): Promise<void> {
+  const usage = await c.call('phone.usage', {}).catch(() => null);
+  useApp.setState({ usage });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {

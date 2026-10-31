@@ -6,8 +6,8 @@
  *  - the CI check that fails a version bump without an entry (scripts/release-notes.ts --check).
  *
  * Rules for an entry: newest first; short lines a person reads in a second; no ticket numbers, file names or jargon;
- * `headlines` are the 1-2 things worth knowing before updating. Add the entry in the same PR that bumps the version.
- * This file imports nothing, so a plain `node` script can load it.
+ * `headlines` are the 1-2 things worth knowing before updating. The release PR turns the NEXT entry into that version.
+ * Feature PRs add a fragment under `changelog.d/` and never edit the NEXT entry. `foldChangelog` joins them.
  */
 
 export interface ChangelogEntry {
@@ -29,8 +29,105 @@ export interface ChangelogEntry {
   readonly switches?: readonly string[];
 }
 
+/** One PR's lines. `headline` is a single line; the array names match `ChangelogEntry`. */
+export interface ChangelogFragment {
+  readonly headline?: string;
+  readonly new?: readonly string[];
+  readonly improved?: readonly string[];
+  readonly fixed?: readonly string[];
+  readonly removed?: readonly string[];
+  readonly switches?: readonly string[];
+}
+
+export interface NamedFragment {
+  readonly key: string;
+  readonly fragment: ChangelogFragment;
+}
+
+/** Fields a fragment file may contain. `headline` is the one line a fragment may add above the fold. */
+export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed', 'switches'] as const;
+
+const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
+type FragmentList = (typeof FRAGMENT_LISTS)[number];
+
+const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
+const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+/**
+ * NEXT (the first entry) plus every fragment. Headlines: the entry's own, then fragment headlines in key order, at most
+ * `maxHeadlines` (CHANGELOG_LIMITS in config.ts; this file imports nothing so plain node can load it). A headline that does not
+ * fit is kept as a New line of that fragment, ahead of its other New lines.
+ * Every other list is the entry's lines, then each fragment's lines in key order.
+ */
+export function foldNextEntry(entry: ChangelogEntry, fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry {
+  const sorted = [...fragments].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+  const headlines = [...entry.headlines];
+  const extra: { [K in FragmentList]?: string[] } = {};
+  const push = (key: FragmentList, lines: readonly string[]): void => { (extra[key] ??= []).push(...lines); };
+  for (const { fragment } of sorted) {
+    if (typeof fragment.headline === 'string') {
+      if (headlines.length < maxHeadlines) headlines.push(fragment.headline);
+      else push('new', [fragment.headline]);
+    }
+    for (const key of FRAGMENT_LISTS) {
+      const lines = fragment[key];
+      if (lines && lines.length > 0) push(key, lines);
+    }
+  }
+  const out: {
+    version: string; date: string; headlines: string[];
+    new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; switches?: string[];
+  } = { version: entry.version, date: entry.date, headlines };
+  for (const key of FRAGMENT_LISTS) {
+    const lines = [...(entry[key] ?? []), ...(extra[key] ?? [])];
+    if (lines.length > 0) out[key] = lines;
+  }
+  return out;
+}
+
+/** The list the app and the release notes show. Fragments fold into the first entry only; a release deletes them. */
+export function foldChangelog(list: readonly ChangelogEntry[], fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry[] {
+  if (list.length === 0 || fragments.length === 0) return [...list];
+  return [foldNextEntry(list[0]!, fragments, maxHeadlines), ...list.slice(1)];
+}
+
+/** Problems with fragment files (empty = fine): the ticket-key name, known fields, and the same plain-words rules as an entry. */
+export function fragmentProblems(items: readonly { key: string; fragment: unknown }[]): string[] {
+  const known = new Set<string>(FRAGMENT_FIELDS);
+  const bad: string[] = [];
+  for (const { key, fragment } of items) {
+    const tag = `fragment ${key}`;
+    if (!TICKET_KEY.test(key)) bad.push(`${tag}: file name must be a ticket key like IDX-751`);
+    if (fragment === null || typeof fragment !== 'object' || Array.isArray(fragment)) {
+      bad.push(`${tag}: must be a JSON object`);
+      continue;
+    }
+    const row = fragment as Record<string, unknown>;
+    for (const field of Object.keys(row)) if (!known.has(field)) bad.push(`${tag}: unknown field ${field}`);
+    if ('headline' in row && typeof row.headline !== 'string') bad.push(`${tag}: headline must be a string`);
+    for (const field of FRAGMENT_LISTS) {
+      if (!(field in row)) continue;
+      const value = row[field];
+      if (!Array.isArray(value) || value.some((line) => typeof line !== 'string')) bad.push(`${tag}: ${field} must be a list of strings`);
+    }
+    const lines: string[] = [];
+    if (typeof row.headline === 'string') lines.push(row.headline);
+    for (const field of ['new', 'improved', 'fixed', 'removed'] as const) {
+      const value = row[field];
+      if (Array.isArray(value)) for (const line of value) if (typeof line === 'string') lines.push(line);
+    }
+    for (const line of lines) {
+      if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
+      if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
+    }
+    const switches = row.switches;
+    if (Array.isArray(switches)) for (const name of switches) if (typeof name === 'string' && (name.trim() === '' || name !== name.trim())) bad.push(`${tag}: a switch name is empty or has stray spaces`);
+  }
+  return bad;
+}
+
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released): feature and fix PRs add their lines here; the release PR sets the date and version.
+  // NEXT (not yet released)
   {
     version: '0.1.60', date: '2026-11-01',
     headlines: [
@@ -40,9 +137,21 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     new: [
       'Follow mode (Settings > Labs, Off): while a chat works, the newest step opens by itself and older passing steps fold.',
       'Follow mode: while a chat works, the newest step opens by itself and older passing steps fold, so you watch the work without clicking. Scrolling or clicking in the chat pauses it until the turn ends; a failed step stays open and your own open and close clicks always win.',
+      'iPhone app (Settings > Labs > Phone chat v2): approvals show how risky they are, and the risky ones need a press and hold.',
+      'iPhone app, Settings > Labs > Phone chat v2 (Off): the new Chat screen. Each step is a card you can open to read the change or the end of its output, the waiting approval stays above the message box, Low and Medium risk answer with one tap, High risk needs a press and hold and never offers always allow, and one sheet shows the model and switches the mode, with Stop and Continue.',
+      'Close many at once: close other or all terminals, put away all finished chats of a project, each with the count and an Undo.',
+      'A new "Open now" list per project shows its browser tabs, terminals, dev servers and chats with how long each has been idle.',
+      'Project menu > More > Open now… lists everything a project has open: browser tabs, terminals, running dev servers and chats, each with its idle age where the app knows it. Close a tab or terminal, or put away a finished chat, right from the list.',
+      'Right-click a terminal tab to close the other terminals or all of them. It asks first with the count (and says how many still run a command); Undo opens fresh shells in the same folder.',
+      'Project menu > More > Put away finished chats puts away every chat of the project that is not working, waiting on you, pinned or in front, with the count in the confirm and one Undo. Nothing is archived or deleted.',
+      'Settings > Labs > Close helper pages with their chat (Off): when you put a chat away, the Browser pages the app itself opened for it close too. A page you opened yourself never does.',
+      'Phone app: New chat as one sheet, Results that tell the whole story, a Usage glance and a Settings screen (Settings > Labs > Phone: new screens).',
+      'Settings > Labs > Phone: new screens (Off). On the phone: New chat is one sheet (project, CLI, model, mode and starter templates), a finished chat opens a detailed Result (what happened, why, what was not done, checks that ran, files, one next step), Usage shows each account\'s limits as the CLI reported them ("Unknown" when it reports none, never 0%), and Settings shows your Mac, alerts and appearance.',
+      'Phone usage (Settings > Labs > Phone usage, Off): the phone gets a Usage screen with each account\'s plan windows as its CLI last reported them ("Unknown" where nothing was reported, never 0%), and an alert when a chat hits a usage limit. The alert says only the project, the chat name and "Hit a usage limit".',
       'Correct course: while a chat works, type what is wrong and press Correct course. IDX turns it into a short "Stop / Instead" note and sends it the safest way that agent allows (Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends), then shows Correction queued, seen or applied. It never stops a running step; Redirect is still your own choice.',
       'Scheduled work: when a Claude chat has jobs waiting (/loop, CronCreate, ScheduleWakeup), a small list under the chat shows when each runs next and its prompt, with Cancel (asks Claude to cancel it).',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
+      'Orchestration (Settings > Labs, limited to a few children at once): hand a task from one chat to a child chat on any CLI. A board shows each child with its state, CLI, model, time and last line; before a child starts, IDX checks the account\'s usage and asks only when it is near its limit; when a child finishes, its answer comes back to the main chat as one summary card. Nothing starts until you press Start child.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
       'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
@@ -78,7 +187,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Follow mode', 'Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons'],
+    switches: ['Follow mode', 'Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
@@ -1204,7 +1313,7 @@ export function switchLine(names: readonly string[]): string {
 }
 
 /** The problems with a changelog list (empty = fine): order, dates, empty entries, ticket numbers in the prose. */
-export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): string[] {
+export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG, maxHeadlines = 2): string[] {
   const bad: string[] = [];
   const seen = new Set<string>();
   list.forEach((e, i) => {
@@ -1214,11 +1323,11 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): 
     seen.add(e.version);
     if (i > 0 && compareVersions(list[i - 1]!.version, e.version) <= 0) bad.push(`${tag}: must come after ${list[i - 1]!.version} (newest first)`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) bad.push(`${tag}: date must be YYYY-MM-DD`);
-    if (e.headlines.length < 1 || e.headlines.length > 2) bad.push(`${tag}: needs one or two headlines`);
+    if (e.headlines.length < 1 || e.headlines.length > maxHeadlines) bad.push(`${tag}: needs one or two headlines`);
     if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
-    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? [])]) {
+    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? []), ...(e.removed ?? [])]) {
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
-      if (/\b[A-Z][A-Z0-9]+-\d+\b/.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
+      if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }
     for (const name of e.switches ?? []) if (name.trim() === '' || name !== name.trim()) bad.push(`${tag}: a switch name is empty or has stray spaces`);
   });

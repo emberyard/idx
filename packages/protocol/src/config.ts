@@ -773,6 +773,35 @@ export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
  * user's own devices); only the explicit "Home Wi-Fi" switch makes it listen on every network (0.0.0.0). Every request needs a
  * paired device's token, except the pairing page and the pairing exchange itself (rate-limited, one-time codes).
  */
+/**
+ * IDX-747 P6: the phone's Usage glance (design: docs/design/usage-limits, lab D). Only what the CLI itself reported (`account.usage`, Claude's
+ * rate_limit_event today); a window with no figure reads "Unknown", never 0%. Account names are the labels the person gave them.
+ */
+export const PHONE_USAGE = {
+  labId: 'phone.usage',
+  /** At or above this share a window reads "Close to the limit" (the desktop warns at 80%). */
+  nearPercent: 80,
+  /** Message ids already alerted for a usage limit, then the oldest is dropped. */
+  limitSeenMax: 500,
+  /** A report older than this reads "Last reported <age>" with a muted look; the age is always shown. */
+  copy: {
+    title: 'Usage',
+    intro: 'What each account last reported. It updates when a chat on that account runs.',
+    off: 'Usage on the phone is off. On your Mac, turn on Settings > Labs > Phone usage.',
+    empty: 'No accounts yet.',
+    unknown: 'Unknown',
+    unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
+    notReported: 'Not reported by this CLI',
+    resets: (when: string): string => `Resets ${when}`,
+    reported: (age: string): string => `Reported ${age}`,
+    used: (pct: number): string => `${pct}% used`,
+    state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,
+    window: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', overage: 'Extra usage' } as Readonly<Record<string, string>>,
+    back: 'Back',
+    refresh: 'Pull down to check again.',
+  },
+} as const;
+
 export const PHONE_REMOTE = {
   /** Fixed so the one-time `tailscale serve` command stays valid; Settings shows it. */
   defaultPort: 47624,
@@ -839,6 +868,7 @@ export const PHONE_REMOTE = {
       cancel: 'Cancel',
       inbox: 'Inbox',
       results: 'Results',
+      usage: 'Usage',
       newChat: 'New chat',
       recent: 'Recent',
       /** IDX-737: the one fold for chats put away (snoozed on the Mac today); its rows use `SNOOZE.copy` for when they come back. */
@@ -890,8 +920,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
-    // IDX-746: read-only, so the phone can tell whether the Mac turned the v2 shell on (Settings ▸ Labs ▸ Phone app v2). `labs.set` stays Mac-only.
-    'labs.get',
+    // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
+    'account.usage', 'account.models', 'phone.usage', 'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -912,14 +942,14 @@ export const PHONE_REMOTE = {
    */
   push: {
     /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished. */
-    kinds: ['approval', 'finished', 'failed', 'stopped'] as const,
+    kinds: ['approval', 'finished', 'failed', 'stopped', 'limit'] as const,
     /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
     channels: ['webpush'] as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
-    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true } },
+    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, limit: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
     ttlSec: 4 * 60 * 60,
-    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', test: 'high' } as Readonly<Record<string, string>>,
+    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
     /** VAPID JWT lifetime (at most 24 h) and how long one is reused per push service (Apple: refresh at most once an hour). */
     jwtTtlSec: 12 * 60 * 60,
     jwtReuseMs: 60 * 60_000,
@@ -950,7 +980,7 @@ export const PHONE_REMOTE = {
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {
       /** The alert's second line: the chat name, then its state. */
-      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped', string>>,
+      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
       /** The alert's first line for a chat with no project. */
       noProject: 'Chats',
       testBody: 'Alerts work on this phone.',
@@ -958,7 +988,7 @@ export const PHONE_REMOTE = {
       title: 'Alerts',
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
-      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped', string>>,
+      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
       reset: 'Reset alerts to default',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
@@ -1002,6 +1032,28 @@ export const PHONE_REMOTE = {
     filesMax: 40,
     /** The changes view shows this many lines of each file's patch; the rest is on the Mac. */
     diffLinesMax: 200,
+    /**
+     * IDX-746 P7: the detailed summary (`session.result` with `detail: true`), by rules from the reply's own words and the turn's
+     * shell calls: what happened, why, what was not done, the checks that ran and the question the agent ended on. Never a model.
+     */
+    detail: {
+      /** Each list keeps at most this many items, each at most `itemChars` long (cut at a word, with an ellipsis). */
+      maxItems: 6,
+      itemChars: 220,
+      /** A sentence that starts with one of these (case-insensitive, regex source) is something the agent did not do. */
+      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining'] as readonly string[],
+      /** A sentence containing one of these (regex source, word-bounded, case-insensitive) says why. */
+      whyMarkers: ['because', 'so that', 'in order to', 'since the', 'to avoid', 'to prevent', 'the cause', 'caused by', 'root cause', 'which meant', 'otherwise'] as readonly string[],
+      /** Shell commands that count as a check, in the order shown. First match names the check; the last run of a kind wins. */
+      checks: [
+        { id: 'tests', label: 'Tests', pattern: '\\b(vitest|jest|pytest|mocha|go test|cargo test|rspec|(?:pnpm|npm|yarn|bun)\\b[^|&;]*\\btest)\\b' },
+        { id: 'types', label: 'Types', pattern: '\\b(tsc|typecheck|mypy|pyright)\\b' },
+        { id: 'build', label: 'Build', pattern: '\\b(?:(?:pnpm|npm|yarn|bun)\\b[^|&;]*\\bbuild|cargo build|go build|vite build|webpack)\\b' },
+        { id: 'lint', label: 'Lint', pattern: '\\b(eslint|biome|prettier|ruff|(?:pnpm|npm|yarn|bun)\\b[^|&;]*\\blint)\\b' },
+      ] as readonly { id: string; label: string; pattern: string }[],
+      /** Rows read per result to find the shell calls (newest first). */
+      rowsMax: 400,
+    },
   },
   tailscale: {
     /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
@@ -1170,6 +1222,101 @@ export const PHONE_REMOTE = {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
       WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
     } as Readonly<Record<string, string>>,
+  },
+  /**
+   * IDX-746 P7: the phone's new screens (Labs ▸ Phone: new screens, `labId`). Words for the New chat sheet, the detailed Result, the Usage
+   * glance and Settings. Usage numbers are only what a CLI reported ("Unknown", never 0%).
+   */
+  v2: {
+    labId: 'phone.new-screens',
+    newChat: {
+      title: 'New chat',
+      cancel: 'Cancel',
+      start: 'Start',
+      starting: 'Starting…',
+      project: 'Project',
+      cli: 'CLI',
+      model: 'Model',
+      modelDefault: 'Default',
+      modelsLoading: 'Reading the models this account offers…',
+      modelsNone: 'This account lists no models. It starts on its default.',
+      mode: 'Mode',
+      prompt: 'What should it do?',
+      templates: 'Start from',
+      noProjects: 'No projects yet. Add one first.',
+      /** Run on several agents: a placeholder until its meaning is decided; never starts anything. */
+      agentsLabel: (n: number): string => `Run on ${n} agents`,
+      agentsHint: 'Coming later. Needs a decision on how the agents share the work.',
+      agentsCount: 2,
+      /** Starter prompts: plain, generic and editable; they fill the box and never send. */
+      templatesList: [
+        { id: 'fix-failing', label: 'Fix the failing check', text: 'Run the project checks, find what fails, fix it, and run the checks again.' },
+        { id: 'review', label: 'Review my changes', text: 'Review the uncommitted changes. List bugs, risks and missing tests. Do not change anything.' },
+        { id: 'explain', label: 'Explain this project', text: 'Explain what this project does, how it is laid out and where to start reading.' },
+        { id: 'tests', label: 'Add missing tests', text: 'Find code with no tests and add focused tests for it. Run them.' },
+      ] as readonly { id: string; label: string; text: string }[],
+    },
+    result: {
+      happened: 'What happened',
+      why: 'Why',
+      notDone: 'Not done',
+      checks: 'Checks',
+      checksNone: 'No checks were run in this turn.',
+      checkPassed: 'Passed',
+      checkFailed: 'Failed',
+      files: 'Files',
+      detailsLoading: 'Reading the full summary…',
+      detailsMissing: 'The full summary is not available from this Mac.',
+      /** The one action at the bottom: reply when it asked something, else review the changes, else mark it read. */
+      nextReply: (q: string): string => `Next: answer its question. “${q}”`,
+      nextReview: 'Next: look through the changes',
+      nextDone: 'Nothing more is waiting on you.',
+      actionReply: 'Reply',
+      actionReview: 'See changes',
+      actionDone: 'Done',
+    },
+    usage: {
+      title: 'Usage',
+      open: 'Usage',
+      fromMac: 'From your Mac, as each CLI last reported it',
+      asOf: (ago: string): string => `Updated ${ago} ago`,
+      subscriptions: 'Subscriptions',
+      billed: 'Billed per token',
+      billedNote: 'Not counted here. Open the Mac to see spend.',
+      unknown: 'Unknown',
+      unknownNote: 'This CLI does not report limits.',
+      noneYet: 'Nothing reported yet. Start a chat on this account and its limits show here.',
+      empty: 'No accounts on this Mac.',
+      resetsIn: (t: string): string => `resets in ${t}`,
+      resetsOn: (t: string): string => `resets ${t}`,
+      reached: 'Limit reached',
+      glance: (label: string, pct: number): string => `${label} ${pct}%`,
+    },
+    settings: {
+      title: 'Settings',
+      open: 'Settings',
+      macs: 'Paired Macs',
+      thisPhone: 'This phone',
+      about: 'About',
+      mac: 'This Mac',
+      status: 'Status',
+      online: 'Online',
+      offline: 'Not reachable right now',
+      connecting: 'Connecting…',
+      address: 'Address',
+      version: 'IDX on the Mac',
+      protocol: 'Protocol',
+      pairAnother: 'Pair another Mac',
+      pairAnotherNote: 'Open Settings > Phone on that Mac, then scan its code. One Mac per app address today.',
+      alerts: 'Alerts',
+      appearance: 'Appearance',
+      themes: { system: 'System default', light: 'Light', dark: 'Dark' } as Readonly<Record<'system' | 'light' | 'dark', string>>,
+      themeKey: 'idx.phone.theme',
+      alertsOn: 'On',
+      alertsOff: 'Off',
+      alertsFootnote: 'Alerts show only the project, the chat name and what happened.',
+      unknownValue: 'Not reported',
+    },
   },
 } as const;
 export type PhoneMode = (typeof PHONE_REMOTE.modes)[number];
@@ -2560,6 +2707,59 @@ export const PUT_AWAY = {
     autoPutAway: (n: number) => (n === 1 ? 'Put away 1 old chat' : `Put away ${n} old chats`),
     pickTitle: 'Put away until…',
     pickConfirm: 'Put away',
+  },
+} as const;
+
+/**
+ * IDX-598: close many at once, and the per-project "Open now" list. Wording and numbers only; the logic is in
+ * `apps/renderer/src/openNow/`. Browser tabs reuse `BROWSER_LOAD.tabs` (Undo already restores them); terminals and chats ask first
+ * with the count; a chat is Put away (the snooze engine), never deleted or archived.
+ */
+export const CLOSE_MANY = {
+  labId: 'chats.close-helpers',
+  /** How long to wait for a project's Browser panel to say which tabs it has before treating it as having none. */
+  stateWaitMs: 500,
+  /** A chat counts as "finished" when it is not working, not waiting on you, not pinned, not put away and not the one in front. */
+  copy: {
+    openNow: 'Open now…',
+    openNowTitle: (project: string) => `Open now in ${project}`,
+    openNowNote: 'Everything this project has open. Closing a browser tab or terminal never touches your files; a chat is put away, not deleted.',
+    empty: 'Nothing is open in this project.',
+    sections: { browser: 'Browser tabs', terminals: 'Terminals', servers: 'Running dev servers', chats: 'Chats' },
+    closeAllIn: (n: number) => `Close all ${n}`,
+    putAwayAllFinished: (n: number) => `Put away ${n} finished`,
+    closeRow: 'Close',
+    putAwayRow: 'Put away',
+    openRow: 'Go to',
+    startPage: 'New tab',
+    /** The idle age, always said as what it counts. */
+    idle: (age: string) => `idle ${age}`,
+    loaded: (age: string) => `loaded ${age} ago`,
+    ageNone: 'age not reported',
+    serverAge: 'running',
+    // Project menu rows
+    menuFinished: 'Put away finished chats',
+    menuFinishedNone: 'No finished chat to put away',
+    // Terminals
+    closeTerminal: 'Close terminal',
+    closeOtherTerminals: 'Close other terminals',
+    closeAllTerminals: 'Close all terminals',
+    terminalMenu: 'Terminal tab actions',
+    // Confirms (count first; what happens; what does not)
+    confirmTerminalsTitle: (n: number) => (n === 1 ? 'Close 1 terminal?' : `Close ${n} terminals?`),
+    confirmTerminalsBody: (running: number) => (running > 0
+      ? `${running === 1 ? '1 of them is' : `${running} of them are`} still running a command. Closing stops ${running === 1 ? 'it' : 'them'}. Undo opens fresh shells in the same folder; scrollback and running commands do not come back.`
+      : 'Undo opens fresh shells in the same folder; scrollback does not come back.'),
+    confirmTerminalsGo: (n: number) => (n === 1 ? 'Close 1 terminal' : `Close ${n} terminals`),
+    confirmChatsTitle: (n: number) => (n === 1 ? 'Put away 1 finished chat?' : `Put away ${n} finished chats?`),
+    confirmChatsBody: 'They fold into the “put away” row and come back when they reply. Nothing is archived, stopped or deleted. Chats that work or wait on you are not touched.',
+    confirmChatsGo: (n: number) => (n === 1 ? 'Put away 1 chat' : `Put away ${n} chats`),
+    cancel: 'Cancel',
+    done: 'Done',
+    closedTerminals: (n: number) => (n === 1 ? 'Closed 1 terminal' : `Closed ${n} terminals`),
+    undo: 'Undo',
+    // Helper pages closed with their chat
+    helperClosed: (n: number) => (n === 1 ? 'Closed 1 page the app opened for it' : `Closed ${n} pages the app opened for it`),
   },
 } as const;
 
@@ -4184,6 +4384,12 @@ export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | un
  * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
  * UNLICENSED). Open source is undecided; do not describe IDX as open source anywhere. About shows the notice and its text.
  */
+/**
+ * IDX-751: how many headline lines one What's new entry keeps. The entry's own headlines come first, then fragment
+ * headlines in ticket-key order. Anything past the cap is kept as a New line.
+ */
+export const CHANGELOG_LIMITS = { maxHeadlines: 2 } as const;
+
 /** IDX-331 What's new: the one-time card after an update, Help > What's New and the history in Settings > About. The text itself is changelog.ts. */
 export const WHATS_NEW = {
   /** Help menu > What's New sends this renderer command: it opens Settings > About at the history. */
@@ -10119,6 +10325,48 @@ export interface LabFeature {
   readonly retired?: true;
 }
 
+/** IDX-746 P6: the Labs id of the phone's Chat v2 screen (shared by the LABS row and PHONE_CHAT_V2). */
+export const PHONE_CHAT_LAB_ID = 'phone.chat-v2';
+
+/**
+ * IDX-746 P6 (phone Chat v2, lab screen 5): tool cards, read-only diffs, approvals with a risk level, a pinned approval above the
+ * composer, a sheet for the high-risk ones (press and hold), the model/mode sheet, Stop / Continue and a voice placeholder.
+ * Risk comes from the Mac's judge (`Permission.risk.level`): safe = low, caution = medium, serious = high. Low and medium answer
+ * with one tap; high needs a press and hold. No level here ever offers "always allow" (it stays on the Mac).
+ */
+export const PHONE_CHAT_V2 = {
+  /** How a judge level reads on the phone. A request with no level reads as medium: one tap, no pill claiming it is low. */
+  riskOf: { safe: 'low', caution: 'medium', serious: 'high' } as const,
+  /** Press and hold to allow a high-risk request, in ms (a tap or a short press does nothing). */
+  holdMs: 1200,
+  /** A diff shows at most this many lines before "Show N more"; a tool output tail shows the last lines. */
+  diffMaxLines: 40,
+  outputMaxLines: 12,
+  /** Tools whose input is a file change (read-only diff on the phone). */
+  editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
+  copy: {
+    labelLow: 'Low risk', labelMedium: 'Medium risk', labelHigh: 'High risk', labelQuestion: 'Question',
+    allowOnce: 'Allow once', deny: 'Deny', holdToAllow: 'Hold to allow', holding: 'Keep holding…',
+    holdHint: 'Press and hold to allow. A quick tap does nothing.',
+    highNote: 'High risk always asks. It never offers "always allow".',
+    more: (n: number): string => `${n} more waiting`,
+    showMore: (n: number): string => `Show ${n} more lines`,
+    showLess: 'Show less',
+    noOutput: 'No output.',
+    running: 'Running',
+    failed: 'Failed',
+    done: 'Done',
+    settings: 'Chat settings', close: 'Done', model: 'Model', modeHeading: 'Mode',
+    modelNote: 'Shown as the Mac reports it. Change the model on your Mac.',
+    modelUnknown: 'Chosen by the CLI',
+    bypassNote: 'Bypass asks once per project. Auto and Don\'t ask stay on the Mac.',
+    stop: 'Stop', continue: 'Continue', continueText: 'Continue',
+    voice: 'Voice', voiceSoon: 'Voice input is not available yet.',
+    settingsFailed: 'Could not change that. Nothing changed.',
+    working: (s: string): string => `working · ${s}`,
+  },
+} as const;
+
 /** IDX-737: the Labs id of Simpler IDX (shared by the LABS row and the SIMPLER table). */
 export const SIMPLER_LAB_ID = 'ui.simpler';
 
@@ -10163,6 +10411,12 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      id: 'chats.close-helpers', name: 'Close helper pages with their chat',
+      what: 'When you put a chat away, closes the Browser tabs the app itself opened for it (a page or report it showed from that chat). A tab you opened yourself, or one you were already on, is never closed. Undo on the toast opens them again.',
+      writes: 'Nothing on disk. It closes Browser tabs in this app and remembers, in memory only, which tabs it opened for which chat.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'chats.reopen-cost', name: 'Reopen cost hint',
       what: 'On the recap of a big chat that has been idle for over an hour, says how much the CLI would re-read to continue, and makes "Fresh with hand-off" the main button.',
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
@@ -10189,6 +10443,13 @@ export const LABS = {
       what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
       writes: 'A quiet "limit reached" note row in that chat (IDX database). Nothing else; it never switches account or sends by itself.',
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-747 P6: read-only on the Mac; the phone gets a new screen and one more alert kind, so it is a Labs feature (Off).
+      id: 'phone.usage', name: 'Phone usage',
+      what: 'On a paired phone, adds a Usage screen (each account\'s plan windows as the CLI last reported them, with "Unknown" where nothing was reported) and an alert when a chat hits a usage limit.',
+      writes: 'Nothing on the Mac. The alert says only the project, the chat name and "Hit a usage limit", like every other phone alert.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
@@ -10259,6 +10520,13 @@ export const LABS = {
       since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
     },
     {
+      // IDX-729: starts processes and acts for a main chat (hands work to other chats), so it is a Labs feature. Limited = the cap is "children at once".
+      id: 'orchestration', name: 'Orchestration',
+      what: 'A chat can hand tasks to child chats on any CLI. A board shows each child (state, CLI, model, time, last line, needs you), a usage check runs before a child starts and asks only when an account is near its limit, and each result comes back to the main chat as one summary card.',
+      writes: `Child chats in the ${PRODUCT_NAME} database, started only when you press Start child. A child runs in the same project folder as its main chat. It never answers an approval for you and never hands work on.`,
+      since: '0.1.60', ships: 'limited', limited: { kind: 'cap', unit: 'children at once', default: 4, min: 1, max: 8 },
+    },
+    {
       // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
       id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
       what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
@@ -10266,11 +10534,25 @@ export const LABS = {
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-746 P6: the phone app's new Chat screen. A display and answer change on the phone; it writes nothing on the Mac.
+      id: PHONE_CHAT_LAB_ID, name: 'Phone chat v2',
+      what: 'The iPhone app\'s new Chat screen: tool steps as cards, read-only diffs, a risk level on every approval (low and medium answer with one tap, high needs a press and hold), the approval pinned above the message box, a sheet for model and mode, and Stop / Continue. Off is the current screen.',
+      writes: 'Nothing new. Answers and mode changes use the same calls the phone already makes; "always allow" is never offered on the phone.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.
       id: 'look.new', name: 'New look',
       what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',
       writes: 'Nothing. It changes only how windows draw. Limited = only windows showing one of the chosen projects.',
       since: '0.1.59', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-746 P7: the phone app's new screens (New chat sheet, detailed Result, Usage, Settings) ship behind one switch; Off keeps the v1 screens.
+      id: 'phone.new-screens', name: 'Phone: new screens',
+      what: 'The phone app gets four redesigned screens: New chat as one sheet (project, CLI, model, mode, templates), a detailed Result (what changed, why, what was not done, checks, files, one next action), a read-only Usage glance, and Settings with the paired Mac. Switch it On and reload the phone app.',
+      writes: 'Nothing. The phone only reads what the Mac already holds (usage the CLIs reported, the models an account offers); the Mac builds the detailed summary from stored messages with no model call.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-400: follow mode in the chat transcript. Renderer only.

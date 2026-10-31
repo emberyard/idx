@@ -67,11 +67,48 @@ describe('chat results (IDX-674 P0)', () => {
     expect(reader.results([S('c', { lastEventAt: 90, status: 'working' })], 0, 10)).toEqual([]);
   });
 
+  it('IDX-746 P7: the detailed summary only when asked, with the turn\'s checks from its shell calls', () => {
+    const db = seed();
+    add(db, 'a', 'user', text('Fix the crop'), 10);
+    add(db, 'a', 'assistant', [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'pnpm test' } }], 11);
+    add(db, 'a', 'user', [{ type: 'tool_result', id: 'u1', output: 'fail', isError: true }], 12);
+    add(db, 'a', 'assistant', [{ type: 'tool_use', id: 'u2', name: 'Bash', input: { command: 'pnpm test' } }, { type: 'tool_use', id: 'u3', name: 'Read', input: { path: 'a.ts' } }, { type: 'tool_use', id: 'u4', name: 'Bash', input: { command: 'pnpm build' } }], 13);
+    add(db, 'a', 'user', [{ type: 'tool_result', id: 'u2', output: 'ok', isError: false }, { type: 'tool_result', id: 'u3', output: 'x', isError: false }], 14); // u4 never answered: not a run
+    add(db, 'a', 'assistant', text('Fixed the crop because faces were cut off.\n\n- Not done: the OG image.\n\nShould I change it?'), 15);
+    const reader = new ChatResultReader(db);
+    expect(reader.result(S('a'))!.detail).toBeUndefined();
+    const r = reader.result(S('a'), { detail: true })!;
+    expect(ChatResult.parse(r)).toEqual(r);
+    expect(r.detail).toEqual({
+      happened: [], why: ['Fixed the crop because faces were cut off.'], notDone: ['Not done: the OG image.'], question: 'Should I change it?',
+      checks: [{ id: 'tests', label: 'Tests', ok: true }],
+    });
+  });
+
+  it('IDX-746 P7: usage, models and Labs are read-only for a phone; models only of an account a phone may start', async () => {
+    for (const m of ['account.usage', 'account.models', 'labs.get']) expect(PHONE_REMOTE.methods as readonly string[]).toContain(m);
+    for (const m of ['labs.set', 'account.details', 'usage.export']) expect(PHONE_REMOTE.methods as readonly string[]).not.toContain(m);
+    const accounts: Record<string, { provider: string; kind?: string; metered?: boolean }> = {
+      ok: { provider: 'claude' }, billed: { provider: 'claude', metered: true }, agy: { provider: 'gemini', kind: 'antigravity-google' },
+    };
+    const ctx = { folders: async () => [] as string[], account: (id: string | undefined) => (id ? accounts[id] ?? null : null) };
+    expect((await guardCall('account.models', { id: 'ok' }, ctx)).ok).toBe(true);
+    expect((await guardCall('account.models', { id: 'billed' }, ctx)).ok).toBe(false);
+    expect((await guardCall('account.models', { id: 'agy' }, ctx)).ok).toBe(false);
+    expect((await guardCall('account.models', { id: 'nope' }, ctx)).ok).toBe(false);
+  });
+
   it('the phone may read results and a turn\'s diff, never revert', async () => {
     const ctx = { folders: async () => [] as string[] };
     for (const m of ['session.result', 'session.results', 'session.diff']) expect(PHONE_REMOTE.methods as readonly string[]).toContain(m);
     expect((await guardCall('session.diff', { sessionId: 's', messageId: 'm' }, ctx)).ok).toBe(true);
     expect((await guardCall('session.revert', { sessionId: 's', messageId: 'm', path: 'a' }, ctx)).ok).toBe(false);
+  });
+
+  it('IDX-746 P6: the phone reads the Labs switches (labs.get) and can never set one', async () => {
+    const ctx = { folders: async () => [] as string[] };
+    expect((await guardCall('labs.get', {}, ctx)).ok).toBe(true);
+    expect((await guardCall('labs.set', { id: 'phone.chat-v2', state: 'on' }, ctx)).ok).toBe(false);
   });
 });
 

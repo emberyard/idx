@@ -252,6 +252,57 @@ describe('phone alerts end to end', () => {
     expect((await desk!.call('phone.status', {})).devices[0]!.alerts).toMatchObject({ subscribed: true, enabled: true });
   });
 
+  it('IDX-747 P6: a chat hitting a usage limit alerts the phone only while Labs > Phone usage is on, with names and state only', async () => {
+    const port = await freePort();
+    await desk!.call('phone.configure', { enabled: true, port });
+    const { c, id } = await phone(port, 'iPhone');
+    await subscribe(c, 'a');
+    const project = await desk!.call('project.createSandbox', { name: 'Alpha', asProject: true });
+    const s = await desk!.call('session.create', { projectId: project.id, kind: 'claude', title: 'Fix login' });
+    const notice = (mid: string, detail: string) => ({ type: 'message', message: { id: mid, sessionId: s.id, role: 'system', ts: 1, parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', detail, limitStatus: 'rejected' }] } });
+    const push = host!.context.phone.push;
+
+    // Lab Off (ships Off): nothing is sent, and the phone's Usage answer says it is off.
+    expect(await c.call('phone.usage', {})).toEqual({ enabled: false, accounts: [] });
+    push.observe('session.event', { sessionId: s.id, event: notice('limit:1', 'weekly cap hunter2') });
+    await settle();
+    expect(pushes.filter((p) => p.payload.kind === 'limit')).toHaveLength(0);
+
+    await desk!.call('labs.set', { id: 'phone.usage', state: 'on' });
+    push.observe('session.event', { sessionId: s.id, event: notice('limit:2', 'weekly cap hunter2') });
+    await settle();
+    const alert = pushes.find((p) => p.payload.kind === 'limit')!;
+    expect(alert.payload).toMatchObject({ title: project.name, url: PHONE_REMOTE.push.chatUrl(s.id), sessionId: s.id });
+    expect(alert.payload.body).toBe(`Fix login · ${PHONE_REMOTE.push.copy.state.limit}`);
+    expect(alert.headers.urgency).toBe('high');
+    expect(JSON.stringify(pushes)).not.toContain('hunter2');
+    // The same notice row written again is one alert; the per-kind switch turns the kind off.
+    push.observe('session.event', { sessionId: s.id, event: notice('limit:2', 'again') });
+    await settle();
+    expect(pushes.filter((p) => p.payload.kind === 'limit')).toHaveLength(1);
+    await c.call('phone.alerts.set', { deviceId: id, kinds: { limit: false } });
+    push.observe('session.event', { sessionId: s.id, event: notice('limit:3', 'x') });
+    await settle();
+    expect(pushes.filter((p) => p.payload.kind === 'limit')).toHaveLength(1);
+  });
+
+  it('IDX-747 P6: phone.usage lists every account, with Unknown (no windows) where nothing was reported, labels and no ids', async () => {
+    const port = await freePort();
+    await desk!.call('phone.configure', { enabled: true, port });
+    const { c } = await phone(port, 'iPhone');
+    await desk!.call('labs.set', { id: 'phone.usage', state: 'on' });
+    const first = (await desk!.call('profile.list', {}))[0]!;
+    const out0 = await c.call('phone.usage', {});
+    expect(out0.enabled).toBe(true);
+    expect(out0.accounts.find((a) => a.label === first.label)).toMatchObject({ windows: [] });
+    expect(out0.accounts.find((a) => a.label === first.label)).not.toHaveProperty('reportedAt');
+    host!.context.accounts.recordUsage(first.id, { rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 2_000_000_000, status: 'allowed' });
+    const out = await c.call('phone.usage', {});
+    const acct = out.accounts.find((a) => a.label === first.label)!;
+    expect(acct.windows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(out)).not.toContain(first.id);
+  });
+
   it('per phone and per kind switches, Reset, and a test alert', async () => {
     const port = await freePort();
     await desk!.call('phone.configure', { enabled: true, port });

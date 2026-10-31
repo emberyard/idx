@@ -19,6 +19,7 @@ import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { ResultsScreen } from './screens/Results';
+import { UsageScreen } from './screens/Usage';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -51,6 +52,7 @@ function Paired({ host }: { host: PairedHost }) {
     case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
     case 'new-chat': return <NewChatScreen conn={conn} />;
     case 'results': return <ResultsScreen conn={conn} />;
+    case 'usage': return <UsageScreen conn={conn} />;
     default: return <Root conn={conn} />;
   }
 }

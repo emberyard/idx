@@ -17,8 +17,8 @@ import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
-import type { Lesson, LessonAddParams, LessonSearchParams, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Lesson, Snooze };
+import type { Lesson, LessonAddParams, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Lesson, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
@@ -380,6 +380,11 @@ export interface RpcMap {
   'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string }; result: Lesson };
   'lesson.setStatus': { params: { id: string; status: Lesson['status']; byId?: string }; result: Lesson };
   /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
+  /** ticket 729 */
+  'orchestration.board': { params: { mainId: string }; result: OrchBoard };
+  'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
+  'orchestration.stop': { params: { childId: string }; result: { ok: true } };
+  'orchestration.collect': { params: { childId: string }; result: OrchRow };
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
@@ -475,6 +480,8 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  /** ticket 729 */
+  'orchestration.changed': { mainId: string };
   'lessons.changed': { lesson: Lesson };
   'project.changed': { project: Project };
   'project.removed': { id: string };
