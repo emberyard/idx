@@ -2,9 +2,11 @@ import { GLOSSARY, keysFor, LAYOUT, SIDEBAR_NAV } from '#config';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useNarrowerThan } from '../lib/useElementWidth';
-import { MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
+import { TILES } from '@idx/protocol/config-tiles';
+import { LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
+import { useLab } from '../store/labs';
 import { type ReactNode, useRef } from 'react';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, projectLabel } from '../store/selectors';
 import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
@@ -18,7 +20,12 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
   const { wide, overlayOpen, setOverlayOpen } = useShell();
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
+  const store = useIdxStore();
+  const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
+  const tiles = useLab(TILES.labId);
+  const tilesOn = useIdx((s) => s.view === 'tiles');
+  const projectCount = useIdx((s) => s.windowProjectIds.length);
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the two labelled buttons drop their labels first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -48,6 +55,14 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
+      {tiles.allows({ projectId: focusedId }) && (projectCount > 1 || tilesOn) ? (
+        <Tooltip label={tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle}>
+          <IconButton label={tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle} size="sm" variant="ghost-muted" aria-pressed={tilesOn} data-tiles-toggle className="app-no-drag"
+            onClick={() => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' }))}>
+            <LayoutGrid />
+          </IconButton>
+        </Tooltip>
+      ) : null}
       <KeepAwakeNote compact={compact} />
       <WindowMenuButton />
       <LockToggle />

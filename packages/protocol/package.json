@@ -22,6 +22,8 @@
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
     "./config-phone-v2": { "@idx/source": "./src/config-phone-v2.ts", "types": "./dist/config-phone-v2.d.ts", "default": "./dist/config-phone-v2.js" },
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
+    "./config-tiles": { "@idx/source": "./src/config-tiles.ts", "types": "./dist/config-tiles.d.ts", "default": "./dist/config-tiles.js" },
+    "./tiles": { "@idx/source": "./src/tiles.ts", "types": "./dist/tiles.d.ts", "default": "./dist/tiles.js" },
     "./config-orchestration": { "@idx/source": "./src/config-orchestration.ts", "types": "./dist/config-orchestration.d.ts", "default": "./dist/config-orchestration.js" },
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-frecency": { "@idx/source": "./src/config-frecency.ts", "types": "./dist/config-frecency.d.ts", "default": "./dist/config-frecency.js" },
