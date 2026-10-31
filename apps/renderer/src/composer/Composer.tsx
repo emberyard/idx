@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
@@ -58,6 +58,8 @@ import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 import { ShellFirstUse } from './ShellFirstUse';
 import { EditingNote, StashNote } from './DraftNotes';
+import { NextStepChips } from './NextStepChips';
+import { useLab } from '../store/labs';
 import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
@@ -166,6 +168,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const working = status === 'working';
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
+  // IDX-401: the CLI's predicted next messages (Labs ▸ Next-step chips); shown only for an idle chat with an empty box.
+  const nextStepsLab = useLab(NEXT_STEPS.labId);
+  const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
+  const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
+  const takeStep = (t: string): void => { setText(t); textRef.current = t; focusBox(); };
   // ticket 458: Gemini, Grok and Cursor all take no message while a turn runs: the message is held and sent when the turn ends.
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
@@ -569,6 +576,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         return;
       }
     }
+    // IDX-401: Tab in the empty box puts the first suggested next message in it (never sends); a click on a chip does the same.
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing && steps.length > 0 && !search && !menuOpen) {
+      e.preventDefault();
+      takeStep(steps[0] ?? '');
+      return;
+    }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
       const allowed = draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
@@ -713,6 +726,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
+      {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}

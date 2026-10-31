@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { APPROVALS, COMPOSER, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { APPROVALS, COMPOSER, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
@@ -61,7 +61,7 @@ try {
   host = await startHost({
     // IDX-742: a brand-new data folder starts new chats in Autonomous (IDX_AUTONOMOUS_DEFAULT=0 for tests that expect the old default).
     autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT !== '0',
-    drivers: ({ claudeCli, settings, paths }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false, bypassPolicy: () => ({ askSecrets: settings.get().approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: settings.get().approvalAlwaysAsk ?? [] }) }),
+    drivers: ({ claudeCli, settings, paths, labs }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false, promptSuggestions: () => labs.state(NEXT_STEPS.labId) !== 'off', bypassPolicy: () => ({ askSecrets: settings.get().approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: settings.get().approvalAlwaysAsk ?? [] }) }),
     claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
     // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
     ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),

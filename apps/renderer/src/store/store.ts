@@ -105,6 +105,8 @@ export interface IdxState {
   activity: Record<string, Activity>;
   /** ticket 404: tokens the CLI has reported so far for a working chat's turn. Never persisted; gone when the chat stops working. */
   liveUsage: Record<string, LiveUsage>;
+  /** IDX-401: the CLI's predicted next messages for the chat's last turn (Labs: Next-step chips). Never persisted; gone when the chat works again or is sent to. */
+  nextSteps: Record<string, string[]>;
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
@@ -246,6 +248,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     permissions: {},
     activity: {},
     liveUsage: {},
+    nextSteps: {},
     attention: [],
     snoozes: {},
     profiles: [],

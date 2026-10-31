@@ -23,6 +23,9 @@
 //   626: the usage strip (sidebar footer by default; top bar / off by the setting) shows each account's fullest window, percent, reset time
 //        and an even-pace tick, with a popover of every window; a Claude chat shows "cache warm ~Nm" after a turn only when the CLI
 //        reported the cache lifetime (cache_creation split), nothing otherwise.
+//   401: Labs ▸ Next-step chips. With the switch On at chat start the CLI is asked for prompt suggestions (initialize.promptSuggestions)
+//        and the finished turn's one suggestion shows as a chip above the empty box; Tab puts it in the box and sends nothing (the
+//        fake CLI's log shows no new turn); with the switch Off a new chat asks for none and shows no chip.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -364,6 +367,34 @@ try {
   await pressKey('Escape', 'Escape', 27);
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
   check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
+  });
+
+  await section('401', async () => {
+  await host.call('labs.set', { id: 'chats.next-step-chips', state: 'on' });
+  await sleep(500);
+  const k = await chat();
+  await openChat(k.id);
+  await send(k, '!suggest');
+  await calm(k);
+  const chips = await until('next-step chip', () => q('[data-testid=next-steps]'), 10000).catch(() => null);
+  check('401: the finished turn shows its suggestion as a chip above the box', !!chips && chips.includes('run the tests and fix what fails'), chips);
+  check('401: the CLI was asked for suggestions at start (switch On)', clog().some((e) => e.event === 'initialize' && e.promptSuggestions === true));
+  const turnsBefore = clog().filter((e) => e.event === 'turn').length;
+  await M.eval(`document.querySelector('textarea')?.focus()`);
+  await pressKey('Tab', 'Tab', 9);
+  const filled = await until('box filled', async () => (await M.eval(`document.querySelector('textarea')?.value ?? ''`)) !== '', 4000).catch(() => false);
+  check('401: Tab puts the suggestion in the box', filled && (await M.eval(`document.querySelector('textarea').value`)) === 'run the tests and fix what fails');
+  await sleep(800);
+  check('401: nothing was sent by Tab (no new turn at the CLI)', clog().filter((e) => e.event === 'turn').length === turnsBefore);
+  await host.call('labs.set', { id: 'chats.next-step-chips', state: 'off' });
+  await sleep(500);
+  const k2 = await chat();
+  await openChat(k2.id);
+  await send(k2, '!suggest');
+  await calm(k2);
+  await sleep(800);
+  check('401: with the switch Off a new chat shows no chip', (await q('[data-testid=next-steps]')) === null);
+  check('401: with the switch Off the CLI is not asked, and withheld the suggestion', clog().some((e) => e.event === 'suggest-withheld'));
   });
 
 } catch (e) {
