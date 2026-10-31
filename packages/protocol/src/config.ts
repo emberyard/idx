@@ -3099,6 +3099,14 @@ export const TERMINAL = {
     /** Renderer rebuilds after a context loss (not manual ones): more than `maxAutoRebuilds` within `autoRebuildWindowMs` leaves the terminal on the DOM renderer. */
     maxAutoRebuilds: 2,
     autoRebuildWindowMs: 60_000,
+    /**
+     * IDX-733: Redraw terminal makes the program repaint by sizing the PTY one column narrower and back. The two sizes must reach
+     * the program one after the other: a Node TUI (Claude Code, Gemini) reads the size when its SIGWINCH handler runs and repaints
+     * only if it changed, so a narrow-and-back that lands in one host tick (busy host) repaints nothing (measured with node-pty:
+     * 0 of 5 back-to-back, 5 of 5 with a 5 ms gap). The width comes back after the host confirms the narrow size AND the program
+     * writes something, or after this long when it stays quiet (a shell at its prompt).
+     */
+    nudgeMaxMs: 1_000,
     copy: {
       label: 'Redraw terminal',
       button: 'Redraw',
