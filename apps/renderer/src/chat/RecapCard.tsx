@@ -14,7 +14,8 @@ import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { parkWithUndo } from '../sidebar/park';
 import { Button } from '../ui';
-import { costHint, handoffMessage, recapView, shouldShowRecap } from './recap';
+import { InlineMarkdown } from './inlineMarkdown';
+import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
 
 /**
  * ticket 705 O1: "where this chat stands", at the end of the transcript of a chat opened after being idle (Settings ▸ General ▸ Chat recap).
@@ -91,15 +92,13 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const cli = AGENT_CHOICE_LABEL[session.kind === 'shell' ? 'claude' : session.kind];
   const hint = simpler || lab.allows({ projectId: session.projectId }) ? costHint(facts, idleMs, cli) : null;
   const freshFirst = hint?.freshPrimary === true;
-  const rows: Array<[string, string, string | undefined]> = [];
-  if (view.started) rows.push(['started', C.started, view.started]);
-  if (view.lastAsked) rows.push(['last-asked', C.lastAsked, view.lastAsked]);
-  rows.push(['last-reply', C.lastReply, view.lastReply ?? C.noReply]);
-  if (view.files) rows.push(['changed', C.changed, view.files]);
-  if (turn) { const word = (simpler ? SIMPLER.copy.turnLabel : TURN.label)[turn.turn]; rows.push(['state', C.state, word ? `${word} · ${turn.text}` : turn.text]); }
-  rows.push(['idle', C.idle, formatAge(idleMs)]);
-  if (view.ticket) rows.push(['ticket', C.ticket, view.ticket]);
-  if (view.pr) rows.push(['pr', C.pr, view.pr.merged ? `${view.pr.label} · ${C.merged}` : view.pr.label]);
+  const stateWord = turn ? ((simpler ? SIMPLER.copy.turnLabel : TURN.label)[turn.turn]) : undefined;
+  const rows = recapLines(view, {
+    changed: changedDetail(facts),
+    state: turn ? (stateWord ? `${stateWord} · ${turn.text}` : turn.text) : null,
+    idle: formatAge(idleMs),
+  });
+  if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
   const fresh = (
     <Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'outline'} data-recap-action="fresh" title={C.freshHelp}
       onClick={() => { setDismissed(true); void startHandoff(actions, store, sessionId, facts); }}>{C.fresh}</Button>
@@ -113,10 +112,12 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <h3 className="text-xs font-medium text-foreground">{C.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-          {rows.map(([id, label, value]) => (
-            <div key={id} data-recap-row={id} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 break-words text-foreground" title={id === 'pr' ? view.pr?.url : undefined}>{value}</dd>
+          {rows.map((row) => (
+            <div key={row.id} data-recap-row={row.id} className="contents">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className="min-w-0 break-words text-foreground" title={row.id === 'decisions' && view.pr ? view.pr.url : undefined}>
+                {row.markdown ? <InlineMarkdown text={row.text} /> : row.text}
+              </dd>
             </div>
           ))}
         </dl>
