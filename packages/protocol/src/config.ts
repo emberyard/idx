@@ -10012,6 +10012,40 @@ export const CACHE_WARM = {
   },
 } as const;
 
+/**
+ * IDX-517: behaviours that used to be fixed numbers, now one setting each with its default and Reset (Settings ▸ General ▸ Fine tuning).
+ * A person's value is kept only when it differs from the default; an out-of-range value reads as the default. Safety timings
+ * (approval arming, the quit guard) are deliberately NOT here.
+ */
+export interface TuningRow { id: string; label: string; help: string; unit: string; default: number; min: number; max: number }
+export const TUNING = {
+  rows: [
+    { id: 'toastMs', label: 'Notice time', help: 'How long a message at the corner stays before it fades. Hovering holds it.', unit: 'ms', default: RENDERER.toastDurationMs, min: 1000, max: 60_000 },
+    { id: 'toastErrorMs', label: 'Error notice time', help: 'How long an error notice stays. Errors stay longer than other notices by default.', unit: 'ms', default: RENDERER.toastErrorMs, min: 1000, max: 120_000 },
+    { id: 'toastMax', label: 'Notices at once', help: 'Most notices shown together per corner; a new one pushes the oldest out.', unit: 'notices', default: RENDERER.toastMax, min: 1, max: 8 },
+    { id: 'undoToastMs', label: 'Undo time after closing a project', help: 'How long “Closed <project>” offers Undo.', unit: 'ms', default: PROJECT_CLOSE.undoToastMs, min: 2000, max: 60_000 },
+    { id: 'archiveToastMs', label: 'Undo time after archiving', help: 'How long an archived chat or project can be undone before it is filed away.', unit: 'ms', default: RENDERER.archiveToastMs, min: 2000, max: 60_000 },
+    { id: 'tooltipDelayMs', label: 'Hover text delay', help: 'How long the pointer rests on a button before its hover text appears.', unit: 'ms', default: RENDERER.tooltipDelayMs, min: 0, max: 3000 },
+    { id: 'toolOutputLines', label: 'Tool output lines shown', help: 'Lines of a tool’s output shown in a chat before “Show more”.', unit: 'lines', default: RENDERER.toolOutputPreviewLines, min: 3, max: 200 },
+    { id: 'toolDiffLines', label: 'Edit lines shown', help: 'Lines of an edit’s diff shown in a chat before “Show more”.', unit: 'lines', default: RENDERER.toolDiffPreviewLines, min: 3, max: 400 },
+    { id: 'promptHistory', label: 'Prompts remembered', help: 'How many earlier prompts the message box can recall with the Up key.', unit: 'prompts', default: RENDERER.historyLimit, min: 10, max: 2000 },
+    { id: 'paletteResults', label: '⌘K results', help: 'Most results the command palette lists.', unit: 'results', default: RENDERER.paletteLimit, min: 10, max: 200 },
+  ] as readonly TuningRow[],
+  copy: {
+    section: 'Fine tuning',
+    reset: 'Reset to default',
+    invalid: (r: TuningRow): string => `Enter a whole number from ${r.min} to ${r.max}.`,
+  },
+} as const;
+export type TuningId = (typeof TUNING.rows)[number]['id'];
+
+/** A person's tuned value for a row, else its default. */
+export function resolveTuning(id: string, raw: unknown): number {
+  const row = TUNING.rows.find((r) => r.id === id);
+  if (!row) return 0;
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= row.min && raw <= row.max ? raw : row.default;
+}
+
 export const SETTINGS_RESET = {
   /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
   sections: {
@@ -10038,6 +10072,7 @@ export const SETTINGS_RESET = {
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
       { keys: ['browserSearch'], label: BROWSER_PREFS.copy.searchLabel, show: resetText('browserSearch') },
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
+      { keys: ['tuning'], label: TUNING.copy.section, show: (v) => { const t = (v.tuning ?? {}) as Record<string, number>; const n = Object.keys(t).length; return n === 0 ? 'All defaults' : TUNING.rows.filter((r) => t[r.id] !== undefined).map((r) => `${r.label} ${t[r.id]}`).join(', '); } },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
@@ -10576,6 +10611,13 @@ export const LABS = {
       writes: 'Nothing. The phone only reads what the Mac already holds (usage the CLIs reported, the models an account offers); the Mac builds the detailed summary from stored messages with no model call.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
+    {
+      // IDX-517: the first-run setup card for a brand-new data folder.
+      id: 'setup.first-run', name: 'First-run setup',
+      what: 'On a brand-new install, one skippable card shows which of the five CLIs are installed and signed in, lets you pick the CLI new chats start with, shows how the theme follows your system and where your data lives.',
+      writes: 'Only two settings on this Mac (New chats start with, and that the card was shown). It checks the CLIs read-only: it never signs in, installs, updates or sends a message.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -10735,6 +10777,37 @@ export const ROLLBACK = {
 export function fallbackShellFor(platform: string): string {
   return platform === 'darwin' ? CLAUDE_CLI.fallbackShell : CLAUDE_CLI.fallbackShellOther;
 }
+
+/**
+ * IDX-517: the first-run setup card (Labs `setup.first-run`). It only reads: the same read-only CLI checks the New chat page uses
+ * (`claude.check`, `gemini.check`, `grok.check`, `cursor.check`), never a sign-in, an install or a message. Skippable at every step.
+ */
+export const FIRST_RUN = {
+  labId: 'setup.first-run',
+  /** The CLIs it lists, in order (Antigravity is read from the Gemini check). */
+  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly CliId[],
+  copy: {
+    title: `Welcome to ${PRODUCT_NAME}`,
+    intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything, and you can skip it.',
+    cliHeading: 'Your CLIs',
+    checking: 'Checking…',
+    state: { ok: 'Ready', missing: 'Not installed', 'signed-out': 'Not signed in', 'old-build': 'Old build', unknown: 'Could not check' } as Readonly<Record<string, string>>,
+    nextStep: { missing: 'Install it yourself, then Check again.', 'signed-out': 'Sign in from a terminal, then Check again.', 'old-build': 'Update it yourself in a terminal.', unknown: 'Check again in a moment.' } as Readonly<Record<string, string>>,
+    checkAgain: 'Check again',
+    noneReady: 'No CLI is ready yet. You can still look around; set one up whenever you like.',
+    defaultHeading: 'New chats start with',
+    defaultHint: 'Only the CLIs that are ready are listed. You can change this later in Settings.',
+    lastUsed: 'Last used',
+    themeHeading: 'Appearance',
+    themeLine: (resolved: string): string => `Follows your Mac’s setting (now ${resolved}).`,
+    themeChange: 'Change in Settings ▸ Appearance.',
+    dataHeading: 'Where your data lives',
+    dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
+    dataUnknown: 'Shown in Settings ▸ Diagnostics.',
+    skip: 'Skip for now',
+    done: 'Done',
+  },
+} as const;
 
 /**
  * IDX-522 Lessons ledger (first slice). A local, CLI-independent ledger of issues, errors and fixes the person chose to keep: title, symptom,

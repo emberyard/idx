@@ -15,7 +15,7 @@ import { isSimpler, labs } from '../store/labs';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { openCompare } from '../compare/CompareDialog';
 import { openLessons } from '../lessons/lessonsUi';
-import { usePrefs } from '../theme/prefs';
+import { usePrefs, tuned } from '../theme/prefs';
 import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
@@ -340,7 +340,7 @@ export function CommandPalette() {
     ? items.filter((i) => i.group === 'Chats' && labelsMatch(sessions[i.id.slice('session:'.length)]?.labels, lf))
     : [...items, ...terminalItems, ...archivedItems]), [items, terminalItems, archivedItems, labelFiltering, lf, sessions]);
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
-  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
+  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
   const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 

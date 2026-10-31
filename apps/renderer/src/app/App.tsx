@@ -43,6 +43,7 @@ import { useMarkSeen } from './useMarkSeen';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
+import { FirstRunSetup } from '../setup/FirstRunSetup';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { CloseManyDialog } from '../openNow/closeMany';
 import { OpenNowDialog } from '../openNow/OpenNowDialog';
@@ -240,6 +241,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <OpenNowDialog />
       <CloseManyDialog />
       <PermissionsWatcher />
+      <FirstRunSetup />
       <PermissionsIntro />
       <DriftBanner />
       <TrustEffects />

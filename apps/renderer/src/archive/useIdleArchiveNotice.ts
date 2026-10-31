@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { tuned } from '../theme/prefs';
 import { useActions, useClient, useIdx } from '../store/context';
 import { GLOSSARY, RENDERER } from '#config';
 import { toast } from '../ui';
@@ -19,7 +20,7 @@ export function useIdleArchiveNotice(): void {
         toast({
           title: empty === 1 ? '1 empty chat archived' : `${empty} empty chats archived`,
           description: `Chats that never got a message. Hidden, not deleted: restore them from ${GLOSSARY.archive}.`,
-          durationMs: RENDERER.archiveToastMs,
+          durationMs: tuned('archiveToastMs'),
           action: { label: 'View', onClick: () => actions.openArchive() },
         });
       }
@@ -28,7 +29,7 @@ export function useIdleArchiveNotice(): void {
       toast({
         title: n === 1 ? '1 idle sandbox archived' : `${n} idle sandboxes archived`,
         description: `Hidden, not deleted. Restore them any time from ${GLOSSARY.archive}.`,
-        durationMs: RENDERER.archiveToastMs,
+        durationMs: tuned('archiveToastMs'),
         action: { label: 'View', onClick: () => actions.openArchive() },
       });
     }, () => undefined);
