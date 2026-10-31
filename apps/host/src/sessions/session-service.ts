@@ -35,7 +35,7 @@ import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
-import type { HostDeps } from '../context.js';
+import { logDebug, type HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
@@ -97,6 +97,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
+  readonly orchestration?: { statusChanged(sessionId: string, status: SessionStatus): void } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
   readonly memory?: { schedule(sessionId: string): void } | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
@@ -755,8 +757,8 @@ export class SessionService {
   }
 
   /** IDX-674 P0: the chat's latest finished answer (summary, files, diff id); stored rows only. */
-  result(id: string): ChatResult | null {
-    return this.resultReader.result(this.get(id));
+  result(id: string, opts: { detail?: boolean } = {}): ChatResult | null {
+    return this.resultReader.result(this.get(id), opts);
   }
 
   /** IDX-674 P0: what finished since `since` (default: a day ago), newest first. */
@@ -1379,6 +1381,11 @@ export class SessionService {
       };
       this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${sessionId}: limit note failed: ${(e as Error).message}`); }
+  }
+
+  /** IDX-729: a row another part of the host adds to a chat (the child result card): stored and shown like any other row. */
+  addRow(sessionId: string, message: Message): void {
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
@@ -3486,7 +3493,7 @@ export class SessionService {
         return true;
       }
       this.showSynced(id, rows, { count, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
-      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3558,7 +3565,7 @@ export class SessionService {
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = geminiRecordsToMessages(fresh, id, now);
       this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
-      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3652,7 +3659,7 @@ export class SessionService {
       const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
       this.showSynced(id, fresh, { count: turns.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
       for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
-      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      logDebug(this.deps.log, `session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
       return true;
     } catch (err) {
@@ -3696,6 +3703,8 @@ export class SessionService {
     this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
     // IDX-698: a turn that ends with a reply brings back a chat snoozed "Until it replies".
     if (status === 'done' && before.status !== 'done') this.deps.snooze?.turnEnded(id);
+    // IDX-729: a child chat's turn ending (or starting again) is the orchestration's business; fault-isolated, it never blocks the status.
+    if (before.status !== status) { try { this.deps.orchestration?.statusChanged(id, status); } catch (e) { this.deps.log(`orchestration status hook failed: ${(e as Error).message}`); } }
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);

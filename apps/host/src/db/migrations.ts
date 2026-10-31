@@ -740,4 +740,60 @@ export const migrations: readonly string[] = [
   CREATE INDEX lessons_project ON lessons(project_id, created_at);
   CREATE INDEX lessons_status ON lessons(status, created_at);
   `,
+  // v42 (IDX-729): Orchestration (Labs). One row per delegated child: the main chat it belongs to, the task, the CLI / account it was asked to run on,
+  // its place in the queue (no chat yet while queued) and, once it ended, the stored result as JSON. Additive: one new table, no foreign keys
+  // (a link to a chat that is gone is skipped when read). An older build ignores the table. Renumbered from v39 so it stays after lessons.
+  `
+  CREATE TABLE orch_children (
+    child_id TEXT PRIMARY KEY,
+    main_id TEXT NOT NULL,
+    session_id TEXT,
+    task TEXT NOT NULL,
+    cli TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    model TEXT,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    stopped INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT
+  ) WITHOUT ROWID;
+  CREATE INDEX orch_children_main ON orch_children(main_id, created_at);
+  CREATE INDEX orch_children_session ON orch_children(session_id);
+  `,
+  // v43 (IDX-539): frecency (Labs ▸ Frecency, ships Off). One row per thing opened (kind: project / chat / file / url; key: its id, path or
+  // page address without query). `score` was true at `last_ts` and halves every FRECENCY.halfLifeDays; `hits` is the plain count. No foreign
+  // keys (a row outlives the chat it names; a missing one is skipped when read). Additive: one new table, an older build ignores it.
+  // Renumbered from v42 so it stays after orch_children.
+  `
+  CREATE TABLE frecency (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    score REAL NOT NULL,
+    hits INTEGER NOT NULL,
+    first_ts INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    PRIMARY KEY (kind, key)
+  ) WITHOUT ROWID;
+  CREATE INDEX frecency_kind_last ON frecency(kind, last_ts);
+  `,
+  // v44 (IDX-516): comments left on pages of the Browser panel (Labs > Annotate). Additive: one new table, no foreign keys (a comment outlives its project's row until the project is removed by the host).
+  // Renumbered from v43 so it stays after frecency.
+  `
+  CREATE TABLE page_annotations (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    page_key TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('ask','comment','change')),
+    note TEXT NOT NULL,
+    target TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open','resolved')),
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX page_annotations_page ON page_annotations(project_id, page_key, created_at);
+  `,
 ];

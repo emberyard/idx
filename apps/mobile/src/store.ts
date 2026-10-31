@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
-import type { Message, Permission, Project, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
 /** IDX-746: the v2 shell's bottom tabs (`PHONE_V2.tabs`). With the switch Off only `inbox` exists and is the old single screen. */
@@ -9,8 +9,10 @@ export type Tab = 'inbox' | 'projects' | 'search' | 'activity';
 export type Route =
   | { name: 'inbox' }
   | { name: 'chat'; id: string }
-  | { name: 'new-chat' }
-  | { name: 'results' };
+  | { name: 'project'; id: string }
+  | { name: 'new-chat'; projectId?: string }
+  | { name: 'results' }
+  | { name: 'usage' };
 
 export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
@@ -23,6 +25,8 @@ export interface AppState extends CoreState {
   homeLoaded: boolean;
   /** ticket 746 P6: the Mac's Labs rows (read-only `labs.get`); null until read, and null again when it could not be (every switch reads Off). */
   labs: Array<{ id: string; state: string; projects: string[] }> | null;
+  /** IDX-747 P6: the Mac's Usage answer (`null` = not asked yet or an older Mac; `enabled: false` = Labs ▸ Phone usage is Off). */
+  usage: PhoneUsage | null;
   /** ticket 746: the Mac's Settings ▸ Labs ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
   v2: boolean;
   /** The tab shown when no detail screen is open. */
@@ -31,11 +35,13 @@ export interface AppState extends CoreState {
   waiting: Record<string, Permission>;
   /** A one-line result of the last swipe (shown above the Inbox, cleared on the next action). */
   inboxNote: string | null;
+  /** IDX-746 P5: the Mac's project cards (branch, unsaved counts), by project id. */
+  cards: Record<string, ProjectCard>;
   /** ticket 746: what the handshake learned about the Mac (null until it ran). */
   compat: Negotiated | null;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, labs: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, compat: null }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null }));
 
 export const go = (route: Route): void => useApp.setState({ route });
 /** Switch tab (and leave any detail screen). */
@@ -58,4 +64,4 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, labs: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null });

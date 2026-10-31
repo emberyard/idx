@@ -4,6 +4,7 @@ import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, 
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
+import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 import { SupervisorFlag } from '../supervisor.js';
@@ -56,6 +57,10 @@ export const events = {
   'attention.changed': z.object({ items: z.array(Attention) }),
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
   'snooze.changed': z.object({ items: z.array(Snooze) }),
+  /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
+  'health.notice': HealthNotice,
+  /** IDX-729: a main chat's children changed (state, queue, result). */
+  'orchestration.changed': z.object({ mainId: Id }),
   'lessons.changed': z.object({ lesson: Lesson }),
   /** IDX-699: how much work is running (chats Working, tracked background jobs) and the keep-awake choice. Sent on change, and every KEEP_AWAKE.pollMs while work runs. */
   'power.keepAwake': KeepAwakeWorkSchema,

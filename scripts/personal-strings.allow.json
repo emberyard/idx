@@ -1,0 +1,16 @@
+{
+  "_about": "IDX-517: places where a name, domain or path in shipped code is the PUBLISHER identity, not one person's data. Each entry: the file, the exact text that may appear (a substring of the line), and why. Add a line here only with a reason; anything else fails scripts/check-personal-strings.mjs.",
+  "allow": [
+    { "file": "packages/protocol/src/config.ts", "text": "dev.emberyard.idx", "why": "The macOS bundle id (publisher reverse-DNS), the same for every user." },
+    { "file": "packages/protocol/src/config.ts", "text": "Copyright © 2026 Rahul Soni", "why": "The copyright holder shown in About; a legal notice, not user data." },
+    { "file": "packages/protocol/src/config.ts", "text": "emberyard.github.io/idx-site", "why": "The public site, terms and privacy pages." },
+    { "file": "packages/protocol/src/config.ts", "text": "github.com/emberyard/idx-releases", "why": "The public release feed and its issue tracker." },
+    { "file": "packages/protocol/src/config.ts", "text": "an independent product by emberyard", "why": "The independence notice names the publisher." },
+    { "file": "packages/protocol/src/config-desktop.ts", "text": "github.com/emberyard/idx-releases", "why": "The public release notes page." },
+    { "file": "packages/protocol/src/config.ts", "text": "owner: 'emberyard', repo: 'idx-releases'", "why": "The update feed (publisher)." },
+    { "file": "apps/desktop/electron-builder.ts", "text": "owner: 'emberyard'", "why": "The auto-update feed owner (publisher)." },
+    { "file": "apps/desktop/scripts/dmg-background.ts", "text": "<span>emberyard</span>", "why": "Publisher name in the installer picture's footer." },
+    { "file": "apps/mobile/app.json", "text": "dev.emberyard.idx.phone", "why": "The iOS bundle id (publisher reverse-DNS)." },
+    { "file": "apps/mobile/scripts/testflight.sh", "text": "dev.emberyard.idx.phone", "why": "The iOS bundle id (publisher reverse-DNS)." }
+  ]
+}

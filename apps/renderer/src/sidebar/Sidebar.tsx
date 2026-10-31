@@ -24,6 +24,7 @@ import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
+import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { WatchList } from './WatchList';
@@ -112,6 +113,7 @@ export function Sidebar() {
         {showFilter ? <TurnFilter /> : <TurnReminders />}
         <ObserverEngine />
         <SupervisorEngine />
+        <FrecencyEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         <NeedsYouRail />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}

@@ -27,7 +27,7 @@ export interface IpcDeps {
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
-  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'still' | 'list' | 'setPrefs' | 'clearRecent'>;
+  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'moveTab' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'selectionOf' | 'annotate' | 'still' | 'list' | 'setPrefs' | 'clearRecent'>;
   /** IDX-65: the view window a browser tab is popped out into (host view rows), if any. */
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
@@ -68,6 +68,8 @@ export interface IpcDeps {
   listEditors(): Promise<EditorId[]>;
   /** Browser tab → PNG under the screenshots folder; null when the capture failed. */
   captureTab(tabId: string): Promise<string | null>;
+  /** IDX-516: the cropped screenshot of an Annotate pick (a box in the page's CSS px) saved like captureTab; null when it failed. */
+  annotateShot?(tabId: string, view: { x: number; y: number; w: number; h: number; vw: number }): Promise<string | null>;
   openRuntimeLicences(): Promise<boolean>;
   /** IDX-34 Settings ▸ Reset saved keys… (main holds the provider token, windows never do). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
@@ -208,6 +210,8 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserCapture, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureTab(tabId); });
   handle(IPC.browserCaptureFull, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureFullTab ? d.captureFullTab(tabId) : null; });
   handle(IPC.browserSnapshot, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.still(tabId); });
+  handle(IPC.browserAnnotate, async (e, [tabId, op]) => { await ownTab(e, tabId); return d.browser.annotate(tabId, op); });
+  handle(IPC.browserAnnotateShot, async (e, [tabId, view]) => { await ownTab(e, tabId); return d.annotateShot ? d.annotateShot(tabId, view) : null; });
   handle(IPC.browserSelection, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.selectionOf(tabId); });
   handle(IPC.browserConsole, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.consoleOf(tabId); });
   handle(IPC.browserSetTabPanel, async (e, [tabId, rect]) => {

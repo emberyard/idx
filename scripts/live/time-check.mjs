@@ -17,6 +17,9 @@
 //      one-line comment; Open ticket asks once for the ticket address (nothing is opened or posted), Copy fills the clipboard;
 //   8. (IDX-732 P5) Settings > Diagnostics shows the five history cards: turn timeline, background jobs, needs-you response times (the
 //      held approval, answered on the Mac), releases and updates (events sent through release.event), share of the day measured.
+//   9. (ticket 540) "How I use IDX": Off by default (the answer says so, nothing counted); On, opening the Files panel is counted by name
+//      only, the page under Settings > Diagnostics > Time shows the heatmap, the coverage counts and hurdles / wins; Off again stops
+//      counting at once. NOT yet run on a Mac when it was written: run it before the release that ships the Labs switch.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -213,9 +216,38 @@ try {
   await until('history cards', () => M.eval(`!!document.querySelector('[data-diag=turns]') && !!document.querySelector('[data-diag=waits]') && !!document.querySelector('[data-diag=releases]') && !!document.querySelector('[data-diag=coverage]')`), 20000).catch(() => undefined);
   const cards = await M.eval(`Object.fromEntries(['turns', 'waits', 'releases', 'coverage'].map((k) => [k, document.querySelector('[data-diag=' + k + ']')?.innerText ?? '']))`);
   check('8 the Diagnostics cards render: turn row, wait row, release rows, coverage percent', /Finished|Needed you|running/.test(cards.turns) && /Answered on Mac/.test(cards.waits) && /Update failed/.test(cards.releases) && /\d+%/.test(cards.coverage), cards);
-  await sleep(300);
+  // 9 (ticket 540) How I use IDX
+  const wide = { from: Date.now() - 7 * 86_400_000, to: Date.now() + 86_400_000 };
+  const off = await host.call('usage.timeline', wide);
+  check('9 the Labs switch ships Off: the answer says so and holds nothing', off.on === false && off.coverage.length === 0, off);
+  await M.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'files' } }); true`);
+  await sleep(400);
+  await host.call('labs.set', { id: 'usage.timeline', state: 'on' });
+  await sleep(500);
+  await M.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'files' } }); true`);
+  await sleep(200);
+  await M.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'diff' } }); true`);
+  await sleep(600);
+  const on = await host.call('usage.timeline', wide);
+  const cov = (t, id) => t.coverage.find((r) => r.id === id);
+  check('9 On: the Diff panel opened after the switch is counted, the Files panel opened before it is not', cov(on, 'panel.diff')?.uses === 1 && cov(on, 'panel.files')?.state === 'never', [cov(on, 'panel.diff'), cov(on, 'panel.files')]);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'time' }); true`);
+  await until('how I use page', () => M.eval(`!!document.querySelector('[data-how-i-use] [data-how-heatmap]') && !!document.querySelector('[data-how-coverage]')`), 20000).catch(() => undefined);
+  const how = await M.eval(`({ cells: document.querySelectorAll('[data-heat-cell]').length, used: document.querySelector('[data-coverage-count=used]')?.innerText ?? '', never: document.querySelector('[data-coverage-count=never]')?.innerText ?? '', since: document.querySelector('[data-how-since]')?.innerText ?? '' })`);
+  check('9 the page draws 7 x 24 heatmap cells, coverage counts and the counting-since line', how.cells === 168 && /\d/.test(how.used) && /\d/.test(how.never) && /Counting since/.test(how.since), how);
+  await host.call('labs.set', { id: 'usage.timeline', state: 'off' });
+  await sleep(400);
+  await M.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'diff' } }); true`);
+  await sleep(200);
+  await M.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'browser' } }); true`);
+  await sleep(500);
+  await host.call('labs.set', { id: 'usage.timeline', state: 'on' });
+  const again = await host.call('usage.timeline', wide);
+  check('9 Off again stopped counting at once and kept what was counted', cov(again, 'panel.browser')?.state === 'never' && cov(again, 'panel.diff')?.uses === 1, [cov(again, 'panel.browser'), cov(again, 'panel.diff')]);
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
+  await M.shot(join(OUT, 'how-i-use-3840.png'));
+  await sleep(300);
   await M.shot(join(OUT, 'diagnostics-history-3840.png'));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

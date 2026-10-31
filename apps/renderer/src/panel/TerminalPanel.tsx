@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
+import { CLOSE_MANY, GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -15,7 +15,8 @@ import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocuse
 import { Dialog } from '../ui/Dialog';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
-import { Button, EmptyState, IconButton, Tooltip } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
+import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
@@ -113,6 +114,14 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       </div>
     </Dialog>
   );
+  // ticket 598: right-click a terminal tab: Close / Close other terminals / Close all terminals (the last two ask first, with the count).
+  const [tabMenu, setTabMenu] = useState<string | null>(null);
+  const tabMenuAnchor = useRef<HTMLElement | null>(null);
+  const tabMenuEntries: MenuEntry[] = tabMenu ? menuModel([
+    { kind: 'item', id: 'close', label: CLOSE_MANY.copy.closeTerminal, onSelect: () => void requestClose(tabMenu, false) },
+    { kind: 'item', id: 'close-others', label: CLOSE_MANY.copy.closeOtherTerminals, disabled: tabs.length < 2, onSelect: () => void askCloseTerminals(client, projectId, tabs.filter((t) => t.id !== tabMenu).map((t) => t.id)) },
+    { kind: 'item', id: 'close-all', label: CLOSE_MANY.copy.closeAllTerminals, onSelect: () => void askCloseTerminals(client, projectId, tabs.map((t) => t.id)) },
+  ]) : [];
   // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
   const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
@@ -133,7 +142,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
         {strip.visible.map(({ tab: t, i }) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{labels[i]}</button>
+            <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2"
+              onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}>{labels[i]}</button>
             <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}
@@ -150,6 +160,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           </Tooltip>
         ) : null}
       </div>
+      {tabMenu ? <DropdownMenu label={CLOSE_MANY.copy.terminalMenu} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => {
           // ticket 69: a tab from before a relaunch never runs its launch again by itself (the host offers it instead).

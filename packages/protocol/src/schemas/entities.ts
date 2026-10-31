@@ -423,7 +423,7 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean() });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean(), limit: z.boolean() });
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
@@ -438,6 +438,21 @@ export const PhoneAlertState = z.object({
   lastSentAt: Timestamp.optional(),
 });
 export type PhoneAlertState = z.infer<typeof PhoneAlertState>;
+/**
+ * IDX-747 P6: what the phone's Usage screen reads. Composed on the Mac from `account.usage` and the account labels: no account ids,
+ * no secrets. `enabled: false` while Labs ▸ Phone usage is Off (the phone then shows how to turn it on). A window with no figure has
+ * no `percent` (the phone says "Unknown", never 0%).
+ */
+export const PhoneUsageAccount = z.object({
+  label: z.string(),
+  provider: z.string(),
+  windows: z.array(z.object({ id: z.string(), percent: z.number().min(0).max(1000).optional(), resetsAt: Timestamp.optional(), status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional() })),
+  /** When the CLI last reported (epoch ms); absent = never reported. */
+  reportedAt: Timestamp.optional(),
+});
+export type PhoneUsageAccount = z.infer<typeof PhoneUsageAccount>;
+export const PhoneUsage = z.object({ enabled: z.boolean(), accounts: z.array(PhoneUsageAccount) });
+export type PhoneUsage = z.infer<typeof PhoneUsage>;
 /** What `phone.alerts.*` answer: the state plus the VAPID public key (base64url) a phone subscribes with. */
 export const PhoneAlerts = PhoneAlertState.extend({ deviceId: Id, publicKey: z.string().min(1) });
 export type PhoneAlerts = z.infer<typeof PhoneAlerts>;
@@ -696,6 +711,8 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
+  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
@@ -1236,6 +1253,10 @@ export const HostSettings = z.object({
   workingRules: z.record(z.string().max(64), WorkingRuleOverride).optional(),
   /** IDX-547: per-project layer (project id -> rule id -> override); wins over the user's layer. */
   workingRulesByProject: z.record(z.string().max(64), z.record(z.string().max(64), WorkingRuleOverride)).optional(),
+  /** IDX-509: the user's layer for templates and instructions (item id -> text). Working-rule texts stay in `workingRules`. */
+  layeredDefaults: z.record(z.string().max(100), z.string().max(8000)).optional(),
+  /** IDX-509: per-project layer (project id -> item id -> text); wins over the user's layer. Kept in IDX's own data, never in the project folder. */
+  layeredDefaultsByProject: z.record(z.string().max(64), z.record(z.string().max(100), z.string().max(8000))).optional(),
   /** Ticket 487: master switch for writing context pointers into projects. Absent = off. */
   intelFilesEnabled: z.boolean().optional(),
   /** Ticket 487: what the app added per project (project id -> record); removal reads this and nothing else. */
@@ -1416,6 +1437,25 @@ export const WorkingRulesState = z.object({
   pack: z.string(),
 });
 export type WorkingRulesState = z.infer<typeof WorkingRulesState>;
+/** IDX-509: one layered item as resolved for a scope (Settings ▸ Working rules ▸ Defaults and overrides). */
+export const LayeredItemView = z.object({
+  id: z.string(), kind: z.enum(['rules', 'templates', 'instructions']), title: z.string(), summary: z.string(),
+  text: z.string(), defaultText: z.string(),
+  source: z.enum(['project', 'user', 'remote', 'built-in']),
+  layers: z.array(z.enum(['project', 'user', 'remote', 'built-in'])),
+  edited: z.boolean(),
+  /** The text this scope's own layer holds (absent = none). */
+  ownText: z.string().optional(),
+  /** What applies without this scope's layer: for a project the user/remote/built-in text, for the user layer the remote/built-in text. */
+  inheritedText: z.string(),
+});
+export type LayeredItemView = z.infer<typeof LayeredItemView>;
+export const LayeredDefaultsState = z.object({
+  /** Labs switch state for this scope (templates and instructions apply only when true). */
+  on: z.boolean(),
+  items: z.array(LayeredItemView),
+});
+export type LayeredDefaultsState = z.infer<typeof LayeredDefaultsState>;
 /** IDX-547: what one chat got (or will get): the chat's disclosure. */
 export const ChatRules = z.object({
   channel: z.enum(['system-prompt', 'first-turn', 'none']),

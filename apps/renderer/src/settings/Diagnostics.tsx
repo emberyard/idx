@@ -1,8 +1,10 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, REAL_SMOKE, SIMPLER, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
-import { useSimpler } from '../store/labs';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, HEALTH, OBSERVABILITY, PERF, REAL_SMOKE, SIMPLER, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
+import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
+import { useLab, useSimpler } from '../store/labs';
+import { LogHealth } from './LogHealth';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -20,6 +22,7 @@ import { Card, Row, Section } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
 import { SupervisorCard } from './SupervisorCard';
+import { SyncCheckCard } from './SyncCheckCard';
 import { HistoryCards } from './DiagnosticsHistory';
 import { autoLabel, limitWhy, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -46,6 +49,12 @@ function TimeCard() {
   );
 }
 
+/** ticket 520: the Sync check list; the whole section is absent while Labs ▸ Sync check is Off. */
+function SyncCheckSection() {
+  const lab = useLab(SYNC_CHECK.labId);
+  return lab.state === 'off' ? null : <Section title={SYNC_CHECK.copy.title}><SyncCheckCard /></Section>;
+}
+
 export function Diagnostics() {
   const client = useClient();
   const simpler = useSimpler();
@@ -60,6 +69,7 @@ export function Diagnostics() {
     ]);
     return { main, host, claude, gemini, week, shellEnv };
   }, [client]);
+  const healthOn = useLab(HEALTH.labId).allows();
   const d = data.data;
   return (
     <div className="flex flex-col gap-6">
@@ -101,6 +111,7 @@ export function Diagnostics() {
                 <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
               </Card>
             </Section>
+            {healthOn ? <Section title={HEALTH.copy.section}><LogHealth /></Section> : null}
             <Section title="Running now"><RunningNow /></Section>
             <Section title={SUPERVISOR.copy.section}><SupervisorCard /></Section>
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
@@ -110,6 +121,7 @@ export function Diagnostics() {
             <Section title={USAGE_LEDGER.strings.title}><UsageLedgerCard /></Section>
             <Section title={TIME_LEDGER.copy.title}><TimeLedgerCard /></Section>
             <HistoryCards />
+            <SyncCheckSection />
             <Section title="Disk">
               <Card>
                 <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>

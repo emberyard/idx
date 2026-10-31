@@ -1,3 +1,4 @@
+import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
@@ -42,7 +43,10 @@ import { useMarkSeen } from './useMarkSeen';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
+import { FirstRunSetup } from '../setup/FirstRunSetup';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
+import { CloseManyDialog } from '../openNow/closeMany';
+import { OpenNowDialog } from '../openNow/OpenNowDialog';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
@@ -197,6 +201,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   }
   return (
     <>
+      <UsageTimelineRecorder />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
@@ -233,7 +238,10 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <YantraPickerHost />
       <CompareDialogHost />
       <ProjectTrustDialog />
+      <OpenNowDialog />
+      <CloseManyDialog />
       <PermissionsWatcher />
+      <FirstRunSetup />
       <PermissionsIntro />
       <DriftBanner />
       <TrustEffects />

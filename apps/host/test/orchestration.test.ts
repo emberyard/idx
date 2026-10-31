@@ -1,0 +1,220 @@
+import { ORCHESTRATION, type GateAccount } from '@idx/protocol/config-orchestration';
+import { RpcErrorCode } from '@idx/protocol/rpc';
+import type { Message, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import Database from 'better-sqlite3';
+import { describe, expect, it } from 'vitest';
+import { migrations } from '../src/db/database.js';
+import { OrchestrationService } from '../src/orchestration/orchestration-service.js';
+
+/** IDX-729: Orchestration, the host service on a real database with the rest of the host replaced by a few fakes (no CLI, no spend). */
+describe('migration v42 (IDX-729)', () => {
+  it('adds orch_children and nothing else', () => {
+    const db = new Database(':memory:');
+    for (let v = 0; v < 41; v++) db.exec(migrations[v]!);
+    const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((t) => t.name);
+    const before = tables();
+    db.exec(migrations[41]!);
+    expect(tables().filter((t) => !before.includes(t))).toEqual(['orch_children']);
+    db.close();
+  });
+});
+
+const MIN = 60_000;
+
+function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean } = {}) {
+  const db = new Database(':memory:');
+  for (const m of migrations) db.exec(m);
+  let t = 1_000_000;
+  const sessions = new Map<string, Session>();
+  const rows = new Map<string, Message[]>();
+  const posted: Message[] = [];
+  const changed: string[] = [];
+  const interrupted: string[] = [];
+  const created: Array<{ kind: SessionKind; profileId: string; permissionMode: string; projectId: string; meteredConsent: boolean }> = [];
+  const sent: Array<[string, string]> = [];
+  let n = 0;
+  const mk = (id: string, patch: Partial<Session> = {}): Session => {
+    const s = { id, projectId: 'p1', profileId: 'acc1', kind: 'claude', title: id, status: 'idle', permissionMode: 'ask', createdAt: t, updatedAt: t, lastEventAt: t, pinned: false, archived: false, ...patch } as Session;
+    sessions.set(id, s);
+    return s;
+  };
+  mk('main', { permissionMode: 'accept-edits' });
+  const accounts: GateAccount[] = opts.accounts ?? [{ id: 'acc1', label: 'Work', provider: 'claude', metered: false, windows: [] }];
+  const svc = new OrchestrationService({
+    db, now: () => t, log: () => undefined,
+    lab: () => ({ on: opts.on ?? true, cap: opts.cap ?? 2 }),
+    session: (id) => sessions.get(id),
+    recent: (id) => rows.get(id) ?? [],
+    createChild: async (p) => {
+      if (opts.failCreate) throw new Error('Claude Code is not installed');
+      created.push({ kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, projectId: p.projectId, meteredConsent: p.meteredConsent });
+      return mk(`child${++n}`, { kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, title: p.title });
+    },
+    send: async (id, text) => { sent.push([id, text]); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
+    interrupt: async (id) => { interrupted.push(id); },
+    accounts: () => accounts,
+    post: (_m, message) => { posted.push(message); },
+    changed: (m) => { changed.push(m); },
+  });
+  const finish = (id: string, text: string, status: SessionStatus = 'done', files: string[] = []) => {
+    rows.set(id, [
+      { id: `${id}-a`, sessionId: id, role: 'assistant', ts: t, parts: [{ type: 'text', text }] },
+      ...(files.length ? [{ id: `${id}-f`, sessionId: id, role: 'system' as const, ts: t, parts: [{ type: 'files_changed' as const, files: files.map((path) => ({ path, status: 'modified' as const, additions: 1, deletions: 0 })) }] }] : []),
+    ] as Message[]);
+    mk(id, { ...sessions.get(id)!, status });
+    svc.statusChanged(id, status);
+  };
+  return { svc, db, posted, changed, interrupted, created, sent, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
+}
+
+const task = (extra: object = {}) => ({ mainId: 'main', task: 'Write the parser tests', cli: 'claude' as const, ...extra });
+
+describe('OrchestrationService', () => {
+  it('starts a child in the main chat\'s project with a mode no higher than the main chat\'s, and sends the task', async () => {
+    const h = setup();
+    const res = await h.svc.delegate(task());
+    expect(res.status).toBe('started');
+    expect(h.created).toEqual([{ kind: 'claude', profileId: 'acc1', permissionMode: 'accept-edits', projectId: 'p1', meteredConsent: false }]);
+    expect(h.sent).toEqual([['child1', 'Write the parser tests']]);
+    const board = h.svc.board('main');
+    expect(board.rows).toHaveLength(1);
+    expect(board.rows[0]).toMatchObject({ state: 'working', cli: 'claude', sessionId: 'child1' });
+    expect(h.changed).toContain('main');
+  });
+
+  it('refuses when the switch is off, for a child as main, an empty or huge task, and a shell', async () => {
+    await expect(setup({ on: false }).svc.delegate(task())).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    const h = setup();
+    await h.svc.delegate(task());
+    await expect(h.svc.delegate({ ...task(), mainId: 'child1' })).rejects.toThrow(ORCHESTRATION.errors.notMain);
+    await expect(h.svc.delegate(task({ task: '   ' }))).rejects.toThrow(ORCHESTRATION.errors.badTask);
+    await expect(h.svc.delegate(task({ task: 'x'.repeat(ORCHESTRATION.taskMax + 1) }))).rejects.toThrow('characters');
+    await expect(h.svc.delegate(task({ cli: 'shell' }))).rejects.toThrow(ORCHESTRATION.errors.badCli);
+    await expect(h.svc.delegate(task({ mainId: 'nope' }))).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+  });
+
+  it('queues past the cap (first in, first out) and starts the next one when a child finishes', async () => {
+    const h = setup({ cap: 1 });
+    const a = await h.svc.delegate(task({ task: 'first' }));
+    h.advance(1);
+    const b = await h.svc.delegate(task({ task: 'second' }));
+    h.advance(1);
+    const c = await h.svc.delegate(task({ task: 'third' }));
+    expect([a.status, b.status, c.status]).toEqual(['started', 'queued', 'queued']);
+    expect(h.svc.board('main').rows.map((r) => [r.state, r.ahead])).toEqual([['working', undefined], ['queued', 0], ['queued', 1]]);
+    h.finish('child1', 'All done.');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.sent.map((s) => s[1])).toEqual(['first', 'second']);
+    expect(h.svc.board('main').rows.map((r) => r.state)).toEqual(['done', 'working', 'queued']);
+  });
+
+  it('holds the machine-wide cap across main chats', async () => {
+    const h = setup({ cap: 8 });
+    for (let i = 0; i < ORCHESTRATION.machineMax; i++) h.mk(`m${i}`);
+    for (let i = 0; i < ORCHESTRATION.machineMax; i++) await h.svc.delegate(task({ mainId: `m${i}` }));
+    const extra = await h.svc.delegate(task());
+    expect(extra.status).toBe('queued');
+  });
+
+  it('collects a finished child into one summary card in the main chat: its own words, quoted, marked as from a child', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    h.finish('child1', 'Added 12 tests; all pass.', 'done', ['a.test.ts', 'b.test.ts', 'a.test.ts']);
+    expect(h.posted).toHaveLength(1);
+    const part = h.posted[0]!.parts[0]!;
+    expect(part).toMatchObject({ type: 'notice', kind: 'info', linkSessionId: 'child1', childResult: { outcome: 'done', cli: 'claude', filesChanged: 2 } });
+    expect((part as { detail: string }).detail).toContain('Added 12 tests; all pass.');
+    expect((part as { title: string }).title).toContain('Child Done');
+    const row = h.svc.collect(h.svc.board('main').rows[0]!.childId);
+    expect(row).toMatchObject({ state: 'done', result: { outcome: 'done', filesChanged: 2, text: 'Added 12 tests; all pass.' } });
+    // Finishing twice (a repeated status) posts one card.
+    h.svc.statusChanged('child1', 'done');
+    expect(h.posted).toHaveLength(1);
+  });
+
+  it('a failed child reads Failed with its error; working again reopens it', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    h.mk('child1', { ...h.sessions.get('child1')!, lastError: 'API Error: overloaded' });
+    h.finish('child1', '', 'error');
+    expect(h.svc.board('main').rows[0]).toMatchObject({ state: 'failed', result: { outcome: 'failed', error: 'API Error: overloaded' } });
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'working' });
+    h.svc.statusChanged('child1', 'working');
+    expect(h.svc.board('main').rows[0]!.state).toBe('working');
+  });
+
+  it('shows Needs you for a waiting child and Stuck after the silent time, and never stops it by itself', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'needs_you', lastEventAt: 0 });
+    expect(h.svc.board('main').rows[0]!.state).toBe('needs_you');
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'working', lastEventAt: 1_000_000 });
+    h.advance(ORCHESTRATION.stuckMs - MIN);
+    expect(h.svc.board('main').rows[0]!.state).toBe('working');
+    h.advance(MIN);
+    const row = h.svc.board('main').rows[0]!;
+    expect(row.state).toBe('stuck');
+    expect(row.lastLine).toBe(ORCHESTRATION.copy.stuckLine(10));
+    expect(h.interrupted).toEqual([]);
+  });
+
+  it('stops a running child (its chat stays) and a queued one (it never starts)', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ task: 'one' }));
+    h.advance(1);
+    await h.svc.delegate(task({ task: 'two' }));
+    const [one, two] = h.svc.board('main').rows;
+    await h.svc.stop(two!.childId);
+    expect(h.svc.board('main').rows[1]!.state).toBe('stopped');
+    await h.svc.stop(one!.childId);
+    expect(h.interrupted).toEqual(['child1']);
+    expect(h.sent.map((s) => s[1])).toEqual(['one']);
+    expect(h.sessions.has('child1')).toBe(true);
+    await expect(h.svc.stop('nope')).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+  });
+
+  it('a start that fails ends that child as Failed with the reason, and a card; the others go on', async () => {
+    const h = setup({ failCreate: true });
+    const res = await h.svc.delegate(task());
+    expect(res.status).toBe('started');
+    expect(h.svc.board('main').rows[0]).toMatchObject({ state: 'failed', result: { error: 'Claude Code is not installed' } });
+    expect(h.posted).toHaveLength(1);
+  });
+
+  describe('quota gate', () => {
+    const acc = (id: string, five: number | undefined, extra: Partial<GateAccount> = {}): GateAccount => ({ id, label: id, provider: 'claude', metered: false, windows: five === undefined ? [] : [{ id: 'five_hour', percent: five }], ...extra });
+
+    it('asks nothing below the thresholds and when usage is not reported', async () => {
+      const h = setup({ accounts: [acc('acc1', 84)] });
+      expect((await h.svc.delegate(task())).status).toBe('started');
+      const h2 = setup({ accounts: [acc('acc1', undefined)] });
+      expect((await h2.svc.delegate(task())).status).toBe('started');
+    });
+
+    it('asks (and starts nothing) when the only account is above a threshold, then starts on the person\'s confirm', async () => {
+      const h = setup({ accounts: [acc('acc1', 90)] });
+      const res = await h.svc.delegate(task());
+      expect(res).toMatchObject({ status: 'ask', reason: 'quota', profileId: 'acc1', window: 'five_hour', percent: 90 });
+      expect(h.svc.board('main').rows).toHaveLength(0);
+      expect(h.created).toHaveLength(0);
+      expect((await h.svc.delegate(task({ confirmQuota: true }))).status).toBe('started');
+    });
+
+    it('moves to another subscription account of the same CLI and says so; never to a metered one or another CLI', async () => {
+      const h = setup({ accounts: [acc('acc1', 95), acc('acc2', 10), acc('billed', 0, { metered: true }), acc('g', 0, { provider: 'gemini' })] });
+      const res = await h.svc.delegate(task());
+      expect(res.status).toBe('started');
+      expect(h.created[0]!.profileId).toBe('acc2');
+      expect(h.svc.board('main').rows[0]!.note).toBe(ORCHESTRATION.copy.quotaSwitched('acc1', 'acc2'));
+      const h2 = setup({ accounts: [acc('acc1', 95), acc('billed', 0, { metered: true })] });
+      expect((await h2.svc.delegate(task())).status).toBe('ask');
+    });
+
+    it('a metered account needs the person\'s click', async () => {
+      const h = setup({ accounts: [acc('acc1', 0, { metered: true })] });
+      expect(await h.svc.delegate(task())).toMatchObject({ status: 'ask', reason: 'metered' });
+      expect((await h.svc.delegate(task({ allowMetered: true }))).status).toBe('started');
+      expect(h.created[0]!.meteredConsent).toBe(true);
+    });
+  });
+});
