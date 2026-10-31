@@ -1139,6 +1139,55 @@ export class SessionService {
     return out;
   }
 
+  /** IDX-716: the IDX chat that holds a CLI conversation under any of the id forms its driver stores (`<id>`, `gemini:<id>`, `agy:<id>`). */
+  heldBy(providerSessionIds: readonly string[]): Session | undefined {
+    for (const id of providerSessionIds) { const s = this.store.findByProviderSession(id); if (s) return s; }
+    return undefined;
+  }
+
+  /** IDX-716: a Claude Code conversation's messages, read-only (nothing stored; pasted images are not copied). */
+  async readClaudeConversation(projectId: string, providerSessionId: string): Promise<DriverMessage[]> {
+    const project = this.deps.projects.get(projectId);
+    const fns = this.deps.claudeSessions;
+    return (await loadClaudeHistory(providerSessionId, 'outside', { dir: project.path, ...(fns ? { fns } : {}) })).messages;
+  }
+
+  /**
+   * IDX-716: adopt a Gemini, Grok, Cursor or Antigravity conversation started outside IDX. One chat row on that CLI's own "your setup"
+   * account, `providerSessionId` = the CLI's id, the history copied in (read from the CLI's store by the caller), and the store mark,
+   * so the next send resumes the same conversation in the same folder (no file moves, no fork). A conversation IDX already holds
+   * returns that chat. Nothing runs until the next send (an Antigravity chat opens as its terminal on Resume).
+   */
+  async adoptOutside(input: {
+    projectId: string; kind: 'gemini' | 'grok' | 'cursor'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
+    createdAt: number | undefined; lastModified: number; messages: readonly DriverMessage[]; mark: StoreMark | undefined; permissionMode?: PermissionMode | undefined;
+  }): Promise<Session> {
+    const held = this.store.findByProviderSession(input.providerSessionId);
+    if (held) return held.archived ? this.unarchive(held.id) : held;
+    const project = this.deps.projects.get(input.projectId);
+    this.deps.profiles.get(input.profileId); // the account exists (built in, made at host start)
+    const now = this.deps.now();
+    const id = newId();
+    const session: Session = {
+      id, projectId: project.id, profileId: input.profileId, kind: input.kind,
+      ...importedTitle(input.title, input.firstPrompt ?? ''), status: 'idle', providerSessionId: input.providerSessionId,
+      permissionMode: input.permissionMode ?? 'ask',
+      createdAt: input.createdAt ?? input.lastModified, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
+    };
+    this.store.insertSession(session);
+    for (const m of input.messages) {
+      this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: input.lastModified, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) });
+    }
+    // The mark says "this conversation exists" (resume, not a fresh start) and where its store stood, so the first send shows
+    // nothing twice behind an "Updated from terminal" marker.
+    this.store.setTranscriptMark(id, input.mark ?? { lastModified: input.lastModified, fileSize: 0, leaf: null });
+    this.graduateIfMany(project.id, session.kind);
+    this.deps.usage?.recordEvent('open', 'chat.adopt', { sessionId: id, projectId: project.id, cli: session.kind });
+    const out = this.get(id);
+    this.emit(id, { type: 'session', session: out });
+    return out;
+  }
+
   /** IDX-221: chats the user stopped (Stop button, ⌘., Esc): the turn's end adds the quiet "Stopped by you" row. A redirect is not a stop. */
   private readonly stopRequested = new Set<string>();
   /**
