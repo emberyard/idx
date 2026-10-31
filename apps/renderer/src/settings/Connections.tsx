@@ -6,6 +6,7 @@ import { selectActiveSessionId } from '../store/selectors';
 import { Button } from '../ui';
 import { Card } from './parts';
 import { McpServers } from './McpServers';
+import { JiraCard } from './JiraCard';
 
 /**
  * Settings ▸ Connections (audit Later, ticket 201): the MCP servers a running Claude chat sees, with Reconnect and Turn on /
@@ -25,6 +26,7 @@ export function Connections() {
         {/* a Gemini or Antigravity chat has no MCP list here: the host picks the most recent running Claude chat instead */}
         <McpServers sessionId={kind === 'claude' ? sessionId : null} reload={reload} />
       </Card>
+      <JiraCard />
     </div>
   );
 }

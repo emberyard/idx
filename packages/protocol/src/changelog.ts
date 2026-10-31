@@ -43,6 +43,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
+      'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
+      'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
+      'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
+      'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
     ],
     improved: [
       'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
@@ -54,7 +58,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card'],
+    switches: ['Limit card', 'Jira and PR beside the chat'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
