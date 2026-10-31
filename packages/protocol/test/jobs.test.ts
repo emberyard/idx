@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectDetached, detectStuck, parseProgress, plainCommand, readableJobName, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
+import { detectDetached, detectStuck, jobCpuPercent, nextCpuQuiet, parseJobCpu, parseProgress, plainCommand, readableJobName, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
 
 describe('IDX-398 plainCommand: a job is named by its main command', () => {
   it('drops cd, wrappers, redirections and &; keeps the script', () => {
@@ -88,15 +88,47 @@ describe('IDX-687: Possibly stuck', () => {
     expect(selfMatchingPgrep('until ! pgrep -u rahul -f "x-wait"; do sleep 1; done')).toBe('x-wait');
     expect(selfMatchingPgrep('until ! pgrep -u rahul -f "[x]-wait"; do sleep 1; done')).toBeNull();
   });
-  it('flags a job silent past the cap, counted from the later of start and last output change', () => {
-    expect(detectStuck({ ...base, now: 31 * MIN })?.kind).toBe('idle');
-    expect(detectStuck({ ...base, now: 29 * MIN })).toBeNull();
-    expect(detectStuck({ ...base, now: 40 * MIN, outputChangedAt: 20 * MIN })).toBeNull();
-    expect(detectStuck({ ...base, now: 51 * MIN, outputChangedAt: 20 * MIN })?.reason).toMatch(/No new output for 31m/);
-    expect(detectStuck({ ...base, now: 90 * MIN, capMinutes: 120 })).toBeNull();
+  const idleCpu = { cpuPct: 0, cpuQuietMs: 31 * MIN };
+  it('flags a job silent past the cap only when processor use has also stayed ~0 that long', () => {
+    expect(detectStuck({ ...base, now: 31 * MIN, ...idleCpu })?.kind).toBe('idle');
+    expect(detectStuck({ ...base, now: 31 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, now: 29 * MIN, ...idleCpu })).toBeNull();
+    expect(detectStuck({ ...base, now: 40 * MIN, outputChangedAt: 20 * MIN, ...idleCpu })).toBeNull();
+    expect(detectStuck({ ...base, now: 51 * MIN, outputChangedAt: 20 * MIN, ...idleCpu })?.reason).toMatch(/No new output for 31m/);
+    expect(detectStuck({ ...base, now: 90 * MIN, capMinutes: 120, cpuPct: 0, cpuQuietMs: 90 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, now: 31 * MIN, cpuPct: 0, cpuQuietMs: 5 * MIN })).toBeNull();
+  });
+  it('IDX-758: a job that is still using the processor stays quiet', () => {
+    expect(detectStuck({ ...base, now: 90 * MIN, cpuPct: 40, cpuQuietMs: 0 })).toBeNull();
+    expect(detectStuck({ ...base, now: 90 * MIN, cpuPct: 1.1, cpuQuietMs: 90 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, now: 31 * MIN, cpuPct: 1, cpuQuietMs: 31 * MIN, cpuQuietMin: 30 })?.kind).toBe('idle');
   });
   it('a healthy job (recent output, plain command) is not flagged', () => {
-    expect(detectStuck({ ...base, command: 'pytest -x', now: 5 * MIN, outputChangedAt: 4 * MIN })).toBeNull();
+    expect(detectStuck({ ...base, command: 'pytest -x', now: 5 * MIN, outputChangedAt: 4 * MIN, cpuPct: 0, cpuQuietMs: 5 * MIN })).toBeNull();
     expect(detectStuck({ ...base, command: 'until curl -sf localhost:3000; do sleep 2; done', now: 5 * MIN })).toBeNull();
+  });
+});
+
+describe('IDX-758: per-job processor sample', () => {
+  it('parses pid, process group and percent, and skips a line that is not that shape', () => {
+    expect(parseJobCpu('  12  12  0.0\n  13  12  40\nbogus\n  14  14  \n')).toEqual([
+      { pid: 12, pgid: 12, cpu: 0 },
+      { pid: 13, pgid: 12, cpu: 40 },
+    ]);
+  });
+  it('an exact pid that leads its group includes the group; a pid inside someone else\'s group is only itself', () => {
+    const rows = [
+      { pid: 10, pgid: 10, cpu: 0.2 },
+      { pid: 11, pgid: 10, cpu: 3 },
+    ];
+    expect(jobCpuPercent(10, rows)).toBe(3.2);
+    expect(jobCpuPercent(11, rows)).toBe(3);
+    expect(jobCpuPercent(99, rows)).toBeNull();
+  });
+  it('quiet time starts on the first ~0 sample and clears when the job works again', () => {
+    expect(nextCpuQuiet(undefined, 0, 1000)).toBe(1000);
+    expect(nextCpuQuiet(1000, 0.4, 5000)).toBe(1000);
+    expect(nextCpuQuiet(1000, 12, 5000)).toBeNull();
+    expect(nextCpuQuiet(null, 0, 8000)).toBe(8000);
   });
 });

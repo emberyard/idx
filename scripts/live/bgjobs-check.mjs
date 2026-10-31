@@ -63,7 +63,9 @@ try {
     name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') ?? null,
     tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
     bar: r.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
-    stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')) }; })()`);
+    stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')),
+    stuck: r.querySelector('[data-bg-stuck-label]')?.textContent ?? null,
+    cpu: r.getAttribute('data-bg-cpu') }; })()`);
     const first = await read();
     if (first) return first;
     await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
@@ -219,6 +221,42 @@ try {
     check('F: Settings > Diagnostics > Background jobs lists them (newest first)', card >= 5, card);
     const text = await M.eval(`document.querySelector('[data-diag=jobs]')?.innerText ?? ''`);
     check('F: outcomes read in plain words', /Completed/.test(text) && /Failed/.test(text) && /Stopped/.test(text) && /Ended/.test(text), text.slice(0, 400));
+  });
+
+  await section('G', async () => {
+    // IDX-758: one minute (the floor) of silence is not enough while the job is using the processor.
+    await M.eval(`window.__idxTest.prefs.getState().update({ stuckJobMinutes: 1 })`);
+    const g = await chat();
+    // Section F left the window on Settings, which has no chat rows.
+    await M.eval(`window.__idxTest.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); true`);
+    await sleep(600);
+    await send(g, '!cpu');
+    await calm(g);
+    const msgs = async () => (await host.call('session.messages', { id: g.id, limit: 200 })).messages;
+    const jobs = await until('two cpu jobs stored', async () => {
+      const rows = (await msgs()).filter((m) => m.id.startsWith('job:') && m.parts[0]?.status === 'running');
+      return rows.length >= 2 ? rows : null;
+    }, 15000);
+    const byName = (desc) => jobs.find((m) => m.parts[0].description.includes(desc))?.parts[0];
+    const spin = byName('cpu-spin');
+    const quiet = byName('cpu-sleep');
+    check('G: both jobs are watched by pid', spin?.pid > 0 && quiet?.pid > 0, { spin: spin?.pid, quiet: quiet?.pid });
+    const sampled = await until('processor samples', async () => {
+      const s = await row(spin.taskId);
+      const q = await row(quiet.taskId);
+      if (!s?.cpu || !q?.cpu) return null;
+      return { s, q };
+    }, 20000).catch(() => null);
+    check('G: the spinning job is using the processor and the waiting job is near zero', sampled && Number(sampled.s.cpu) > 1 && Number(sampled.q.cpu) <= 1, sampled);
+    check('G: neither is Possibly stuck in the first moments', sampled && !sampled.s.stuck && !sampled.q.stuck, sampled);
+    const later = await until('quiet job flagged', async () => {
+      const s = await row(spin.taskId);
+      const q = await row(quiet.taskId);
+      return q?.stuck ? { s, q } : null;
+    }, 90000).catch(() => null);
+    check('G: the waiting job is Possibly stuck after a minute of silence and ~0 processor use', !!later?.q.stuck, later?.q);
+    check('G: the spinning job stays quiet', later && !later.s.stuck && Number(later.s.cpu) > 1, later?.s);
+    for (const pid of [spin?.pid, quiet?.pid]) { try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ } }
   });
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

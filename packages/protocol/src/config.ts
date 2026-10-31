@@ -3399,15 +3399,22 @@ export const BACKGROUND_WORK = {
 export const STUCK_JOBS = {
   /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
   capMinutes: 30,
+  /**
+   * IDX-758: minutes the job's own process (or its process group, when it leads one) must also sit at or under `cpuQuietPct`
+   * before silence counts as "Possibly stuck". The Settings minutes replace this the same way they replace `capMinutes`.
+   */
+  cpuQuietMin: 30,
+  /** Processor use at or under this percent counts as idle ("~0"). A job above it is still working and stays quiet. */
+  cpuQuietPct: 1,
   limits: { min: 1, max: 1440 },
   copy: {
     label: (age: string): string => `Possibly stuck \u00b7 ${age}`,
-    reasonIdle: (age: string): string => `No new output for ${age}.`,
+    reasonIdle: (age: string): string => `No new output for ${age}, and it is using almost no processor time.`,
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
     settingLabel: 'Flag silent background jobs after (minutes)',
-    settingHelp: 'A background job with no new output for this long is marked "Possibly stuck". Nothing is stopped for you.',
+    settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },

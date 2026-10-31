@@ -334,7 +334,7 @@ export interface RpcMap {
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   /** ticket 399: the last lines of a running background job's output (the host finds and reads the file). */
-  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } };
+  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
