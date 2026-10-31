@@ -15,9 +15,9 @@ const C = AWAY_ANSWER.copy;
 const useOffer = create<{ state: 'unseen' | 'done' | null; set(s: 'unseen' | 'done'): void }>((set) => ({ state: null, set: (state) => set({ state }) }));
 
 /**
- * ticket 742: the one-time "Start new chats in Autonomous?" offer for an install that already existed. An inline card (on the New chat page
+ * ticket 742 / ticket 755: the one-time offer to start new chats in Bypass (the mode word, from config). An inline card (on the New chat page
  * and at the top of Settings > Trust & permissions), never an overlay, so it cannot cover anything. Nothing changes until Yes; Not now leaves
- * every setting as it is and the card does not return. Yes = Autonomous for new chats everywhere (Bypass + the held list) and
+ * every setting as it is and the card does not return. Yes = Bypass for new chats everywhere (the held list stays) and
  * Labs > Answer for me when away On. Hidden once Bypass is already on.
  */
 export function AutonomousOffer() {
