@@ -33,19 +33,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT
   {
     version: '0.1.60', date: '2026-10-31',
-    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.'],
-    fixed: [
-      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
-    ],
-  },
-  {
-    // NEXT (not yet released)
-    version: '0.1.60', date: '2026-11-01',
-    headlines: ['Phone app: New chat as one sheet, Results that tell the whole story, a Usage glance and a Settings screen (Settings > Labs > Phone: new screens).'],
+    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.', 'Phone app: New chat as one sheet, Results that tell the whole story, a Usage glance and a Settings screen (Settings > Labs > Phone: new screens).'],
     new: [
       'Settings > Labs > Phone: new screens (Off). On the phone: New chat is one sheet (project, CLI, model, mode and starter templates), a finished chat opens a detailed Result (what happened, why, what was not done, checks that ran, files, one next step), Usage shows each account\'s limits as the CLI reported them ("Unknown" when it reports none, never 0%), and Settings shows your Mac, alerts and appearance.',
     ],
     switches: ['Phone: new screens'],
+    fixed: [
+      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
+    ],
   },
   {
     version: '0.1.59', date: '2026-10-31',
