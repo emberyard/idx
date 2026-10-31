@@ -11,6 +11,7 @@ import { useStopChat } from './stopChat';
 import { useTurnMarks } from '../store/useTurn';
 import { useObserverMarks } from '../store/useObserverMarks';
 import { parkWithUndo, unparkChats } from '../sidebar/park';
+import { useSnoozeOps } from '../store/useSnooze';
 
 /**
  * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
@@ -24,6 +25,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
   const store = useIdxStore();
   const marks = useTurnMarks();
   const watch = useObserverMarks();
+  const snooze = useSnoozeOps();
   const { confirm } = handoff;
   return useCallback((sessionId, own) => {
     const session = () => store.getState().sessions[sessionId];
@@ -51,6 +53,9 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       // ticket 617: park with an Undo toast; bring back at once.
       park: () => { const s = session(); if (s) parkWithUndo(s); },
       unpark: () => unparkChats([sessionId]),
+      // ticket 698: Snooze (a preset; Pick a time opens its dialog) and Wake now.
+      snoozePreset: (id) => snooze.preset(sessionId, id),
+      wakeNow: () => snooze.wake(sessionId),
       // ticket 514: Watch alerts of this chat.
       snooze: (id) => watch.snooze(sessionId, id),
       clearSnooze: () => watch.clearSnooze(sessionId),
@@ -61,5 +66,5 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),
       ...own,
     };
-  }, [actions, confirm, marks, watch, sa, stopChat, store]);
+  }, [actions, confirm, marks, watch, snooze, sa, stopChat, store]);
 }

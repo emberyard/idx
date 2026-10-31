@@ -6,7 +6,8 @@
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
+import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
 export type { ChatMeasured };
@@ -292,6 +293,10 @@ export interface RpcMap {
   /** ticket 512: the folders this view has open (project-relative); the host watches the root level plus these, under a budget. */
   'files.watchDirs': { params: { root: string; owner: string; dirs: string[] }; result: FilesWatchState };
   'attention.list': { params: Empty; result: AttentionItem[] };
+  /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
+  'snooze.list': { params: Empty; result: Snooze[] };
+  'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
+  'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */
@@ -379,6 +384,7 @@ export interface EventMap {
   'terminal.resized': { terminalId: string; cols: number; rows: number };
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
+  'snooze.changed': { items: Snooze[] };
   'project.changed': { project: Project };
   'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */

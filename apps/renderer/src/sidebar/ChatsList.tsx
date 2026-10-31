@@ -141,6 +141,7 @@ export function ChatsList() {
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
   const parkedIds = usePrefs((p) => p.parked);
+  const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const rows = useMemo(() => {
     const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
@@ -154,18 +155,21 @@ export function ChatsList() {
   const byProject = useAttentionByProject();
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
-  const { wanted, moreCount, older } = useMemo(() => {
+  const { wanted, moreCount, older, snoozedRows } = useMemo(() => {
     const calls = (r: ChatRow) => urgent.has(r.project.id) || r.session?.status === 'working';
     const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId ? [r.project.id] : [])));
     const must = (r: ChatRow) => calls(r) || r.project.id === activeId || keep.has(r.project.id);
-    const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r);
-    const listed = rows.filter((r) => !isParked(r));
+    // ticket 698: a snoozed chat folds into its own row unless it waits on the person (`urgent`); a working one still folds.
+    const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
+    const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
+    const snoozedRows = rows.filter(isSnoozed);
+    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r));
     const olderRows = rows.filter(isParked);
-    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[] };
+    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
     let room = Math.max(0, cap + extra - listed.filter(must).length);
     const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
-    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows };
-  }, [rows, urgent, activeId, open, cap, extra, parkedIds]);
+    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows };
+  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds]);
   // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
   const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`);
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
@@ -197,7 +201,7 @@ export function ChatsList() {
           </ul>
         ) : null}
         {open ? (
-          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap}
+          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />

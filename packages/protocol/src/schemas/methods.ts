@@ -11,6 +11,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
+import { Snooze, SnoozeSetParams } from './snooze.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -530,6 +531,11 @@ export const methods = {
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
+  'snooze.list': { params: Empty, result: z.array(Snooze) },
+  'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
+  /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
+  'snooze.wake': { params: z.object({ sessionId: Id, quiet: z.boolean().optional() }), result: Ok },
 
   'window.register': {
     params: z.object({

@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
 import { go, hrefOf } from '../app';
-import { chatsOf, needsYou, unreadIds, usePhone } from '../store';
-import { ChatTag, Header, ModeBadge, Section, ago } from '../parts/ui';
+import { chatsOf, needsYou, splitSnoozed, unreadIds, usePhone } from '../store';
+import { ChatTag, Header, ModeBadge, Section, SnoozedList, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 
@@ -14,7 +14,8 @@ export function Home() {
   const rows = useMemo(() => needsYou({ attention, sessions, projects }), [attention, sessions, projects]);
   const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
   const real = projects.filter((p) => !p.archived && !p.quick);
-  const loose = useMemo(() => projects.filter((p) => !p.archived && p.quick).flatMap((p) => chatsOf({ sessions }, p.id)).sort((a, b) => b.lastEventAt - a.lastEventAt), [projects, sessions]);
+  const snoozes = usePhone((s) => s.snoozes);
+  const { listed: loose, snoozed: looseSnoozed } = useMemo(() => splitSnoozed(projects.filter((p) => !p.archived && p.quick).flatMap((p) => chatsOf({ sessions }, p.id)).sort((a, b) => b.lastEventAt - a.lastEventAt), { snoozes, attention }), [projects, sessions, snoozes, attention]);
 
   return (
     <main className="screen">
@@ -62,7 +63,7 @@ export function Home() {
         )}
       </Section>
 
-      {loose.length > 0 ? (
+      {loose.length > 0 || looseSnoozed.length > 0 ? (
         <Section title={GLOSSARY.chats}>
           <ul className="list">
             {loose.slice(0, 20).map((c) => (
@@ -78,6 +79,7 @@ export function Home() {
               </li>
             ))}
           </ul>
+          <SnoozedList items={looseSnoozed} hrefOf={(cid) => hrefOf({ name: 'chat', id: cid })} />
         </Section>
       ) : null}
     </main>

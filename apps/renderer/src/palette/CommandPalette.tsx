@@ -130,8 +130,11 @@ export function CommandPalette() {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
     // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
-    })).filter((a) => !a.disabled).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
-      ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) })) : [];
+    })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => (a.id === 'snoozeChat' && a.submenu
+      // ticket 698: the palette has no submenus: one command per Snooze choice ("Snooze: 1 hour"), each running that preset.
+      ? a.submenu.flatMap((e) => (e.kind === 'item' ? [{ id: `cmd:chat.${a.id}.${e.id}`, group: 'Commands' as const, label: `${a.label}: ${e.label}`, recency: 0, running: false, run: e.onSelect }] : []))
+      : [{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
+      ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('projects.go', 'Projects', () => actions.openProjects()),
