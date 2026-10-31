@@ -412,7 +412,7 @@ export function registerCoreHandlers(
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
   server.handle('session.recap', (p) => s.sessions.recap(p.id));
   // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
-  server.handle('session.result', (p) => s.sessions.result(p.id));
+  server.handle('session.result', (p) => s.sessions.result(p.id, { detail: p.detail === true }));
   server.handle('session.results', (p) => s.sessions.results(p));
   server.handle('session.suggest', (p) => s.sessions.suggest(p));
   server.handle('session.mergedPrs', () => s.sessions.mergedPrs());

@@ -755,8 +755,8 @@ export class SessionService {
   }
 
   /** IDX-674 P0: the chat's latest finished answer (summary, files, diff id); stored rows only. */
-  result(id: string): ChatResult | null {
-    return this.resultReader.result(this.get(id));
+  result(id: string, opts: { detail?: boolean } = {}): ChatResult | null {
+    return this.resultReader.result(this.get(id), opts);
   }
 
   /** IDX-674 P0: what finished since `since` (default: a day ago), newest first. */
