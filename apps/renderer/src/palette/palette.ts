@@ -26,6 +26,8 @@ export interface PaletteItem {
   disabled?: boolean;
   /** ticket 700: [start, length] ranges of `label` shown as highlighted matches (a message hit's snippet). */
   marks?: ReadonlyArray<readonly [number, number]>;
+  /** ticket 712: the chat a Chats row opens: its CLI mark follows the label (left out for the default CLI, like the sidebar). */
+  sessionId?: string;
 }
 const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, Archive: 5 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);

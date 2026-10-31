@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { CHAT_PROCESSES, UNITS } from '#config';
+import { CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
 import { useClient } from '../store/context';
 import { Button, Segmented, toast } from '../ui';
 import { Card, Row } from './parts';
 
-const AGENT: Record<RunningProcess['kind'], string> = { claude: 'Claude Code', gemini: 'Gemini CLI', grok: 'Grok', cursor: 'Cursor', agy: 'Antigravity', probe: 'Model list check', pty: 'Terminal', other: 'Process' };
+// ticket 712: the CLI names come from the one CLI_MARK table.
+const P = CLI_MARK.products;
+const AGENT: Record<RunningProcess['kind'], string> = { claude: P.claude, gemini: P.gemini, grok: P.grok, cursor: P.cursor, agy: P.antigravity, probe: 'Model list check', pty: 'Terminal', other: 'Process' };
 const AUTO = String(CHAT_PROCESSES.idleStopAutomatic);
 const gbWords = (n: number): string => (n >= UNITS.kb ** 3 ? `${Math.round(n / UNITS.kb ** 3)} GB` : formatBytes(n));
 const minutesLabel = (m: number): string => (m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
