@@ -1,4 +1,4 @@
-import { GROK_CLI, GROK_START } from '#config';
+import { GROK_CLI, GROK_CONTEXT, GROK_START, grokContextWindow } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
 import type { GrokCheck } from '../host/rpc';
@@ -133,6 +133,14 @@ export function GrokStartRows() {
             ...levels.map((l) => ({ kind: 'item' as const, id: l.id, label: l.label, description: l.help, checked: l.id === effort, onSelect: () => set({ effort: l.id }) })),
           ]}
           trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_START.effortLabel}: ${effort === null ? GROK_START.cliDefault : effortLabel(effort)}`}>{effort === null ? GROK_START.cliDefault : effortLabel(effort)}<ChevronDown /></Button>} />
+      </Row>
+      <Row label={GROK_CONTEXT.settingLabel} description={GROK_CONTEXT.hint}>
+        <DropdownMenu label={GROK_CONTEXT.settingLabel} align="end"
+          entries={GROK_CONTEXT.windows.map((w) => ({
+            kind: 'item' as const, id: String(w), label: GROK_CONTEXT.labels[w], checked: grokContextWindow(prefs.grokContextWindow) === w,
+            onSelect: () => prefs.update({ grokContextWindow: w }),
+          }))}
+          trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${GROK_CONTEXT.settingLabel}: ${GROK_CONTEXT.labels[grokContextWindow(prefs.grokContextWindow)]}`}>{GROK_CONTEXT.labels[grokContextWindow(prefs.grokContextWindow)]}<ChevronDown /></Button>} />
       </Row>
     </>
   );

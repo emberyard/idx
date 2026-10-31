@@ -23,6 +23,9 @@
 //   626: the usage strip (sidebar footer by default; top bar / off by the setting) shows each account's fullest window, percent, reset time
 //        and an even-pace tick, with a popover of every window; a Claude chat shows "cache warm ~Nm" after a turn only when the CLI
 //        reported the cache lifetime (cache_creation split), nothing otherwise.
+//   401: Labs ▸ Next-step chips. With the switch On at chat start the CLI is asked for prompt suggestions (initialize.promptSuggestions)
+//        and the finished turn's one suggestion shows as a chip above the empty box; Tab puts it in the box and sends nothing (the
+//        fake CLI's log shows no new turn); with the switch Off a new chat asks for none and shows no chip.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -156,6 +159,34 @@ try {
   check('626: "Off" removes it everywhere', (await q('[data-testid=usage-strip]')) === null);
   await setWhere('sidebar');
   check('626: back to the sidebar footer after a reload (default restored)', (await until('back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null);
+  // IDX-747: the thin Usage bar (Labs ▸ Usage bar) replaces the strip while on; the strip is back when it is Off. Re-check goes to the host:
+  // under the fake driver no reader is wired, so the plain "no reader" reason shows and the meters seeded above stay (never blanked, never 0).
+  await host.call('labs.set', { id: 'usage.bar', state: 'on' });
+  const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
+  check('747: the thin usage bar shows the account, its fullest window and percent', /5-hour/.test(bar ?? '') && /86%/.test(bar ?? ''), bar);
+  check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
+  check('747: the bar sits on the window\'s bottom edge and inside it', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]').getBoundingClientRect(); return b.height > 0 && b.height <= 40 && b.left >= 0 && b.right <= innerWidth + 1 && Math.abs(b.bottom - innerHeight) <= 2; })()`));
+  check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet/.test(await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)));
+  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
+  const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
+  check('747: the panel lists both windows with an even-pace marker, a Re-check per account and Re-check all', /Current session/.test(bpanel ?? '') && /This week/.test(bpanel ?? '') && await M.eval(`!!document.querySelector('[data-testid=usage-bar-panel] [data-testid=usage-bar-even-pace]') && document.querySelectorAll('[data-testid=usage-bar-panel] button[aria-label^="Re-check "]').length >= 2`), bpanel);
+  check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
+  await M.eval(`[...document.querySelectorAll('[data-testid=usage-bar-panel] button')].find((b) => /Re-check all/.test(b.innerText))?.click()`);
+  const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
+  check('747: Re-check with no reader says why in plain words and keeps the seeded 86% (never 0)', /Could not check/.test(failure ?? '') && /86%/.test((await q('[data-testid=thin-usage-bar]')) ?? ''), failure);
+  await pressKey('Escape', 'Escape', 27);
+  await host.call('labs.set', { id: 'usage.bar', state: 'off' });
+  check('747: switching the lab Off brings the strip back and removes the bar', (await until('strip back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null && (await q('[data-testid=thin-usage-bar]')) === null);
+  // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
+  await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
+  const hs = await host.call('health.summary', { window: 'hour' });
+  check('521: Log health answers with groups; each is a warning or error with a count and first/last times', Array.isArray(hs.groups) && hs.groups.every((g) => (g.level === 'warn' || g.level === 'error') && g.count > 0 && g.firstTs <= g.lastTs), JSON.stringify(hs).slice(0, 200));
+  const c521 = await chat();
+  await send(c521, 'timeline probe 521');
+  await calm(c521);
+  const tl = await host.call('session.timeline', { id: c521.id });
+  check('521: the timeline starts with Started, then a turn, and carries names and times only (no message text)', tl.events[0]?.kind === 'start' && tl.events.some((e) => e.kind === 'turn') && !/probe/.test(JSON.stringify(tl)), JSON.stringify(tl).slice(0, 200));
+  await host.call('labs.set', { id: 'diagnostics.health', state: 'off' });
   // Prompt-cache countdown.
   const c5 = await chat();
   await openChat(c5.id);
@@ -364,6 +395,46 @@ try {
   await pressKey('Escape', 'Escape', 27);
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
   check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
+  });
+
+  await section('401', async () => {
+  await host.call('labs.set', { id: 'chats.next-step-chips', state: 'on' });
+  await sleep(500);
+  const k = await chat();
+  await openChat(k.id);
+  await send(k, '!suggest');
+  await calm(k);
+  const chips = await until('next-step chip', () => q('[data-testid=next-steps]'), 10000).catch(() => null);
+  check('401: the finished turn shows its suggestion as a chip above the box', !!chips && chips.includes('run the tests and fix what fails'), chips);
+  check('401: the CLI was asked for suggestions at start (switch On)', clog().some((e) => e.event === 'initialize' && e.promptSuggestions === true));
+  const turnsBefore = clog().filter((e) => e.event === 'turn').length;
+  await M.eval(`document.querySelector('textarea')?.focus()`);
+  await pressKey('Tab', 'Tab', 9);
+  const filled = await until('box filled', async () => (await M.eval(`document.querySelector('textarea')?.value ?? ''`)) !== '', 4000).catch(() => false);
+  check('401: Tab puts the suggestion in the box', filled && (await M.eval(`document.querySelector('textarea').value`)) === 'run the tests and fix what fails');
+  await sleep(800);
+  check('401: nothing was sent by Tab (no new turn at the CLI)', clog().filter((e) => e.event === 'turn').length === turnsBefore);
+  await host.call('labs.set', { id: 'chats.next-step-chips', state: 'off' });
+  await sleep(500);
+  const k2 = await chat();
+  await openChat(k2.id);
+  await send(k2, '!suggest');
+  await calm(k2);
+  await sleep(800);
+  check('401: with the switch Off a new chat shows no chip', (await q('[data-testid=next-steps]')) === null);
+  check('401: with the switch Off the CLI is not asked, and withheld the suggestion', clog().some((e) => e.event === 'suggest-withheld'));
+  });
+
+  await section('747', async () => {
+  // IDX-747 P5 (Labs ▸ Spend alerts, ships On): the host sums the ledger for metered accounts; a plan account (the fake `personal` sign-in) never counts.
+  // RPC only: no money is spent (the fake CLI reports no cost), nothing is clicked.
+  const lab = (await host.call('labs.get', {})).features.find((f) => f.id === 'usage.spend-alerts');
+  check('747: the Spend alerts switch exists and is On', lab?.state === 'on', lab);
+  const spend = await host.call('usage.spend', {});
+  check('747: usage.spend answers numbers, zero for plan accounts, no chat total without a chat', spend.dayUsd === 0 && spend.monthUsd === 0 && spend.chatUsd === null, spend);
+  await host.call('settings.set', { spendAlerts: { dayUsd: 12, atMonthLimit: 'stop' } });
+  check('747: the alert settings are kept as typed', JSON.stringify((await host.call('settings.get', {})).spendAlerts) === JSON.stringify({ dayUsd: 12, atMonthLimit: 'stop' }));
+  await host.call('settings.set', { spendAlerts: {} });
   });
 
 } catch (e) {

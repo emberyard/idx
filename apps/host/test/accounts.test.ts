@@ -176,6 +176,18 @@ let s: SessionEnv;
 describe('metered accounts are never used without consent', () => {
   afterEach(async () => { await s.sessions.stopAll(); s.cleanup(); });
 
+  it('the month-limit gate (IDX-747) refuses a NEW chat on a metered account only, with its reason; a plan account is never gated', async () => {
+    let reason: string | null = 'New API-key chats are paused.';
+    s = makeSessionEnv({ spendGate: () => reason });
+    const bedrock = await s.profiles.create('claude-bedrock', 'AWS', { awsProfile: 'work', region: 'us-east-1' });
+    await expect(s.sessions.create({ projectId: s.projectId, kind: 'claude', profileId: bedrock.id, meteredConsent: true })).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: 'New API-key chats are paused.' });
+    expect(s.sessions.list()).toEqual([]);
+    expect(s.made).toEqual([]);
+    await expect(s.sessions.create({ projectId: s.projectId, kind: 'claude' })).resolves.toBeTruthy(); // the default plan account
+    reason = null;
+    await expect(s.sessions.create({ projectId: s.projectId, kind: 'claude', profileId: bedrock.id, meteredConsent: true })).resolves.toBeTruthy();
+  });
+
   it('create refuses a metered account until the project confirms it; the confirm is per project and remembered', async () => {
     s = makeSessionEnv();
     const bedrock = await s.profiles.create('claude-bedrock', 'AWS', { awsProfile: 'work', region: 'us-east-1' });

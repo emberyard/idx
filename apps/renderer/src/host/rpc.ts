@@ -3,12 +3,15 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
+export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
@@ -16,8 +19,8 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadPara
 export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
-import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Snooze };
+import type { Lesson, LessonAddParams, LessonSearchParams, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Lesson, Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
@@ -36,7 +39,7 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -268,6 +271,20 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  'compare.list': { params: { projectId?: string }; result: CompareListResult };
+  'compare.start': { params: CompareStartParams; result: CompareRun };
+  'compare.get': { params: { id: string }; result: CompareRun };
+  'compare.runTests': { params: { id: string; n: number }; result: CompareRun };
+  'compare.keep': { params: { id: string; n: number }; result: CompareRun };
+  'compare.discard': { params: { id: string; n: number }; result: CompareRun };
+  /** ticket 726 / 627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
+  'jira.status': { params: Empty; result: JiraStatus };
+  'jira.save': { params: { site: string; email: string; token?: string }; result: JiraStatus };
+  'jira.clear': { params: Empty; result: JiraStatus };
+  'jira.issue': { params: { key: string; projectId?: string | null }; result: JiraIssue };
+  'jira.tag': { params: { sessionId: string; key: string }; result: ChatTicket };
+  'jira.chat': { params: { sessionId: string }; result: ChatTicket | null };
+  'pr.status': { params: { sessionId: string }; result: PrInfo | null };
   'found.list': { params: { kick?: boolean }; result: FoundListResult };
   'found.scan': { params: Record<string, never>; result: FoundListResult };
   'found.ignore': { params: { path: string; scope?: 'folder' | 'parent' }; result: FoundListResult };
@@ -282,7 +299,12 @@ export interface RpcMap {
   'usage.status': { params: Empty; result: UsageStatus };
   'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
+  'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
+  /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
+  'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
+  'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
+  'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
@@ -357,6 +379,11 @@ export interface RpcMap {
   /** ticket 512: the folders this view has open (project-relative); the host watches the root level plus these, under a budget. */
   'files.watchDirs': { params: { root: string; owner: string; dirs: string[] }; result: FilesWatchState };
   'attention.list': { params: Empty; result: AttentionItem[] };
+  /** ticket 522: the lessons ledger (Labs ▸ Lessons). */
+  'lesson.search': { params: LessonSearchParams; result: Lesson[] };
+  'lesson.add': { params: LessonAddParams; result: Lesson };
+  'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string }; result: Lesson };
+  'lesson.setStatus': { params: { id: string; status: Lesson['status']; byId?: string }; result: Lesson };
   /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
@@ -441,7 +468,9 @@ export type SessionEvent =
   /** ticket 62: transient (retrying, compacting); `none` clears it. */
   | { sessionId: string; type: 'activity'; activity: Activity }
   /** ticket 404: tokens the CLI has reported so far for the running turn (absent key = not reported). */
-  | { sessionId: string; type: 'turn_usage'; usage: LiveUsage };
+  | { sessionId: string; type: 'turn_usage'; usage: LiveUsage }
+  /** ticket 401: the CLI's predicted next messages (Labs: Next-step chips); empty clears. */
+  | { sessionId: string; type: 'next_steps'; suggestions: string[] };
 
 export interface EventMap {
   'session.event': SessionEvent;
@@ -453,6 +482,7 @@ export interface EventMap {
   'snooze.changed': { items: Snooze[] };
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
+  'lessons.changed': { lesson: Lesson };
   'project.changed': { project: Project };
   'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
