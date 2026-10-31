@@ -16,6 +16,24 @@ const state = { projects: { p1: makeProject({ id: 'p1', name: 'api' }) } };
 
 beforeEach(() => { useOtherFileAsks.setState({ asks: [], dismissed: new Set(), later: [] }); });
 
+describe('Let Claude read AGENTS.md (IDX-703)', () => {
+  const importAsk: OtherFileAsk = { projectId: 'p1', cli: 'claude', kind: 'claude-md-import', file: '/p/CLAUDE.md', before: [], after: ['@AGENTS.md'] };
+
+  it('shows the one-line change; Add the line sends the import kind; no Always button; it does not clash with the trust question', async () => {
+    const { user, client } = renderWithIdx(<OtherFileAskBar projectId="p1" />, { state, client: createFakeHost({ 'otherFiles.decide': () => ({ outcome: 'trusted' }) }) });
+    act(() => useOtherFileAsks.getState().offer([ask('claude'), importAsk]));
+    expect(useOtherFileAsks.getState().asks).toHaveLength(2);
+    await user.click(await screen.findByRole('button', { name: C.notNow })); // trust question first: close it
+    const dlg = await screen.findByRole('region', { name: C.importAskTitle });
+    expect(within(dlg).queryByRole('button', { name: C.always })).toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: C.showChange }));
+    expect(within(dlg).getByText('/p/CLAUDE.md')).toBeInTheDocument();
+    expect(within(dlg).getByText(/^\+\s*@AGENTS\.md$/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole('button', { name: C.importAdd }));
+    expect(client.calls.find((c) => c.method === 'otherFiles.decide')?.params).toEqual({ projectId: 'p1', cli: 'claude', choice: 'once', kind: 'claude-md-import' });
+  });
+});
+
 describe('Quiet files: the question (ticket 623, IDX-643 inline)', () => {
   it('sits inline in the chat flow (never fixed or absolute); Show change shows the file and the exact change; Allow once sends that answer, then the next CLI is asked', async () => {
     const { user, client } = renderWithIdx(<OtherFileAskBar projectId="p1" />, { state, client: createFakeHost({ 'otherFiles.decide': () => ({ outcome: 'trusted' }) }) });

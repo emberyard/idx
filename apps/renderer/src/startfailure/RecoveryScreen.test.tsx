@@ -17,6 +17,7 @@ describe('exits per kind (ticket 549)', () => {
     ['shrunk', ['openAnyway', 'restoreLatest', 'chooseBackup', 'openFolder', 'copy', 'quit']],
     ['locked', ['retry', 'openFolder', 'copy', 'quit']],
     ['unreadable', ['retry', 'openFolder', 'copy', 'quit']],
+    ['host-silent', ['retry', 'openFolder', 'copy', 'quit']],
     ['backup-failed', ['retry', 'openAnyway', 'openFolder', 'copy', 'quit']],
   ];
   for (const [kind, exits] of cases) it(`${kind}`, () => { expect(exitsFor(report(kind))).toEqual(exits); });

@@ -2,6 +2,7 @@ import { type View, type ViewKind, type ViewRef, type ViewSpec, viewTargetKey } 
 import type { HostDeps } from '../context.js';
 import { invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
+import { decodeRows } from '../util/tolerant.js';
 
 interface ViewRow {
   id: string; kind: string; project_id: string; ref: string; target_key: string;
@@ -27,7 +28,7 @@ export class ViewService {
   constructor(private readonly deps: HostDeps) {}
 
   list(): View[] {
-    return (this.deps.db.prepare('SELECT * FROM views ORDER BY created_at, rowid').all() as ViewRow[]).map(toView);
+    return decodeRows('views', this.deps.db.prepare('SELECT * FROM views ORDER BY created_at, rowid').all() as ViewRow[], toView); // IDX-550: a bad row is skipped, not fatal
   }
 
   get(id: string): View {

@@ -22,6 +22,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'otherFiles.ask': { asks: [] }, 'otherFiles.decide': { outcome: 'skipped' }, 'otherFiles.list': { entries: [] }, 'trust.rules': { rules: [] }, 'permissions.macos': { platform: 'darwin', fullDisk: 'unknown' }, 'permissions.openPane': { ok: true }, 'approvals.focus': { ok: true }, 'approvals.log': { entries: [], alwaysAsk: [] },
   'usage.status': { enabled: true, rows: 0, since: null },
   'project.cards': { cards: [], refreshing: 0 },
+  'labs.get': { features: [] }, 'rollback.losses': { chatsStarted: 0, chatsWithNewMessages: 0, titles: [] },
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
 };
 

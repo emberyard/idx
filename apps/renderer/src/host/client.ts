@@ -3,6 +3,7 @@ import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RewindMode, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
 import { navFromSaved } from '../store/nav';
+import { historyFromSaved } from '../store/chatHistory';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
@@ -68,6 +69,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
+    ...(l.chatHistory ? { chatHistory: l.chatHistory } : {}),
     ...(l.dedicatedProjectId ? { dedicatedProjectId: l.dedicatedProjectId } : {}),
   };
 }
@@ -116,6 +118,7 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     ...(w?.chatColumns ? { chatColumns: w.chatColumns as NonNullable<RendererLayout['chatColumns']> } : {}),
     ...(w?.emptyHome === true ? { emptyHome: true as const } : {}),
     ...(w?.nav && typeof w.nav === 'object' ? { nav: navFromSaved(w.nav) } : {}),
+    ...(w?.chatHistory !== undefined ? { chatHistory: historyFromSaved(w.chatHistory) } : {}),
     ...(w?.terminalTabs !== undefined ? { terminals: terminalsFromWire(w.terminalTabs) ?? {} } : {}),
     ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
     ...(typeof w?.dedicatedProjectId === 'string' ? { dedicatedProjectId: w.dedicatedProjectId } : {}),

@@ -1,0 +1,142 @@
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LABS, ROLLBACK } from '#config';
+import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
+import { methods } from '@idx/protocol/schemas';
+import { createFakeHost, type FakeHost } from '../test/fakeHost';
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { renderWithIdx } from '../test/render';
+import { labs, startLabsFeed, useLab, useLabsStore } from '../store/labs';
+import { ToastViewport } from '../ui';
+import { SettingsNav } from './SettingsNav';
+import { SettingsView } from './SettingsView';
+
+const row = (over: Partial<LabRow> = {}): LabRow => ({
+  id: 'test.fixture', name: 'Test switch', what: 'Does nothing.', writes: 'Nothing.', since: '0.1.56', ships: 'off',
+  limited: { kind: 'projects' }, state: 'off', projects: [], cap: null, ...over,
+});
+
+/** A fake host that keeps the switches like LabsService does, running the REAL protocol schemas on every call. */
+function labsHost(initial: LabRow[]): FakeHost {
+  let snap: LabsSnapshot = { features: initial };
+  const host = createFakeHost({
+    'labs.get': () => structuredClone(snap),
+    'labs.set': (p) => {
+      const q = methods['labs.set'].params.parse(p);
+      snap = { features: snap.features.map((f) => (f.id === q.id ? { ...f, ...(q.state ? { state: q.state } : {}), ...(q.projects ? { projects: q.projects } : {}), ...(q.cap !== undefined ? { cap: q.cap } : {}) } : f)) };
+      const out = structuredClone(snap);
+      queueMicrotask(() => host.emit('labs.changed', structuredClone(snap)));
+      return out;
+    },
+  });
+  return host;
+}
+
+const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
+let stop: (() => void) | undefined;
+afterEach(() => { stop?.(); stop = undefined; useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+
+describe('Settings ▸ Labs (IDX-708)', () => {
+  it('is in the Settings list and says plainly when no feature is registered', async () => {
+    const client = labsHost([]);
+    stop = startLabsFeed(client);
+    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    expect(screen.getByRole('button', { name: LABS.section })).toHaveAttribute('aria-current', 'true');
+    expect(await screen.findByText(LABS.copy.empty)).toBeInTheDocument();
+    expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
+  });
+
+  it('a row shows what it writes and since when; Off / Limited / On goes to the host and the answer comes back', async () => {
+    const client = labsHost([row()]);
+    stop = startLabsFeed(client);
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', projects: { p1: { id: 'p1', name: 'Alpha', path: '/a', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as never } } });
+    const item = await screen.findByText('Test switch');
+    const li = item.closest('li')!;
+    expect(within(li).getByText('Nothing.')).toBeInTheDocument();
+    expect(within(li).getByText(new RegExp(LABS.copy.since('0.1.56')))).toBeInTheDocument();
+    await user.click(within(li).getByRole('tab', { name: 'Limited' }));
+    await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'limited'));
+    expect(client.calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: 'test.fixture', state: 'limited' });
+    expect(screen.getByText(LABS.copy.limitedProjectsNone)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Alpha' }));
+    await waitFor(() => expect(labs.allows('test.fixture', { projectId: 'p1' })).toBe(true));
+    expect(labs.allows('test.fixture', { projectId: 'p2' })).toBe(false);
+  });
+
+  it('useLab follows a change made in ANOTHER window (labs.changed), with no reload', async () => {
+    const client = labsHost([row()]);
+    stop = startLabsFeed(client);
+    const { result } = renderHook(() => useLab('test.fixture'));
+    await waitFor(() => expect(useLabsStore.getState().load).toBe('ready'));
+    expect(result.current.state).toBe('off');
+    act(() => client.emit('labs.changed', { features: [row({ state: 'on' })] }));
+    expect(result.current.state).toBe('on');
+    expect(result.current.allows()).toBe(true);
+    expect(labs.get('test.fixture')).toBe('on');
+    expect(labs.get('unknown')).toBe('off');
+  });
+
+  it('until the host answers, or when it cannot, every feature reads Off', async () => {
+    expect(labs.get('test.fixture')).toBe('off');
+    const client = createFakeHost({ 'labs.get': () => { throw new Error('down'); } });
+    stop = startLabsFeed(client);
+    await waitFor(() => expect(useLabsStore.getState().load).toBe('unreachable'));
+    expect(labs.allows('test.fixture', { projectId: 'p' })).toBe(false);
+  });
+});
+
+describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
+  const ready = (over: object = {}) => ({
+    state: 'ready' as const, current: '0.1.56', currentSchema: 29, targetSchema: 28, viaUpdater: true,
+    target: { version: '0.1.55', tag: 'v0.1.55', date: '2026-10-28', downloadBase: 'http://x/', zipUrl: 'http://x/a.zip', dmgUrl: 'http://x/a.dmg' },
+    restore: { kind: 'required' as const, backup: { name: 'idx-20261028T100000000Z-pre-migration-v28.db', createdAt: 1_000, schema: 28 } },
+    ...over,
+  });
+  const about = { state: { view: 'settings' as const, settingsSection: 'about' as const } };
+
+  it('the confirm says the backup is put back and lists what is lost; Cancel changes nothing', async () => {
+    vi.mocked(pm().rollback.info).mockResolvedValue(ready());
+    const client = createFakeHost({ 'rollback.losses': () => ({ chatsStarted: 2, chatsWithNewMessages: 1, titles: ['Fix login', 'Plan W2', 'Old chat'] }) });
+    const { user } = renderWithIdx(ui, { ...about, client });
+    await user.click(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') }));
+    const dialog = await screen.findByRole('dialog', { name: ROLLBACK.copy.title('0.1.55') });
+    expect(within(dialog).getByText(ROLLBACK.copy.lostChats(2))).toBeInTheDocument();
+    expect(within(dialog).getByText(ROLLBACK.copy.lostMessages(1))).toBeInTheDocument();
+    expect(within(dialog).getByText('Fix login')).toBeInTheDocument();
+    expect(client.calls.find((c) => c.method === 'rollback.losses')?.params).toEqual({ since: 1_000 });
+    expect(dialog).toHaveAttribute('data-severity', 'danger');
+    await user.click(within(dialog).getByRole('button', { name: ROLLBACK.copy.cancel }));
+    expect(pm().rollback.install).not.toHaveBeenCalled();
+  });
+
+  it('confirming installs through main; a failed updater shows the DMG and guided restore', async () => {
+    vi.mocked(pm().rollback.info).mockResolvedValue(ready());
+    vi.mocked(pm().rollback.install).mockResolvedValue({ ok: false, fallback: true, message: ROLLBACK.copy.updaterFailed('boom') });
+    const { user } = renderWithIdx(ui, { ...about, client: createFakeHost() });
+    await user.click(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') }));
+    await user.click(await screen.findByTestId('rollback-confirm-button'));
+    await waitFor(() => expect(pm().rollback.install).toHaveBeenCalledWith('0.1.55'));
+    const fb = await screen.findByTestId('rollback-fallback');
+    expect(within(fb).getByText(ROLLBACK.copy.updaterFailed('boom'))).toBeInTheDocument();
+    await user.click(within(fb).getByRole('button', { name: ROLLBACK.copy.dmgButton('0.1.55') }));
+    expect(pm().rollback.openDmg).toHaveBeenCalledWith('0.1.55');
+    await user.click(within(fb).getByRole('button', { name: ROLLBACK.copy.fallbackRestore }));
+    expect(pm().rollback.restoreAndQuit).toHaveBeenCalledWith('0.1.55');
+  });
+
+  it('no backup the older version can open = the button is off and the row says why', async () => {
+    vi.mocked(pm().rollback.info).mockResolvedValue(ready({ restore: { kind: 'no-backup' } }));
+    renderWithIdx(ui, { ...about, client: createFakeHost() });
+    expect(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') })).toBeDisabled();
+    expect(screen.getByTestId('rollback-description')).toHaveTextContent(ROLLBACK.copy.noBackup('0.1.55'));
+  });
+
+  it('same data format: no restore, nothing listed as lost', async () => {
+    vi.mocked(pm().rollback.info).mockResolvedValue(ready({ restore: { kind: 'none' }, targetSchema: 29 }));
+    const { user } = renderWithIdx(ui, { ...about, client: createFakeHost() });
+    await user.click(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(ROLLBACK.copy.noRestore('0.1.55'))).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('rollback-losses')).toBeNull();
+  });
+});

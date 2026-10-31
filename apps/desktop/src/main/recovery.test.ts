@@ -162,4 +162,27 @@ describe('RecoveryController', () => {
     expect(c.requestRestore(bad)).toMatchObject({ ok: false });
     expect(c.requestRestore('idx-20200101T000000000Z-daily-v1.db')).toMatchObject({ ok: false });
   });
+
+  it('IDX-550: a silent host shows the host-silent report with its last output; Retry settles without starting the host itself, and a database problem file is never touched', async () => {
+    writeProblem(dir, report('corrupt'));
+    const { c, calls } = make();
+    const asked = c.askHostSilent(['opening the database...', 'restoring windows...'], 20_000);
+    expect(c.current).toMatchObject({ kind: 'host-silent' });
+    expect(c.current?.detail).toContain('within 20 seconds');
+    expect(c.current?.detail).toContain('restoring windows...');
+    await c.run('retry');
+    await expect(asked).resolves.toBe('retry');
+    expect(calls.retry).toBe(0); // the startup loop restarts the host, so it is not started twice
+    expect(calls.broadcast.at(-1)).toBeNull();
+    expect(existsSync(join(dir, DB_SAFETY.files.problem))).toBe(true);
+  });
+
+  it('IDX-550: the host coming up by itself closes the silent-host screen', () => {
+    const { c, calls } = make();
+    void c.askHostSilent([], 20_000);
+    c.dismissHostSilent();
+    expect(c.current).toBeNull();
+    expect(calls.broadcast.at(-1)).toBeNull();
+    expect(calls.retry).toBe(0);
+  });
 });

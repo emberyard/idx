@@ -8,7 +8,7 @@
 // Every start is appended to $FAKE_CLAUDE_LOG (args, pid, session id, resume or new). A prompt starting with `!hold` never finishes its turn (a working chat).
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -16,6 +16,20 @@ import { createInterface } from 'node:readline';
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
 if (argv[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.invalid' }) + '\n'); process.exit(0); }
+
+// IDX-551 START FAULTS (`FAKE_CLAUDE_START=<mode>` or `FAKE_CLAUDE_START_FILE=<file holding a mode>`, read at each spawn; `--version` and `auth` still answer):
+//   hang = stays up and says nothing · garbage = prints non-JSON lines, then stays up · silent = exits 0 at once, printing nothing · garbage-exit = non-JSON lines, then exit 0.
+{
+  const f = process.env.FAKE_CLAUDE_START_FILE;
+  const mode = (f && existsSync(f) ? readFileSync(f, 'utf8').trim() : '') || process.env.FAKE_CLAUDE_START || '';
+  if (mode) appendFileSync(process.env.FAKE_CLAUDE_LOG || '/dev/null', JSON.stringify({ t: Date.now(), pid: process.pid, event: 'start_fault', mode }) + '\n');
+  if (mode === 'silent') process.exit(0);
+  if (mode === 'garbage' || mode === 'garbage-exit') {
+    process.stdout.write('Claude Code v9.9 (fake) starting...\nERROR: cannot read your config, using defaults\n');
+    if (mode === 'garbage-exit') process.exit(0);
+  }
+  if (mode === 'hang' || mode === 'garbage') { process.on('SIGTERM', () => process.exit(143)); setInterval(() => undefined, 1 << 30); await new Promise(() => undefined); } // a live process that never speaks
+}
 
 const flag = (name) => {
   const eq = argv.find((a) => a.startsWith(`${name}=`));

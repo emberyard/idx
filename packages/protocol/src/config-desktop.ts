@@ -72,6 +72,8 @@ export const ENV_RENDERER_URL = 'IDX_RENDERER_URL';
 export const ENV_HOST_NODE = 'IDX_HOST_NODE';
 /** startApp shows the "host failed to start" dialog after this long without a ready host. */
 export const HOST_FIRST_READY_TIMEOUT_MS = 20_000;
+/** IDX-550: dev builds only: a shorter first-ready wait for live checks of the silent-host screen. */
+export const ENV_HOST_FIRST_READY_MS = 'IDX_HOST_FIRST_READY_MS';
 /** Last host stderr/stdout lines kept for that dialog. */
 export const HOST_OUTPUT_TAIL_LINES = 20;
 /** Dock badge shows "99+" above this. */
@@ -172,7 +174,7 @@ export const PNG_SIGNATURE_HEX = '89504e470d0a1a0a';
 export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
 
 // APP_ICON and DEV_ELECTRON_APP live in config.ts (scripts run by plain Node import them); re-exported here.
-export { APP_ICON, DEV_ELECTRON_APP, UPDATE_NOTES_URL } from './config.js';
+export { APP_ICON, DEV_ELECTRON_APP, UPDATE_NOTES_URL, ROLLBACK } from './config.js';
 
 /**
  * IDX-41: Info.plist strings macOS shows the user. Electron's defaults ("This app needs access to the camera",

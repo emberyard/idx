@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
+import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
 import { createPermissions } from './permissions';
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -50,6 +50,9 @@ import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
+import { RollbackController, devRollback, type RollbackUpdater } from './updater/rollback';
+import { defaultFeed } from './updater/rollback-feed';
+import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx/host/db-recovery';
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
@@ -609,9 +612,10 @@ async function main(): Promise<void> {
   };
   let menuInstalled = false;
   let rebuildMenu: () => void = () => {};
+  const updaterImpl = electronUpdaterLike(createLogger('updater'));
   const updater = new UpdaterController({
     notify: notifyUpdate,
-    updater: electronUpdaterLike(createLogger('updater')),
+    updater: updaterImpl,
     // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
     isDev: FLAVOR === 'dev',
     currentVersion: app.getVersion(),
@@ -627,6 +631,38 @@ async function main(): Promise<void> {
     installDelayMs: C.UPDATE_INSTALL_DELAY_MS,
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
     checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
+  });
+  // IDX-708: Settings ▸ About ▸ Install previous version. A dev build never installs a release; with the test feed
+  // (live checks only) it reads a local fake feed and stops at the DMG path.
+  const rollbackFeedOverride = FLAVOR === 'dev' ? process.env[C.ROLLBACK.testFeedEnv] : undefined;
+  const rollbackLog = createLogger('rollback');
+  const rollback = FLAVOR === 'dev' && !rollbackFeedOverride ? devRollback() : new RollbackController({
+    currentVersion: app.getVersion(),
+    updaterAllowed: FLAVOR !== 'dev' && app.isPackaged,
+    feed: rollbackFeedOverride ? { ...defaultFeed(), base: rollbackFeedOverride } : defaultFeed(),
+    fetchText: async (url) => {
+      const res = await net.fetch(url, { signal: AbortSignal.timeout(C.ROLLBACK.feed.timeoutMs) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (text.length > C.ROLLBACK.feed.maxBytes) throw new Error('the release list is too large');
+      return text;
+    },
+    data: {
+      currentSchema: () => readMarker(userData)?.schema ?? readVersionSchemas(userData)[app.getVersion()] ?? null,
+      recordedSchemas: () => readVersionSchemas(userData),
+      backups: () => listBackups(userData),
+    },
+    updater: updaterImpl as unknown as RollbackUpdater,
+    pauseUpdates: () => updater.pause(),
+    resumeUpdates: () => updater.resume(),
+    confirmStop: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
+    stopEverything: () => shutdown.run(),
+    restore: (name) => { restoreBackup(userData, name, Date.now()); },
+    relaunch: () => app.relaunch(),
+    quit: () => app.quit(),
+    openExternal: (url) => shell.openExternal(url),
+    emit: (p) => windows.broadcast(IPC.rollbackProgress, p),
+    log: rollbackLog,
   });
 
   const showProjectMenu = (windowId: string, projectId: string): void => {
@@ -666,23 +702,18 @@ async function main(): Promise<void> {
   // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
   app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); else windows.openNew([]); });
 
-  const hostStartFailed = async (): Promise<'retry' | 'quit'> => {
+  const firstReadyMs = FLAVOR === 'dev' && Number(process.env[C.ENV_HOST_FIRST_READY_MS]) > 0 ? Number(process.env[C.ENV_HOST_FIRST_READY_MS]) : C.HOST_FIRST_READY_TIMEOUT_MS;
+  const hostStartFailed = async (ready: Promise<unknown>): Promise<'retry' | 'quit' | 'ready'> => {
     const output = hostSpawner.tail();
-    const { response } = await dialog.showMessageBox({
-      type: 'error',
-      title: PRODUCT_NAME,
-      message: `${PRODUCT_NAME} could not start its background service.`,
-      detail: output.length > 0 ? `Last output:\n${output.join('\n')}` : 'The service produced no output. See logs/host.log in the data folder.',
-      buttons: ['Retry', 'Quit'],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    return response === 0 ? 'retry' : 'quit';
+    // IDX-550: the same Recovery screen as a damaged database (reason, last output, Retry, Open data folder, Copy details, Quit), not a bare dialog.
+    const answer = await Promise.race([recovery.askHostSilent(output, firstReadyMs), ready.then(() => 'ready' as const)]);
+    if (answer === 'ready') recovery.dismissHostSilent();
+    return answer;
   };
 
   const started = await startApp({
     supervisor,
-    firstReadyTimeoutMs: C.HOST_FIRST_READY_TIMEOUT_MS,
+    firstReadyTimeoutMs: firstReadyMs,
     hostStartFailed,
     fatal: { next: () => supervisor.fatalNext(), handle: () => recovery.decision() },
     host,
@@ -730,6 +761,7 @@ async function main(): Promise<void> {
         const ep = supervisor.currentEndpoint;
         return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current };
       },
+      rollback,
       recovery: {
         run: (action, name) => recovery.run(action, name),
         // IDX-549 Settings > Restore…: ask first when chats are working, write the request, then restart; the new host applies it before it opens idx.db.

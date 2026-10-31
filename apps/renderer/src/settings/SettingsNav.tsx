@@ -1,5 +1,5 @@
-import { Activity, Archive, ArrowLeft, FileText, HardDrive, Info, Keyboard, ListChecks, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
-import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, PHONE_REMOTE, TRUST, WORKING_RULES } from '#config';
+import { Activity, Archive, ArrowLeft, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
+import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, TRUST, WORKING_RULES } from '#config';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
@@ -16,6 +16,7 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'archive', label: 'Archive', icon: Archive },
   { id: 'data', label: DATA_REMOVAL.copy.section, icon: HardDrive },
+  { id: 'labs', label: LABS.section, icon: FlaskConical },
   { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
   { id: 'about', label: 'About', icon: Info },
 ];

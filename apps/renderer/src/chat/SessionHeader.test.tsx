@@ -136,14 +136,14 @@ describe('SessionHeader', () => {
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem')[0]).toHaveAttribute('data-active');
   });
-  it('ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯ only', async () => {
+  it('ticket 632 (W1): at rest the header holds Back / Forward (ticket 697), the title, Chat | Terminal and ⋯ only', async () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Chat' });
     for (const id of ['chat-width-button', 'phone-connect', 'running-badge', 'context-meter']) expect(within(header).queryByTestId(id)).toBeNull();
     expect(header.querySelector('[data-rules-disclosure]')).toBeNull();
     expect(header.querySelector('[data-turn-tag]')).toBeNull();
     // ticket 632: the title's ⌄ "Chat menu" button is gone; ⋯ is the one way in.
-    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Rename chat: Add farewell', 'More chat actions']);
+    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Back to the previous chat', 'Forward to the next chat', 'Rename chat: Add farewell', 'More chat actions']);
   });
   it('ticket 632 (H3/H6): "Background jobs…" opens the jobs list; the working rules row opens the text that was sent', async () => {
     const done = { type: 'task', taskId: 't1', toolUseId: 'toolu_1', taskType: 'local_bash', description: 'npm test', status: 'completed', background: true, startedAt: 1 };

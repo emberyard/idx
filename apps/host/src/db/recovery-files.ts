@@ -1,6 +1,6 @@
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DATA_PERMISSIONS, idxPathsFromRoot } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, ROLLBACK, idxPathsFromRoot } from '@idx/protocol/config';
 import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
 
 /**
@@ -198,4 +198,23 @@ export function writeBackupKeep(dataDir: string, keep: number | null): number {
 /** The report a refused start carries: what is wrong, plus the backups the person can restore. */
 export function buildReport(dataDir: string, f: { kind: DbProblemKind; detail: string; bytes: number; schema: number | null; appSchema: number; now: number; appVersion: string | null }): RecoveryReport {
   return { kind: f.kind, detail: f.detail, dataDir, file: dbFile(dataDir), bytes: f.bytes, schema: f.schema, appSchema: f.appSchema, at: f.now, appVersion: f.appVersion, backups: listBackups(dataDir) };
+}
+
+/**
+ * IDX-708: which database schema each app version used, as `{ "<version>": <schema> }` beside idx.db. The host records its
+ * own pair at every clean start; Install previous version reads it (then `ROLLBACK.knownSchemas`) to decide whether the
+ * older version can open today's file. Never throws.
+ */
+export function readVersionSchemas(dataDir: string): Record<string, number> {
+  const v = readJson<Record<string, unknown>>(control(dataDir, ROLLBACK.versionSchemasFile));
+  const out: Record<string, number> = {};
+  if (v && typeof v === 'object') for (const [k, n] of Object.entries(v)) if (/^\d+\.\d+\.\d+$/.test(k) && Number.isInteger(n)) out[k] = n as number;
+  return out;
+}
+export function recordVersionSchema(dataDir: string, version: string, schema: number): void {
+  try {
+    const all = readVersionSchemas(dataDir);
+    if (all[version] === schema) return;
+    writeJson(control(dataDir, ROLLBACK.versionSchemasFile), { ...all, [version]: schema });
+  } catch { /* a convenience: never block a start */ }
 }

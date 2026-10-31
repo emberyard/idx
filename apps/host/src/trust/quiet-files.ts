@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { DATA_PERMISSIONS, QUIET_FILE_CLIS, QUIET_FILES, TRUST, type QuietFileChoice, type QuietFileCli } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, INTEL_POINTERS, QUIET_FILE_CLIS, QUIET_FILES, TRUST, type QuietFileChoice, type QuietFileCli } from '@idx/protocol/config';
 import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
 import {
   applyClaudeTrust, applyGeminiTrust, claudeStatePath, geminiTrustPath, planClaudeTrust, planGeminiTrust, revertClaudeTrust,
@@ -19,6 +19,12 @@ import {
  * whole backup would erase its later changes. The full pre-edit copy stays in IDX's folder as the safety net.
  */
 
+/** IDX-703: the decisions key and the entry kind for the `@AGENTS.md` line in a project's CLAUDE.md. */
+const IMPORT_KEY = 'claude-md-import';
+const IMPORT_LINE = QUIET_FILES.copy.importLine;
+/** A line that already imports AGENTS.md (`@AGENTS.md`, `@./AGENTS.md`), alone on its line. */
+const HAS_IMPORT = /^[ \t]*@(?:\.\/)?AGENTS\.md[ \t]*$/m;
+
 interface Stored extends OtherFileChange {
   /** trust: each key and what it held before (earlier entries: every key was unset, as far as IDX can tell). */
   prior?: Record<string, PriorValue> | undefined;
@@ -28,7 +34,7 @@ interface Ledger {
   version: 1;
   /** The one-time look for changes an earlier IDX made without asking (done on first use of this version). */
   earlierScanned: boolean;
-  decisions: Record<string, Partial<Record<QuietFileCli, 'always' | 'never'>>>;
+  decisions: Record<string, Partial<Record<QuietFileCli | typeof IMPORT_KEY, 'always' | 'never'>>>;
   entries: Stored[];
 }
 
@@ -36,6 +42,8 @@ export interface QuietFilesDeps {
   dataDir: string;
   projects: { get(id: string): { id: string; name: string; path: string }; list(): Array<{ id: string; name: string; path: string }> };
   runtime?: TrustRuntime | undefined;
+  /** IDX-703: true when shared context pointers were written into this project's AGENTS.md (then the CLAUDE.md import is offered). */
+  sharing?: ((projectId: string) => boolean) | undefined;
   now?: (() => number) | undefined;
   log?: ((message: string) => void) | undefined;
 }
@@ -71,14 +79,31 @@ export class QuietFiles {
       if (answer === 'always') { this.#apply(project, cli, plan, 'always'); continue; }
       asks.push({ projectId, cli, file: plan.file, before: plan.before, after: plan.after });
     }
+    const imp = this.#importAsk(project);
+    if (imp && this.#load().decisions[projectId]?.[IMPORT_KEY] !== 'never') asks.push(imp);
     return asks;
   }
 
+  /** IDX-703: the one-line change to CLAUDE.md, or null when it is not needed or not safe (no link, no folder, not too big). */
+  #importAsk(project: { id: string; path: string }): OtherFileAsk | null {
+    if (!(this.d.sharing?.(project.id) ?? false)) return null;
+    const agents = join(project.path, INTEL_POINTERS.file);
+    const file = join(project.path, QUIET_FILES.copy.importFile);
+    try {
+      if (!lstatSync(agents).isFile()) return null;
+      const l = lstatSync(file);
+      if (!l.isFile() || l.size > INTEL_POINTERS.maxExistingBytes) return null;
+      if (HAS_IMPORT.test(readFileSync(file, 'utf8'))) return null;
+    } catch { return null; }
+    return { projectId: project.id, cli: 'claude', kind: IMPORT_KEY, file, before: [], after: [IMPORT_LINE] };
+  }
+
   /** The user's answer to one ask. */
-  decide(projectId: string, cli: QuietFileCli, choice: QuietFileChoice): TrustOutcome {
+  decide(projectId: string, cli: QuietFileCli, choice: QuietFileChoice, kind: 'trust' | typeof IMPORT_KEY = 'trust'): TrustOutcome {
     this.#scanEarlier(); // before IDX's own first change, or that change would read as an earlier one
     const project = this.d.projects.get(projectId);
     const ledger = this.#load();
+    if (kind === IMPORT_KEY) return this.#decideImport(project, choice);
     if (choice === 'never' || choice === 'always') {
       ledger.decisions[projectId] = { ...ledger.decisions[projectId], [cli]: choice };
       this.#save();
@@ -87,6 +112,38 @@ export class QuietFiles {
     const plan = PLAN[cli](project.path, this.#rt);
     if (typeof plan === 'string') return plan;
     return this.#apply(project, cli, plan, choice);
+  }
+
+  /** IDX-703: never asks twice (no "Always" for a file edit: it is added once, or not at all). */
+  #decideImport(project: { id: string; name: string; path: string }, choice: QuietFileChoice): TrustOutcome {
+    if (choice === 'never') {
+      this.#load().decisions[project.id] = { ...this.#load().decisions[project.id], [IMPORT_KEY]: 'never' };
+      this.#save();
+      return 'skipped';
+    }
+    const ask = this.#importAsk(project);
+    if (!ask) return 'already';
+    const file = ask.file;
+    const backup = this.#backupPath(basename(file));
+    try {
+      const old = readFileSync(file, 'utf8');
+      mkdirSync(dirname(backup), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+      writeFileSync(backup, old, { mode: DATA_PERMISSIONS.fileMode });
+      this.#rewrite(file, `${IMPORT_LINE}\n${old}`);
+    } catch (err) {
+      this.d.log?.(`files: could not change ${file}: ${(err as Error).message}`);
+      return 'error';
+    }
+    this.#record({ id: newId(), at: this.#now(), cli: 'claude', kind: IMPORT_KEY, projectId: project.id, projectName: project.name, file, backup, source: 'idx', choice: 'once', undoneAt: null });
+    this.d.log?.(`files: ${IMPORT_LINE} added to ${file}`);
+    return 'trusted';
+  }
+
+  /** Same-folder temp file then rename, keeping the file's permission bits. */
+  #rewrite(file: string, text: string): void {
+    const tmp = join(dirname(file), `.${basename(file)}.${process.pid}.${this.#now()}.tmp`);
+    writeFileSync(tmp, text, { flag: 'wx', mode: statSync(file).mode & INTEL_POINTERS.permBits });
+    renameSync(tmp, file);
   }
 
   list(): OtherFileChange[] {
@@ -108,6 +165,20 @@ export class QuietFiles {
         try { renameSync(e.file, dest); } catch { copyFileSync(e.file, dest); unlinkSync(e.file); }
         e.backup = dest;
       }
+    } else if (e.kind === IMPORT_KEY) {
+      if (existsSync(e.file)) {
+        const text = readFileSync(e.file, 'utf8');
+        const lines = text.split('\n');
+        const at = lines.findIndex((l) => l === IMPORT_LINE);
+        if (at >= 0) {
+          const backup = this.#backupPath(`undo-${basename(e.file)}`);
+          mkdirSync(dirname(backup), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+          writeFileSync(backup, text, { mode: DATA_PERMISSIONS.fileMode });
+          lines.splice(at, 1);
+          this.#rewrite(e.file, lines.join('\n'));
+        }
+      }
+      // Undo also forgets nothing else: "Don't" stays, and a new question is asked again only if the line is missing.
     } else {
       const backup = this.#backupPath(`undo-${basename(e.file)}`);
       const prior = e.prior ?? {};
