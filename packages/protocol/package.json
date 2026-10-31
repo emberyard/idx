@@ -24,6 +24,7 @@
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
     "./config-bypass": { "@idx/source": "./src/config-bypass.ts", "types": "./dist/config-bypass.d.ts", "default": "./dist/config-bypass.js" },
+    "./config-correct-course": { "@idx/source": "./src/config-correct-course.ts", "types": "./dist/config-correct-course.d.ts", "default": "./dist/config-correct-course.js" },
     "./config-away": { "@idx/source": "./src/config-away.ts", "types": "./dist/config-away.d.ts", "default": "./dist/config-away.js" },
     "./bypass-policy": { "@idx/source": "./src/bypass-policy.ts", "types": "./dist/bypass-policy.d.ts", "default": "./dist/bypass-policy.js" },
     "./config-approval-card": { "@idx/source": "./src/config-approval-card.ts", "types": "./dist/config-approval-card.d.ts", "default": "./dist/config-approval-card.js" },

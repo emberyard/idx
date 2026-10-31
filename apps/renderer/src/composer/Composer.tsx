@@ -6,7 +6,9 @@ import { useChatLimit } from '../accounts/limit';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
-import { ArrowUp, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
+import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
+import { useLab } from '../store/labs';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -428,7 +430,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
-  const submit = async (mode: SendMode, confirmed = false) => {
+  // IDX-507: Correct course (Labs, Limited): shown while a turn runs and something is typed. The method is the strongest SAFE one for this
+  // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
+  const correctLab = useLab(CORRECT_COURSE.labId);
+  const correctPlan = correctionPlan(kind);
+  const canCorrect = correctLab.allows({ projectId }) && midTurn && !shell && correctPlan.ok && (text.trim() !== '' || att.items.length > 0);
+  const submit = async (mode: SendMode, confirmed = false, correction = false) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
@@ -469,7 +476,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
-    const message = att.compose(body);
+    // IDX-507: Correct course sends the short brief made from the typed text (never a model); everything else about the send is unchanged.
+    const message = att.compose(correction ? composeBrief(body) : body);
     const snapshot = att.items;
     clearAttachments();
     const key = draftKey.current;
@@ -839,6 +847,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
+            </Tooltip>
+          ) : null}
+          {canCorrect && correctPlan.ok ? (
+            <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
+              <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat}
+                onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
             </Tooltip>
           ) : null}
           {midTurn && !shell && words.noNow === undefined && (text.trim() || att.items.length > 0) ? (
