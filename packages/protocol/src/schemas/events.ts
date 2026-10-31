@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
+import { Snooze } from './snooze.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -43,6 +44,8 @@ export const events = {
   /** IDX addition: a `claude` started in this terminal wrote its session id. */
   'terminal.claudeSession': z.object({ terminalId: Id, providerSessionId: Id }),
   'attention.changed': z.object({ items: z.array(Attention) }),
+  /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
+  'snooze.changed': z.object({ items: z.array(Snooze) }),
   'project.changed': z.object({ project: Project }),
   /** IDX-108: an archived project was deleted for good (Settings ▸ Archive ▸ Delete…). */
   'project.removed': z.object({ id: z.string().min(1) }),

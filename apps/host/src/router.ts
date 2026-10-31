@@ -22,6 +22,7 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
+import type { SnoozeService } from './snooze/snooze-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -50,6 +51,8 @@ export interface HostServices {
   usage?: UsageLedger | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
   safety?: SafetyPrefsService | undefined;
+  /** IDX-698: snoozed chats. */
+  snooze?: SnoozeService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -83,6 +86,11 @@ export function registerCoreHandlers(
   server.handle('safety.get', () => safety().get());
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
+  // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
+  const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
+  server.handle('snooze.list', () => snooze().list());
+  server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
+  server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);

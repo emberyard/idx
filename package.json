@@ -89,6 +89,7 @@
     "live:chatdogfood": "node --no-warnings scripts/live/chat-dogfood.mjs",
     "live:activitysort": "node --no-warnings scripts/live/activity-sort-check.mjs",
     "live:rollup": "node --no-warnings scripts/live/rollup-check.mjs",
+    "live:snooze": "node --no-warnings scripts/live/snooze-check.mjs",
     "live:loaders": "node --no-warnings scripts/live/loader-check.mjs",
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",

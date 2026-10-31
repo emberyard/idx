@@ -137,7 +137,8 @@ export const ROWS = [
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
   { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency', 'attnsurfaces', 'rollup'], globs: ['apps/renderer/src/shell/**'] },
-  { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'observer', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat', 'rollup', 'activitysort'], globs: ['apps/renderer/src/sidebar/**'] },
+  { id: 'snooze', suites: ['snooze', 'sidebar', 'consistency', 'menus', 'phone'], note: 'IDX-698 Snooze: the host service, the Snooze menu rows, the picker and the N snoozed fold', globs: ['apps/host/src/snooze/**', 'apps/renderer/src/chat/SnoozePicker.tsx', 'apps/renderer/src/lib/snoozeTime.ts', 'apps/renderer/src/store/useSnooze.ts'] },
+  { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'observer', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat', 'rollup', 'activitysort', 'snooze'], globs: ['apps/renderer/src/sidebar/**'] },
   { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
   // IDX-556: anything that floats over the app decides whether the native browser page is frozen.

@@ -23,6 +23,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT: not yet released. Feature and fix PRs add their lines here; the release PR sets the date and bumps the version.
+  {
+    version: '0.1.56', date: '2026-10-31',
+    headlines: ['Snooze a chat: send it away for an hour, the evening, tomorrow morning, a time you pick, or until it replies.'],
+    new: [
+      'Snooze a chat from its menu, the chat header or the command bar: 1 hour, This evening, Tomorrow morning, Until it replies, or Pick a time. It leaves the list and folds into one quiet "N snoozed" row per project, where you can open it or tap Wake now.',
+      'A snoozed chat comes back with the New reply dot at its time, or as soon as it replies. A chat that needs your approval is always shown, snoozed or not. Snoozes survive a restart, and one that came due while the app was closed wakes when it opens.',
+      'Your phone shows snoozed chats in a quiet row too, with when each comes back and a Wake button.',
+    ],
+  },
   {
     version: '0.1.55', date: '2026-10-28',
     headlines: ['Agents no longer narrate the time and cost of the last reply, and are told never to claim a number, result or "done" they did not see.'],

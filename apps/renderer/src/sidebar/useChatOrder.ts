@@ -22,7 +22,7 @@ export function useChatOrder(projectId: string, sections: ChatSections, sort: Ch
   const set = useIdx((s) => s.nav.order.chats[projectId]);
   const manual = sort === 'manual' ? set : undefined;
   // ticket 617: parking or bringing back a chat is a deliberate move too: it shows at once, in the chat's own place (never appended at the end).
-  const key = `${sort}:${manual ? manual.join('\n') : ''}|${sections.parked.map((x) => x.id).join('\n')}`;
+  const key = `${sort}:${manual ? manual.join('\n') : ''}|${sections.parked.map((x) => x.id).join('\n')}`; // ticket 698: a snooze is not in the key: a chat that wakes joins like any returning row (appended while the pointer or focus is in the sidebar, in place after it leaves)
   // ticket 599: "Your turn first" ranks the recent chats by whose turn it is; pinned chats keep their place.
   const sessions = useIdx((s) => s.sessions);
   const attention = useIdx((s) => s.attention);

@@ -26,6 +26,7 @@ import type {
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
+import type { SnoozeService } from '../snooze/snooze-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
@@ -69,6 +70,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
+  /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
+  readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
@@ -524,6 +527,7 @@ export class SessionService {
     await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
     this.setStatus(id, 'idle');
+    this.deps.snooze?.forget(id);
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
@@ -3264,6 +3268,8 @@ export class SessionService {
       });
     }
     this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
+    // IDX-698: a turn that ends with a reply brings back a chat snoozed "Until it replies".
+    if (status === 'done' && before.status !== 'done') this.deps.snooze?.turnEnded(id);
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);

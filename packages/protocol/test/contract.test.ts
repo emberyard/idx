@@ -31,7 +31,8 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-624: the phone remote.
   'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders',
   // IDX-624 S2: phone alerts.
-  'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'];
+  'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
+  'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

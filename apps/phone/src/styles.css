@@ -148,3 +148,9 @@ a { color: inherit; text-decoration: none; }
 .sheet-actions { display: flex; gap: calc(var(--s) * 3); }
 .sheet-actions .btn { flex: 1; }
 .btn-danger { background: var(--idx-error); color: var(--idx-error-foreground-on, var(--idx-primary-foreground)); border-color: transparent; }
+
+/* IDX-698: the quiet "N snoozed" fold under a list of chats. */
+.snoozed { margin-top: calc(var(--s) * 2); }
+.snoozed > summary { cursor: pointer; padding: calc(var(--s) * 2) calc(var(--s) * 3); color: var(--idx-muted-foreground); font-size: var(--idx-text-code); }
+.row-snoozed { display: flex; align-items: center; gap: calc(var(--s) * 3); }
+.row-snoozed .row-main { flex: 1; min-width: 0; color: inherit; text-decoration: none; }

@@ -14,6 +14,7 @@ import { useWaitingChats } from './useWaiting';
  * ticket 617 / ticket 630: the ONE attention state of a chat, for every surface. Pure: everything it reads is passed in. The first state that applies:
  *   needs_you  a request (approve), a question (answer) or an error, from needsYou.ts; or Stuck / Failing from the Observer
  *   running    the CLI is working on a turn
+ *   snoozed    the person snoozed it (ticket 698; the host's `chat_snoozes`); hidden in the "N snoozed" fold, its dot waits until it wakes
  *   parked     the person said Done with this (prefs.parked); hidden in the "N parked" fold
  *   new_reply  a turn finished while the person was not looking (the host's unread `done` item; clears when seen)
  *   quiet      nothing pending
@@ -30,6 +31,8 @@ export interface AttentionFacts {
   finding?: Pick<Finding, 'rule' | 'from'> | null | undefined;
   unread: boolean;
   parked: boolean;
+  /** ticket 698: snoozed (a snooze never hides a chat that needs you or works: those states win above). */
+  snoozed?: boolean | undefined;
 }
 
 const BY_CAUSE: Readonly<Record<WaitCause, AttentionReasonId>> = { permission: 'approve', question: 'answer', error: 'error' };
@@ -40,6 +43,7 @@ export function chatAttention(f: AttentionFacts): ChatAttention {
   const r = f.finding ? BY_RULE[f.finding.rule] : undefined;
   if (r) return { state: 'needs_you', reason: r, since: f.finding!.from };
   if (f.session.status === 'working') return { state: 'running', reason: null, since: null };
+  if (f.snoozed) return { state: 'snoozed', reason: null, since: null };
   if (f.parked) return { state: 'parked', reason: null, since: null };
   if (f.unread) return { state: 'new_reply', reason: null, since: null };
   return { state: 'quiet', reason: null, since: null };
@@ -53,7 +57,8 @@ export function useChatAttention(sessionId: string): ChatAttention {
   const waiting = useNeedsYouWaiting(sessionId);
   const finding = useObserverStore((s) => topFinding(s.byChat[sessionId] ?? []));
   const parked = usePrefs((p) => p.parked[sessionId] !== undefined);
-  return useMemo(() => chatAttention({ session: session ?? { status: 'idle' }, waiting, finding, unread, parked }), [session, waiting, finding, unread, parked]);
+  const snoozed = useIdx((s) => s.snoozes[sessionId] !== undefined);
+  return useMemo(() => chatAttention({ session: session ?? { status: 'idle' }, waiting, finding, unread, parked, snoozed }), [session, waiting, finding, unread, parked, snoozed]);
 }
 
 /** The waiting list is computed once per store change for every row (cached on its inputs), not once per row. */
@@ -120,12 +125,12 @@ export function rollupOf(states: Iterable<Pick<ChatAttention, 'state'>>): Rollup
  */
 export function attentionByProject(f: {
   sessions: Readonly<Record<string, Session>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlyMap<string, WaitingChat>;
-  findings: Readonly<Record<string, readonly Finding[]>>; unread: ReadonlySet<string>; parked: Readonly<Record<string, unknown>>;
+  findings: Readonly<Record<string, readonly Finding[]>>; unread: ReadonlySet<string>; parked: Readonly<Record<string, unknown>>; snoozed?: Readonly<Record<string, unknown>>;
 }): Map<string, ChatAttention[]> {
   const out = new Map<string, ChatAttention[]>();
   for (const x of Object.values(f.sessions)) {
     if (x.archived || f.pendingArchive[x.id] || x.kind === 'shell') continue;
-    const a = chatAttention({ session: x, waiting: f.waiting.get(x.id), finding: topFinding(f.findings[x.id] ?? []), unread: f.unread.has(x.id), parked: f.parked[x.id] !== undefined });
+    const a = chatAttention({ session: x, waiting: f.waiting.get(x.id), finding: topFinding(f.findings[x.id] ?? []), unread: f.unread.has(x.id), parked: f.parked[x.id] !== undefined, snoozed: f.snoozed?.[x.id] !== undefined });
     const list = out.get(x.projectId);
     if (list) list.push(a); else out.set(x.projectId, [a]);
   }
@@ -142,7 +147,8 @@ export function useAttentionByProject(): Map<string, ChatAttention[]> {
   const waiting = useIdx((s) => waitingById(s));
   const findings = useObserverStore((s) => s.byChat);
   const parked = usePrefs((p) => p.parked);
-  return useMemo(() => attentionByProject({ sessions, pendingArchive, waiting, findings, unread: unreadIds(attention), parked }), [sessions, pendingArchive, attention, waiting, findings, parked]);
+  const snoozed = useIdx((s) => s.snoozes);
+  return useMemo(() => attentionByProject({ sessions, pendingArchive, waiting, findings, unread: unreadIds(attention), parked, snoozed }), [sessions, pendingArchive, attention, waiting, findings, parked, snoozed]);
 }
 
 /** ticket 652: the roll-up of the given projects' chats (one project for a tab or a row, several for a folded section). */
