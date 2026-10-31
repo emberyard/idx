@@ -156,3 +156,19 @@ a { color: inherit; text-decoration: none; }
 .snoozed > summary { cursor: pointer; padding: calc(var(--s) * 2) calc(var(--s) * 3); color: var(--idx-muted-foreground); font-size: var(--idx-text-code); }
 .row-snoozed { display: flex; align-items: center; gap: calc(var(--s) * 3); }
 .row-snoozed .row-main { flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+
+/* IDX-674 P0: the result card, the changes view and the catch-up list. Quiet (hairline, no attention colour): Needs you is the only loud thing. */
+.result { padding: calc(var(--s) * 3.5); border-radius: var(--idx-radius-xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
+.result-head { margin: 0; font-size: var(--idx-text-xs); font-weight: 600; color: var(--idx-muted-foreground); text-transform: uppercase; letter-spacing: var(--idx-size-phone-caps-tracking); }
+.result-summary { margin: 0; overflow-wrap: anywhere; }
+.row-summary { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.diff-file + .diff-file { border-top: var(--line); }
+.diff-file > summary { list-style: none; cursor: pointer; }
+.diff-file > summary::-webkit-details-marker { display: none; }
+.diff-path { font-family: var(--idx-font-mono); font-weight: 500; font-size: var(--idx-text-sm); white-space: normal; overflow-wrap: anywhere; }
+.diff { margin: 0; padding: calc(var(--s) * 2) 0; overflow-x: auto; background: var(--idx-well); color: var(--idx-well-foreground); font-family: var(--idx-font-mono); font-size: var(--idx-text-code); line-height: var(--idx-leading-base); }
+.diff .line { display: block; padding: 0 calc(var(--s) * 3); white-space: pre; }
+.diff .diff-add { background: var(--idx-diff-add-surface); }
+.diff .diff-del { background: var(--idx-diff-del-surface); }
+.diff .diff-hunk { color: var(--idx-well-muted); }
+.diff-file .muted { padding: 0 calc(var(--s) * 3.5) calc(var(--s) * 2.5); margin: 0; }

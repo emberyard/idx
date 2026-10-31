@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RECAP, SUGGEST } from '../config.js';
+import { PHONE_REMOTE, RECAP, SUGGEST } from '../config.js';
 import { Id, ProjectId, SessionKind } from './entities.js';
 
 /**
@@ -62,3 +62,38 @@ export type SuggestParams = z.infer<typeof SuggestParams>;
 /** IDX-705 O4: chats whose own PR merge the chat ran (auto-park reads it). */
 export const MergedChat = z.object({ sessionId: Id, mergedAt: z.number().int() }).strict();
 export type MergedChat = z.infer<typeof MergedChat>;
+
+/**
+ * IDX-674 P0: a chat's latest finished answer as the phone shows it: a spoken-length summary of the reply (rules only, see
+ * `spoken.ts`), the files its turn changed, and the turn summary message whose `session.diff` holds the changes. Read from stored rows.
+ */
+export const ChatResult = z.object({
+  sessionId: Id,
+  projectId: ProjectId,
+  /** The reply the summary was taken from; null = the turn ended without a written answer. */
+  replyId: Id.nullable(),
+  /** The turn summary row (`worked` / `usage` / `files_changed`): the `messageId` for `session.diff`. null = no summary row. */
+  summaryId: Id.nullable(),
+  spokenSummary: z.string().max(PHONE_REMOTE.results.spoken.maxChars).nullable(),
+  /** When the answer finished (the summary row, else the reply). */
+  finishedAt: z.number().int(),
+  /** `failed` = the chat stopped with an error after it. */
+  outcome: z.enum(['done', 'failed']),
+  files: z.object({
+    count: z.number().int().nonnegative(),
+    add: z.number().int().nonnegative(),
+    del: z.number().int().nonnegative(),
+    list: z.array(z.object({ path: z.string().min(1), add: z.number().int().nonnegative(), del: z.number().int().nonnegative() }).strict()).max(PHONE_REMOTE.results.filesMax),
+    /** The host kept before/after snapshots for the turn: `session.diff` can show it. */
+    diff: z.boolean(),
+  }).strict(),
+  workedMs: z.number().int().nonnegative().nullable(),
+  steps: z.number().int().nonnegative().nullable(),
+}).strict();
+export type ChatResult = z.infer<typeof ChatResult>;
+export const ChatResultsParams = z.object({
+  /** Answers that finished at or after this time (ms); absent = `PHONE_REMOTE.results.catchupDefaultMs` ago. */
+  since: z.number().int().nonnegative().optional(),
+  limit: z.number().int().positive().max(PHONE_REMOTE.results.catchupMax).optional(),
+}).strict();
+export type ChatResultsParams = z.infer<typeof ChatResultsParams>;

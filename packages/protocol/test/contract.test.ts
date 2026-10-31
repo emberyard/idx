@@ -36,7 +36,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders',
   // IDX-624 S2: phone alerts.
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
-  'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */,
+  'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
   'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,

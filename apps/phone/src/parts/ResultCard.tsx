@@ -1,0 +1,30 @@
+import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import type { ChatResult } from '@idx/protocol/schemas';
+import { hrefOf } from '../app';
+
+const A = PHONE_REMOTE.app;
+
+/** "3 files · +12 −4", or null when the answer changed nothing. */
+export function filesLine(r: Pick<ChatResult, 'files'>): string | null {
+  if (r.files.count === 0) return null;
+  return `${A.filesCount(r.files.count)} · +${r.files.add} −${r.files.del}`;
+}
+
+/**
+ * IDX-674 P0: the end of a finished answer: its short summary (the same words the native app will read aloud), what it changed and
+ * a way into the changes. Quiet on purpose: Needs you is the only loud thing.
+ */
+export function ResultCard({ result }: { result: ChatResult }) {
+  const files = filesLine(result);
+  const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
+  return (
+    <section className="result" aria-label={A.result} data-testid="result-card">
+      <h2 className="result-head">{A.result}</h2>
+      <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>
+      {files || worked ? <p className="notice">{[files, worked].filter(Boolean).join(' · ')}</p> : null}
+      {result.files.count > 0 && result.files.diff && result.summaryId
+        ? <a className="btn btn-small btn-secondary" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{A.seeChanges}</a>
+        : null}
+    </section>
+  );
+}
