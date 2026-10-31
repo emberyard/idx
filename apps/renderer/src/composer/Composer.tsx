@@ -43,7 +43,7 @@ import { EffortPicker } from './ChatOptionsPickers';
 import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
-import { usePrefs } from '../theme/prefs';
+import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
@@ -123,12 +123,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useEffect(() => {
     if (!projectId) { setProjectPrompts([]); return; }
     let live = true;
-    client.call('prompt.history', { projectId, limit: RENDERER.historyLimit }).then((r) => { if (live) setProjectPrompts(r ?? []); }, () => undefined);
+    client.call('prompt.history', { projectId, limit: tuned('promptHistory') }).then((r) => { if (live) setProjectPrompts(r ?? []); }, () => undefined);
     return () => { live = false; };
   }, [client, projectId, sessionId]);
   /** Ticket 351: text cleared with Esc Esc or Ctrl+C (oldest first). The CLI saves it to history so Up brings it back. */
   const [cleared, setCleared] = useState<readonly string[]>([]);
-  const prompts = useMemo(() => mergeHistory(projectPrompts, [...promptHistory(messages, RENDERER.historyLimit), ...cleared], RENDERER.historyLimit), [projectPrompts, messages, cleared]);
+  const prompts = useMemo(() => mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory')), [projectPrompts, messages, cleared]);
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);

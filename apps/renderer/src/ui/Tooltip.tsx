@@ -1,4 +1,5 @@
 import { cn } from '../lib/cn';
+import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { cloneElement, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useFloating } from './floating';
@@ -36,7 +37,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
   }, [open]);
   const show = (delayed: boolean) => {
     window.clearTimeout(timer.current);
-    if (delayed) timer.current = window.setTimeout(() => setOpen(true), RENDERER.tooltipDelayMs);
+    if (delayed) timer.current = window.setTimeout(() => setOpen(true), tuned('tooltipDelayMs'));
     else setOpen(true);
   };
   const hide = () => {
