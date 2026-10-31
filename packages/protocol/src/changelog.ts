@@ -30,6 +30,14 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT
+  {
+    version: '0.1.60', date: '2026-10-31',
+    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.'],
+    fixed: [
+      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
+    ],
+  },
   {
     version: '0.1.60', date: '2026-10-31',
     headlines: ['Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.'],
