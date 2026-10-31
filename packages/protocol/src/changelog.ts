@@ -6,8 +6,8 @@
  *  - the CI check that fails a version bump without an entry (scripts/release-notes.ts --check).
  *
  * Rules for an entry: newest first; short lines a person reads in a second; no ticket numbers, file names or jargon;
- * `headlines` are the 1-2 things worth knowing before updating. Add the entry in the same PR that bumps the version.
- * This file imports nothing, so a plain `node` script can load it.
+ * `headlines` are the 1-2 things worth knowing before updating. The release PR turns the NEXT entry into that version.
+ * Feature PRs add a fragment under `changelog.d/` and never edit the NEXT entry. `foldChangelog` joins them.
  */
 
 export interface ChangelogEntry {
@@ -27,6 +27,103 @@ export interface ChangelogEntry {
    * a protocol test checks each name is registered). The release notes and the update headlines then say where the switch is.
    */
   readonly switches?: readonly string[];
+}
+
+/** One PR's lines. `headline` is a single line; the array names match `ChangelogEntry`. */
+export interface ChangelogFragment {
+  readonly headline?: string;
+  readonly new?: readonly string[];
+  readonly improved?: readonly string[];
+  readonly fixed?: readonly string[];
+  readonly removed?: readonly string[];
+  readonly switches?: readonly string[];
+}
+
+export interface NamedFragment {
+  readonly key: string;
+  readonly fragment: ChangelogFragment;
+}
+
+/** Fields a fragment file may contain. `headline` is the one line a fragment may add above the fold. */
+export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed', 'switches'] as const;
+
+const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
+type FragmentList = (typeof FRAGMENT_LISTS)[number];
+
+const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
+const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+/**
+ * NEXT (the first entry) plus every fragment. Headlines: the entry's own, then fragment headlines in key order, at most
+ * `maxHeadlines` (CHANGELOG_LIMITS in config.ts; this file imports nothing so plain node can load it). A headline that does not
+ * fit is kept as a New line of that fragment, ahead of its other New lines.
+ * Every other list is the entry's lines, then each fragment's lines in key order.
+ */
+export function foldNextEntry(entry: ChangelogEntry, fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry {
+  const sorted = [...fragments].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+  const headlines = [...entry.headlines];
+  const extra: { [K in FragmentList]?: string[] } = {};
+  const push = (key: FragmentList, lines: readonly string[]): void => { (extra[key] ??= []).push(...lines); };
+  for (const { fragment } of sorted) {
+    if (typeof fragment.headline === 'string') {
+      if (headlines.length < maxHeadlines) headlines.push(fragment.headline);
+      else push('new', [fragment.headline]);
+    }
+    for (const key of FRAGMENT_LISTS) {
+      const lines = fragment[key];
+      if (lines && lines.length > 0) push(key, lines);
+    }
+  }
+  const out: {
+    version: string; date: string; headlines: string[];
+    new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; switches?: string[];
+  } = { version: entry.version, date: entry.date, headlines };
+  for (const key of FRAGMENT_LISTS) {
+    const lines = [...(entry[key] ?? []), ...(extra[key] ?? [])];
+    if (lines.length > 0) out[key] = lines;
+  }
+  return out;
+}
+
+/** The list the app and the release notes show. Fragments fold into the first entry only; a release deletes them. */
+export function foldChangelog(list: readonly ChangelogEntry[], fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry[] {
+  if (list.length === 0 || fragments.length === 0) return [...list];
+  return [foldNextEntry(list[0]!, fragments, maxHeadlines), ...list.slice(1)];
+}
+
+/** Problems with fragment files (empty = fine): the ticket-key name, known fields, and the same plain-words rules as an entry. */
+export function fragmentProblems(items: readonly { key: string; fragment: unknown }[]): string[] {
+  const known = new Set<string>(FRAGMENT_FIELDS);
+  const bad: string[] = [];
+  for (const { key, fragment } of items) {
+    const tag = `fragment ${key}`;
+    if (!TICKET_KEY.test(key)) bad.push(`${tag}: file name must be a ticket key like IDX-751`);
+    if (fragment === null || typeof fragment !== 'object' || Array.isArray(fragment)) {
+      bad.push(`${tag}: must be a JSON object`);
+      continue;
+    }
+    const row = fragment as Record<string, unknown>;
+    for (const field of Object.keys(row)) if (!known.has(field)) bad.push(`${tag}: unknown field ${field}`);
+    if ('headline' in row && typeof row.headline !== 'string') bad.push(`${tag}: headline must be a string`);
+    for (const field of FRAGMENT_LISTS) {
+      if (!(field in row)) continue;
+      const value = row[field];
+      if (!Array.isArray(value) || value.some((line) => typeof line !== 'string')) bad.push(`${tag}: ${field} must be a list of strings`);
+    }
+    const lines: string[] = [];
+    if (typeof row.headline === 'string') lines.push(row.headline);
+    for (const field of ['new', 'improved', 'fixed', 'removed'] as const) {
+      const value = row[field];
+      if (Array.isArray(value)) for (const line of value) if (typeof line === 'string') lines.push(line);
+    }
+    for (const line of lines) {
+      if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
+      if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
+    }
+    const switches = row.switches;
+    if (Array.isArray(switches)) for (const name of switches) if (typeof name === 'string' && (name.trim() === '' || name !== name.trim())) bad.push(`${tag}: a switch name is empty or has stray spaces`);
+  }
+  return bad;
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
@@ -1215,7 +1312,7 @@ export function switchLine(names: readonly string[]): string {
 }
 
 /** The problems with a changelog list (empty = fine): order, dates, empty entries, ticket numbers in the prose. */
-export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): string[] {
+export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG, maxHeadlines = 2): string[] {
   const bad: string[] = [];
   const seen = new Set<string>();
   list.forEach((e, i) => {
@@ -1225,11 +1322,11 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): 
     seen.add(e.version);
     if (i > 0 && compareVersions(list[i - 1]!.version, e.version) <= 0) bad.push(`${tag}: must come after ${list[i - 1]!.version} (newest first)`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) bad.push(`${tag}: date must be YYYY-MM-DD`);
-    if (e.headlines.length < 1 || e.headlines.length > 2) bad.push(`${tag}: needs one or two headlines`);
+    if (e.headlines.length < 1 || e.headlines.length > maxHeadlines) bad.push(`${tag}: needs one or two headlines`);
     if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
-    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? [])]) {
+    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? []), ...(e.removed ?? [])]) {
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
-      if (/\b[A-Z][A-Z0-9]+-\d+\b/.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
+      if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }
     for (const name of e.switches ?? []) if (name.trim() === '' || name !== name.trim()) bad.push(`${tag}: a switch name is empty or has stray spaces`);
   });

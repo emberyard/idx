@@ -4386,6 +4386,12 @@ export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | un
  * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
  * UNLICENSED). Open source is undecided; do not describe IDX as open source anywhere. About shows the notice and its text.
  */
+/**
+ * IDX-751: how many headline lines one What's new entry keeps. The entry's own headlines come first, then fragment
+ * headlines in ticket-key order. Anything past the cap is kept as a New line.
+ */
+export const CHANGELOG_LIMITS = { maxHeadlines: 2 } as const;
+
 /** IDX-331 What's new: the one-time card after an update, Help > What's New and the history in Settings > About. The text itself is changelog.ts. */
 export const WHATS_NEW = {
   /** Help menu > What's New sends this renderer command: it opens Settings > About at the history. */
