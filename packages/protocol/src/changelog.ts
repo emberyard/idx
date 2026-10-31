@@ -39,6 +39,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     new: [
+      'A message you send while an agent works now shows a small "Delivered" chip once the agent has it, and it stays after a reload. With Claude Code, if the turn ends and it never replied to that message, IDX asks it once to answer, with a quiet note in the chat.',
+      'New working rule "Short and answer-first" (on by default; edit or reset it in Settings > Working rules): result in the first lines, no recap, tables over prose, at most three questions each with a default.',
       'Where did my time go also suggests a worklog for each ticket and day: your time and the agents\' time side by side, a one-line comment, and Copy and Open ticket buttons. Nothing is posted anywhere and no Jira sign-in is needed. The first time you open a ticket it asks where your tickets live.',
       'Settings > Diagnostics has five new history cards: the last agent turns (long unfinished ones marked Possibly stuck), background jobs that stay listed after a restart, how fast you answer chats that need you (median and slowest 10%, on the Mac or the phone), releases and updates, and how much of each day IDX could measure.',
       'Settings > Diagnostics > Real CLI check: a daily test (Off until you switch it on) that sends one tiny prompt to each CLI you have installed, on your existing logins, and shows whether it still answers and whether it is newer than the version IDX was checked with. You can also run it yourself with pnpm smoke:real.',
@@ -46,6 +48,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',
     ],
     improved: [
+      'Claude Code can no longer hang a turn on a wait with no end: a pause over 90 seconds, a wait loop with no cap, or a process check that matches itself is held back, with the reason and a capped form to use instead.',
+      'The agent\'s "Expected: ..." line now shows as a small chip on the Worked line instead of in the reply, and a very long reply shows its first block with the rest folded under "Rest of reply". Nothing is cut or rewritten; Copy answer still copies everything.',
       'A compaction now shows as one quiet row, "Context compacted · 75.8k→13.3k tokens", that opens to who started it and the hooks that ran after it. The typed /compact and the hook lines no longer show as separate blocks.',
     ],
   },

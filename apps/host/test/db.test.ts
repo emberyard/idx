@@ -8,8 +8,8 @@ import { migrate, migrations, openDatabase } from '../src/db/database.js';
 
 const mode = (f: string): number => statSync(f).mode & 0o777;
 
-/** IDX-653 / IDX-702: v28 adds sessions.last_activity_at and v31 sessions.labels; tests of older steps compare every row they had, without the column added later. */
-const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' || k === 'labels' ? undefined : v))) as T;
+/** IDX-653 / IDX-702 / IDX-739: v28 adds sessions.last_activity_at, v31 sessions.labels and v34 messages.delivered; tests of older steps compare every row they had, without the column added later. */
+const withoutLater = <T,>(rows: T): T => JSON.parse(JSON.stringify(rows, (k, v) => (k === 'last_activity_at' || k === 'labels' || k === 'delivered' ? undefined : v))) as T;
 
 describe('database', () => {
   it('resolves @idx/protocol from source', () => {
@@ -187,9 +187,10 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(34); // IDX-732 P5 adds v34 (job_history + release_events); IDX-732 adds v33 (time_spans + time_state); IDX-702 adds v32 (sessions.labels, rule-derived chat labels); IDX-706 adds v31 (project_cards cache); IDX-700 adds v30 (chat-text search index, FTS5); IDX-698 adds v29 (chat_snoozes); IDX-653 adds v28 (sessions.last_activity_at); IDX-655 adds v27 (project tombstone, chats kept); IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
+    expect(migrations.length).toBe(35); // IDX-739 adds v35 (messages.delivered, the Delivered chip); IDX-732 P5 adds v34 (job_history + release_events); IDX-732 adds v33 (time_spans + time_state); IDX-702 adds v32 (sessions.labels)
     expect(cols('time_spans')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'hb_ts', 'basis', 'cause', 'end_cause', 'closed_by_restart'])); // IDX-732 (v33)
     expect(cols('job_history')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'outcome', 'stuck', 'closed_by_restart'])); // IDX-732 P5 (v34)
+    expect(cols('messages')).toContain('delivered'); // IDX-739 (v35)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)

@@ -12,6 +12,10 @@
 // background (it keeps running and reports when done) and is read in the SAME turn, as the Agent SDK docs describe for CLI 2.1.286+ (read
 // 28 Oct 2026; documented, not measured here). Without that origin the 2026-10-15 measured order above stands. `!kokoro` is Rahul's 28 Oct
 // chat: a background researcher sub-agent, then ONE long shell command ($FAKE_TOOL_MS) with Claude's description of it.
+// IDX-739: the fake also plays the CLI's HOOKS: it keeps the hook callbacks the SDK registered at initialize and sends `hook_callback` control requests the way
+// the CLI does. `!midrun` = a long step whose mid-turn message is read with NO reply text after it, then the Stop hook (a block makes it answer, once);
+// `!wait <command>` = a Bash call that goes through PreToolUse first (a deny is returned as the tool result); `!expected` = a reply that opens with an
+// "Expected: …" line before a long step; `!longreply` = a 60-line answer with headings.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +58,16 @@ let turn = null;
 const inbox = []; // messages that arrived while a turn ran: { uuid, priority, message }
 let inited = false;
 const waiting = new Map(); // can_use_tool request id -> resolve
+let hookReg = {}; // IDX-739: { Event: [{ matcher, hookCallbackIds }] }, as the SDK registers it at initialize
+/** IDX-739: run every registered hook callback of an event (the matcher is a regex on the tool name) and resolve with their outputs. */
+function hookCall(event, toolName, input) {
+  const ids = (hookReg[event] ?? []).filter((e) => !e.matcher || (toolName !== undefined && new RegExp(`^(?:${e.matcher})$`).test(toolName))).flatMap((e) => e.hookCallbackIds ?? []);
+  return Promise.all(ids.map((cb) => new Promise((resolve) => {
+    const id = randomUUID();
+    waiting.set(id, (r) => { waiting.delete(id); resolve(r); });
+    send({ type: 'control_request', request_id: id, request: { subtype: 'hook_callback', callback_id: cb, input: { hook_event_name: event, session_id: sessionId, transcript_path: '', cwd, ...input }, ...(input.tool_use_id ? { tool_use_id: input.tool_use_id } : {}) } });
+  })));
+}
 
 function startTurn(m) {
   if (!inited) {
@@ -86,6 +100,28 @@ function startTurn(m) {
     toolResult(ag.id, 'Async agent launched successfully. The agent is working in the background.');
     setTimeout(() => { send({ type: 'system', subtype: 'task_notification', task_id: ag.task, tool_use_id: ag.id, status: 'completed', summary: 'research done', uuid: randomUUID(), session_id: sessionId }); log({ event: 'bg-done', task: ag.task }); }, Number(bgMs ?? process.env.FAKE_BG_MS ?? 8000));
     longTool(t, end, 'python3 -m venv .venv && .venv/bin/pip install kokoro soundfile && .venv/bin/python tts_test.py', 'Install local Kokoro TTS into a venv and retry the test line', Number(toolMs ?? TOOL_MS));
+  } else if (prompt.startsWith('!midreply')) {
+    midrunTool(t, end, Number(/^!midreply:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS), true); // the agent writes reply text after reading the message
+  } else if (prompt.startsWith('!midrun')) {
+    midrunTool(t, end, Number(/^!midrun:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS));
+  } else if (prompt.startsWith('!wait ')) {
+    const command = prompt.slice(6);
+    t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`;
+    assistant([{ type: 'text', text: 'Waiting for it.' }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command } }]);
+    hookCall('PreToolUse', 'Bash', { tool_name: 'Bash', tool_input: { command }, tool_use_id: t.toolId }).then((outs) => {
+      const deny = outs.map((o) => o?.hookSpecificOutput).find((h) => h?.permissionDecision === 'deny');
+      log({ event: 'pretool', command, denied: !!deny, reason: deny?.permissionDecisionReason ?? null });
+      if (turn !== t) return;
+      toolResult(t.toolId, deny ? `Denied by hook: ${deny.permissionDecisionReason}` : 'ran', !!deny);
+      assistant([{ type: 'text', text: deny ? 'It was held back.' : 'It ran.' }]);
+      end('done', 'x');
+    });
+  } else if (prompt.startsWith('!expected')) {
+    longTool(t, end, 'sleep 3', 'long step', Number(/^!expected:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS), 'Checking the build.\nExpected: about 1 minute.');
+  } else if (prompt.startsWith('!longreply')) {
+    const body = ['The build passes.', 'Two things matter below.', '', '## Evidence', ...Array.from({ length: 30 }, (_, i) => `- fact number ${i + 1}`), '', '## Next steps', ...Array.from({ length: 22 }, (_, i) => `- step number ${i + 1}`)].join('\n');
+    assistant([{ type: 'text', text: body }]);
+    end('done', body);
   } else if (prompt.startsWith('!long')) {
     longTool(t, end, 'sleep 6', 'long step', Number(/^!long:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS)); // `!long:100000` runs that many ms (ticket 347: the no-output hint)
   } else if (prompt.startsWith('!agents')) {
@@ -154,9 +190,9 @@ function startTurn(m) {
 }
 
 /** One long foreground shell command. When it ends: 'now' messages cut the turn there (nothing killed); 'next' ones are read in this turn. */
-function longTool(t, end, command, description, ms) {
+function longTool(t, end, command, description, ms, say = 'Running the long step.') {
   t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`; t.dueAt = Date.now() + ms; t.description = description;
-  assistant([{ type: 'text', text: 'Running the long step.' }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command, description } }]);
+  assistant([{ type: 'text', text: say }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command, description } }]);
   t.timer = setTimeout(() => {
     toolResult(t.toolId, 'long step done'); log({ event: 'tool', how: 'finished' });
     const cut = inbox.findIndex((x) => x.priority === 'now');
@@ -164,6 +200,34 @@ function longTool(t, end, command, description, ms) {
     for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
     assistant([{ type: 'text', text: `done; read ${t.folded.length} message(s) mid-turn` }]);
     end('done', 'done');
+  }, ms);
+}
+
+/**
+ * IDX-739: one long shell command; a message sent meanwhile is read at its end (replayed, in this turn) and the agent writes NO reply text after it.
+ * Then the turn would end: the Stop hook runs. A block makes the agent answer (once more through Stop with stop_hook_active), as the CLI does.
+ */
+function midrunTool(t, end, ms, replies = false) {
+  t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`; t.dueAt = Date.now() + ms;
+  let last = 'Running the long step.';
+  assistant([{ type: 'text', text: last }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command: 'sleep 3', description: 'long step' } }]);
+  t.timer = setTimeout(async () => {
+    toolResult(t.toolId, 'long step done'); log({ event: 'tool', how: 'finished' });
+    for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
+    if (replies) { last = 'Yes, it is green.'; assistant([{ type: 'text', text: last }]); }
+    t.phase = 'stop';
+    const first = await hookCall('Stop', undefined, { stop_hook_active: false, last_assistant_message: last });
+    const block = first.find((o) => o?.decision === 'block');
+    log({ event: 'stop', blocked: !!block, reason: block?.reason ?? null, hooks: first.length });
+    if (turn !== t) return;
+    if (block) {
+      last = `Answering: ${String(block.reason).split('\n').slice(1).join(' ').replace(/^>\s*/, '')}`;
+      assistant([{ type: 'text', text: last }]);
+      const again = await hookCall('Stop', undefined, { stop_hook_active: true, last_assistant_message: last });
+      log({ event: 'stop-again', blocked: again.some((o) => o?.decision === 'block') });
+      if (turn !== t) return;
+    }
+    end('done', last);
   }, ms);
 }
 
@@ -226,6 +290,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { cancelled: at >= 0 } } });
       return;
     }
+    if (sub === 'initialize') { hookReg = m.request.hooks ?? {}; log({ event: 'hooks', events: Object.keys(hookReg) }); }
     const response = sub === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models: [{ value: 'default', displayName: 'Default', description: 'Fake' }], account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};

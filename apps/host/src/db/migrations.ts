@@ -609,4 +609,9 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX release_events_ts ON release_events(ts);
   `,
+  // v35 (IDX-739): a message sent while the agent worked and then received by it carries `delivered = 1` (the chat's "Delivered" chip survives a
+  // reload). Additive: one nullable column; NULL = not a mid-run message (or not known).
+  `
+  ALTER TABLE messages ADD COLUMN delivered INTEGER;
+  `,
 ];
