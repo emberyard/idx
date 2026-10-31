@@ -30,6 +30,24 @@ function make(opts: { enabled?: boolean; kind?: 'claude-bedrock' | 'antigravity-
   return { db, ledger, dir, logs, setEnabled: (v: boolean) => { on = v; } };
 }
 
+describe('UsageLedger.spend (IDX-747 P5)', () => {
+  it('sums reported cost of metered turns for today, this month and one chat; unreported cost and other months add nothing', () => {
+    const m = make();
+    m.ledger.recordTurn(session, 'a', usage({ costUsd: 2 }), T0);
+    m.ledger.recordTurn(session, 'b', usage({ costUsd: 3 }), T0 - 86_400_000);
+    m.ledger.recordTurn({ ...session, id: 's2' }, 'c', usage({ costUsd: 4 }), T0);
+    m.ledger.recordTurn(session, 'd', usage({ costUsd: 0 }), T0); // no cost reported: NULL, not counted
+    m.ledger.recordTurn(session, 'e', usage({ costUsd: 100 }), new Date(2026, 8, 20, 10).getTime()); // last month
+    expect(m.ledger.spend()).toEqual({ dayUsd: 6, monthUsd: 9, chatUsd: null });
+    expect(m.ledger.spend('s1').chatUsd).toBe(105);
+  });
+  it('a plan account never counts', () => {
+    const m = make();
+    m.ledger.recordTurn({ ...session, profileId: 'plan' }, 'p', usage({ costUsd: 50 }), T0);
+    expect(m.ledger.spend()).toEqual({ dayUsd: 0, monthUsd: 0, chatUsd: null });
+  });
+});
+
 describe('UsageLedger (IDX-496)', () => {
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });

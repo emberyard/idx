@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { RPC_TIMEOUT_MS } from '../config.js';
 import { events, type EventName, type EventPayload } from '../schemas/events.js';
 import { methods, type MethodName, type MethodParams, type MethodResult, type MethodSpec } from '../schemas/methods.js';
+import { decodeLenient } from './lenient.js';
 import { RpcError, RpcErrorCode, decodeFrame, encodeRequest } from './wire.js';
 
 const OPEN = 1;
@@ -34,7 +35,17 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export function createRpcClient(socket: WebSocketLike, options: { timeoutMs?: number } = {}): RpcClient {
+export interface RpcClientOptions {
+  timeoutMs?: number;
+  /**
+   * IDX-746: decode results and events tolerantly (see `decodeLenient`): an item the client's schema rejects is dropped and
+   * reported through `onSkipped` instead of failing the whole result. For clients that may be older than their host (the phone).
+   */
+  lenient?: boolean;
+  onSkipped?: (info: { kind: 'item' | 'event'; name: string; count: number }) => void;
+}
+
+export function createRpcClient(socket: WebSocketLike, options: RpcClientOptions = {}): RpcClient {
   const defaultTimeout = options.timeoutMs ?? RPC_TIMEOUT_MS;
   const pending = new Map<number, Pending>();
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -63,10 +74,24 @@ export function createRpcClient(socket: WebSocketLike, options: { timeoutMs?: nu
     if (decoded.kind === 'notification') {
       const schema: z.ZodType | undefined = (events as Record<string, z.ZodType>)[decoded.frame.method];
       const set = listeners.get(decoded.frame.method);
-      if (!schema || !set || set.size === 0) return;
-      const parsed = schema.safeParse(decoded.frame.params);
-      if (!parsed.success) return;
-      for (const handler of [...set]) handler(parsed.data);
+      if (!schema) {
+        // IDX-746 (R4): an event type this build does not know is counted, never an error.
+        if (options.lenient) options.onSkipped?.({ kind: 'event', name: decoded.frame.method, count: 1 });
+        return;
+      }
+      if (!set || set.size === 0) return;
+      let payload: unknown;
+      if (options.lenient) {
+        const lenient = decodeLenient(schema, decoded.frame.params);
+        if (!lenient.ok) return;
+        payload = lenient.data;
+        if (lenient.dropped > 0) options.onSkipped?.({ kind: 'item', name: decoded.frame.method, count: lenient.dropped });
+      } else {
+        const parsed = schema.safeParse(decoded.frame.params);
+        if (!parsed.success) return;
+        payload = parsed.data;
+      }
+      for (const handler of [...set]) handler(payload);
       return;
     }
     if (decoded.kind === 'request') return;
@@ -82,6 +107,14 @@ export function createRpcClient(socket: WebSocketLike, options: { timeoutMs?: nu
       return;
     }
     const spec: MethodSpec = methods[entry.method];
+    if (options.lenient) {
+      const lenient = decodeLenient(spec.result, decoded.frame.result);
+      if (lenient.ok) {
+        if (lenient.dropped > 0) options.onSkipped?.({ kind: 'item', name: entry.method, count: lenient.dropped });
+        entry.resolve(lenient.data);
+      } else entry.reject(new RpcError(RpcErrorCode.InternalError, `Invalid result for ${entry.method}`));
+      return;
+    }
     const parsed = spec.result.safeParse(decoded.frame.result);
     if (parsed.success) entry.resolve(parsed.data);
     else entry.reject(new RpcError(RpcErrorCode.InternalError, `Invalid result for ${entry.method}`));

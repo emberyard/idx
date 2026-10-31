@@ -1,0 +1,95 @@
+import { act, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LABS, LIMIT_CARD } from '#config';
+import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
+import type { Message } from '../host/rpc';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { useForkTo } from '../chat/ForkToCli';
+import { useLabsStore } from '../store/labs';
+import { LimitReached } from './LimitReached';
+import { chatReach } from './limit';
+import { useAccountMeta } from './meta';
+
+/** IDX-728: the limit card for a CLI that reports a quota failure (Gemini, Grok, Cursor), behind Labs ▸ Limit card. */
+const L = LIMIT_CARD.copy;
+const gem = makeProfile({ id: 'gem', label: 'Gem', provider: 'gemini', kind: 'gemini-google' });
+const gem2 = makeProfile({ id: 'gem2', label: 'Gem two', provider: 'gemini', kind: 'gemini-google' });
+const claude = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
+const note = (ts = Date.now() - 1000): Message => makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts, parts: [{ type: 'notice', kind: 'limit', title: LIMIT_CARD.noticeTitle, detail: 'Quota exceeded', tone: 'warning', limitStatus: 'rejected' }] });
+const state = (kind: 'gemini' | 'grok', profiles = [gem, claude], messages: Message[] = [note()]) => ({
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  projects: { p1: makeProject({ id: 'p1', name: 'finance', kind: 'repo', path: '/Users/r/finance' }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'gem', kind, providerSessionId: 'prov' }) },
+  profiles, messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('hi')] }), ...messages] },
+});
+const setLab = (st: 'on' | 'off'): void => {
+  const f = LABS.features.find((x) => x.id === LIMIT_CARD.labId)!;
+  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state: st, projects: [], cap: null } as LabRow;
+  act(() => useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' }));
+};
+beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useForkTo.setState({ sessionId: null }); }); setLab('on'); });
+afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading' })));
+
+describe('limit card for a non-Claude CLI (IDX-728)', () => {
+  it('a quota note shows the card with the CLI named, the reset unknown said plainly, and no Wait (nothing to wait for)', () => {
+    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
+    expect(screen.getByTestId('limit-title')).toHaveTextContent('Usage limit reached on Gem');
+    expect(screen.getByTestId('limit-next')).toHaveTextContent(L.next('Gemini', null));
+    expect(screen.getByTestId('limit-next')).not.toHaveTextContent('Claude');
+    expect(screen.queryByTestId('limit-wait')).toBeNull();
+    expect(screen.queryByTestId('limit-usage')).toBeNull();
+  });
+
+  it('Continue in another CLI only opens the hand-off dialog; it sends and creates nothing', async () => {
+    const client = createFakeHost();
+    const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: state('grok') });
+    expect(useForkTo.getState().sessionId).toBeNull();
+    await user.click(screen.getByTestId('limit-handoff'));
+    expect(useForkTo.getState().sessionId).toBe('s1');
+    expect(client.calls.filter((c) => /^session\.(create|send)$/.test(c.method))).toEqual([]);
+  });
+
+  it('Switch account lists the same CLI only, and picking one is the person\'s press (nothing switches by itself)', async () => {
+    const client = createFakeHost();
+    const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: state('gemini', [gem, gem2, claude]) });
+    expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false);
+    await user.click(screen.getByRole('button', { name: /Switch account/ }));
+    expect(screen.getByRole('menuitem', { name: /Gem two/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Personal/ })).toBeNull();
+  });
+
+  it('no hand-off button when no other CLI has an account', () => {
+    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini', [gem, gem2]) });
+    expect(screen.getByTestId('limit-banner')).toBeInTheDocument();
+    expect(screen.queryByTestId('limit-handoff')).toBeNull();
+  });
+
+  it('with the switch Off there is no hand-off and no CLI-specific wording', () => {
+    setLab('off');
+    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
+    expect(screen.queryByTestId('limit-handoff')).toBeNull();
+  });
+
+  it('a Claude chat gets the hand-off too, and keeps its own wording', () => {
+    renderWithIdx(<LimitReached sessionId="s1" />, { state: { ...state('gemini', [claude, gem]), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', providerSessionId: 'prov' }) } } });
+    expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
+    expect(screen.getByTestId('limit-next')).toHaveTextContent('Claude answers with its own limit message');
+  });
+});
+
+describe('the note clears itself (IDX-728)', () => {
+  const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 9, parts: [textPart('Here is the answer.')] });
+  it('a real answer after the note means sending worked: no card; a limit message does not count as an answer', () => {
+    const now = Date.now();
+    const n = { ...note(now - 1000) };
+    expect(chatReach(undefined, [n], now)).toMatchObject({ name: 'Usage' });
+    expect(chatReach(undefined, [n, { ...reply, ts: now - 500 }], now)).toBeNull();
+    expect(chatReach(undefined, [n, { ...reply, ts: now - 500, parts: [textPart("You've hit your limit")] }], now)).toMatchObject({ name: 'Usage' });
+  });
+  it('with no reset time it expires on its own', () => {
+    const now = Date.now();
+    expect(chatReach(undefined, [note(now - 31 * 60_000)], now)).toBeNull();
+  });
+});

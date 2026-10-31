@@ -671,4 +671,52 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX chat_forks_parent ON chat_forks(parent_id);
   `,
+  // v39 (IDX-747 P1): usage readings. One row per window per report (a chat's rate_limit_event, the SDK usage call), with where it came from
+  // and whether the provider said it (`measured`) or IDX worked it out (`estimated`). `percent` NULL = the report carried none (never 0).
+  // Additive: one new table. No foreign key (a removed account's rows are harmless and are pruned by age).
+  `
+  CREATE TABLE usage_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    window_id TEXT NOT NULL,
+    percent REAL,
+    resets_at INTEGER,
+    source TEXT NOT NULL,
+    basis TEXT NOT NULL CHECK (basis IN ('measured','estimated')),
+    measured_at INTEGER NOT NULL
+  );
+  CREATE INDEX usage_samples_account ON usage_samples(account_id, window_id, measured_at);
+  CREATE INDEX usage_samples_time ON usage_samples(measured_at);
+  `,
+  // v40 (IDX-597): Try it N ways. One row per run and one per lane (a lane is an ordinary chat plus, in code mode, its git worktree and
+  // branch). Additive: two new tables. No foreign keys (a lane whose chat is gone is skipped when read). Renumbered from v39 so it stays after usage_samples.
+  `
+  CREATE TABLE compare_runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('code','research')),
+    task TEXT NOT NULL,
+    base_sha TEXT,
+    test_command TEXT,
+    kept_lane INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX compare_runs_project ON compare_runs(project_id, created_at);
+  CREATE TABLE compare_lanes (
+    run_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    session_id TEXT NOT NULL,
+    worktree TEXT,
+    branch TEXT,
+    port INTEGER,
+    state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active','kept','discarded','archived')),
+    test_state TEXT NOT NULL DEFAULT 'none',
+    test_exit INTEGER,
+    test_tail TEXT NOT NULL DEFAULT '',
+    test_ms INTEGER,
+    install_error TEXT,
+    PRIMARY KEY (run_id, n)
+  ) WITHOUT ROWID;
+  CREATE INDEX compare_lanes_session ON compare_lanes(session_id);
+  `,
 ];

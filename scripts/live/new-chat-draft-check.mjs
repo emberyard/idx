@@ -76,14 +76,23 @@ const key = async (k, code, vk, modifiers) => {
 };
 const META = 4; const ALT = 1;
 /**
- * IDX-576: "open another project" is proven by the project in front, never by the view alone. The old wait was "the view is a composer" (chat) or
- * "the view is no longer the Start card" (terminal): the first is already true on the project we leave, the second can only be seen in passing, so under
- * load the check passed or failed on whether a poll caught a transient frame. Now: wait until the active project is `id`, then until its view has settled.
+ * IDX-576: "open another project" is the draft of THAT project. A poll that accepts the first non-empty view reads the chat
+ * we are leaving: after a terminal chat, `[data-testid=chat-terminal]` is still in the DOM for a frame (longer under load)
+ * and is neither the composer nor the Start card, so the check failed on that frame. Wait until the project in front is
+ * `id`, its session is still a draft, and the DOM matches that draft.
  */
 const openDraftIn = async (id) => {
   await newChatIn(id);
-  await until(`project ${NAMES[id]} in front`, () => M.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(id)}`), 15000);
-  return until('draft view settled', async () => { const v = await view(); return v === 'none' ? null : v; }, 15000);
+  const idJson = JSON.stringify(id);
+  return until(`draft of ${NAMES[id]}`, () => M.eval(`(() => {
+    const s = window.__idxTest.getState();
+    if (s.activeProjectId !== ${idJson}) return null;
+    if (s.activeSessionByProject[${idJson}]) return null;
+    const want = s.draft.surface === 'terminal' ? 'terminal-draft' : 'composer';
+    const dom = document.querySelector('[data-testid=terminal-draft]') ? 'terminal-draft'
+      : document.querySelector('textarea[aria-label=Message]') ? 'composer' : 'none';
+    return dom === want ? dom : null;
+  })()`), 15000);
 };
 /** Nothing exists anywhere: host sessions, sidebar rows, fake-CLI starts. */
 const nothing = async (label, base) => {

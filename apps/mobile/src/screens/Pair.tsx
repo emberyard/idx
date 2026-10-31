@@ -3,17 +3,19 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleShe
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Group, Screen, T, s } from '../ui';
+import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
 const P = PHONE_REMOTE.pairPage;
-const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: N.pairOutdated };
-type Problem = { title: string; text: string };
-const problem = (k: keyof typeof N.pairErrorTitle, text: string): Problem => ({ title: N.pairErrorTitle[k], text });
+const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
+type Problem = { title: string; text: string; /** IDX-746: the Mac or the app needs an update: offers Try again and Use in Safari. */ update?: PairTarget };
+const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTarget): Problem => ({ title: N.pairErrorTitle[k], text, ...(update ? { update } : {}) });
 
 /**
  * Pairing: scan the QR from Settings ▸ Phone on the Mac (or type the address and code). The token goes to the Keychain.
@@ -37,7 +39,7 @@ export function PairScreen() {
     setError(null);
     const r = await pair(t, P.defaultName);
     if (!r.ok) {
-      setError(problem(r.error, ERRORS[r.error]));
+      setError(problem(r.error, ERRORS[r.error], r.error === 'outdated' || r.error === 'appOutdated' ? t : undefined));
       setBusy(false);
       handled.current = false;
       return;
@@ -138,6 +140,12 @@ export function PairScreen() {
               <View style={s.grow}>
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
+                {error.update ? (
+                  <View style={st.updateActions}>
+                    <Btn kind="plain" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
+                    <Btn kind="plain" label={PHONE_COMPAT.copy.useInSafari} onPress={() => void openInSafari(error.update!.origin)} testID="pair-safari" />
+                  </View>
+                ) : null}
               </View>
             </View>
           ) : null}
@@ -202,4 +210,5 @@ const st = StyleSheet.create({
   problem: { flexDirection: 'row', gap: SPACE.md, padding: SPACE.lg, borderRadius: RADIUS.card },
   bang: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.sm + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', marginTop: SPACE.xs / 2 },
   actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
+  updateActions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
 });
