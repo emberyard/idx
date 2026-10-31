@@ -479,7 +479,7 @@ export const CLAUDE_PARITY = {
  * running tool finishes first, a pending approval is dismissed, never approved); an interrupt kills the running tool.
  * IDX-689 (docs read 28 Oct 2026, CLI 2.1.286+): every message now carries `origin: { kind: 'human' }`, and with it `now` moves a running
  * shell command, sub-agent or MCP call to the background (it keeps running) and Claude reads the message in the same turn.
- * Gemini CLI 0.64.0 ACP: a second `session/prompt` aborts the running one (`pendingPrompt?.abort()`), so it has no mid-turn input.
+ * Gemini CLI 0.65.0 ACP: a second `session/prompt` still aborts the running one (`pendingPrompt?.abort()` in the 0.65.0 bundle), so it has no mid-turn input.
  */
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
@@ -3853,6 +3853,8 @@ export const FILES = {
    * refresh-on-open and on window focus.
    */
   watchDirBudget: 200,
+  /** How many times to retry the root watch after EMFILE before that project falls back to refresh-on-open. */
+  watchRootRetries: 5,
   /** One watcher warning per project per this long; the next one says how many were held back (was 687 lines in a day). */
   watchLogMinIntervalMs: 60_000,
   /** A burst of more paths than this in one debounce window is reported as 'changed' without a stat per path. */
@@ -4617,7 +4619,7 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
 
 /**
  * IDX-38: the `gemini` CLI (Gemini CLI, @google/gemini-cli) driven over the Agent Client Protocol (`gemini --acp`,
- * JSON-RPC over stdio). Verified against gemini 0.63.0 and 0.64.0 + ACP protocol v1 (0.64.0 re-checked 2026-10-14; 0.65 is a preview, newer than `verified`): initialize → authMethods
+ * JSON-RPC over stdio). Verified against gemini 0.63.0, 0.64.0 and 0.65.0 + ACP protocol v1 (0.65.0 recorded 2026-10-31: initialize, session/new, one prompt): initialize → authMethods
  * (oauth-personal | gemini-api-key | vertex-ai | gateway), session/new|load|prompt|cancel|set_mode|set_model,
  * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
@@ -4639,7 +4641,7 @@ export const GEMINI_CLI = {
    * `packages/adapter-gemini/src/fixtures/gemini-<max>-acp.jsonl` from that version (a unit test holds them together).
    * A newer installed CLI still runs; Settings ▸ Diagnostics shows `newerNotice`.
    */
-  verified: { min: '0.63.0', max: '0.64.0' },
+  verified: { min: '0.63.0', max: '0.65.0' },
   newerNotice: 'Newer than the Gemini CLI versions {product} was checked with (up to {max}). It should keep working; if a Gemini chat misbehaves, Report an issue.',
   /**
    * IDX mode → gemini ACP session mode (gemini 0.63.0 `buildAvailableModes`: default, autoEdit, yolo, plan when plan is

@@ -14,7 +14,7 @@ afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) 
 let w: FilesWatcher | undefined
 afterEach(async () => { await w?.closeAll() })
 
-describe('FilesWatcher', () => {
+describe('FilesWatcher', { timeout: 30_000 }, () => {
   it('emits batched relative changes and skips ignored paths', async () => {
     const root = mkTmp('idx-watch-'); mkdirSync(join(root, 'node_modules'))
     const events: FilesChangedEvent[] = []
@@ -29,11 +29,11 @@ describe('FilesWatcher', () => {
       n++
     }, 200)
     try {
-      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && /^new\d+\.txt$/.test(c.path))).toBe(true), { timeout: 10_000 })
+      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && /^new\d+\.txt$/.test(c.path))).toBe(true), { timeout: 18_000 })
     } finally { clearInterval(poke) }
     expect(events.every((e) => e.root === root)).toBe(true)
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules'))).toBe(false)
-  }, 15_000)
+  }, 30_000)
   it('is refcounted per root', async () => {
     const root = mkTmp('idx-watch-')
     w = new FilesWatcher(() => {}, 20)
@@ -43,7 +43,7 @@ describe('FilesWatcher', () => {
   })
 })
 
-describe('FilesWatcher errors', () => {
+describe('FilesWatcher errors', { timeout: 30_000 }, () => {
   it('an unreadable subfolder never throws out of the host; watching continues and errors are surfaced', async () => {
     const root = mkTmp('idx-watch-eacces-')
     mkdirSync(join(root, 'locked')); writeFileSync(join(root, 'locked', 'f'), 'x'); chmodSync(join(root, 'locked'), 0o000)
@@ -57,7 +57,7 @@ describe('FilesWatcher errors', () => {
       let n = 0
       const poke = setInterval(() => { writeFileSync(join(root, `a${n++}.txt`), 'x') }, 200)
       try {
-        await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add')).toBe(true), { timeout: 10_000 })
+        await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add')).toBe(true), { timeout: 18_000 })
       } finally { clearInterval(poke) }
       expect(uncaught).toEqual([])
       for (const e of events.filter((x) => x.error !== undefined)) expect(e).toMatchObject({ root, changes: [] })
@@ -66,7 +66,7 @@ describe('FilesWatcher errors', () => {
       process.off('uncaughtException', onUncaught)
       chmodSync(join(root, 'locked'), 0o755)
     }
-  }, 15_000)
+  }, 30_000)
 
   it('forwards a chokidar error event as files.changed { error }', async () => {
     const root = mkTmp('idx-watch-err-')

@@ -54,8 +54,8 @@ async function until(cond: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`)
 }
 
-describe(`GeminiAcpDriver (recorded gemini ${GEMINI_CLI.verified.max} exchange, IDX-107)`, () => {
-  const FIXTURE = loadFixture(new URL(`gemini-${GEMINI_CLI.verified.max}-acp.jsonl`, DIR))
+describe('GeminiAcpDriver (recorded gemini 0.64.0 exchange, IDX-107)', () => {
+  const FIXTURE = loadFixture(new URL('gemini-0.64.0-acp.jsonl', DIR))
 
   it('handshake, custom model id, untrusted-folder mode emulation, a reply ending in "?" is done, approval, write, resume', async () => {
     const r = replay(FIXTURE, ['A', 'B'])
@@ -134,8 +134,48 @@ describe(`GeminiAcpDriver (recorded gemini ${GEMINI_CLI.verified.max} exchange, 
   })
 })
 
+describe(`GeminiAcpDriver (recorded gemini ${GEMINI_CLI.verified.max} exchange, IDX-107)`, () => {
+  const FIXTURE = loadFixture(new URL(`gemini-${GEMINI_CLI.verified.max}-acp.jsonl`, DIR))
+
+  it('initialize, session/new and one short prompt replay through the driver', async () => {
+    const r = replay(FIXTURE, ['A'])
+    const statuses: StatusEvent[] = []
+    const messages = new Map<string, DriverMessage>()
+    const failures: unknown[] = []
+    const driver = new GeminiAcpDriver('s1', {
+      geminiPath: () => '/fake/gemini', spawn: r.spawn, baseEnv: { PATH: '/usr/bin' }, newId: () => 'id-1', now: () => 1000,
+    })
+    driver.events.on('status', (s) => statuses.push(s))
+    driver.events.on('message', (m) => messages.set(m.id, m))
+    driver.events.on('failure', (f) => failures.push(f))
+    await driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    expect(driver.providerSessionId).toBe(`gemini:${SID}`)
+    expect((await driver.supportedModels()).map((m) => m.value)).toContain('auto')
+    expect(await driver.supportedModes()).toEqual(['default', 'autoEdit', 'yolo', 'plan'])
+    const before = statuses.length
+    await driver.send({ text: 'reply with the word ok' })
+    await until(() => statuses.at(-1)?.status === 'done', 'turn done')
+    const text = [...messages.values()].filter((m) => m.role === 'assistant').flatMap((m) => m.parts).map((p) => ('text' in p ? p.text : '')).join('')
+    expect(text).toContain('ok')
+    expect(statuses.slice(before).map((s) => s.status)).toEqual(['working', 'done'])
+    expect([...messages.values()].flatMap((m) => m.parts)).toContainEqual(expect.objectContaining({ type: 'usage', inputTokens: 20846, outputTokens: 1 }))
+    await driver.stop()
+    expect(failures).toEqual([])
+    expect(r.errors).toEqual([])
+  })
+
+  it('the catalog probe reads the 0.65.0 lists with no prompt', async () => {
+    const r = replay(FIXTURE, ['A'])
+    const out = await probeGeminiCatalog({ geminiPath: () => '/g', cwd: CWD, spawn: r.spawn })
+    expect(out.models.map((m) => m.value)).toContain('auto')
+    expect(out.modes).toEqual(['default', 'autoEdit', 'yolo', 'plan'])
+    expect(r.sent.map((m) => m.method)).toEqual(['initialize', 'session/new'])
+    expect(r.errors).toEqual([])
+  })
+})
+
 /**
- * IDX-199: Gemini CLI 0.64.0 has NO mid-turn input. Read from the installed CLI's source: its ACP `prompt()` starts with
+ * IDX-199: Gemini CLI 0.65.0 has NO mid-turn input. Read from the installed 0.65.0 bundle: its ACP `prompt()` starts with
  * `this.pendingPrompt?.abort()`, so a second `session/prompt` cancels the running one instead of folding into it. IDX therefore
  * holds a message typed mid-turn itself and sends it when the turn ends (SessionDriver.midTurnInput absent), and never offers
  * Send now for Gemini. When `verified.max` moves, re-read that method (and `chunk/gemini-*.js` `async prompt(params)`) before
@@ -145,6 +185,6 @@ describe('Gemini has no mid-turn input (IDX-199)', () => {
   it('no Gemini driver claims midTurnInput, and the verified max is the version the behaviour was read from', () => {
     const d = new GeminiAcpDriver('s1', { geminiPath: () => '/fake/gemini', baseEnv: {}, newId: () => 'x', now: () => 1 })
     expect((d as { midTurnInput?: boolean }).midTurnInput).not.toBe(true)
-    expect(GEMINI_CLI.verified.max, 'moved: re-check ACP session/prompt mid-turn behaviour, then update this guard').toBe('0.64.0')
+    expect(GEMINI_CLI.verified.max, 'moved: re-check ACP session/prompt mid-turn behaviour, then update this guard').toBe('0.65.0')
   })
 })
