@@ -1632,7 +1632,24 @@ export const PANEL_MENU = {
   maximize: 'Maximize panel',
   restore: 'Restore panel',
   close: 'Close panel',
+  /**
+   * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
+   * the panel (the menu after the tabs). The same action is also this submenu row, so the menu bar can reach it; it is not a
+   * second button, and not a second row inside the panel.
+   */
+  viewMenu: 'Right Panel',
+  popOutMenu: 'Pop out panel',
+  popOutCommand: 'panel-pop-out',
+  nothingToPopOut: 'Nothing to pop out in this panel',
+  tabs: [
+    { tab: 'files', shortcut: 'panel.files' },
+    { tab: 'browser', shortcut: 'panel.browser' },
+    { tab: 'diff', shortcut: 'panel.diff' },
+    { tab: 'terminal', shortcut: 'panel.terminal' },
+    { tab: 'details', shortcut: 'panel.details' },
+  ] as const,
 } as const;
+export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
 
 /**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
@@ -5767,6 +5784,12 @@ export const SHORTCUTS = [
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
   { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
+  { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
+  { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Diff', scope: 'app', menu: 'view', menuLabel: 'Diff', command: 'panel-diff' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-details' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
@@ -5950,6 +5973,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
+  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
   'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),

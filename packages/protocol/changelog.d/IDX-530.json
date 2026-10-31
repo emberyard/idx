@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "View > Right Panel lists a shortcut for each right-panel tab (Files, Browser, Diff, Terminal, Details). Pop out for the panel is that menu plus the one panel menu, not a separate button."
+  ]
+}

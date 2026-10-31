@@ -213,6 +213,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:chatkeys` | Claude Code key habits in the message box: Up recall, Shift+Tab, Esc Esc, Ctrl+R, Ctrl+S, Ctrl+G, Option+P |
 | `live:shell` | `!` shell mode in the message box |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
+| `live:paneltabs` | Ticket 530: ⌃⌘1…5 open Files, Browser, Diff, Terminal, Details; the panel menu is the one Pop out inside the panel |
 | `live:modelmenu` | IDX-710/711 Latest first model menu at 1440 and 3840: Latest group (each family's newest), More models (N) opened by click and by End / ArrowRight / ArrowLeft, Escape back to the chip, a chat on an older model shows it checked with Older, picking from More sets the model, Settings Off = flat list; Mode menu lists six modes with Caution on Auto; pictures to outDir |
 | `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
 | `live:newchat` | ticket 423: a new chat (chat or Claude terminal) creates no session, row or process until the first send / Start; abandon and relaunch leave nothing |
