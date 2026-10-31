@@ -7761,6 +7761,42 @@ export const OBSERVABILITY = {
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
 /**
+ * IDX-747 P3: the thin usage bar (lab variant A1) and its panel, behind Labs "Usage bar". It replaces the usage strip while on (the strip
+ * and its Settings row stay and come back when the switch is Off). Everything shown is a provider report or a stored reading; unknown is
+ * "Not reported", never 0. Words live here.
+ */
+export const USAGE_BAR = {
+  labId: 'usage.bar',
+  /** Accounts shown on the bar itself (fullest window each); the panel lists all. */
+  maxItems: 6,
+  /** The bar's height is a design token (`--idx-usage-bar-h`); only the label is here. */
+  copy: {
+    barAria: 'Usage',
+    open: 'Show usage for every account',
+    used: 'Used',
+    more: (n: number) => `+${n} more`,
+    nothingYet: 'Usage not read yet',
+    recheckAll: 'Re-check all',
+    recheckOne: (name: string) => `Re-check ${name}`,
+    rechecking: 'Checking…',
+    panelTitle: 'Usage · all accounts',
+    notChecked: 'Not checked yet',
+    reported: (time: string) => `Reported ${time}`,
+    nextCheck: (time: string) => `next check ${time}`,
+    bestNow: (name: string, free: number, window: string) => `Best now: ${name} (${free}% free in ${window})`,
+    frees: (name: string, when: string) => `${name} frees ${when}`,
+    checkFailed: 'check failed',
+    couldNotCheck: (why: string) => `Could not check: ${why}`,
+    noWindows: 'No plan limits to show for this account.',
+    autoNote: 'Re-check always works. Turn on Settings > Labs > Keep usage up to date to refresh every 5 minutes.',
+    autoOn: 'Refreshes about every 5 minutes while IDX is open.',
+    measured: 'Reported by Claude',
+    estimated: 'Worked out by IDX',
+    label: 'Usage bar',
+  },
+} as const;
+
+/**
  * IDX-747 P1: usage readings. Every report of an account's plan windows is kept as `usage_samples` rows (source + time + measured/estimated),
  * and "Re-check" asks the provider again. Tags: `measured` = the provider said it; `estimated` = IDX worked it out (nothing writes it yet).
  * Sources: `chat-event` = Claude's own rate_limit_event inside an IDX chat; `sdk-usage` = the Agent SDK's experimental usage call
@@ -9861,6 +9897,12 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+    {
+      id: 'usage.bar', name: 'Usage bar',
+      what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
+      writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
     {
       // IDX-747: starts a CLI process on its own every few minutes, so it is a Labs feature. Re-check by hand needs no switch.
       id: 'usage.readings', name: 'Keep usage up to date',

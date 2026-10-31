@@ -33,13 +33,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.60', date: '2026-11-01',
-    headlines: ['Usage: every reading of your Claude plan limits is now kept, and Re-check asks Claude again on the spot.'],
+    headlines: ['Usage: every reading of your Claude plan limits is now kept, and Re-check asks Claude again on the spot.', 'Settings > Labs > Usage bar (Off): a thin bar at the bottom of the window with every account\'s usage, and a panel with Re-check.'],
     new: [
       'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
       'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
       'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
+      'Usage bar: one thin line along the bottom of the window shows each account\'s fullest usage window and when it resets. Click it for every window with an even-pace marker, when it was last checked, Re-check per account or for all, and which account has the most room. Unknown is shown as "Not reported", never 0.',
     ],
-    switches: ['Keep usage up to date'],
+    switches: ['Keep usage up to date', 'Usage bar'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

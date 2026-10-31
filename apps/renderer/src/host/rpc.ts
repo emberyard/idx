@@ -280,6 +280,9 @@ export interface RpcMap {
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };
+  /** ticket 747: read plan usage again now (one account or all); one row per account asked. */
+  'usage.recheck': { params: { accountId?: string }; result: import('@idx/protocol/schemas').UsageRecheckRow[] };
+  'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: import('@idx/protocol/schemas').UsageSample[] };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };

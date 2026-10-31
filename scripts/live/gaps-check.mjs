@@ -156,6 +156,24 @@ try {
   check('626: "Off" removes it everywhere', (await q('[data-testid=usage-strip]')) === null);
   await setWhere('sidebar');
   check('626: back to the sidebar footer after a reload (default restored)', (await until('back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null);
+  // IDX-747: the thin Usage bar (Labs ▸ Usage bar) replaces the strip while on; the strip is back when it is Off. Re-check goes to the host:
+  // under the fake driver no reader is wired, so the plain "no reader" reason shows and the meters seeded above stay (never blanked, never 0).
+  await host.call('labs.set', { id: 'usage.bar', state: 'on' });
+  const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
+  check('747: the thin usage bar shows the account, its fullest window and percent', /5-hour/.test(bar ?? '') && /86%/.test(bar ?? ''), bar);
+  check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
+  check('747: the bar sits on the window\'s bottom edge and inside it', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]').getBoundingClientRect(); return b.height > 0 && b.height <= 40 && b.left >= 0 && b.right <= innerWidth + 1 && Math.abs(b.bottom - innerHeight) <= 2; })()`));
+  check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet/.test(await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)));
+  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
+  const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
+  check('747: the panel lists both windows with an even-pace marker, a Re-check per account and Re-check all', /Current session/.test(bpanel ?? '') && /This week/.test(bpanel ?? '') && await M.eval(`!!document.querySelector('[data-testid=usage-bar-panel] [data-testid=usage-bar-even-pace]') && document.querySelectorAll('[data-testid=usage-bar-panel] button[aria-label^="Re-check "]').length >= 2`), bpanel);
+  check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
+  await M.eval(`[...document.querySelectorAll('[data-testid=usage-bar-panel] button')].find((b) => /Re-check all/.test(b.innerText))?.click()`);
+  const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
+  check('747: Re-check with no reader says why in plain words and keeps the seeded 86% (never 0)', /Could not check/.test(failure ?? '') && /86%/.test((await q('[data-testid=thin-usage-bar]')) ?? ''), failure);
+  await pressKey('Escape', 'Escape', 27);
+  await host.call('labs.set', { id: 'usage.bar', state: 'off' });
+  check('747: switching the lab Off brings the strip back and removes the bar', (await until('strip back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null && (await q('[data-testid=thin-usage-bar]')) === null);
   // Prompt-cache countdown.
   const c5 = await chat();
   await openChat(c5.id);
