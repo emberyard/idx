@@ -144,7 +144,9 @@ try {
     }
   };
 
-  // Projects (was Home) and New chat
+  // IDX-727 Home (the landing page: hostile chat titles in Pick up where you left, tickets), Projects and New chat
+  await M.eval(`window.__idxTest.actions.openHome()`); await until('home page', () => M.eval(`!!document.querySelector('[data-home-page]')`), 8000).catch(() => undefined); await sleep(800);
+  await sweep('home');
   await click(M, '^Projects'); await sleep(600);
   await sweep('projects');
   await click(M, '^New chat'); await sleep(600);

@@ -133,6 +133,7 @@ export const ROWS = [
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
   { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },
+  { id: 'home', suites: ['home', 'layout', 'consistency'], note: 'IDX-727 Home (the landing page): its lists, the held order, where a window lands', globs: ['apps/renderer/src/home/HomePage.tsx', 'apps/renderer/src/home/homeSections.ts', 'apps/renderer/src/home/recapLine.ts', 'packages/protocol/src/config-home.ts', 'scripts/live/home-check.mjs'] },
   { id: 'r-home', suites: ['openprojects', 'consistency', 'folderdrop', 'openmode', 'whatsnew', 'projectcards'], globs: ['apps/renderer/src/home/**', 'apps/renderer/src/projects/**'] },
   { id: 'r-keys', suites: ['shortcuts', 'chatkeys'], globs: ['apps/renderer/src/keys/**'] },
   { id: 'r-links', suites: ['links', 'browsererrors'], globs: ['apps/renderer/src/links/**'] },

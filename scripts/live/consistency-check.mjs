@@ -102,7 +102,7 @@ try {
   await until('new chat page', () => C.eval(`!!document.querySelector('[data-new-chat-page]')`), 8000);
   check('In: row shows on the New chat page with no project', await C.eval(`!!document.querySelector('[data-in-row]')`));
   await C.eval(`window.__idxTest.actions.openChat(${JSON.stringify(ids[0])})`);
-  await until('project chat', () => C.eval(`!document.querySelector('[data-new-chat-page]') && !document.querySelector('[data-projects-page]')`), 8000);
+  await until('project chat', () => C.eval(`!document.querySelector('[data-new-chat-page]') && !document.querySelector('[data-projects-page]') && !document.querySelector('[data-home-page]')`), 8000);
   check('In: row is hidden inside a project (the project is implied)', await C.eval(`!document.querySelector('[data-in-row]')`));
   await C.eval(`window.__idxTest.actions.newSession()`);
   await sleep(500);

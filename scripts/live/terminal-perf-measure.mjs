@@ -22,7 +22,7 @@ try {
   run = await launch(DIR, PORTS, {});
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   W = await rendererFor(PORTS, first.id);
-  await until('ready', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]')`), 30000);
+  await until('ready', () => W.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]')`), 30000);
   const host = await hostRpc(DIR);
   const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });

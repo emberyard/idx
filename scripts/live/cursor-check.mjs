@@ -138,7 +138,7 @@ try {
   // ---- the real window: the account list and a Cursor chat's account button
   const winId = (await host.call('window.list', {}))[0]?.id;
   const M = await rendererFor(PORTS, winId, 20_000);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 20_000);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20_000);
   await openProject(M, project.id);
   const inStore = await until('window knows the Cursor account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'cursor'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
   check('the window lists the Cursor account (provider cursor) beside Claude and Gemini', inStore?.provider === 'cursor' && inStore.kind === 'cursor-default', inStore);

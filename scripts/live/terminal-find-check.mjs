@@ -22,7 +22,7 @@ const key = async (c, k, code, vk, modifiers = 0) => {
   await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
   await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
 };
-const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^=Starting]')`), 30000);
+const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]') && !document.querySelector('[aria-label^=Starting]')`), 30000);
 
 let run;
 let W;

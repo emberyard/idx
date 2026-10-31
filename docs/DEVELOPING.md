@@ -157,6 +157,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 |---|---|
 | `live:phone` | IDX-624 phone remote in a headless iPhone-sized Chrome: pairing, Home, chats, approvals, Stop, new project / sandbox, Remove, off; S2: service worker, Turn on alerts (PushManager stubbed), alerts to a local fake push service (`fake-push.mjs`: VAPID JWT checked, payload decrypted, names and state only), per-kind switch and Reset, notification shown by the real worker, tap opens the chat, New reply marks cleared by reading, reconnect after the page sleeps through a gateway restart, no alert after Remove |
 | `live:labsrollback` | IDX-708 Settings ▸ Labs in two hidden windows (On in one shows in the other at once, no reload; Off back; Limited + a ticked project) with the test-only switch (`IDX_TEST_LABS=1`), then Settings ▸ About ▸ Install previous version against a LOCAL fake feed (`IDX_ROLLBACK_FEED_URL`, dev builds only) up to the danger confirm (backup named, the chat made in the run listed as lost, Cancel focused), Cancel changes nothing, and a dev build's confirm leads to the DMG + guided steps. Refuses any .zip/.dmg request; never touches a real data folder |
+| `live:home` | IDX-727 Home: a window with nothing in front lands there; sections in fixed order, each chat in one section, recap quote, unsaved old folder, tickets from labels, amber only on Needs you, a new row joins at the end while the pointer is on the page, layout clean at 1440 / 3840 / 720 |
 | `live:recap` | IDX-705 recap card on reopen (quotes, files, ticket, merged PR), Labs cost hint making Fresh with hand-off primary and the hand-off draft, New chat suggestions while typing (ticket then words) and the chip sending there, Labs auto-park preview, confirm, park, activity brings back, Undo; a waiting or pinned chat is never parked |
 | `live:time` | IDX-732 time ledger: your time (focused chat, fresh input, credited to the chat and its ticket), idle over 3 min ends it at the last input, the REAL lock-screen / unlock-screen / suspend / resume listeners open their gaps and sleep ends the agent span, a held approval recorded as a wait from request to answer, the view from the sidebar footer (tiles, lanes, gaps by cause, Week) with the layout audit at 1440x900 and 3840x2160 and pictures, Export CSV ids and times only |
 | `live:keepawake` | IDX-699 keep the Mac awake while work runs: reads the REAL `powerSaveBlocker` (id and `isStarted`) through `__idxKeepAwake`; idle holds nothing, a working chat holds one blocker and the top bar says why, two chats share it, release within the grace after the last stops, Never / Always / adapter-only incl. a pretend battery, the quit path, a SIGKILLed host (exact pid). Never sleeps the Mac or touches `pmset` |
@@ -546,6 +547,19 @@ Status on 31 Oct 2026: two rows, both from IDX-705 and both shipping Off: `chats
 | Labs ▸ Reopen cost hint (`chats.reopen-cost`, Off) | On the recap only: "≈N tokens re-read to continue, cache cold" when idle > 1 h; Fresh with hand-off becomes primary at ≥ 200k tokens. A CLI with no usage row says "Size not reported by <CLI>". |
 
 Tests: `apps/host/test/chat-recap.test.ts`, `chat/recap.test.tsx`, `newchat/ChatSuggestions.test.tsx`, `sidebar/autoPark.test.ts`, `settings/LabsSettings.test.tsx` (preview + confirm). Live: `pnpm build && scripts/live/live-lock.sh recap pnpm live:recap [outDir]` (hidden scratch app, seeded old chats: recap on reopen, cost hint, hand-off draft, suggestions while typing and the chip send, auto-park preview, confirm, park, activity brings back, Undo, needs-you and pinned never parked). Not covered: a PR merged outside the chat (IDX reads no GitHub state), and the branch tier only matches a branch written in the chat (sessions store no git branch).
+
+## Home (IDX-727)
+
+Home is where a main window lands with nothing in front (`view: 'home'`, `store/hydrate.ts`), and is in the sidebar (between New chat and Projects) and ⌘K. Projects keeps ⌘0. Read-only, so no Labs switch (IDX-737 simplicity review: a display needs no flag; the Focus switch was cut).
+
+| Part | Where |
+|---|---|
+| Lists (pure) | `apps/renderer/src/home/homeSections.ts`: one chat in at most one of Needs you (`needsYouList`) > Working > Ready for review (unread `done` item, or a `labels.pr` within `HOME_PAGE.prSeenMs`) > Pick up where you left (last `pickUpMax` touched; parked and snoozed left out). Unsaved work = project cards Quiet/Dormant with `unsaved`. My tickets = chats grouped by `labels.ticket` (no Jira call), loudest state of its chats |
+| Page | `home/HomePage.tsx`: fixed section order, 1 / 2 / 3 columns by page width (`HOME_PAGE.columns`); rows held in place while the pointer or focus is on the page (`useSidebarHold` + `useStableOrder`); amber only through `lookOf` on Needs you |
+| Recap line | `home/recapLine.ts`: `session.recap` once per chat per last event, quoted last (else first) ask |
+| Words | `HOME_PAGE` in `packages/protocol/src/config-home.ts`; state words are `ATTENTION_STATE` (no new vocabulary) |
+
+Tests: `home/HomePage.test.tsx`. Live: `pnpm build && scripts/live/live-lock.sh home pnpm live:home [outDir]` (lands on Home, sections and rows, recap quote, amber only on Needs you, held order under the pointer, a row opens its chat, layout audit at 1440 / 3840 / 720 with pictures). Harness launch waits accept `[data-home-page]` beside `[data-projects-page]`.
 
 ## Rollback kit: Install previous version (IDX-708)
 

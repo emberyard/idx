@@ -12,6 +12,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { createIdxStore } from '../store/store';
 import { NEW_CHAT_TITLE } from './HomeHero';
 import { PROJECTS_PAGE } from '#config';
+import { HOME_PAGE } from '@idx/protocol/config-home';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('../app/App');
@@ -54,9 +55,11 @@ describe('restore (IDX-25)', () => {
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(store.getState().activeProjectId).toBe('p2');
   });
-  it('App: nothing to restore → the projects home, the project-first sidebar and an empty strip', async () => {
+  it('App: nothing to restore → Home (ticket 727), then Projects one click away, the project-first sidebar and an empty strip', async () => {
     mockMatchMedia(() => true);
     render(<App client={host([])} store={createIdxStore('w1')} />);
+    expect(await screen.findByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Projects/ }));
     expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-projects');
