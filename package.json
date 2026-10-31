@@ -74,6 +74,7 @@
     "live:reports": "node --no-warnings scripts/live/browser-reports-check.mjs",
     "live:browsertabs": "node --no-warnings scripts/live/browser-tabs-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
+    "live:history": "node --no-warnings scripts/live/history-check.mjs",
     "live:newbyfocus": "node --no-warnings scripts/live/new-by-focus-check.mjs",
     "live:runshell": "node --no-warnings scripts/live/run-shell-check.mjs",
     "live:switchcarry": "node --no-warnings scripts/live/switch-carry-check.mjs",

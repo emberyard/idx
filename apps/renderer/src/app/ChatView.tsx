@@ -41,6 +41,7 @@ import { TerminalDraftStart, useIsTerminalDraft } from './TerminalDraftStart';
 import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
+import { useSwipeHistory } from '../chat/useHistoryNav';
 import { useDockFlip } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
@@ -58,6 +59,8 @@ export function ChatView() {
   const actions = useActions();
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
+  // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
+  useSwipeHistory(chatRoot);
   // ticket 218: lines scrolled up under the header fade out over its strip instead of being cut by a hard edge, so the header
   // and the transcript never read as one block of text. Only the top edge fades (the bottom is the composer's).
   const topFade = useEdgeFadeY(scroller);

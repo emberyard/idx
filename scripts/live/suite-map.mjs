@@ -68,7 +68,7 @@ export const ROWS = [
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
   { id: 'renderer-core', suites: 'full', globs: ['apps/renderer/index.html', 'apps/renderer/vite.config.ts', 'apps/renderer/src/main.tsx', 'apps/renderer/src/host/**'] },
-  { id: 'r-store', suites: ['switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'details', 'fileopen'],
+  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'details', 'fileopen'],
     note: 'renderer state and actions: the chat, project and CLI flows', globs: ['apps/renderer/src/store/**'] },
   { id: 'r-lib', suites: ['transcript', 'links', 'fileopen', 'sidebar', 'shortcuts', 'consistency', 'menus', 'folderdrop', 'attach'], note: 'renderer helpers: formatting, urls, drop, editor', globs: ['apps/renderer/src/lib/**'] },
 
@@ -114,6 +114,7 @@ export const ROWS = [
   { id: 'salvage-pty', suites: TERMINAL, globs: ['packages/salvage/**'] },
 
   // ---- renderer areas ----
+  { id: 'r-chat-history', suites: ['history', 'switch', 'shortcuts'], note: 'IDX-697 Back / Forward between chats: keys, header buttons, swipe', globs: ['apps/renderer/src/chat/HistoryButtons.tsx', 'apps/renderer/src/chat/useHistoryNav.ts', 'apps/renderer/src/lib/swipeTracker.ts', 'scripts/live/history-check.mjs'] },
   { id: 'r-chat', suites: CHAT_VIEW, globs: ['apps/renderer/src/chat/**', 'apps/renderer/src/claude/**'] },
   { id: 'r-composer', suites: COMPOSER, globs: ['apps/renderer/src/composer/**'] },
   { id: 'r-app', suites: [...CHAT_VIEW, 'draft', 'sendnow', 'stopchat', 'stopped', 'switch', 'openprojects'], globs: ['apps/renderer/src/app/**'] },

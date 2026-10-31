@@ -24,6 +24,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.56', date: '2026-10-31',
+    headlines: ['Go back to the chat you were just in: Back and Forward buttons in the chat header, ⌘[ and ⌘], or a two-finger swipe.'],
+    new: [
+      'Back and Forward between chats and projects, per window. Small arrows at the left of the chat header (dimmed when there is nowhere to go), ⌘[ and ⌘], or a two-finger sideways swipe on the chat. Your sidebar order never changes, your typing is not interrupted, and the Browser panel keeps its own Back and Forward when it has focus. The trail is kept when the window reopens.',
+    ],
+  },
+  {
     version: '0.1.55', date: '2026-10-28',
     headlines: ['Agents no longer narrate the time and cost of the last reply, and are told never to claim a number, result or "done" they did not see.'],
     improved: [

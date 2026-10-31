@@ -2426,6 +2426,23 @@ export const SIDEBAR_LAYOUT = {
   },
 } as const;
 
+/**
+ * IDX-697: Back / Forward between chats. Per window, the places you opened (a chat, or a project's blank composer) in order; Back and
+ * Forward walk it without adding to it. Never reorders the sidebar. Kept with the window layout so a relaunch has it.
+ */
+export const CHAT_HISTORY = {
+  /** The most places a window remembers; the oldest drop first. */
+  max: 50,
+  /** Two-finger horizontal swipe on the chat area: total sideways distance (px) that counts as a swipe, and how much up/down it may drift. */
+  swipe: { minDeltaX: 140, maxDriftRatio: 0.6, settleMs: 450 },
+  copy: {
+    back: 'Back to the previous chat',
+    forward: 'Forward to the next chat',
+    nothingBack: 'No earlier chat',
+    nothingForward: 'No later chat',
+  },
+} as const;
+
 export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
@@ -4698,6 +4715,9 @@ export const SHORTCUTS = [
   { id: 'project.recent', keys: ['ctrl+tab'], label: 'Next recent project', scope: 'app' },
   { id: 'project.recentBack', keys: ['ctrl+shift+tab'], label: 'Previous recent project', scope: 'app' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
+  // IDX-697: Back / Forward through the chats and projects this window opened (⌘[ / ⌘], the browser and Finder habit). In the Browser panel the same keys stay the page's Back / Forward.
+  { id: 'history.back', keys: ['mod+['], label: CHAT_HISTORY.copy.back, scope: 'app' },
+  { id: 'history.forward', keys: ['mod+]'], label: CHAT_HISTORY.copy.forward, scope: 'app' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
@@ -4830,7 +4850,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
