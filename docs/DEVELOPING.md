@@ -606,6 +606,10 @@ and edits the text first.
 - Not covered by a live suite yet (renderer, desktop and protocol unit tests only); a `live:browsererrors` scenario that clicks it with a
   fixture page is the follow-up.
 
+## Layered defaults (ticket 509)
+
+Instruction-like text IDX ships (working rules, the hand-off template, the rules header) resolves **project > user > remote > built-in**, per item (`packages/protocol/src/layered-defaults.ts`, table `LAYERED_DEFAULTS` in `config-layered-defaults.ts`; items read the same constants the features read, never a copy). `remote` is a reserved slot (`RemoteLayerSource`) for signed bundles later; nothing fills it. The host `LayeredDefaultsService` (`apps/host/src/rules/`) keeps the user and project layers in IDX's own settings (`layeredDefaults`, `layeredDefaultsByProject`, never in a project folder); working-rule texts stay in `workingRules` / `workingRulesByProject` so the Working rules page and the new card agree. Behind Labs `defaults.layered` (ships Off): Off means templates and instructions read their built-in text and cannot be changed; rule text overrides keep working as before. RPC `defaults.get|set|texts`; the card is `settings/LayeredDefaults.tsx` under Settings > Working rules (source layer, Edit, Reset to default, diff against the default). A new item = one row in `LAYERED_DEFAULTS.items` plus the consumer reading its text (`defaults.texts`); never UI copy. Check: `live:rules` section 3b (RPC only).
+
 ## How to add a Labs feature (IDX-708)
 
 Policy (IDX-706 roadmap §2): a feature that writes outside the IDX database (folders, CLAUDE.md, git, CLI configs, Jira), changes a chat's folder, starts processes or children, acts on its own (auto-park, snapshots, scanners) or talks to a new host ships behind ONE Settings ▸ Labs switch: Off / Limited / On. It ships Off or Limited, and moves to On in a later release.
