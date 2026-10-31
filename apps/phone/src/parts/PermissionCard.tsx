@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
@@ -106,7 +107,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     <section className={`card${p.risk?.level === 'serious' ? ' card-serious' : ''}`} data-testid="permission">
       <h3>{title}</h3>
       {detail ? <pre className="detail"><code>{detail}</code></pre> : null}
-      {p.risk ? <p className="muted">{p.risk.reason}</p> : null}
+      {p.held ? <p className="muted" data-testid="held">{BYPASS_HELD.copy.heldLine(p.held.reason)}</p> : p.risk ? <p className="muted">{p.risk.reason}</p> : null}
       {error ? <p className="error-text" role="alert">{error}</p> : null}
       <div className="actions">
         <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{A.allow}</button>

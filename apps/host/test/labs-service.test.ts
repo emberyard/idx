@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, ROLLBACK, type LabFeature } from '@idx/protocol/config';
+import { LABS, ROLLBACK, SIMPLER_LAB_ID, type LabFeature } from '@idx/protocol/config';
 import { labAllows, labCap } from '@idx/protocol/labs';
 import type { LabsSnapshot } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
@@ -34,7 +34,8 @@ describe('LABS registry (IDX-708)', () => {
       ids.add(f.id);
       expect(f.writes.trim()).not.toBe('');
       expect(f.since).toMatch(/^\d+\.\d+\.\d+$/);
-      if (!f.retired) expect(['off', 'limited']).toContain(f.ships);
+      // IDX-737: the one exception is Simpler IDX, a layout wave that ships On with its way back (Off brings every old control back).
+      if (!f.retired && f.id !== SIMPLER_LAB_ID) expect(['off', 'limited']).toContain(f.ships);
       expect(f.id.startsWith('test.')).toBe(false);
     }
   });

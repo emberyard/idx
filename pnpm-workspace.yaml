@@ -3,10 +3,12 @@ packages:
   - packages/*
   - packages/salvage/*
 allowBuilds:
+  '@parcel/watcher': false
   better-sqlite3: true
   electron-winstaller: false
   esbuild: true
   node-pty: true
+  unrs-resolver: false
 peerDependencyRules:
   allowedVersions:
     electron-vite>vite: '8'

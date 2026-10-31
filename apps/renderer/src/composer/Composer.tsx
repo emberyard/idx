@@ -42,6 +42,7 @@ import { searchPrompts } from './historySearch';
 import { EffortPicker } from './ChatOptionsPickers';
 import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
+import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { usePrefs } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
@@ -60,6 +61,7 @@ import { EditingNote, StashNote } from './DraftNotes';
 import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
+import { useSimpler } from '../store/labs';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -97,7 +99,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const focused = useChatFocused();
   const inColumn = useChatScope() !== null;
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
-  const headerShown = usePrefs((p) => p.sessionHeader);
+  const simplerHeader = useSimpler();
+  const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
   const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
@@ -826,7 +829,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
-          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
           <PlanUsageChip profileId={accountId} model={chatModel} sessionId={sessionId ?? null} compact={compact} />
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>

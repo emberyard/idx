@@ -21,11 +21,12 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects';
-export type ProjectsTab = 'projects' | 'noProject';
+/** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects' | 'home';
+export type ProjectsTab = 'projects' | 'noProject' | 'found';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
-export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
+export type SettingsSection = 'general' | 'chats' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
@@ -158,6 +159,8 @@ export interface IdxState {
    * (the chat's id); it is placed before anything already typed. Consumed once.
    */
   composerPut: { key: string; text: string; nonce: number } | null;
+  /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
+  forkPending: { projectId: string; parentId: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
   seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
@@ -272,6 +275,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     claudeNotice: null,
     composerInsert: null,
     composerPut: null,
+    forkPending: null,
     seenMidTurn: {},
     phone: {},
     live: {},

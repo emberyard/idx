@@ -11,7 +11,7 @@ interface SecretRow extends Sealed { id: string; hint: string }
 
 /** What a provider hands over once decoded: the unwrapped key (`fresh` = just generated), or why there is none. */
 export type SecretsProvision =
-  | { key: Buffer; state: 'keychain' | 'insecure'; fresh?: boolean | undefined }
+  | { key: Buffer; state: 'keychain' | 'insecure' | 'secret-service' | 'keyfile'; fresh?: boolean | undefined; message?: string | undefined }
   | { unavailable: string };
 
 export interface SecretStoreOptions {
@@ -21,6 +21,8 @@ export interface SecretStoreOptions {
   insecureKey?: Buffer | undefined;
   /** Whether any profile still holds a pre-IDX-34 plaintext value (so the key is needed to migrate it). */
   hasPlaintext?: (() => boolean) | undefined;
+  /** IDX-701 headless host: provides its own key (Secret Service or key file) at start and again after a reset. */
+  selfProvide?: (() => Promise<SecretsProvision>) | undefined;
 }
 
 const seal = (key: Buffer, plaintext: string, aad: string): Sealed => {
@@ -61,6 +63,8 @@ interface Waiter { resolve(): void; reject(err: Error): void }
 export class SecretStore {
   #key: Buffer | null = null;
   #unavailable: string | null = null;
+  /** How the current key is protected, as the provider said (IDX-701 adds `secret-service` / `keyfile`). */
+  #held: { state: 'keychain' | 'insecure' | 'secret-service' | 'keyfile'; message?: string | undefined } | null = null;
   readonly #waiters = new Set<Waiter>();
   readonly #unlockHooks: Array<() => void> = [];
   readonly #providerToken: Buffer | null;
@@ -74,10 +78,28 @@ export class SecretStore {
     if (this.opts.insecureKey) this.provide({ key: this.opts.insecureKey, state: 'insecure' });
   }
 
+  /**
+   * IDX-701: a headless host unlocks itself through `selfProvide`. A key that cannot open the sealed keys (a lost key
+   * file) leaves the store `unavailable` with the reason; it never replaces them.
+   */
+  async unlockSelf(): Promise<SecretsStatus> {
+    if (!this.opts.selfProvide) return this.status();
+    let p: SecretsProvision;
+    try { p = await this.opts.selfProvide(); } catch (err) { p = { unavailable: (err as Error).message }; }
+    try { return this.provide(p); } catch (err) {
+      this.#fail((err as Error).message);
+      return this.status();
+    }
+  }
+
   status(): SecretsStatus {
     const sealed = this.#checkRow() !== undefined;
     const base = { sealed, keyRequested: this.#key === null && this.#unavailable === null && this.#keyNeeded() };
-    if (this.#key !== null) return this.opts.insecureKey ? { state: 'insecure', message: SECRETS.copy.insecure, ...base } : { state: 'keychain', ...base };
+    if (this.#key !== null) {
+      if (this.opts.insecureKey) return { state: 'insecure', message: SECRETS.copy.insecure, ...base };
+      const held = this.#held ?? { state: 'keychain' as const };
+      return { state: held.state, ...(held.message ? { message: held.message } : {}), ...base };
+    }
     if (this.#unavailable !== null) return { state: 'unavailable', message: this.#unavailable, ...base };
     return { state: 'locked', message: SECRETS.copy.locked, ...base };
   }
@@ -122,6 +144,7 @@ export class SecretStore {
         .run(SECRETS.checkKey, packCheck(seal(p.key, SECRETS.checkPlaintext, SECRETS.checkKey)));
     }
     this.#key = Buffer.from(p.key);
+    this.#held = { state: p.state, message: p.message };
     this.#unavailable = null;
     for (const hook of this.#unlockHooks) {
       try { hook(); } catch (err) { this.deps.log('secrets unlock hook failed', err); }
@@ -151,8 +174,10 @@ export class SecretStore {
     })();
     this.deps.db.pragma('wal_checkpoint(TRUNCATE)');
     this.#key = null;
+    this.#held = null;
     this.#unavailable = null;
     if (this.opts.insecureKey) { this.unlockInsecure(); return this.status(); }
+    if (this.opts.selfProvide) void this.unlockSelf(); // IDX-701: the same key store, with a new check row
     this.#broadcast();
     return this.status();
   }

@@ -1,0 +1,58 @@
+/**
+ * IDX-727 (IDX-706 plan 4.3, reshaped by the IDX-737 simplicity review): Home, the page a main window lands on when nothing is in front.
+ * Rules only, from data the window already holds (attention, chat labels, recap, project cards, snoozes); no model, no network, no Jira call.
+ * A read-only display, so no Labs switch (roadmap rule). No new state words: rows use the attention states (`ATTENTION_STATE`).
+ * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
+ */
+
+const DAY = 86_400_000;
+
+export const HOME_PAGE = {
+  /** Sections, top to bottom on a narrow page. Never reordered. */
+  sections: ['needsYou', 'review', 'working', 'pickUp', 'unsaved', 'tickets'] as const,
+  /** Page width (CSS px) from which the sections sit in 2 or 3 columns, and which sections each column holds (top to bottom). */
+  columns: [
+    { minPx: 2400, layout: [['needsYou', 'review'], ['working', 'pickUp'], ['unsaved', 'tickets']] },
+    { minPx: 1100, layout: [['needsYou', 'review', 'working'], ['pickUp', 'unsaved', 'tickets']] },
+  ] as const,
+  /** Pick up where you left: this many chats you touched last (not already listed above). */
+  pickUpMax: 5,
+  /** Ready for review: a chat that names a pull request counts for this long after its last activity. */
+  prSeenMs: 7 * DAY,
+  /** Ready for review / Unsaved work / My tickets: at most this many rows each; the rest are counted in a quiet line. */
+  rowsMax: 12,
+  /** My tickets: chats that name a ticket, active in this window of time. */
+  ticketWindowMs: 30 * DAY,
+  copy: {
+    title: 'Home',
+    navLabel: 'Home',
+    paletteCommand: 'Home',
+    sections: {
+      needsYou: 'Needs you',
+      review: 'Ready for review',
+      working: 'Working',
+      pickUp: 'Pick up where you left',
+      unsaved: 'Unsaved work in old folders',
+      tickets: 'My tickets',
+    },
+    empty: {
+      needsYou: 'Nothing waits on you.',
+      review: 'No unread replies or pull requests to look at.',
+      working: 'No chat is working.',
+      pickUp: 'No earlier chats.',
+      unsaved: 'No old folder holds unsaved work.',
+      tickets: 'No chat names a ticket yet.',
+    },
+    /** Where a row's fact came from, when it is not an attention state word. */
+    prSeen: (n: number) => `PR #${n}`,
+    asked: 'You asked',
+    recapLoading: 'Reading…',
+    noRecap: 'No words yet',
+    more: (n: number) => `${n} more`,
+    ticketChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
+    ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
+    noProject: 'No project',
+  },
+} as const;
+
+export type HomeSectionId = (typeof HOME_PAGE.sections)[number];

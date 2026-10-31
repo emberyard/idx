@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
@@ -16,7 +16,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo };
-export type { BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -38,12 +38,15 @@ export type UpdateStatus =
   | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
   | { state: 'error'; message: string; version?: string; failedAt?: number };
 
-export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout }
+/** ticket 731: `seq` / `rev` come from main on a pushed state; `rev` / `seenSeq` go to main on a change (see store/adoptEcho.ts). */
+export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout; seq?: number | undefined; rev?: number | undefined; seenSeq?: number | undefined }
 
 const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
   projectIds: [...w.projectIds],
   activeProjectId: w.activeProjectId,
   layout: layoutFromWire((w.layout ?? {}) as PanelLayout),
+  ...(w.seq !== undefined ? { seq: w.seq } : {}),
+  ...(w.rev !== undefined ? { rev: w.rev } : {}),
 });
 
 export interface IdxPreload {
@@ -178,6 +181,8 @@ export interface IdxPreload {
     forwardTab(tabId: string): void;
     reloadTab(tabId: string): void;
     devServers(projectId: string): Promise<DevServer[]>;
+    /** ticket 735: Stop on a listed dev server (asked first by the UI); main stops that exact process tree by pid. */
+    stopDevServer(projectId: string, pid: number): Promise<StopDevServerResult>;
     /** ticket 638: the start page's "Clear recent". */
     clearRecent(projectId: string): void;
     onDevServers(projectId: string, cb: (servers: DevServer[]) => void): () => void;
@@ -311,7 +316,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     prepareAttachments: (paths) => b.shell.prepareAttachments([...paths]),
     pathForFile: (file) => b.shell.pathForFile(file),
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
-    persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout) }),
+    persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout), ...(w.rev !== undefined ? { rev: w.rev } : {}), ...(w.seenSeq !== undefined ? { seenSeq: w.seenSeq } : {}) }),
     onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),
     onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
@@ -352,6 +357,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       forwardTab: (tabId) => quiet(b.browser.forward(tabId)),
       reloadTab: (tabId) => quiet(b.browser.reload(tabId)),
       devServers: (projectId) => b.browser.devServers(projectId).catch(() => []),
+      stopDevServer: (projectId, pid) => b.browser.stopDevServer(projectId, pid).catch(() => ({ ok: false as const, reason: 'not-listed' as const })),
       clearRecent: (projectId) => quiet(b.browser.clearRecent(projectId)),
       onDevServers: (projectId, cb) => b.browser.onDevServers((e) => { if (e.projectId === projectId) cb(e.servers); }),
       reports: (projectId) => b.browser.reports(projectId).catch(() => []),

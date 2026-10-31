@@ -13,6 +13,12 @@ import { ChatListSettings } from '../settings/ChatListSettings';
 import { Sidebar } from './Sidebar';
 import { visibleChatIds } from './chatOrder';
 import { resetKept } from './listKeep';
+import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
+import { setSimplerForTest } from '../store/labs';
+
+// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
+beforeEachLayout(() => setSimplerForTest(false));
+afterEachLayout(() => setSimplerForTest(null));
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };

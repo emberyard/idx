@@ -1,5 +1,6 @@
 import { END_OF_TURN } from '#config';
 import { Fold } from '../ui/Fold';
+import { useSimpler } from '../store/labs';
 import type { ProblemStep, TurnSummary } from './turnSummary';
 
 const C = END_OF_TURN.copy;
@@ -28,6 +29,31 @@ function Problems({ name, heading, steps }: { name: 'fixed' | 'failed'; heading:
       {steps.length > shown.length ? <p className="text-2xs text-muted-foreground">{C.problemsMore(steps.length - shown.length)}</p> : null}
     </Section>
   );
+}
+
+/** ticket 737 (Simpler layout): the summary's parts without its own card, for the chat recap (one card for "where this chat stands"). */
+export function TurnSummaryParts({ summary }: { summary: TurnSummary }) {
+  const { fixed, failed, running } = summary;
+  return (
+    <div data-turn-summary data-in-recap className="flex flex-col gap-2">
+      {failed.length > 0 ? <Problems name="failed" heading={C.failed(failed.length)} steps={failed} /> : null}
+      {fixed.length > 0 ? <Problems name="fixed" heading={C.fixed(fixed.length)} steps={fixed} /> : null}
+      {running.length > 0 ? (
+        <Section name="running" heading={C.running(running.length)}>
+          <ul className="text-2xs">
+            {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 truncate py-0.5" title={j.title}>{j.title}</li>)}
+          </ul>
+          {running.length > END_OF_TURN.maxProblems ? <p className="text-2xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
+        </Section>
+      ) : null}
+    </div>
+  );
+}
+
+/** A summary row of the transcript: its own card, or (Simpler layout) nothing: the recap at the end shows the latest one. */
+export function SummaryRow({ id, summary }: { id: string; summary: TurnSummary }) {
+  const simpler = useSimpler();
+  return simpler ? null : <TurnSummaryCard id={id} summary={summary} />;
 }
 
 /**

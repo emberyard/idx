@@ -78,6 +78,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # IDX-701 B1: the built host runs headless on Linux (no Electron): a fake CLI turn, a sealed key, a restart, state kept.
+      - name: Headless host smoke (Linux)
+        timeout-minutes: 5
+        run: node scripts/headless/smoke.mjs
+
   # Renderer tests (jsdom, 149 files) are the long pole, so they run as parallel shards.
   renderer-test:
     runs-on: ubuntu-latest

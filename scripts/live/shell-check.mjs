@@ -56,7 +56,7 @@ try {
     const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
     M = await rendererFor(PORTS, first.id);
-    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
     return first;
   };
   const first = await open();

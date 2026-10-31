@@ -3,7 +3,8 @@ import { useProjectCardsSync } from '../projects/cards';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
-import { Archive, ChevronDown, Clock, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { Archive, ChevronDown, Clock, House, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { HOME_PAGE } from '@idx/protocol/config-home';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -28,6 +29,9 @@ import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
+import { useSimpler } from '../store/labs';
+import { usePutAwayMigration } from '../store/putAway';
+import { useSimplerSeen } from '../store/simpler';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
@@ -46,12 +50,13 @@ function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNo
 }
 
 /**
- * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat and Projects (ticket 456; Home is gone), NEEDS YOU
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, Home (ticket 727) and Projects (ticket 456), NEEDS YOU
  * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
  * ticket 564: above the projects), OPEN PROJECTS (one closed line each, a fold), then Archived, Settings and Shortcuts.
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
+import { UsageStrip } from '../usage/UsageStrip';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -63,10 +68,13 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
+  const onHome = useIdx((s) => s.view === 'home'); // ticket 727
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
-  const showFilter = useItemShown('turnFilter');
+  // ticket 737 (Simpler layout): no Your turn filter and no Watch list (Stuck and Failing are Needs you reasons); their stored switches are kept.
+  const simpler = useSimpler();
+  const showFilter = useItemShown('turnFilter') && !simpler;
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
-  const showWatch = useItemShown('watch');
+  const showWatch = useItemShown('watch') && !simpler;
   const showChats = useItemShown('chats');
   const showOpen = useItemShown('openProjects');
   const showArchive = useItemShown('archived');
@@ -82,6 +90,9 @@ export function Sidebar() {
   useOpenOnlyMigration(!focused);
   // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
   useAutoUnpark();
+  // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
+  usePutAwayMigration();
+  useSimplerSeen();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
@@ -91,6 +102,8 @@ export function Sidebar() {
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat} onClick={() => void actions.newChat()} />
+            {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
+            <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" count={projectCount} keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
@@ -116,16 +129,20 @@ export function Sidebar() {
           </div>
         </div>
         <WindowsTip />
+        {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
+        <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
           </Tooltip>
-          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer (rarely used, out of the way of the daily controls). */}
-          <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
-            <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
-          </Tooltip>
+          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
+          {simpler ? null : (
+            <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
+              <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
+            </Tooltip>
+          )}
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
           <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
             <Button size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>

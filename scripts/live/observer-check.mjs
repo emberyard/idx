@@ -17,6 +17,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
+// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
+// The Simpler layout has its own check (simpler-check.mjs).
+async function oldLayout(dir) {
+  const h = await hostRpc(dir);
+  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
+  await sleep(500);
+}
+
+
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-observer-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-observer-scratch-')));
@@ -38,10 +47,11 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await oldLayout(DIR);
   await openProject(M, project.id);
   const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
@@ -54,7 +64,7 @@ try {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); localStorage.setItem('idx.prefs', JSON.stringify({ ...p, ...${JSON.stringify(patch)} })); location.reload(); })()`);
     await sleep(2500);
     M = await rendererFor(PORTS, first.id);
-    await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+    await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
     await openProject(M, project.id);
   };
   const showRows = async () => { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); };

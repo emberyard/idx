@@ -1,7 +1,8 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, TIME_LEDGER, USAGE_LEDGER } from '#config';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, REAL_SMOKE, SIMPLER, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
+import { useSimpler } from '../store/labs';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -14,9 +15,10 @@ import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, SkeletonList, Switch, toast, useFold, useFoldGroup } from '../ui';
-import { Card, Row } from './parts';
+import { Card, Row, Section } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
+import { HistoryCards } from './DiagnosticsHistory';
 import { autoLabel, limitWhy, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
@@ -30,8 +32,21 @@ const settle = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
  * ticket 67 Settings ▸ Diagnostics: versions, host health, budgets vs measured timings, disk use, "Your week" (aggregate
  * counts only) and the recent error records. Everything here is local; nothing is sent anywhere.
  */
+/** ticket 737 (Simpler layout): the one door to "Where did my time go" in Settings (⌘K is the other); the sidebar clock and Settings ▸ Time are gone. */
+function TimeCard() {
+  const actions = useActions();
+  return (
+    <Card>
+      <Row label={SIMPLER.copy.timeCardTitle} description={SIMPLER.copy.timeCardBody}>
+        <Button size="sm" variant="outline" data-testid="time-open" onClick={() => actions.openSettings('time')}>{SIMPLER.copy.timeCardOpen}</Button>
+      </Row>
+    </Card>
+  );
+}
+
 export function Diagnostics() {
   const client = useClient();
+  const simpler = useSimpler();
   const data = useAsync(async () => {
     const [main, host, claude, gemini, week, shellEnv] = await Promise.all([
       preload().obs.diagnostics(),
@@ -56,6 +71,7 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>
         {d ? (
           <>
+            {simpler ? <TimeCard /> : null}
             <Section title="Your week"><YourWeek week={d.week} errorsThisWeek={d.main.errorsThisWeek} /></Section>
             <Section title="Versions">
               <Card>
@@ -85,10 +101,12 @@ export function Diagnostics() {
             </Section>
             <Section title="Running now"><RunningNow /></Section>
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
+            <Section title={REAL_SMOKE.copy.section}><RealCliCheck /></Section>
             <Section title="Account usage"><AccountUsage /></Section>
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
             <Section title={USAGE_LEDGER.strings.title}><UsageLedgerCard /></Section>
             <Section title={TIME_LEDGER.copy.title}><TimeLedgerCard /></Section>
+            <HistoryCards />
             <Section title="Disk">
               <Card>
                 <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
@@ -193,6 +211,38 @@ function UsageLedgerCard() {
   );
 }
 
+/** Ticket 709: the daily real-CLI check: the switch (Off by default) and the last run, one row per CLI. */
+function RealCliCheck() {
+  const client = useClient();
+  const C = REAL_SMOKE.copy;
+  const status = useAsync(() => client.call('smoke.last', {}), [client]);
+  const st = status.data;
+  const last = st?.runs[0];
+  const label: Record<string, string> = { pass: C.pass, fail: C.fail, 'signed-out': C.signedOut, timeout: C.timeout, missing: C.missing };
+  return (
+    <Card>
+      <Row label={C.switchLabel} description={st ? (st.enabled ? C.switchOn : C.switchOff) : undefined} compact>
+        <Switch aria-label={C.switchLabel} checked={st?.enabled ?? false} disabled={status.status !== 'ready'}
+          onChange={(e) => { void client.call('settings.set', { dailyRealCliCheck: e.target.checked }).then(status.retry, (err: unknown) => { toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }); }); }} />
+      </Row>
+      {last ? (
+        <>
+          <Row label={C.lastRun(new Date(last.at).toLocaleString())} description={C.handCommand} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>
+          {last.results.map((r) => (
+            <Row key={r.cli} label={r.cli} description={r.detail} compact>
+              <span className="flex items-center gap-2" data-testid={`smoke-${r.cli}`}>
+                <Value>{[r.version, r.status === 'missing' ? null : `${(r.ms / UNITS.secondMs).toFixed(1)} s`].filter(Boolean).join(' · ')}</Value>
+                {r.harness === 'newer' ? <Badge>{C.checkHarness}</Badge> : null}
+                <Badge>{label[r.status] ?? r.status}</Badge>
+              </span>
+            </Row>
+          ))}
+        </>
+      ) : <Row label={C.none} description={C.handCommand} compact><span /></Row>}
+    </Card>
+  );
+}
+
 /**
  * ticket 732: the time ledger's size, Export (JSON, CSV) and Reset, next to the usage ledger whose switch it shares. Reset asks once,
  * inline (no native dialog). The view itself is Settings ▸ Time.
@@ -229,9 +279,6 @@ export function TimeLedgerCard() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="flex flex-col gap-2"><h2 className="section-title">{title}</h2>{children}</section>;
-}
 const Value = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{children}</span>;
 
 /** Budgets (PERF.budgets) next to the latest and average measured values. */

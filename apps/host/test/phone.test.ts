@@ -203,6 +203,14 @@ describe('phone gateway revoke race (review 4)', () => {
       store.remove(device.id); // removed without the gateway being told (the race)
       const code = await new Promise<number>((ok) => { ws.once('close', (c) => ok(c)); ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} })); });
       expect(code).toBe(PHONE_REMOTE.wsCloseRevoked);
+      // IDX-674: the same for the native app's bearer socket.
+      const second = store.add('Native', 1)!;
+      const nws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { authorization: `Bearer ${second.token}` } });
+      nws.on('error', () => undefined);
+      await new Promise((r) => nws.once('open', r));
+      store.remove(second.device.id);
+      const ncode = await new Promise<number>((ok) => { nws.once('close', (c) => ok(c)); nws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} })); });
+      expect(ncode).toBe(PHONE_REMOTE.wsCloseRevoked);
     } finally {
       await gw.close();
       upstream.close();
@@ -533,5 +541,82 @@ describe('phone gateway end to end', () => {
     const cookie = await pair(port);
     expect((await http(port, 'GET', '/assets/missing.js', { cookie })).status).toBe(PHONE_REMOTE.http.notFound);
     expect((await http(port, 'GET', '/some/route', { cookie })).body).toContain('phone app');
+  });
+
+  // ---------- IDX-674 P1: the native app (bearer device token, no browser Origin) ----------
+
+  async function pairNative(port: number, headers: Record<string, string> = {}): Promise<Reply> {
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    return http(port, 'POST', '/api/pair', { 'content-type': 'application/json', ...headers }, JSON.stringify({ code: p.code, name: 'Native phone', client: PHONE_REMOTE.native.pairClient }));
+  }
+  function nativeSocket(port: number, token: string | null, extra: Record<string, string> = {}, path = '/ws'): WebSocket {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra } });
+    phones.push(ws);
+    ws.on('error', () => undefined);
+    return ws;
+  }
+  const opened = (ws: WebSocket): Promise<number> => new Promise((ok) => { ws.on('unexpected-response', (_q, res) => ok(res.statusCode ?? 0)); ws.on('open', () => ok(101)); });
+
+  it('IDX-674: the native app pairs without an Origin and gets its token in the body, never a cookie', async () => {
+    const port = await enable();
+    const r = await pairNative(port);
+    expect(r.status).toBe(200);
+    expect(r.headers['set-cookie']).toBeUndefined();
+    const body = JSON.parse(r.body) as { ok: boolean; token: string; deviceId: string };
+    expect(body.ok).toBe(true);
+    expect(body.token).toMatch(/^[0-9a-f]{64}$/);
+    const s = await desk!.call('phone.status', {});
+    expect(s.devices).toHaveLength(1);
+    expect(s.devices[0]).toMatchObject({ id: body.deviceId, name: 'Native phone' });
+    // Without the native flag, no Origin is still refused (a browser always sends one).
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    expect((await http(port, 'POST', '/api/pair', { 'content-type': 'application/json' }, JSON.stringify({ code: p.code, name: 'x' }))).status).toBe(403);
+  });
+
+  it('IDX-674: a page on another site cannot pair as the native app (its Origin is checked)', async () => {
+    const port = await enable();
+    const r = await pairNative(port, { origin: 'https://evil.example' });
+    expect(r.status).toBe(403);
+    expect(r.body).not.toMatch(/[0-9a-f]{64}/);
+    expect((await desk!.call('phone.status', {})).devices).toHaveLength(0);
+  });
+
+  it('IDX-674: a bearer socket works through the same allow-list; a wrong token is 401; Remove closes it', async () => {
+    const port = await enable();
+    const { token } = JSON.parse((await pairNative(port)).body) as { token: string };
+    const ws = nativeSocket(port, token);
+    const c = createRpcClient(ws);
+    await c.ready;
+    expect((await c.call('host.ping', {})).pong).toBe(true);
+    await expect(c.call('settings.get', {})).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    expect((await desk!.call('phone.status', {})).devices[0]?.connected).toBe(1);
+    // The same token over HTTP (Authorization header) is a paired device too.
+    expect((await http(port, 'GET', '/', { authorization: `Bearer ${token}` })).status).toBe(200);
+
+    const wrong = `${token.slice(0, -1)}${token.endsWith('0') ? '1' : '0'}`;
+    expect(await opened(nativeSocket(port, wrong))).toBe(401);
+    expect(await opened(nativeSocket(port, null))).toBe(403); // no Origin and no token: not the native app, not a page
+    expect(await opened(nativeSocket(port, 'not-hex'))).toBe(403);
+    // A bearer socket that names another site's Origin is refused.
+    expect(await opened(nativeSocket(port, token, { origin: 'https://evil.example' }))).toBe(403);
+    // Its own Origin (iOS may add one) is fine.
+    const own = nativeSocket(port, token, { origin: `http://127.0.0.1:${port}` });
+    expect(await opened(own)).toBe(101);
+    own.terminate();
+
+    const deviceId = (await desk!.call('phone.status', {})).devices[0]!.id;
+    const closed = new Promise<number>((ok) => ws.on('close', (code) => ok(code)));
+    await desk!.call('phone.revoke', { deviceId });
+    await closed;
+    expect(await opened(nativeSocket(port, token))).toBe(401);
+  });
+
+  it('IDX-674: a token in the URL is never accepted', async () => {
+    const port = await enable();
+    const { token } = JSON.parse((await pairNative(port)).body) as { token: string };
+    expect(await opened(nativeSocket(port, null, { origin: `http://127.0.0.1:${port}` }, `/ws?token=${token}`))).toBe(401);
+    expect(await opened(nativeSocket(port, null, { origin: `http://127.0.0.1:${port}` }, `/ws?access_token=${token}`))).toBe(401);
+    expect((await http(port, 'GET', `/?token=${token}`)).status).toBe(401);
+    expect((await http(port, 'GET', `/?access_token=${token}`)).status).toBe(401);
   });
 });

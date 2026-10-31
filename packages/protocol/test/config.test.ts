@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
   idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS, cursorPermissionModes, cursorUnavailableModes,
+  agyPermissionModes, AGY_UNAVAILABLE_MODES, AGY_MODE_COPY, CLI_SWITCH, unavailableModes, permissionModeDescription,
 } from '../src/config.js';
 import { AttentionKind } from '../src/schemas/entities.js';
 
@@ -100,5 +101,15 @@ describe('IDX-562 Cursor permission modes', () => {
     expect(cursorUnavailableModes(['agent', 'plan', 'ask']).map((u) => u.id)).toEqual(['dont-ask']);
     expect(cursorUnavailableModes([]).map((u) => u.id)).toEqual(['auto', 'dont-ask']); // 2026.01.23: no --auto-review
     expect(cursorUnavailableModes().every((u) => u.reason.length > 0)).toBe(true);
+  });
+});
+
+describe('IDX-734: Antigravity (agy) modes', () => {
+  it('offers every mode but Don\'t ask, and Don\'t ask has a reason', () => {
+    expect(agyPermissionModes()).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'bypass']);
+    expect(AGY_UNAVAILABLE_MODES['dont-ask']).toMatch(/no deny-unless-allowed/);
+    expect(unavailableModes('antigravity', agyPermissionModes()).map((u) => u.id)).toEqual(['dont-ask']);
+    expect(permissionModeDescription('auto', 'antigravity')).toBe(AGY_MODE_COPY.auto);
+    expect(CLI_SWITCH.modes.antigravity).toEqual(agyPermissionModes());
   });
 });

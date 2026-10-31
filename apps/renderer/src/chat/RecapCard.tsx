@@ -1,10 +1,14 @@
-import { AGENT_CHOICE_LABEL, RECAP, REOPEN_COST, TURN } from '#config';
+import { AGENT_CHOICE_LABEL, END_OF_TURN, PUT_AWAY, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxStore } from '../store/store';
-import { useLab } from '../store/labs';
+import { useLab, useSimpler } from '../store/labs';
+import { usePutAwayOps } from '../store/putAway';
+import type { TimelineItem } from './timeline';
+import type { TurnSummary } from './turnSummary';
+import { TurnSummaryParts } from './TurnSummaryCard';
 import { useTurn } from '../store/useTurn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
@@ -30,7 +34,17 @@ export async function startHandoff(actions: Actions, store: IdxStore, sessionId:
   store.setState((s) => ({ composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
 }
 
-export function RecapCard({ sessionId }: { sessionId: string }) {
+/** ticket 737 (Simpler layout): the summary of the latest turn, when nothing was sent after it (the recap shows it instead of its own card). */
+export function latestSummary(items: readonly TimelineItem[]): { id: string; summary: TurnSummary } | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]!;
+    if (it.kind === 'user') return null;
+    if (it.kind === 'summary') return { id: it.id, summary: it.summary };
+  }
+  return null;
+}
+
+export function RecapCard({ sessionId, summary = null }: { sessionId: string; /** ticket 737: the latest turn's end-of-turn summary (Simpler layout shows it here). */ summary?: { id: string; summary: TurnSummary } | null }) {
   const client = useClient();
   const store = useIdxStore();
   const actions = useActions();
@@ -46,8 +60,13 @@ export function RecapCard({ sessionId }: { sessionId: string }) {
   const [facts, setFacts] = useState<ChatRecap | null>(null);
   const turn = useTurn(sessionId);
   const lab = useLab(REOPEN_COST.labId);
+  // ticket 737 (Simpler layout): one card for where the chat stands: the recap (opened after idle) and the latest end-of-turn summary; the cost line needs no switch.
+  const simpler = useSimpler();
+  const putAway = usePutAwayOps();
+  const [summaryGone, setSummaryGone] = useState<string | null>(null);
   const show = !dismissed && session !== undefined && lastAt === opened.lastAt
     && shouldShowRecap({ on, minutes, idleAtOpenMs: idleMs, working: session.status === 'working', hasMessages });
+  const turnSummary = simpler && !dismissed && summary && summary.id !== summaryGone && session?.status !== 'working' ? summary : null;
   useEffect(() => {
     if (!show || facts) return;
     let live = true;
@@ -55,16 +74,29 @@ export function RecapCard({ sessionId }: { sessionId: string }) {
     return () => { live = false; };
   }, [show, facts, client, sessionId]);
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);
+  if (turnSummary && !(show && facts && view && session)) {
+    return (
+      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card border-border bg-card">
+        <div className="flex flex-col gap-2 px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <h3 className="flex-1 text-xs font-medium text-foreground">{END_OF_TURN.copy.title}</h3>
+            <Button size="xs" variant="ghost-muted" data-recap-action="hide-summary" onClick={() => setSummaryGone(turnSummary.id)}>{RECAP.copy.continue}</Button>
+          </div>
+          <TurnSummaryParts summary={turnSummary.summary} />
+        </div>
+      </section>
+    );
+  }
   if (!show || !facts || !view || !session) return null;
   const cli = AGENT_CHOICE_LABEL[session.kind === 'shell' ? 'claude' : session.kind];
-  const hint = lab.allows({ projectId: session.projectId }) ? costHint(facts, idleMs, cli) : null;
+  const hint = simpler || lab.allows({ projectId: session.projectId }) ? costHint(facts, idleMs, cli) : null;
   const freshFirst = hint?.freshPrimary === true;
   const rows: Array<[string, string, string | undefined]> = [];
   if (view.started) rows.push(['started', C.started, view.started]);
   if (view.lastAsked) rows.push(['last-asked', C.lastAsked, view.lastAsked]);
   rows.push(['last-reply', C.lastReply, view.lastReply ?? C.noReply]);
   if (view.files) rows.push(['changed', C.changed, view.files]);
-  if (turn) rows.push(['state', C.state, `${TURN.label[turn.turn]} · ${turn.text}`]);
+  if (turn) { const word = (simpler ? SIMPLER.copy.turnLabel : TURN.label)[turn.turn]; rows.push(['state', C.state, word ? `${word} · ${turn.text}` : turn.text]); }
   rows.push(['idle', C.idle, formatAge(idleMs)]);
   if (view.ticket) rows.push(['ticket', C.ticket, view.ticket]);
   if (view.pr) rows.push(['pr', C.pr, view.pr.merged ? `${view.pr.label} · ${C.merged}` : view.pr.label]);
@@ -88,11 +120,12 @@ export function RecapCard({ sessionId }: { sessionId: string }) {
             </div>
           ))}
         </dl>
+        {turnSummary ? <TurnSummaryParts summary={turnSummary.summary} /> : null}
         {hint ? <p data-recap-cost={hint.known ? 'known' : 'unknown'} className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="ghost-muted" data-recap-action="done" title={C.doneHelp}
-            onClick={() => { setDismissed(true); parkWithUndo(session); }}>{C.done}</Button>
+          <Button size="sm" variant="ghost-muted" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
+            onClick={() => { setDismissed(true); if (simpler) putAway.at(session.id, null); else parkWithUndo(session); }}>{simpler ? PUT_AWAY.copy.menu : C.done}</Button>
         </div>
       </div>
     </section>

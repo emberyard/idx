@@ -4,7 +4,7 @@
 // terminal's size or visibility. After each step: xterm's cols/rows == the PTY's (the size the TUI itself reports in its
 // frame title) and the frame read back from xterm's buffer is whole. A hidden scratch IDX Dev, CDP only, never the
 // user's data or screen:  node scripts/live/terminal-scatter-test.mjs [--explore]
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
@@ -13,11 +13,12 @@ const EXPLORE = process.argv.includes('--explore');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-scatter-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const TUI = join(ROOT, 'scripts/live/fake-tui.mjs');
+const ALT_PID = join(DIR, 'scat-alt.pid'); // IDX-733: the alt tab's TUI writes its pid here (to stop it for a moment, by exact pid)
 const { list, check } = results();
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const st = (c, expr) => c.eval(`(() => { const s = window.__idxTest.getState(); return ${expr}; })()`);
 const inspect = (c, id) => c.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`);
-const ready = (c) => until("window ready", () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-projects-page], [data-new-chat-page]") && !document.querySelector("[aria-label^=Starting]")`), 30000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await c.eval("[!!window.__idxTest, !!window.__idxTerm, document.body.innerText.slice(0,200)]").catch((x) => String(x)))); });
+const ready = (c) => until("window ready", () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]") && !document.querySelector("[aria-label^=Starting]")`), 30000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await c.eval("[!!window.__idxTest, !!window.__idxTerm, document.body.innerText.slice(0,200)]").catch((x) => String(x)))); });
 
 /** Is the screen read from xterm a whole frame of the size the TUI drew for? Returns '' when whole, else why not. */
 export function screenProblems(i, mode) {
@@ -81,7 +82,7 @@ try {
   /** A tab running the fake TUI. `hiddenFirst`: the PTY is started (80x24, as a handoff/restore would) before any view exists. */
   const addTab = async (id, mode, show = true) => {
     await host.call('terminal.open', { terminalId: id, projectId: project.id, cwd: path, cols: 80, rows: 24 });
-    await host.call('terminal.write', { terminalId: id, data: `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(TUI)}${mode === 'alt' ? ' --alt' : ''}\r` });
+    await host.call('terminal.write', { terminalId: id, data: `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(TUI)}${mode === 'alt' ? ` --alt --pidfile ${JSON.stringify(ALT_PID)}` : ''}\r` });
     await sleep(500);
     await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)} }] }, rightPanel: { open: ${show}, tab: 'terminal' } }))`);
   };
@@ -146,10 +147,26 @@ try {
   const before = await inspect(W, 'scat-alt');
   const n = await redraws();
   check('Redraw terminal (⌘K command) reaches the terminals on screen', n >= 1, { redrawn: n });
-  // IDX-491: the repaint is the fake TUI answering SIGWINCH; with two full live runs and other agents on the Mac it took longer than 4 s once (row 8 of a half-painted frame). Still a wait for the whole screen, just a budget that matches a loaded machine.
+  // IDX-491 saw this fail on a loaded Mac and gave it more time; IDX-733 found why: the narrow size and the real one reached the
+  // program in one host tick, so it read an unchanged size and never repainted (the junk on row 8 stays, however long the wait).
+  // The budget only absorbs a slow machine; the busy-host case below proves the order.
   await verify(W, 'after Redraw terminal: the TUI repainted itself, whole', 'scat-alt', 'alt', 20000);
   const after = await inspect(W, 'scat-alt');
   check('Redraw terminal keeps the size (xterm == PTY) and the alternate screen', after.cols === before.cols && after.rows === before.rows && after.hostCols === after.cols && after.alt, { before: [before.cols, before.rows], after: [after.cols, after.rows] });
+
+  // 8. IDX-733: Redraw pressed while the program is slow to look at its size (stopped for 400 ms, as a busy TUI on a loaded Mac
+  //    is): a Node TUI reads the size when its SIGWINCH handler finally runs and repaints only if it changed. Narrow-and-back sent
+  //    at once is over by then (measured: no repaint, the junk stays); the width must come back only after the program answered.
+  await typeInto('scat-alt', 'x');
+  await until('junk on screen again', async () => (await inspect(W, 'scat-alt'))?.lines.some((l) => l.includes('#####')));
+  const tuiPid = Number(readFileSync(ALT_PID, 'utf8'));
+  let slow = 0;
+  process.kill(tuiPid, 'SIGSTOP');
+  try { slow = await redraws(); await sleep(400); } finally { process.kill(tuiPid, 'SIGCONT'); }
+  check('Redraw terminal with a slow program reaches the terminal on screen', slow >= 1, { redrawn: slow });
+  await verify(W, 'after Redraw terminal with a slow program: the TUI repainted itself, whole', 'scat-alt', 'alt', 20000);
+  const afterSlow = await inspect(W, 'scat-alt');
+  check('Redraw terminal with a slow program keeps the size (xterm == PTY)', afterSlow.cols === before.cols && afterSlow.rows === before.rows && afterSlow.hostCols === afterSlow.cols && afterSlow.hostRows === afterSlow.rows, { after: [afterSlow.cols, afterSlow.rows], host: [afterSlow.hostCols, afterSlow.hostRows] });
   if (ghost) log('--ghost: inline TUI without clear-on-resize left ghosts by design; not asserted');
 } catch (err) {
   console.error(err);

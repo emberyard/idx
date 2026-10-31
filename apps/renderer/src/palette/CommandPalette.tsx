@@ -1,4 +1,6 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { HOME_PAGE } from '@idx/protocol/config-home';
+import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -8,7 +10,10 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER } from '#config';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER } from '#config';
+import { isSimpler } from '../store/labs';
+import { usePrefs } from '../theme/prefs';
+import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { agentOfSession } from '../ui/CliMark';
@@ -132,7 +137,7 @@ export function CommandPalette() {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
     // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
-    })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => (a.id === 'snoozeChat' && a.submenu
+    })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => ((a.id === 'snoozeChat' || a.id === 'putAway') && a.submenu
       // ticket 698: the palette has no submenus: one command per Snooze choice ("Snooze: 1 hour"), each running that preset.
       ? a.submenu.flatMap((e) => (e.kind === 'item' ? [{ id: `cmd:chat.${a.id}.${e.id}`, group: 'Commands' as const, label: `${a.label}: ${e.label}`, recency: 0, running: false, run: e.onSelect }] : []))
       : [{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
@@ -140,6 +145,8 @@ export function CommandPalette() {
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('projects.go', 'Projects', () => actions.openProjects()),
+      // ticket 727: Home, where a main window lands.
+      cmd('home', HOME_PAGE.copy.paletteCommand, () => actions.openHome()),
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
@@ -174,6 +181,8 @@ export function CommandPalette() {
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
       cmd('details', 'Show details', () => actions.openPanel('details')),
+      // ticket 704: the Sub-agents board in Details (a choice of the user's; nothing opens it by itself).
+      cmd('subagents', SUBAGENT_BOARD.copy.command, () => { useSubagentBoard.getState().set(true); actions.openPanel('details'); }),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
       // ticket 181: manual fallback for a terminal whose screen looks scattered (a TUI drawn for the wrong size).
       // ticket 304: copy what the terminal in front shows, as plain text (only while a terminal is on screen in this window).
@@ -195,6 +204,8 @@ export function CommandPalette() {
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      // ticket 737: the one-click way back to the old layout, while it is offered (SIMPLER.wayBackDays).
+      ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),

@@ -29,7 +29,7 @@ const open = async (withHost) => {
   run = await launch(DIR, PORTS, {});
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`)); await sleep(1500); }
+  if (withHost) { host = await hostRpc(DIR); await until('window ready', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`)); await sleep(1500); }
 };
 const quit = async () => { try { host?.close(); } catch { /* gone */ } host = undefined; M?.close(); await run.close().catch(() => {}); await sleep(1500); };
 const texts = () => M.eval(`[...document.querySelectorAll('[data-testid=recovery] button')].map((b) => (b.innerText || '').trim())`);
@@ -78,7 +78,7 @@ try {
   // 3. restore latest
   await clickText('Restore latest backup');
   host = await hostRpc(DIR);
-  await until('window ready after restore', () => M.eval(`!document.querySelector('[data-testid=recovery]') && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 40000);
+  await until('window ready after restore', () => M.eval(`!document.querySelector('[data-testid=recovery]') && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000);
   check('Restore latest backup: the app starts and the project is back', (await host.call('project.list', {})).length === before, before);
   check('...the damaged file is kept as idx.db.replaced-…, nothing was deleted', names().filter((n) => n.startsWith('idx.db.replaced-')).length === 1 && statSync(join(DATA, names().find((n) => n.startsWith('idx.db.replaced-')))).size === cutSize, names());
   await quit();
@@ -93,7 +93,7 @@ try {
   check('Start fresh asks first and says nothing is deleted', await until('confirm', () => M.eval(`!!document.querySelector('[data-testid=recovery-confirm]')`), 5000).catch(() => false) && /nothing is deleted/.test(await M.eval(`document.querySelector('[data-testid=recovery-confirm]').innerText`)));
   await M.eval(`document.querySelector('[data-testid=recovery-fresh]').click()`);
   host = await hostRpc(DIR);
-  await until('window ready after fresh', () => M.eval(`!document.querySelector('[data-testid=recovery]') && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 40000);
+  await until('window ready after fresh', () => M.eval(`!document.querySelector('[data-testid=recovery]') && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 40000);
   check('...it starts empty, and the 0-byte file is kept as idx.db.broken-…', (await host.call('project.list', {})).length === 0 && names().some((n) => n.startsWith('idx.db.broken-')), names());
   await quit();
 } catch (err) {

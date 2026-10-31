@@ -77,7 +77,8 @@ interface PendingPermission { options: AcpRequestPermission['options']; tool: st
 
 /** Grok's three real permission modes, as the CLI names them in `x.ai/yolo_mode_changed`. */
 const CANONICAL: Record<IdxPermissionMode, 'ask' | 'auto' | 'always-approve'> = {
-  ask: 'ask', 'accept-edits': 'ask', plan: 'ask', auto: 'auto', 'dont-ask': 'ask', bypass: 'always-approve',
+  // IDX-739: Bypass runs Grok in ask and IDX answers every request (all allowed except the Bypass held list); always-approve skips IDX.
+  ask: 'ask', 'accept-edits': 'ask', plan: 'ask', auto: 'auto', 'dont-ask': 'ask', bypass: 'ask',
 }
 
 /**

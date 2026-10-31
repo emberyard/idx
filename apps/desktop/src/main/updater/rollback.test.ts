@@ -165,8 +165,8 @@ describe('RollbackController (IDX-708)', () => {
     const none = make({ backups: () => [] });
     expect(await none.c.install('0.1.55')).toEqual({ ok: false, message: ROLLBACK.copy.noBackup('0.1.55') });
     expect(none.order).toEqual([]);
-    const unknown = make({ fetchText: fetchFrom(['v0.1.58', 'v0.1.57']), currentVersion: '0.1.58' });
-    expect(await unknown.c.install('0.1.57')).toEqual({ ok: false, message: ROLLBACK.copy.unknownSchema('0.1.57') });
+    const unknown = make({ fetchText: fetchFrom(['v0.9.8', 'v0.9.7']), currentVersion: '0.9.8' }); // a version no release table knows (a real one goes stale at each bump)
+    expect(await unknown.c.install('0.9.7')).toEqual({ ok: false, message: ROLLBACK.copy.unknownSchema('0.9.7') });
   });
 
   it('install: chats kept by the quit guard = nothing happens', async () => {

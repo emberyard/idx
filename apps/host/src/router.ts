@@ -1,6 +1,6 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
-import { ACCOUNTS, CURSOR_CLI, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -23,12 +23,15 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { TimeLedger } from './time/time-ledger.js';
+import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
+import type { ContextLedger } from './context/context-ledger.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
+import type { FoundFoldersService } from './found/found-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -55,8 +58,12 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
+  smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
+  /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
+  presence?: MacPresence | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
@@ -65,10 +72,13 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  foundFolders?: FoundFoldersService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
   outside?: OutsideChatsService | undefined;
+  /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
+  memory?: ContextLedger | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -78,7 +88,7 @@ const ok = { ok: true as const };
 export function registerCoreHandlers(
   server: Pick<RpcServer, 'handle'>,
   s: HostServices,
-  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string },
+  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string; machine?: { hostId: string; platform: string; headless: boolean; address: string } },
 ): void {
   // IDX-67: Settings ▸ Diagnostics and the Report bundle. Counts and versions only, never content.
   server.handle('diagnostics.info', () => {
@@ -110,12 +120,25 @@ export function registerCoreHandlers(
     if (!s.labs?.row(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
     return s.labs.set(p);
   });
+  // IDX-460: the chat memory record (IDX-625 interface context.read / context.append). Without the service the RPC is a Conflict.
+  const memory = (): ContextLedger => { if (!s.memory) throw new RpcError(RpcErrorCode.Conflict, 'The chat memory record is not available'); return s.memory; };
+  const known = <T>(f: () => T): T => { try { return f(); } catch (err) { throw new RpcError(RpcErrorCode.InvalidParams, err instanceof Error ? err.message : String(err)); } };
+  server.handle('context.read', (p) => memory().read(p));
+  server.handle('context.append', (p) => known(() => memory().append(p)));
+  server.handle('context.update', (p) => known(() => memory().update(p)));
+  server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
+  server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
+  // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
+  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
+  server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
+  server.handle('context.forks', (p) => memory().forks(p.chatId));
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
+  server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
@@ -126,8 +149,13 @@ export function registerCoreHandlers(
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
     return s.time.summary(p.from, p.to);
   });
+  server.handle('time.insights', (p) => {
+    if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
+    return s.time.insights(p.from, p.to);
+  });
+  server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
-  server.handle('time.presence', (p) => { s.time?.presence(p); return ok; });
+  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
   server.handle('time.export', (p) => {
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
@@ -141,6 +169,8 @@ export function registerCoreHandlers(
 
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
+  // IDX-701: which machine this is (the `host` of `{ host, path }`).
+  server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
   // IDX-68 Accounts.
@@ -234,6 +264,14 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
+  const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
+  server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
+  server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
+  server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
+  server.handle('found.restore', () => s.foundFolders?.restore() ?? noFound);
+  server.handle('found.config', () => s.foundFolders?.config() ?? { roots: [], excludes: [], depth: 4, isDefault: true });
+  server.handle('found.setConfig', (p) => s.foundFolders?.setConfig(p) ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {
@@ -265,7 +303,7 @@ export function registerCoreHandlers(
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
   server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
   server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));
-  server.handle('session.resume', (p) => s.sessions.resume(p.id));
+  server.handle('session.resume', (p) => s.sessions.resume(p.id, { restart: true })); // IDX-713: the person's Retry
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));
   server.handle('project.releaseIdle', async (p) => ({ stopped: await s.sessions.releaseProjects(p.projectIds) }));
@@ -288,6 +326,10 @@ export function registerCoreHandlers(
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.rewindPlan', (p) => s.sessions.rewindPlan(p.id, p.messageId));
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
+  // IDX-625 P1: turn snapshots (Settings ▸ Labs ▸ Turn snapshots).
+  server.handle('session.snapshotPlan', (p) => s.sessions.snapshotPlan(p.id, p.messageId));
+  server.handle('session.snapshotRestore', (p) => s.sessions.snapshotRestore(p.id, p.messageId));
+  server.handle('session.snapshotUndo', (p) => s.sessions.snapshotUndo(p.id, p.messageId, p.undoId));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
@@ -314,6 +356,9 @@ export function registerCoreHandlers(
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
   server.handle('session.recap', (p) => s.sessions.recap(p.id));
+  // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
+  server.handle('session.result', (p) => s.sessions.result(p.id));
+  server.handle('session.results', (p) => s.sessions.results(p));
   server.handle('session.suggest', (p) => s.sessions.suggest(p));
   server.handle('session.mergedPrs', () => s.sessions.mergedPrs());
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));

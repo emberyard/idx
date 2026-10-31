@@ -216,6 +216,9 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.rewindPlan': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.rewind': { params: (p: { sessionId: string; messageId: string; mode: RewindMode }) => ({ id: p.sessionId, messageId: p.messageId, mode: p.mode }) },
+  'session.snapshotPlan': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
+  'session.snapshotRestore': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
+  'session.snapshotUndo': { params: (p: { sessionId: string; messageId: string; undoId: string }) => ({ id: p.sessionId, messageId: p.messageId, undoId: p.undoId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {
     params: (p: { root: string; dir?: string; depth?: number }) => ({ root: p.root, dir: p.dir ?? '', depth: p.depth ?? 1 }),

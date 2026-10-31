@@ -82,7 +82,7 @@ try {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   M = await rendererFor(PORTS, first.id, LAUNCH_MS);
-  await until('window ready', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-placement], [data-projects-page], [data-new-chat-page]')`), LAUNCH_MS);
+  await until('window ready', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]')`), LAUNCH_MS);
   await openProject(M, proj.id);
   await sleep(800);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);

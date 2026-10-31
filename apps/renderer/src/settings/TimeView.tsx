@@ -9,6 +9,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { AsyncBoundary, Button, IconButton, Segmented, SkeletonList } from '../ui';
 import { Card } from './parts';
+import { WorklogCards } from './WorklogCards';
 
 const C = TIME_LEDGER.copy;
 type Span = 'day' | 'week';
@@ -86,6 +87,7 @@ function Body({ s, span }: { s: TimeSummary; span: Span }) {
         <p className="text-2xs text-subtle-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
       ) : null}
       <Lanes days={s.days} week={span === 'week'} />
+      <WorklogCards ticketDays={s.ticketDays} />
       {nothing ? <p className="text-sm text-muted-foreground">{C.empty}</p> : <Groups s={s} />}
     </>
   );

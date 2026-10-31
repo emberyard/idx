@@ -7,7 +7,7 @@ import { Row } from './parts';
 const whole = (v: string, resolve: (n: number) => number): boolean => /^\d+$/.test(v.trim()) && resolve(Number(v)) === Number(v);
 
 /** ticket 563, Settings ▸ General ▸ Sidebar chats: how many chats a project lists, with its default and Reset (ticket 617: the "N older chats" day fold is gone). */
-export function ChatListSettings() {
+export function ChatListSettings({ simpler = false }: { /** ticket 737: the about-line rows are gone (one line under each chat, Settings ▸ Chats). */ simpler?: boolean } = {}) {
   const C = CHAT_LIST.copy;
   const perProject = usePrefs((p) => p.chatListPerProject);
   const aboutLine = usePrefs((p) => p.chatAboutLine);
@@ -30,6 +30,7 @@ export function ChatListSettings() {
         </div>
       </Row>
       {/* ticket 599 */}
+      {simpler ? null : <>
       <Row label={I.settingsLabel} description={I.settingsHelp}>
         <div className="flex items-center gap-2">
           <Button size="xs" variant="outline" disabled={aboutLine === null} onClick={() => update({ chatAboutLine: null })}>{I.reset}</Button>
@@ -38,6 +39,7 @@ export function ChatListSettings() {
       </Row>
       <PrefRow label={I.lengthLabel} help={I.lengthHelp} value={aboutChars === null ? null : String(aboutChars)} placeholder={String(CHAT_IDENTITY.aboutChars)} invalid={I.invalid(ac.min, ac.max)} resetLabel={I.reset}
         check={(v) => whole(v, resolveAboutChars)} onCommit={(v) => update({ chatAboutChars: v === '' || Number(v) === CHAT_IDENTITY.aboutChars ? null : Number(v) })} onReset={() => update({ chatAboutChars: null })} />
+      </>}
     </>
   );
 }
