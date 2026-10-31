@@ -251,6 +251,19 @@ export const UsageEater = z.object({
   lastTs: z.number(),
 });
 export type UsageEater = z.infer<typeof UsageEater>;
+/** IDX-626: per-chat and per-day cost from the ledger. A null dollar means no CLI-reported cost, never a guess of 0. */
+export const UsageCostBar = z.object({
+  chatUsd: z.number().nullable(),
+  dayUsd: z.number().nullable(),
+  chatTurns: z.number().int().nonnegative(),
+  dayTurns: z.number().int().nonnegative(),
+  chatUnpriced: z.number().int().nonnegative(),
+  dayUnpriced: z.number().int().nonnegative(),
+  chatTokens: z.number().nullable(),
+  dayTokens: z.number().nullable(),
+});
+export type UsageCostBar = z.infer<typeof UsageCostBar>;
+
 export const UsageEaters = z.object({
   rows: z.array(UsageEater),
   /** Per account: points the window rose in stretches no recorded chat ran in. */

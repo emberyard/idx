@@ -31,16 +31,16 @@ describe('a failed step opens itself, live (IDX-283)', () => {
 describe('the Worked row says how many failed (IDX-283)', () => {
   it('names the failure count on the closed row', () => {
     render(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: 'Exit code 1\nx', isError: true })] })} now={0} />);
-    const row = screen.getByRole('button', { name: /Worked for 1m 34s/ });
-    expect(row).toHaveTextContent('Worked for 1m 34s · 2 steps · 1 failed');
+    const row = screen.getByRole('button', { name: /Worked/ });
+    expect(row).toHaveTextContent('Worked · 2 steps · 1 failed');
     expect(row).toHaveAttribute('aria-expanded', 'false');
   });
   it('says nothing when nothing failed, and a never-ran call (tool_use_error) is not a failure', () => {
     render(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: '<tool_use_error>nope</tool_use_error>', isError: true })] })} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked for/ })).not.toHaveTextContent('failed');
+    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveTextContent('failed');
   });
   it('counts failures while the turn is still working', () => {
     render(<WorkRow item={work({ live: true, durationMs: null, entries: [tool({ isError: true, output: 'Exit code 2\nx' })] })} now={5000} />);
-    expect(screen.getByRole('button', { name: /Working for 5s/ })).toHaveTextContent('1 failed');
+    expect(screen.getByRole('button', { name: /Working/ })).toHaveTextContent('1 failed');
   });
 });

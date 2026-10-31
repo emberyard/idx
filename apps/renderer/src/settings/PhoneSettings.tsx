@@ -91,7 +91,8 @@ function tailscaleLine(s: PhoneRemoteStatus): string {
 
 /**
  * ticket 624 Settings ▸ Phone: the switch (off by default), "Also allow home Wi-Fi", the Tailscale steps (read-only facts and the
- * one command to run), Pair a phone (QR + code, one-time) and the paired phones with Remove (takes effect at once).
+ * one command to run), and the paired phones with Remove (takes effect at once). Pair a phone (QR + code) is offered only
+ * while none are paired; Remove the last one and it comes back.
  */
 export function PhoneSettings() {
   const client = useClient();
@@ -140,6 +141,8 @@ export function PhoneSettings() {
   if (!s) return <Card><Row label={C.enable} description={loaded.error ?? C.enableHelp}><span /></Row></Card>;
   const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
   const tailscaleReady = s.tailscale.running && Boolean(s.tailscale.dnsName);
+  // One place: the pair card (title, QR actions, live code) exists only while the paired list is empty.
+  const offerPair = s.enabled && s.devices.length === 0;
   const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
 
@@ -176,7 +179,7 @@ export function PhoneSettings() {
         </Card>
       ) : null}
 
-      {s.enabled ? (
+      {offerPair ? (
         <Card>
           <Row label={C.pairTitle} description={canPair ? C.pairScan : C.pairNeedsAddress}>
             <div className="flex flex-wrap gap-2">

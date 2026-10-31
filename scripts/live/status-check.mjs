@@ -6,7 +6,7 @@
 // The main thread must never feel stuck, and its status must never lie. The fake CLI runs a slow tool, three parallel sub-agents, a
 // background shell that outlives the turn and a tool that stays silent for 100 s. Every 400 ms the window's status line (the host's own
 // status beside it) is sampled:
-//   1. a slow tool: the line names it in words (the description, "long step · 1s"; ticket 394) with a clock that moves; the line is there exactly while the host says
+//   1. a slow tool: the line names it in words (the description, "long step"; ticket 394). ticket 755: it does not repeat the chat clock. The line is there exactly while the host says
 //      working (idle: no line; the only tolerated difference is the one sample either side of a change);
 //   2. parallel sub-agents: three chips appear in start order within seconds, each with its own progress line; the line says Waiting for
 //      3 agents, then 2, then 1, and goes when the turn ends;
@@ -78,9 +78,7 @@ try {
   await send(a, '!long slow step');
   const s1 = await watch(a, async (x) => x.status !== 'working' && x.t > 3000, 30000);
   const tool = s1.filter((x) => x.line?.kind === 'tool');
-  check('1 slow tool: the line names the step in words (ticket 394: Claude\'s description, "long step · 1s")', tool.length > 3 && /^long step · \d+s/.test(tool[2].line.text), tool[2]?.line);
-  const clocks = tool.map((x) => /(\d+)s$/.exec(x.line.text)?.[1]).filter(Boolean).map(Number);
-  check('1 slow tool: the clock moves (seconds go up while the tool runs)', clocks.length > 3 && clocks.at(-1) > clocks[0], clocks);
+  check('1 slow tool: the line names the step in words and does not repeat the chat clock (ticket 755)', tool.length > 3 && tool[2].line.text === 'long step', tool[2]?.line);
   const sent = s1.find((x) => x.line?.kind === 'sent' || x.line?.kind === 'tool');
   check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, sent?.t);
   await until('settled', async () => (await hostStatus(a)) !== 'working', 20000);
@@ -120,7 +118,10 @@ try {
   await send(bgw, '!bg start');
   const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra === null && x.t > 3000, 30000, strip);
   const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the Background work list says 1 running (IDX-632: the header chip\'s words)', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /Background work.*1 running/.test(bgSamples.at(-1).extra.header) && /npm run dev/.test(bgSamples.at(-1).extra.text), bgSamples.at(-1));
+  check('3 after the turn the chat is idle and the Background work list says 1 background job running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /1 background job running/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
+  await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
+  const opened = await strip();
+  check('3 opening the summary shows the job name', /npm run dev/.test(opened?.text ?? ''), opened);
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
   check('3 the list goes when the background task ends', (await strip()) === null && (await line()) === null);
 

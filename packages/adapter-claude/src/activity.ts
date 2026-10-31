@@ -1,7 +1,8 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, CLI_MARKUP } from '@idx/protocol/config';
-import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape } from '@idx/protocol/driver';
+import { AGENT_ACTIVITY, CLI_MARKUP, WORKFLOW_ROWS } from '@idx/protocol/config';
+import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape, WorkflowFactsShape } from '@idx/protocol/driver';
+import { mergeWorkflow, workflowFromInput, workflowFromResult } from './workflow.js';
 
 /**
  * IDX-62: what the terminal shows about agent activity, translated from the SDK's system messages: subagent and
@@ -83,6 +84,9 @@ export class ActivityMapper {
   readonly #tasks = new Map<string, TaskPartShape>();
   /** Ambient / skip_transcript tasks: never shown. */
   readonly #hidden = new Set<string>();
+  /** IDX-237: a Workflow call's declared facts by tool_use id, and a result's facts that arrived before its task started, by task id. */
+  readonly #wfCalls = new Map<string, WorkflowFactsShape>();
+  readonly #wfPending = new Map<string, WorkflowFactsShape>();
   /** IDX-342: tasks whose line is model-written; a later step description never overwrites it (a new summary replaces it). */
   readonly #modelLine = new Set<string>();
   #activity: ActivityShape['kind'] = 'none';
@@ -195,6 +199,21 @@ export class ActivityMapper {
     };
   }
 
+  /** IDX-237: the model called the Workflow tool: remember its declared name and phases for the task that follows. */
+  workflowCall(toolUseId: string, toolName: string, input: unknown): void {
+    if (toolName === 'Workflow') this.#wfCalls.set(toolUseId, workflowFromInput(input));
+  }
+
+  /** IDX-237: the Workflow tool answered (async launch): attach run id, transcripts folder and script path to its task row. */
+  workflowResult(toolUseId: string, toolUseResult: unknown): ActivityEvent[] {
+    const r = workflowFromResult(toolUseResult);
+    if (!r) return [];
+    const facts = mergeWorkflow(this.#wfCalls.get(toolUseId), r.facts);
+    const known = this.#tasks.get(r.taskId);
+    if (!known) { if (facts) this.#wfPending.set(r.taskId, facts); return []; }
+    return [this.#put({ ...known, workflow: mergeWorkflow(known.workflow, facts) })];
+  }
+
   #taskStarted(m: Obj): ActivityEvent[] {
     const id = str(m.task_id);
     if (!id) return [];
@@ -208,6 +227,13 @@ export class ActivityMapper {
       ...(subagentType ? { subagentType } : {}),
       ...(str(m.parent_task_id) ? { parentTaskId: str(m.parent_task_id) } : {}),
     };
+    if (part.taskType === WORKFLOW_ROWS.taskType) {
+      const call = str(m.tool_use_id) ? this.#wfCalls.get(str(m.tool_use_id)!) : undefined;
+      const own: WorkflowFactsShape = { ...(str(m.workflow_name) ? { name: str(m.workflow_name) } : {}), ...(str(m.run_id) ? { runId: str(m.run_id) } : {}) };
+      const workflow = mergeWorkflow(mergeWorkflow(call, this.#wfPending.get(id)), own);
+      this.#wfPending.delete(id);
+      if (workflow) part.workflow = workflow;
+    }
     return [this.#put(part)];
   }
 

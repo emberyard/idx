@@ -52,6 +52,30 @@ if (!process.env.FAKE_GEMINI_CHILD) {
       options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
       toolCall: { toolCallId: `run_shell_command__run_shell_command_${Date.now()}_0`, status: 'pending', title: command, kind: 'execute', content: [] } } });
   });
+  // IDX-238: requests this agent makes of the client beyond permission (terminal/*), with the answer shape checked the way the ACP schema
+  // says (a client that answers `terminal/create` with no terminalId, or `terminal/kill` with null, is a bug the fake must expose).
+  const calls = new Map();
+  let callId = 20000;
+  const SHAPES = {
+    'terminal/create': (r) => typeof r?.terminalId === 'string' && r.terminalId !== '',
+    'terminal/output': (r) => typeof r?.output === 'string' && typeof r.truncated === 'boolean' && (r.exitStatus === undefined || (r.exitStatus && 'exitCode' in r.exitStatus && 'signal' in r.exitStatus)),
+    'terminal/wait_for_exit': (r) => !!r && typeof r === 'object' && 'exitCode' in r && 'signal' in r,
+    'terminal/kill': (r) => !!r && typeof r === 'object' && !Array.isArray(r),
+    'terminal/release': (r) => !!r && typeof r === 'object' && !Array.isArray(r),
+  };
+  const callClient = (method, params) => new Promise((resolve) => {
+    const id = ++callId;
+    calls.set(id, { method, resolve });
+    log({ event: 'client_call', method, params });
+    send({ id, method, params });
+  }).then((m) => {
+    if (m.error) { log({ event: 'client_error', method, error: m.error }); return { error: m.error }; }
+    if (!SHAPES[method]?.(m.result)) { log({ event: 'bad_answer', method, answer: m.result }); process.stderr.write(`fake: wrong ${method} answer shape ${JSON.stringify(m.result)}\n`); return { error: { code: -32603, message: `bad ${method} answer` } }; }
+    return { result: m.result };
+  });
+  const caps = new Map(); // sessionId -> client capabilities (from initialize)
+  let clientCaps = {};
+  const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } });
   const held = new Map(); // sessionId -> end the held prompt (stopReason)
   // IDX-625: the folder each session runs in (session/new|load `cwd`), for `!write` (a file change with no tool event, like a shell command).
   const cwds = new Map();
@@ -62,9 +86,10 @@ if (!process.env.FAKE_GEMINI_CHILD) {
     models: { availableModels: [{ modelId: 'auto', name: 'Auto' }, { modelId: 'fake-gemini-pro', name: 'fake-gemini-pro' }, { modelId: 'fake-gemini-flash', name: 'fake-gemini-flash' }], currentModelId: modelOf(sessionId) },
   });
   const commands = (sessionId) => send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'memory', description: 'Manage memory.' }] } } });
-  createInterface({ input: process.stdin }).on('line', (line) => {
+  createInterface({ input: process.stdin }).on('line', async (line) => {
     let m;
     try { m = JSON.parse(line); } catch { return; }
+    if (m.id !== undefined && !m.method && calls.has(m.id)) { calls.get(m.id).resolve(m); calls.delete(m.id); return; }
     if (m.id !== undefined && !m.method) {
     // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
     const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['proceed_always','proceed_once','cancel'].includes(o.optionId)));
@@ -78,6 +103,10 @@ if (!process.env.FAKE_GEMINI_CHILD) {
     const p = m.params ?? {};
     switch (m.method) {
       case 'initialize':
+        // IDX-238: like the real agent, a malformed initialize is refused; the declared capabilities decide whether terminal/* is used.
+        if (typeof p.protocolVersion !== 'number' || (p.clientCapabilities !== undefined && (typeof p.clientCapabilities !== 'object' || p.clientCapabilities === null || (p.clientCapabilities.terminal !== undefined && typeof p.clientCapabilities.terminal !== 'boolean')))) { log({ event: 'initialize_rejected' }); send({ id: m.id, error: { code: -32602, message: 'Invalid params: initialize' } }); break; }
+        clientCaps = p.clientCapabilities ?? {};
+        log({ event: 'initialize', terminal: clientCaps.terminal, fs: clientCaps.fs });
         send({ id: m.id, result: { protocolVersion: 1, authMethods: [], agentInfo: { name: 'gemini-cli', title: 'Gemini CLI', version: '0.64.0' }, agentCapabilities: { loadSession: true, promptCapabilities: { image: true } } } });
         break;
       case 'session/new': {
@@ -138,10 +167,58 @@ if (!process.env.FAKE_GEMINI_CHILD) {
             log({ event: 'write', sessionId: p.sessionId, file: rel });
           }
         }
+        // IDX-238: `!term <shell line>` / `!termargs <program> <args…>` run a command through the client's terminal/* methods (only when it declared
+        // `terminal: true`; otherwise the agent says so, as the real CLI would run the command itself), show it as a tool step, then reply.
+        // `!bg <shell line>` starts one and ends the turn with it still running; when it ends the agent speaks up with no prompt running.
+        const termMatch = /^!(term|termargs|bg)\s+(.*)$/s.exec(text);
+        if (termMatch) {
+          const [, kind, rest] = termMatch;
+          if (clientCaps.terminal !== true) {
+            update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'no terminal capability' } });
+            send({ id: m.id, result: { stopReason: 'end_turn' } });
+            break;
+          }
+          const parts = rest.trim().split(/\s+/);
+          const params = kind === 'termargs' ? { sessionId: p.sessionId, command: parts[0], args: parts.slice(1), outputByteLimit: Number(process.env.FAKE_TERM_LIMIT ?? 65536) } : { sessionId: p.sessionId, command: rest.trim(), cwd: cwds.get(p.sessionId) };
+          const toolCallId = `run_shell_command__run_shell_command_${Date.now()}_0`;
+          const made = await callClient('terminal/create', params);
+          if (made.error) { update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `terminal refused: ${made.error.message}` } }); send({ id: m.id, result: { stopReason: 'end_turn' } }); break; }
+          const terminalId = made.result.terminalId;
+          update(p.sessionId, { sessionUpdate: 'tool_call', toolCallId, status: 'in_progress', title: rest.trim(), kind: 'execute', content: [{ type: 'terminal', terminalId }] });
+          const finish = async () => {
+            const out = await callClient('terminal/output', { sessionId: p.sessionId, terminalId });
+            return out;
+          };
+          if (kind === 'bg') {
+            update(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId }] });
+            update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'started in the background' } });
+            send({ id: m.id, result: { stopReason: 'end_turn' } });
+            // The command ends on its own; the agent then reads it and speaks up with no prompt running (an update after the turn).
+            void callClient('terminal/wait_for_exit', { sessionId: p.sessionId, terminalId }).then(async (x) => {
+              const out = await finish();
+              update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `background done (${x.result?.exitCode}): ${String(out.result?.output ?? '').trim().slice(-60)}` } });
+              update(p.sessionId, { sessionUpdate: 'usage_update', used: 30000, size: 1048576 });
+              await callClient('terminal/release', { sessionId: p.sessionId, terminalId });
+            });
+            break;
+          }
+          const exit = await callClient('terminal/wait_for_exit', { sessionId: p.sessionId, terminalId });
+          const out = await finish();
+          update(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: exit.result?.exitCode === 0 ? 'completed' : 'failed', content: [{ type: 'terminal', terminalId }] });
+          await callClient('terminal/release', { sessionId: p.sessionId, terminalId });
+          update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `exit ${exit.result?.exitCode} truncated=${out.result?.truncated} out=${String(out.result?.output ?? '').trim().slice(-80)}` } });
+          send({ id: m.id, result: { stopReason: 'end_turn' } });
+          break;
+        }
         // Auto routes to a real model per turn (reported in the response's model_usage, like the real CLI's ACP agent).
         const ran = modelOf(p.sessionId) === 'auto' ? 'fake-gemini-flash' : modelOf(p.sessionId);
         send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake gemini reply to: ${text.slice(0, 60)}` } } } });
-        send({ id: m.id, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 5, output_tokens: 3 }, model_usage: [{ model: ran, token_count: { input_tokens: 5, output_tokens: 3 } }] } } } });
+        // IDX-238: as in the 0.65.0 capture, `usage_update` { used, size } follows the text, and the result carries `usage` beside `_meta.quota`.
+        // `!badusage` sends a reading the client must skip (not a number, zero window).
+        update(p.sessionId, text.startsWith('!badusage') ? { sessionUpdate: 'usage_update', used: 'x', size: 0 } : { sessionUpdate: 'usage_update', used: 20847, size: 1048576 });
+        send({ id: m.id, result: { stopReason: 'end_turn', usage: { inputTokens: 5, outputTokens: 3, thoughtTokens: 2, cachedReadTokens: 0, totalTokens: 8 }, _meta: { quota: { token_count: { input_tokens: 5, output_tokens: 3 }, model_usage: [{ model: ran, token_count: { input_tokens: 5, output_tokens: 3 } }] } } } });
+        // `!late` also speaks after the turn ended (an update with no prompt running).
+        if (text.startsWith('!late')) setTimeout(() => { update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'late words' } }); update(p.sessionId, { sessionUpdate: 'usage_update', used: 21000, size: 1048576 }); }, 100);
         log({ event: 'turn', sessionId: p.sessionId, requested: modelOf(p.sessionId), ran });
         break;
       }

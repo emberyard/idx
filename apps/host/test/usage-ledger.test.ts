@@ -30,6 +30,32 @@ function make(opts: { enabled?: boolean; kind?: 'claude-bedrock' | 'antigravity-
   return { db, ledger, dir, logs, setEnabled: (v: boolean) => { on = v; } };
 }
 
+describe('UsageLedger.costBar (IDX-626)', () => {
+  it('sums CLI-reported cost for one chat and the local day, and leaves a missing figure null', () => {
+    const m = make();
+    m.ledger.recordTurn(session, 'a', usage({ costUsd: 1.25, inputTokens: 100, outputTokens: 20 }), T0);
+    m.ledger.recordTurn(session, 'b', usage({ costUsd: 0, inputTokens: 10, outputTokens: 1 }), T0);
+    m.ledger.recordTurn({ ...session, id: 's2' }, 'c', usage({ costUsd: 0.5 }), T0);
+    m.ledger.recordTurn({ ...session, id: 's3' }, 'd', usage({ costUsd: 9 }), T0 - 86_400_000);
+    m.db.prepare(`INSERT INTO usage_events (id, kind, ts, day, origin, cost_usd, cost_source, session_id) VALUES ('est', 'turn', ?, '2026-10-24', 'chat', 99, 'estimated', 's1')`).run(T0);
+    const bar = m.ledger.costBar('s1');
+    expect(bar.chatUsd).toBeCloseTo(1.25);
+    expect(bar.dayUsd).toBeCloseTo(1.75);
+    expect(bar.chatTurns).toBe(3);
+    expect(bar.chatUnpriced).toBe(2);
+    expect(bar.chatTokens).toBe(131);
+    expect(bar.dayUsd).not.toBe(99);
+    expect(m.ledger.costBar('missing')).toEqual({ chatUsd: null, dayUsd: bar.dayUsd, chatTurns: 0, dayTurns: bar.dayTurns, chatUnpriced: 0, dayUnpriced: bar.dayUnpriced, chatTokens: null, dayTokens: bar.dayTokens });
+  });
+  it('a plan account still shows the CLI figure as stored, and never invents one', () => {
+    const m = make();
+    m.ledger.recordTurn({ ...session, profileId: 'plan' }, 'p', usage({ costUsd: 0.4 }), T0);
+    expect(m.ledger.costBar('s1').chatUsd).toBeCloseTo(0.4);
+    const empty = make();
+    expect(empty.ledger.costBar('s1').chatUsd).toBeNull();
+  });
+});
+
 describe('UsageLedger.spend (IDX-747 P5)', () => {
   it('sums reported cost of metered turns for today, this month and one chat; unreported cost and other months add nothing', () => {
     const m = make();

@@ -54,8 +54,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<><SectionLabel label={label} count={ordered.length} />{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}
-</>}
+        label={<SectionLabel label={label} count={SIDEBAR_NAV.copy.sectionCount(ordered.length, waiting)} />}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (
@@ -64,7 +63,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
           </ul>
         ) : null}
         {active.length > 0 ? (
-          <ul aria-label="Open projects" className="flex flex-col gap-px">
+          <ul aria-label={label} className="flex flex-col gap-px">
             {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
           </ul>
         ) : null}

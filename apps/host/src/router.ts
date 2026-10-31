@@ -35,6 +35,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
+import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
@@ -44,6 +45,7 @@ import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
+import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
@@ -103,7 +105,11 @@ export interface HostServices {
   projectCards?: ProjectCardService | undefined;
   /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
   syncCheck?: SyncCheckService | undefined;
+  /** Ticket 757 slice 3 (optional so older test wiring keeps compiling; startHost always passes it). */
+  contextIntel?: ContextIntelService | undefined;
   foundFolders?: FoundFoldersService | undefined;
+  /** IDX-236: background agents (Labs ▸ Background agents). */
+  bgAgents?: BgAgentsService | undefined;
   /** IDX-539: frecency (Labs ▸ Frecency). */
   frecency?: FrecencyService | undefined;
   /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -175,6 +181,10 @@ export function registerCoreHandlers(
   server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
+  server.handle('context.layers', (p) => {
+    if (!s.contextIntel) throw new RpcError(RpcErrorCode.Conflict, 'Context layers is not available');
+    return s.contextIntel.list(p);
+  });
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   // IDX-729: Orchestration. Without the service (old test wiring) the RPC is a Conflict; the service itself checks the Labs switch.
@@ -202,6 +212,7 @@ export function registerCoreHandlers(
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
+  server.handle('usage.costBar', (p) => s.usage?.costBar(p.sessionId) ?? { chatUsd: null, dayUsd: null, chatTurns: 0, dayTurns: 0, chatUnpriced: 0, dayUnpriced: 0, chatTokens: null, dayTokens: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   // ticket 540: a registry event (panel, page, menu, shortcut) is counted only while Labs > Usage timeline is on; other ids (frecency) are as before.
   server.handle('usage.event', (p) => {
@@ -370,6 +381,10 @@ export function registerCoreHandlers(
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
+  // IDX-236: Background agents (Labs). Off answers an empty list and runs nothing.
+  const noBg = { enabled: false, state: 'off' as const, agents: [], dropped: 0, claudePath: null, readAt: null };
+  server.handle('bgAgents.list', () => s.bgAgents?.list() ?? noBg);
+  server.handle('bgAgents.stop', (p) => s.bgAgents?.stop(p.id) ?? noBg);
   server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
   server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
   server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);

@@ -13,6 +13,8 @@ export interface GeminiAcpWiring {
   agyPath?: (() => Promise<string>) | undefined
   /** IDX-97: model ids saved on the chat's account (typed in the model menu). */
   customModelsFor?: ((sessionId: string) => readonly string[]) | undefined
+  /** IDX-238: Labs ▸ Gemini runs commands through IDX, for this chat's project. */
+  terminalsAllowed?: ((sessionId: string) => boolean) | undefined
   /** `agy models` for the model picker. */
   agyModels?: (() => Promise<{ code: number | null; stdout: string }>) | undefined
 }
@@ -41,7 +43,7 @@ export function createGeminiDriverFactory(
     profileModelFor: overrides.profileModelFor,
   } : undefined
   return (sessionId) => new GeminiSession(sessionId, {
-    acp: acpDeps, terminal, agy: agyDeps,
+    acp: { ...acpDeps, terminalsAllowed: () => acp?.terminalsAllowed?.(sessionId) === true }, terminal, agy: agyDeps,
     choose: async ({ profileEnv }) => (acp ? acp.choose(profileEnv) : 'terminal'),
   })
 }
