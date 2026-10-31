@@ -96,7 +96,9 @@ describe('OrchestrationService', () => {
   it('queues past the cap (first in, first out) and starts the next one when a child finishes', async () => {
     const h = setup({ cap: 1 });
     const a = await h.svc.delegate(task({ task: 'first' }));
+    h.advance(1);
     const b = await h.svc.delegate(task({ task: 'second' }));
+    h.advance(1);
     const c = await h.svc.delegate(task({ task: 'third' }));
     expect([a.status, b.status, c.status]).toEqual(['started', 'queued', 'queued']);
     expect(h.svc.board('main').rows.map((r) => [r.state, r.ahead])).toEqual([['working', undefined], ['queued', 0], ['queued', 1]]);
@@ -159,6 +161,7 @@ describe('OrchestrationService', () => {
   it('stops a running child (its chat stays) and a queued one (it never starts)', async () => {
     const h = setup({ cap: 1 });
     await h.svc.delegate(task({ task: 'one' }));
+    h.advance(1);
     await h.svc.delegate(task({ task: 'two' }));
     const [one, two] = h.svc.board('main').rows;
     await h.svc.stop(two!.childId);

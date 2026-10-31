@@ -13,6 +13,8 @@ import { liveRows, runningCount } from './rows';
 import { SubagentLine } from './SubagentLine';
 import { useSubagentRows } from './useSubagentRows';
 import { useSubagentBoard } from './boardStore';
+import { ChildrenBoard } from '../orchestration/ChildrenBoard';
+import { useChatSessionId } from '../store/chatScope';
 
 type Report = (id: string, running: number, shown: number) => void;
 
@@ -49,6 +51,8 @@ function BoardChat({ session, now, report }: { session: Session; now: number; re
  * tells the app nothing about its sub-agents rather than show an empty list.
  */
 export function SubagentBoard() {
+  // IDX-729: the chat in front's children (Labs ▸ Orchestration; the section renders nothing while the switch is off).
+  const front = useChatSessionId();
   const now = useNow(SUBAGENT_BOARD.refreshMs);
   const sessions = useIdx((s) => s.sessions);
   const loaded = useIdx((s) => s.messagesLoad);
@@ -72,6 +76,7 @@ export function SubagentBoard() {
         <Button size="xs" variant="ghost-muted" onClick={() => useSubagentBoard.getState().set(false)}>{SUBAGENT_BOARD.copy.close}</Button>
       </div>
       <p className="px-3 text-xs text-muted-foreground">{SUBAGENT_BOARD.copy.hint} {SUBAGENT_BOARD.copy.scopeNote}</p>
+      {front ? <ChildrenBoard mainId={front} /> : null}
       {list.map((x) => <BoardChat key={x.id} session={x} now={now} report={report} />)}
       {!shownAny ? <EmptyState compact icon={Bot} title={SUBAGENT_BOARD.copy.none} description={SUBAGENT_BOARD.copy.noneHint} /> : null}
       {silent.length > 0 ? (

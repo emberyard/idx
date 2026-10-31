@@ -39,6 +39,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     ],
     new: [
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
+      'Orchestration (Settings > Labs, limited to a few children at once): hand a task from one chat to a child chat on any CLI. A board shows each child with its state, CLI, model, time and last line; before a child starts, IDX checks the account\'s usage and asks only when it is near its limit; when a child finishes, its answer comes back to the main chat as one summary card. Nothing starts until you press Start child.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
@@ -51,7 +52,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card'],
+    switches: ['Limit card', 'Orchestration'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

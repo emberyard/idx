@@ -13,6 +13,7 @@ import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { AwayChoiceRow } from './AwayChoiceRow';
+import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
 import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
@@ -306,6 +307,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
+      if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
       if (item.part.awayChoice) return <AwayChoiceRow part={{ ...item.part, awayChoice: item.part.awayChoice }} sessionId={sessionId} />;
       if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;
       if (item.part.kind === 'restarted') return <RestartedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} detail={item.part.detail} />;

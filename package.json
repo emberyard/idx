@@ -81,6 +81,7 @@
     "live:startover": "node --no-warnings scripts/live/start-over-check.mjs",
     "live:gaps": "node --no-warnings scripts/live/gaps-check.mjs",
     "live:subagents": "node --no-warnings scripts/live/subagents-check.mjs",
+    "live:orchestration": "node --no-warnings scripts/live/orchestration-check.mjs",
     "live:bgjobs": "node --no-warnings scripts/live/bgjobs-check.mjs",
     "live:devservers": "node --no-warnings scripts/live/dev-servers-check.mjs",
     "live:titles": "node scripts/live/chat-titles-test.mjs",
