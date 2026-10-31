@@ -56,6 +56,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
       'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
+      'Lessons (Settings > Labs > Lessons, off by default): under an answer, "Save as lesson" keeps a problem and its fix on this Mac. Search them from the command palette (Lessons…); a newer lesson that contradicts an older one marks it disputed, and nothing is ever deleted or added to a chat by itself.',
       'Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.',
       'Settings has Read Antigravity usage, Read Grok usage and Read Cursor usage. Each is off until you turn it on. Antigravity reads the limits its own command prints. Grok and Cursor have no such command, so a check says they do not report usage.',
       'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).',
@@ -75,7 +76,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
