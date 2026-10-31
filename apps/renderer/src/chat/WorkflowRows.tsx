@@ -13,13 +13,13 @@ import { chatTasks, type TaskPart } from './timeline';
 
 const C = WORKFLOW_ROWS.copy;
 
-/** IDX-237: the chat's Workflow runs, newest first, each at its latest state (one row per task id). Pure. */
+/** ticket 237: the chat's Workflow runs, newest first, each at its latest state (one row per task id). Pure. */
 export function workflowTasks(messages: readonly Message[]): TaskPart[] {
   const seen = new Set<string>();
   return chatTasks(messages).filter((t) => t.taskType === WORKFLOW_ROWS.taskType && !seen.has(t.taskId) && !!seen.add(t.taskId));
 }
 
-/** IDX-237: the collapsed line, only from what was reported: tokens and steps are left out when the CLI sent none (never 0). */
+/** ticket 237: the collapsed line, only from what was reported: tokens and steps are left out when the CLI sent none (never 0). */
 export function workflowSummary(t: TaskPart, now: number): string {
   const ms = t.status === 'running' ? Math.max(0, now - t.startedAt) : t.durationMs ?? (t.endedAt !== undefined ? Math.max(0, t.endedAt - t.startedAt) : undefined);
   return [
@@ -69,7 +69,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
 }
 
 /**
- * IDX-237: a Claude Workflow run as one row, collapsed by default: name, state, time, tokens and steps so far; opened it lists the declared
+ * ticket 237: a Claude Workflow run as one row, collapsed by default: name, state, time, tokens and steps so far; opened it lists the declared
  * phases and the transcripts folder. Current phase, per-agent progress and cost are in no Claude Code event, so they read "Not reported".
  * Settings ▸ Labs ▸ Workflow rows (Off by default). Reads the chat's stored task rows; writes nothing.
  */
