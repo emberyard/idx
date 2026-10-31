@@ -122,6 +122,8 @@ function toWire(w: SavedWindow): Record<string, unknown> {
     projectIds: [...w.projectIds],
     activeProjectId: w.activeProjectId,
     layout: isObj(w.layout) ? w.layout : {},
+    ...(typeof w.seq === 'number' ? { seq: w.seq } : {}),
+    ...(typeof w.rev === 'number' ? { rev: w.rev } : {}),
   };
 }
 

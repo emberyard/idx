@@ -11,6 +11,9 @@ export interface SavedWindow {
   projectIds: string[];
   activeProjectId: string | null;
   layout: unknown;
+  /** IDX-576: attached to a save so the host echo can be dropped when it is older than a later change. Not restored from disk. */
+  seq?: number;
+  rev?: number;
 }
 
 export const isViewWindow = (w: Pick<SavedWindow, 'kind'> | undefined): boolean => w?.kind === 'view';
