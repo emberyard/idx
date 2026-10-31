@@ -8,7 +8,7 @@ const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.send', 'session.interrupt',
   'session.cancelQueued', 'session.promoteQueued', 'session.takeQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.setPhoneAccess', 'session.phoneState', 'session.measured', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
-  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'usage.daily', 'usage.event', 'usage.reset', 'usage.export', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.presence', 'time.reset', 'time.export',
+  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.event', 'usage.reset', 'usage.export', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
@@ -27,6 +27,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'labs.get', 'labs.set', 'rollback.losses', // IDX-708
   'power.keepAwake', // IDX-699
   'project.cards', // IDX-706
+  'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk', 'approvals.bypassOffer',
   // IDX-157: chat process lifecycle.
@@ -36,7 +37,10 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-624 S2: phone alerts.
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
-  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */];
+  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */,
+
+  'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
+  'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

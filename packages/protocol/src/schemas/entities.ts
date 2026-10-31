@@ -542,6 +542,8 @@ export const UsagePart = z.object({
    */
   cacheReadTokens: z.number().int().nonnegative().optional(),
   cacheWriteTokens: z.number().int().nonnegative().optional(),
+  /** IDX-626: how long the cache entry this turn wrote lasts, from the CLI's own `cache_creation` split (5m / 1h; the shorter when both were written). Absent = the turn wrote nothing or did not say. */
+  cacheTtl: z.enum(['5m', '1h']).optional(),
   /** IDX-496: thinking / reasoning tokens when the CLI reports them; counted in `outputTokens` or beside it per CLI (see the adapter docs). */
   reasoningTokens: z.number().int().nonnegative().optional(),
   /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */
@@ -694,6 +696,8 @@ export const Message = z.object({
   heldBy: z.enum(['cli', 'host']).optional(),
   /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
   queuePosition: z.number().int().min(0).optional(),
+  /** IDX-739: a message sent while the agent worked that the CLI has now received (the chat shows a quiet "Delivered" chip). */
+  delivered: z.boolean().optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
 });
@@ -1101,8 +1105,12 @@ export const HostSettings = z.object({
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
+  /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
+  dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
+  trackerBaseUrl: z.string().max(300).optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */

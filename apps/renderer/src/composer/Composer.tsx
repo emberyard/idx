@@ -42,6 +42,7 @@ import { searchPrompts } from './historySearch';
 import { EffortPicker } from './ChatOptionsPickers';
 import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
+import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { usePrefs } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
@@ -826,7 +827,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
-          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
           <PlanUsageChip profileId={accountId} model={chatModel} sessionId={sessionId ?? null} compact={compact} />
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>

@@ -5,7 +5,7 @@ export {
   ACCOUNTS, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_CAPABILITIES, CAPABILITY_IDS, CAPABILITY_LABELS, CAPABILITY_COPY, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, AGENT_CHOICE_LABEL, ANTIGRAVITY, GEMINI,
   BROWSER, BROWSER_ATTACH, formatPageContext, resolveAttachErrors, BROWSER_DEVICES, BROWSER_LOAD, BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl, isSignInPage, isLocalHostName, recentUrl, searchQueryOf, BROWSER_THROTTLE, LISTS, LIST_CAPS, ARCHIVE_PAGE, PROJECTS_PAGE, GLOSSARY,
   APPROVALS, APPROVAL_RISK, approvalRiskLine, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
-  INTERRUPT, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
+  INTERRUPT, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export { CONTEXT_MAP } from '@idx/protocol/config';
 export { CLI_LOADED } from '@idx/protocol/config';
@@ -13,7 +13,7 @@ export type { PermissionModeId, ModeAgent, BrowserLoadErrorKind } from '@idx/pro
 export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { CLI_SWITCH, GROK_START, NEW_CHAT_CLI, USAGE_LEDGER } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
-export { PROJECT_MENU } from '@idx/protocol/config';
+export { PROJECT_MENU, USAGE_STRIP, CACHE_WARM } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
@@ -35,7 +35,7 @@ export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_ACTIONS, CHAT_MENU, MENU_DAN
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK, SNOOZE, OUTSIDE_CHATS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
-export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW } from '@idx/protocol/config';
+export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
 export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
@@ -76,3 +76,6 @@ export { BROWSER_REPORTS } from '@idx/protocol/config';
 export { RECAP, resolveRecapMinutes, SUGGEST, AUTO_PARK, REOPEN_COST } from '@idx/protocol/config';
 export { CHAT_LABELS, chatDidLine, splitLabelFilters, labelsMatch } from '@idx/protocol/config';
 export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES } from '@idx/protocol/config';
+export { CHAT_MEMORY, CHAT_FORK } from '@idx/protocol/config';
+export { REAL_SMOKE } from '@idx/protocol/config';
+export { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, agyPermissionModes } from '@idx/protocol/config';

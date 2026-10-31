@@ -18,6 +18,7 @@
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
     "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
+    "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
@@ -37,6 +38,7 @@
     "./jobs": { "@idx/source": "./src/jobs.ts", "types": "./dist/jobs.d.ts", "default": "./dist/jobs.js" },
     "./labs": { "@idx/source": "./src/labs.ts", "types": "./dist/labs.d.ts", "default": "./dist/labs.js" },
     "./spoken": { "@idx/source": "./src/spoken.ts", "types": "./dist/spoken.d.ts", "default": "./dist/spoken.js" },
+    "./checklist": { "@idx/source": "./src/checklist.ts", "types": "./dist/checklist.d.ts", "default": "./dist/checklist.js" },
     "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }
   },
   "scripts": {

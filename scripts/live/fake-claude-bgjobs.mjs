@@ -92,6 +92,17 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     finish('upload started');
     return;
   }
+  // IDX-735: `!devserver`: a dev server the chat started (a real node http server in the project folder, still the chat's child).
+  if (/^!devserver\b/.test(prompt)) {
+    const toolId = `toolu_dev${++n}${randomUUID().slice(0, 6)}`;
+    writeFileSync(join(cwd, 'devserver.mjs'), `import { createServer } from 'node:http';import { writeFileSync } from 'node:fs';const s=createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<!doctype html><title>Dev app</title><h1>dev</h1>');});s.listen(0,'127.0.0.1',()=>writeFileSync('devserver.port',String(s.address().port)));`);
+    const child = spawn(process.execPath, [join(cwd, 'devserver.mjs')], { cwd, detached: true, stdio: 'ignore' });
+    child.unref();
+    log({ event: 'devserver', childPid: child.pid });
+    toolCall(toolId, { command: `cd ${cwd} && node devserver.mjs &`, description: 'Start the dev server' }, `${child.pid}`);
+    finish('dev server started');
+    return;
+  }
   finish(`fake reply to: ${prompt.slice(0, 60)}`);
 }).on('close', () => { log({ event: 'eof' }); process.exit(0); });
 process.on('SIGTERM', () => { log({ event: 'sigterm' }); process.exit(143); });

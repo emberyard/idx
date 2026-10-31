@@ -4,7 +4,7 @@ import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashComm
 import { AsyncQueue } from './async-queue.js';
 import type { CliLoaded, ContextMap } from '@idx/protocol/schemas';
 import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
-import { CLAUDE_PARITY } from '@idx/protocol/config';
+import { CLAUDE_PARITY, MID_RUN } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
 import { claudeContextMap } from '@idx/protocol/context-map';
@@ -13,6 +13,7 @@ import { modelExtras } from './model-probe.js';
 import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
+import { MidRunTracker } from './midrun.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker } from './turn.js';
 import type { SaveImage } from './sessions.js';
@@ -66,6 +67,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   readonly #newId: () => UUID;
   readonly #now: () => number;
   readonly #broker: PermissionBroker;
+  /** IDX-739: messages the CLI read mid-run that no reply text has followed. */
+  readonly #midRun = new MidRunTracker();
   #live: Live | undefined;
   #pump: Promise<void> = Promise.resolve();
   #state: State = 'new';
@@ -208,6 +211,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (!cancelled || !this.#undelivered.has(messageId)) return false;
     this.#undelivered.delete(messageId);
     this.#pendingCheckpoints = this.#pendingCheckpoints.filter((p) => p !== messageId);
+    this.#midRun.noteRemoved(messageId);
     this.events.emit('messageRemoved', { id: messageId });
     this.#settleIfQuiet();
     return true;
@@ -475,6 +479,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#autoTurn = false;
     this.#deferredNotices = [];
     this.#pendingCheckpoints = [];
+    this.#midRun.reset();
     this.#stderrTail = '';
     const input = new AsyncQueue<SDKUserMessage>();
     const onStderr = (d: string): void => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); };
@@ -488,6 +493,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       bypassPolicy: this.#cfg.bypassPolicy,
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
+      midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
     }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
     const live: Live = { q, input };
     this.#live = live;
@@ -562,7 +568,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     {
       this.#turn.observe(ev);
       switch (ev.kind) {
-        case 'message': this.events.emit('message', ev.message); break;
+        case 'message': this.#noteReplyText(ev.message); this.events.emit('message', ev.message); break;
         case 'output': this.#onOutput(); break;
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
         case 'notice': this.#onNotice(ev.id, ev.part, ev.deferred === true); break;
@@ -656,6 +662,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (summary) this.events.emit('message', summary);
     this.#turnActive = false;
     this.#interrupted = false;
+    this.#midRun.reset();
     this.#lastOutcome = outcome;
     // A result means the CLI took the turn's opening message even if no replay was seen (older CLIs): only messages
     // sent mid-turn can still be waiting.
@@ -725,7 +732,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     if (delivered !== undefined) {
       this.#undelivered.delete(deliveredId);
-      if (delivered.queued) this.events.emit('message', { ...delivered.message, queued: undefined, queuedAs: undefined, ts: this.#now() });
+      if (delivered.queued) {
+        this.events.emit('message', { ...delivered.message, queued: undefined, queuedAs: undefined, ts: this.#now() });
+        // IDX-739: read mid-run; a reply written from here on answers it.
+        this.#midRun.noteRead(deliveredId, delivered.message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'));
+      }
     }
     this.#clearIdleTimer();
     if (!this.#turnActive) {
@@ -735,6 +746,21 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const exact = this.#pendingCheckpoints.indexOf(uuid);
     const messageId = exact >= 0 ? this.#pendingCheckpoints.splice(exact, 1)[0] : this.#pendingCheckpoints.shift();
     if (messageId !== undefined) this.events.emit('checkpoint', { messageId, checkpointId: uuid });
+  }
+
+  /** IDX-739: reply text from the main thread answers every message the CLI read before it. */
+  #noteReplyText(m: DriverMessage): void {
+    if (m.role !== 'assistant' || m.parentToolUseId) return;
+    const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+    if (text.trim() !== '') this.#midRun.noteReply(text);
+  }
+
+  /** IDX-739: the turn was about to end with a mid-run message unanswered; the agent was asked once. A quiet one-line note says so. */
+  #noteReask(n: number): void {
+    this.events.emit('message', {
+      id: `midrun:${this.#newId()}`, sessionId: this.sessionId, role: 'system', ts: this.#now(),
+      parts: [{ type: 'notice', kind: 'info', title: MID_RUN.note(n), tone: 'info' }],
+    });
   }
 
   #onInit(info: InitInfo): void {

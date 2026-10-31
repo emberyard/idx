@@ -30,7 +30,7 @@ describe('IDX-209 Automation guard', () => {
     expect(buildQueryOptions({ ...base, macAutomationAllowed: () => true }).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
     const none = buildQueryOptions(base);
     expect(none.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
-    expect(none.hooks?.PreToolUse).toHaveLength(2); // file hooks + the IDX-739 Bypass hold callback
-    expect(buildQueryOptions({ ...base, macAutomationAllowed: () => false }).hooks?.PreToolUse).toHaveLength(3);
+    expect(none.hooks?.PreToolUse).toHaveLength(3); // file hooks + the IDX-739 Bypass hold callback + the IDX-739 wait guard
+    expect(buildQueryOptions({ ...base, macAutomationAllowed: () => false }).hooks?.PreToolUse).toHaveLength(4);
   });
 });

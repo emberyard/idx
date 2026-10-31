@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
-import { detectDetached, plainCommand, tailLines } from '@idx/protocol/jobs';
+import { detectDetached, plainCommand, selfMatchingPgrep, tailLines } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 
 type TaskPart = Extract<Part, { type: 'task' }>;
@@ -32,6 +32,8 @@ export interface BackgroundJobsDeps {
   changed?: (() => void) | undefined;
   /** IDX-699: whether the chat's CLI process is running (a job reported by a CLI that has gone is not counted). */
   isLive?: ((sessionId: string) => boolean) | undefined;
+  /** IDX-732 P5: the job history (started / ended / watched again), kept across restarts. Optional so older wiring and tests compile. */
+  history?: { jobStart(j: { id: string; sessionId: string; kind: 'sdk' | 'detached'; taskType: string | null; at: number; stuck: 'self-match' | null }): void; jobEnd(id: string, outcome: 'completed' | 'failed' | 'stopped' | 'ended', at: number): void; jobResume(id: string): void } | undefined;
   home?: string | undefined;
   /** Seams for tests: process checks, the process list, file reads, signals and the clock. */
   alive?: ((pid: number) => boolean) | undefined;
@@ -130,11 +132,20 @@ export class BackgroundJobs {
         this.pending.delete(p.id);
         if (p.isError !== true) void this.started(call, p.id, typeof p.output === 'string' ? p.output : '');
       } else if (p.type === 'task' && !p.detached) {
-        if (p.background && p.status === 'running') { if (!this.sdkRunning.has(p.taskId)) { this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.(); } }
+        if (p.background && p.status === 'running') {
+          if (!this.sdkRunning.has(p.taskId)) {
+            this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.();
+            if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });
+          }
+        }
         else if (this.sdkRunning.delete(p.taskId)) this.d.changed?.();
         const prev = this.lastStatus.get(p.taskId);
         this.lastStatus.set(p.taskId, p.status);
-        if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') this.d.onEnded(sessionId, p, p.status === 'failed' ? 'failed' : p.status === 'stopped' ? 'stopped' : 'completed');
+        if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') {
+          const outcome = p.status === 'failed' ? 'failed' : p.status === 'stopped' ? 'stopped' : 'completed';
+          this.d.history?.jobEnd(p.taskId, outcome, this.d.now());
+          this.d.onEnded(sessionId, p, outcome);
+        }
       }
     }
   }
@@ -166,6 +177,7 @@ export class BackgroundJobs {
         ...(logPath ? { outputFile: logPath } : {}),
       };
       this.d.put(call.sessionId, { id: messageId, sessionId: call.sessionId, role: 'system', parts: [part], ts: this.d.now() });
+      this.d.history?.jobStart({ id: taskId, sessionId: call.sessionId, kind: 'detached', taskType: BACKGROUND_JOBS.taskType, at: call.ts, stuck: selfMatchingPgrep(job.command) === null ? null : 'self-match' });
       if (pid === undefined) this.ended(call.sessionId, part, messageId);
       else this.watch({ sessionId: call.sessionId, messageId, pid });
     }
@@ -227,6 +239,7 @@ export class BackgroundJobs {
   /** The quiet row that says a detached job ended (its exit code is not known), and the attention report. */
   private ended(sessionId: string, part: TaskPart, messageId: string): void {
     const name = plainCommand(part.description);
+    this.d.history?.jobEnd(part.taskId, 'ended', this.d.now());
     this.d.put(sessionId, {
       id: `job-ended:${messageId}`, sessionId, role: 'system', ts: this.d.now(),
       parts: [{ type: 'notice', kind: 'task_done', taskId: part.taskId, title: BACKGROUND_JOBS.copy.ended(name), detail: BACKGROUND_JOBS.copy.endedDetail, tone: 'info' }],
@@ -239,6 +252,7 @@ export class BackgroundJobs {
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
+      this.d.history?.jobResume(t.taskId);
       this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid });
     }
     if (this.watched.size > 0) this.tick();
@@ -265,6 +279,7 @@ export class BackgroundJobs {
     if (m && t) {
       const part: TaskPart = { ...t, status: 'stopped', endedAt: this.d.now(), error: BACKGROUND_JOBS.copy.stoppedByYou };
       this.d.put(sessionId, { ...m, parts: [part] });
+      this.d.history?.jobEnd(part.taskId, 'stopped', this.d.now());
       this.d.onEnded(sessionId, part, 'stopped');
     }
     return true;
