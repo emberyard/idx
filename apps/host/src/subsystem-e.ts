@@ -18,6 +18,7 @@ import { FilesService, NotAFileError, PathOutsideRootError } from './files/files
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
+import type { Which } from '@idx/adapter-gemini';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { HandoffTarget } from './sessions/session-service.js';
 import type { HostContext } from './start-host.js';
@@ -62,6 +63,8 @@ export interface SubsystemEContext {
   probe?: TtyProbe | undefined;
   spawn?: SpawnFn | undefined;
   exec?: ExecFn | undefined;
+  /** IDX-690: how a terminal Gemini chat finds `gemini` / `agy` (absent = the user's login shell). Tests pass a fake so no real shell runs. */
+  geminiWhich?: Which | undefined;
 }
 
 export interface SubsystemE {
@@ -161,7 +164,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   return {
     terminals, files, watcher,
     drivers: {
-      gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }, ctx.geminiAcp),
+      gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor, ...(ctx.geminiWhich ? { which: ctx.geminiWhich } : {}) }, ctx.geminiAcp),
     },
     async dispose() { terminals.shutdown(); hookServer?.close(); await watcher.closeAll(); },
   };
@@ -170,7 +173,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
   host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
-  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened'>> = {},
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,

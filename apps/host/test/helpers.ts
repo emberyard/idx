@@ -75,6 +75,13 @@ export function unlockedSecrets(deps: HostDeps, key: Buffer = randomBytes(32)): 
 }
 
 /**
+ * IDX-690: the terminal Gemini driver's CLI finder for host tests. Without it the driver asks the real login shell
+ * (`zsh -lic 'command -v agy'`), which reads the user's dotfiles, takes ~2.5 s on a dev Mac and over 5 s under load.
+ * `agy` "exists" at a path nothing runs (the PTY is faked); `gemini` does not.
+ */
+export const hermeticWhich = async (bin: string): Promise<string | null> => (bin === 'agy' ? '/idx-hermetic/bin/agy' : null);
+
+/**
  * IDX-560: CLI finders that can never reach a real `claude` / `gemini` / `agy` / `grok` / `cursor-agent`: an empty home, no
  * login-shell PATH, nothing executable, and every version/model probe throws. A test that boots a host without
  * its own fakes passes these (a Mac with the real CLIs installed otherwise ran them and timed out under load).
