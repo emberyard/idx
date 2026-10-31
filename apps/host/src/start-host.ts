@@ -50,6 +50,7 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
@@ -350,7 +351,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });
+  // IDX-732 P5: background-job and release history for the Diagnostics cards (same switch as the usage ledger). Jobs a crash left open end at the last heartbeat, before anything is watched again.
+  const history = new DiagHistory({ db, now, log, enabled: () => settings.get().usageTracking !== false });
+  history.recover(now());
   const sessions = new SessionService({
+    jobHistory: history,
     ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
@@ -378,14 +383,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessionsRef = sessions;
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const time = new TimeLedger({
-    db, now, settings, log,
+    db, now, settings, log, history,
     chat: (id) => {
       const s = sessions.get(id);
       if (s.kind === 'shell') return undefined;
       const agent = ACCOUNT_KIND_INFO[profiles.kind(s.profileId)]?.agent;
       const cliId = agent === 'antigravity' ? 'antigravity' : s.kind;
       const signal = (TURN.signal as Record<string, { chat: 'exact' | 'output'; terminal: 'exact' | 'output' }>)[cliId];
-      return { projectId: s.projectId, cli: agent === 'antigravity' ? 'agy' : s.kind, ticketKey: TICKET_KEY.exec(s.title)?.[1] ?? null, basis: signal?.[s.handoff ? 'terminal' : 'chat'] ?? 'exact' };
+      return { projectId: s.projectId, cli: agent === 'antigravity' ? 'agy' : s.kind, ticketKey: s.labels?.ticket && TICKET_KEY.test(s.labels.ticket) ? TICKET_KEY.exec(s.labels.ticket)![1]! : TICKET_KEY.exec(s.title)?.[1] ?? null, basis: signal?.[s.handoff ? 'terminal' : 'chat'] ?? 'exact' };
     },
     windowProject: (w) => windows.list().find((x) => x.id === w)?.activeProjectId ?? null,
     statuses: () => sessions.list({ includeArchived: false }).map((x) => ({ id: x.id, status: x.status })),

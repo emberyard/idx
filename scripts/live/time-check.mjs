@@ -13,6 +13,10 @@
 //   4. a needs-you wait (a held SERIOUS approval) is recorded from request to answer, as history;
 //   5. the view renders (sidebar footer button): tiles, lanes, gaps by cause; no layout problems at 1440x900 and 3840x2160; screenshots;
 //   6. the chat header tooltip has the time line; Export CSV holds ids and times only.
+//   7. (IDX-732 P3) once a minute of your time is measured, a worklog card for the chat's ticket appears: your time and agent time apart,
+//      one-line comment; Open ticket asks once for the ticket address (nothing is opened or posted), Copy fills the clipboard;
+//   8. (IDX-732 P5) Settings > Diagnostics shows the five history cards: turn timeline, background jobs, needs-you response times (the
+//      held approval, answered on the Mac), releases and updates (events sent through release.event), share of the day measured.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -154,6 +158,55 @@ try {
   const csv = readFileSync(csvOut.path, 'utf8');
   check('6 Export CSV lands in Downloads (scratch HOME) with ids and times only, never what was typed', csvOut.path.startsWith(join(DIR, 'home')) && csv.startsWith('id,kind,start_ts') && !/sudo|Build IDX-732 time ledger/.test(csv), csvOut.path);
   log('downloads', readdirSync(join(DIR, 'home', 'Downloads')));
+
+  // ---------- 7. worklog card (needs a minute of your time) ----------
+  await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
+  await focus(chat.id);
+  const t7 = Date.now();
+  while (Date.now() - t7 < 100_000) {
+    if (((await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732')?.focus ?? 0) >= 60_000) break;
+    await presence({ appFocused: true, idleMs: 0, locked: false, asleep: false });
+    await sleep(5000);
+  }
+  const td = (await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732');
+  check('7 the day holds a ticket row for IDX-732 with a minute or more of your time and agent time', td && td.focus >= 60_000 && td.agent > 0 && td.chats >= 1, td);
+  await M.eval(`document.querySelector('footer [data-testid="time-button"]')?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Week')?.click()`);
+  await sleep(400);
+  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Day')?.click()`);
+  const cardTxt = await until('worklog card', () => M.eval(`document.querySelector('[data-worklog-card="IDX-732"]')?.innerText ?? ''`), 20000).catch(() => '');
+  check('7 a worklog card for IDX-732 shows your time and agent time apart and a one-line comment', /Your time/.test(cardTxt) && /Agent time/.test(cardTxt) && /IDX-732: .* of my time, agents worked/.test(cardTxt), cardTxt);
+  await auditAt(1440, 900);
+  await auditAt(3840, 2160);
+  await M.shot(join(OUT, 'time-view-worklog-3840.png'));
+  await M.eval(`[...document.querySelectorAll('[data-worklog-card="IDX-732"] button')].find((b) => b.innerText.trim() === 'Open ticket')?.click()`);
+  const prompted = await until('ticket address prompt', () => M.eval(`!!document.querySelector('[data-worklog-prompt]')`), 5000).catch(() => false);
+  check('7 Open ticket with no address saved asks where tickets live (and opens nothing)', prompted === true);
+  await M.shot(join(OUT, 'time-view-worklog-prompt-1440.png'));
+  await M.eval(`[...document.querySelectorAll('[data-worklog-prompt] button')].find((b) => b.innerText.trim() === 'Cancel')?.click()`);
+  await host.call('settings.set', { trackerBaseUrl: 'https://tickets.invalid/browse/' });
+  check('7 the ticket address is a host setting', (await host.call('settings.get', {})).trackerBaseUrl === 'https://tickets.invalid/browse/');
+
+  // ---------- 8. Diagnostics history cards ----------
+  await host.call('release.event', { kind: 'started', version: '0.1.56' });
+  await host.call('release.event', { kind: 'found', version: '0.1.57' });
+  await sleep(300);
+  await host.call('release.event', { kind: 'ready', version: '0.1.57' });
+  await host.call('release.event', { kind: 'started', version: '0.1.57' });
+  await host.call('release.event', { kind: 'failed', version: '0.1.58', detail: 'Could not reach the update server.' });
+  const ins = await host.call('time.insights', dayRange());
+  check('8 turns: the held approval turn is listed with its chat, CLI and ticket', ins.turns.some((t) => t.sessionId === chat.id && t.cli === 'claude' && t.ticketKey === 'IDX-732'), ins.turns.slice(0, 3));
+  check('8 waits: the approval is one wait, a permission, answered on the Mac (not the phone)', ins.waits.total.n === 1 && ins.waits.byCause.permission.n === 1 && ins.waits.byWhere.phone.n === 0, ins.waits);
+  check('8 releases: started, installed (from 0.1.56), found, downloaded with a time, failed', ['started', 'installed', 'found', 'ready', 'failed'].every((k) => ins.releases.some((r) => r.kind === k)) && ins.releases.find((r) => r.kind === 'ready')?.tookMs >= 0 && ins.releases.find((r) => r.kind === 'installed')?.fromVersion === '0.1.56', ins.releases.map((r) => [r.kind, r.version, r.tookMs]));
+  check('8 coverage: today has elapsed time since recording began, with some of it measured', ins.coverage.length >= 1 && ins.coverage.at(-1).elapsed > 0 && ins.coverage.at(-1).measured > 0 && ins.coverage.at(-1).measured <= ins.coverage.at(-1).elapsed, ins.coverage);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
+  await until('history cards', () => M.eval(`!!document.querySelector('[data-diag=turns]') && !!document.querySelector('[data-diag=waits]') && !!document.querySelector('[data-diag=releases]') && !!document.querySelector('[data-diag=coverage]')`), 20000).catch(() => undefined);
+  const cards = await M.eval(`Object.fromEntries(['turns', 'waits', 'releases', 'coverage'].map((k) => [k, document.querySelector('[data-diag=' + k + ']')?.innerText ?? '']))`);
+  check('8 the Diagnostics cards render: turn row, wait row, release rows, coverage percent', /Finished|Needed you|running/.test(cards.turns) && /Answered on Mac/.test(cards.waits) && /Update failed/.test(cards.releases) && /\d+%/.test(cards.coverage), cards);
+  await sleep(300);
+  await auditAt(1440, 900);
+  await auditAt(3840, 2160);
+  await M.shot(join(OUT, 'diagnostics-history-3840.png'));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

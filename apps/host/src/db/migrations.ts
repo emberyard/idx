@@ -583,4 +583,30 @@ export const migrations: readonly string[] = [
   );
   INSERT INTO time_state (id, heartbeat_ts) VALUES (1, NULL);
   `,
+  // v34 (IDX-732 P5): history the Diagnostics cards keep across restarts. `job_history` = one row per background job IDX saw start (ids, kind, times, outcome;
+  // never the command text); `release_events` = versions this Mac ran and each update step (found / downloaded / restart asked / failed). Additive: two new tables.
+  `
+  CREATE TABLE job_history (
+    id TEXT PRIMARY KEY,
+    session_id TEXT,
+    project_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('sdk', 'detached')),
+    task_type TEXT,
+    start_ts INTEGER NOT NULL,
+    end_ts INTEGER,
+    outcome TEXT,
+    stuck TEXT,
+    closed_by_restart INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  CREATE INDEX job_history_start ON job_history(start_ts);
+  CREATE TABLE release_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('started', 'installed', 'found', 'ready', 'restart', 'failed')),
+    version TEXT NOT NULL,
+    from_version TEXT,
+    detail TEXT
+  );
+  CREATE INDEX release_events_ts ON release_events(ts);
+  `,
 ];

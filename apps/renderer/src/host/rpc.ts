@@ -4,8 +4,8 @@
  * Entity types come straight from the protocol's zod schemas.
  */
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
-import type { TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
-export type { TimeSessionTotals, TimeStatus, TimeSummary };
+import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
+export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { ProjectCardsResult } from '@idx/protocol/schemas';
@@ -256,6 +256,7 @@ export interface RpcMap {
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
+  'time.insights': { params: { from: number; to: number }; result: TimeInsights };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
   'time.export': { params: { format: 'json' | 'csv' }; result: { path: string; rows: number } };

@@ -51,6 +51,7 @@ import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
+import { ReleaseEventTap } from './updater/release-events';
 import { RollbackController, devRollback, type RollbackUpdater } from './updater/rollback';
 import { defaultFeed } from './updater/rollback-feed';
 import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx/host/db-recovery';
@@ -632,6 +633,11 @@ async function main(): Promise<void> {
   };
   let menuInstalled = false;
   let rebuildMenu: () => void = () => {};
+  // IDX-732 P5: release history for Diagnostics: this version at every host connect (the host keeps a row only when it changed), and each update step.
+  const releaseTap = new ReleaseEventTap();
+  const releaseLog = createLogger('release-history');
+  const reportRelease = (p: Parameters<typeof host.releaseEvent>[0]): void => { host.releaseEvent(p).catch((err: unknown) => { releaseLog('warn', `not recorded: ${String(err)}`); }); };
+  host.onConnected(() => { reportRelease({ kind: 'started', version: app.getVersion() }); });
   const updaterImpl = electronUpdaterLike(createLogger('updater'));
   const updater = new UpdaterController({
     notify: notifyUpdate,
@@ -641,7 +647,7 @@ async function main(): Promise<void> {
     currentVersion: app.getVersion(),
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
     chatsWorking: async () => (await host.activeChatLabels()).length > 0,
-    emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); },
+    emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); const ev = releaseTap.from(s); if (ev) reportRelease(ev); },
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),

@@ -1099,6 +1099,8 @@ export const HostSettings = z.object({
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
+  trackerBaseUrl: z.string().max(300).optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */

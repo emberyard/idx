@@ -51,6 +51,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
+      'Where did my time go also suggests a worklog for each ticket and day: your time and the agents\' time side by side, a one-line comment, and Copy and Open ticket buttons. Nothing is posted anywhere and no Jira sign-in is needed. The first time you open a ticket it asks where your tickets live.',
+      'Settings > Diagnostics has five new history cards: the last agent turns (long unfinished ones marked Possibly stuck), background jobs that stay listed after a restart, how fast you answer chats that need you (median and slowest 10%, on the Mac or the phone), releases and updates, and how much of each day IDX could measure.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',

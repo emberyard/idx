@@ -23,6 +23,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
   'otherFiles.ask': { asks: [] }, 'otherFiles.decide': { outcome: 'skipped' }, 'otherFiles.list': { entries: [] }, 'trust.rules': { rules: [] }, 'permissions.macos': { platform: 'darwin', fullDisk: 'unknown' }, 'permissions.openPane': { ok: true }, 'approvals.focus': { ok: true }, 'approvals.log': { entries: [], alwaysAsk: [] },
   'usage.status': { enabled: true, rows: 0, since: null },
+  'time.insights': { now: 0, from: 0, to: 1, enabled: true, since: null, turns: [], waits: { total: { n: 0, median: null, p90: null }, byWhere: { mac: { n: 0, median: null, p90: null }, phone: { n: 0, median: null, p90: null }, dismissed: { n: 0, median: null, p90: null }, auto: { n: 0, median: null, p90: null } }, byCause: { permission: { n: 0, median: null, p90: null }, question: { n: 0, median: null, p90: null }, error: { n: 0, median: null, p90: null } }, byDay: [], open: 0, oldestOpenSince: null }, jobs: [], releases: [], coverage: [] },
   'project.cards': { cards: [], refreshing: 0 },
   'labs.get': { features: [] }, 'rollback.losses': { chatsStarted: 0, chatsWithNewMessages: 0, titles: [] },
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
