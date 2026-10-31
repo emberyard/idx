@@ -8,8 +8,8 @@ import type { TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/t
 export type { TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { ProjectCardsResult } from '@idx/protocol/schemas';
-export type { ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
@@ -243,6 +243,12 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  'found.list': { params: { kick?: boolean }; result: FoundListResult };
+  'found.scan': { params: Record<string, never>; result: FoundListResult };
+  'found.ignore': { params: { path: string; scope?: 'folder' | 'parent' }; result: FoundListResult };
+  'found.restore': { params: Record<string, never>; result: FoundListResult };
+  'found.config': { params: Record<string, never>; result: FoundConfigSchema };
+  'found.setConfig': { params: { roots?: string[]; excludes?: string[]; depth?: number; reset?: boolean }; result: FoundConfigSchema };
   /** ticket 708: Settings ▸ Labs and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };

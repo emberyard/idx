@@ -14,6 +14,7 @@ export * from './config-approval-card.js';
 export * from './command-steps.js';
 export * from './config-db-safety.js';
 export * from './config-project-cards.js';
+export * from './config-found-folders.js';
 export * from './config-time-ledger.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).

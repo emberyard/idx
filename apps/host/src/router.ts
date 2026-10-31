@@ -28,6 +28,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
+import type { FoundFoldersService } from './found/found-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -64,6 +65,7 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  foundFolders?: FoundFoldersService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
@@ -231,6 +233,14 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
+  const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
+  server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
+  server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
+  server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
+  server.handle('found.restore', () => s.foundFolders?.restore() ?? noFound);
+  server.handle('found.config', () => s.foundFolders?.config() ?? { roots: [], excludes: [], depth: 4, isDefault: true });
+  server.handle('found.setConfig', (p) => s.foundFolders?.setConfig(p) ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {

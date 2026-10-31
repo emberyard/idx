@@ -9021,6 +9021,12 @@ export const LABS = {
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
+    {
+      id: 'projects.found-folders', name: 'Found folders',
+      what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
+      writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
+      since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */

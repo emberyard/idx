@@ -5,6 +5,7 @@ export * from './yantra-import.js';
 export * from './trust.js';
 export * from './safety.js';
 export * from './project-card.js';
+export * from './found-folder.js';
 export * from './labs.js';
 export * from './snooze.js';
 export * from './recap.js';

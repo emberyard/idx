@@ -51,6 +51,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
+      'Settings > Labs > Found folders (Off): lists folders you worked in but never added, from your home folder (to 4 levels, or the folders you choose) and from what each CLI remembers, as a Found folders tab on the Projects page. Each shows what it is, its last activity and which CLIs used it; a repo\'s worktrees are grouped under it and copies of the same repo are flagged. Add as project, Ignore or Show in Finder; nothing is added or changed on disk by itself. It scans only when you ask and then slowly, a little at a time.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
@@ -59,7 +60,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Found folders'],
   },
   {
     version: '0.1.56', date: '2026-10-31',
