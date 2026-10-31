@@ -59,6 +59,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
+      'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
     switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
   },

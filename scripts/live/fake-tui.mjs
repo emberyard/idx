@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 // A fake full-screen CLI UI for IDX-181 scatter checks: what Claude's and Gemini's UIs do to a terminal, none of what
 // they say. Redraws on SIGWINCH from the size the PTY reports NOW.
 //   inline (default): Ink-style. Each frame erases the previous one with cursor-up + erase-down, then draws a box exactly
@@ -40,6 +41,9 @@ const draw = () => {
   out((drawn > 0 ? `\x1b[${drawn - 1}A\r\x1b[J` : '') + lines.join('\r\n'));
   drawn = lines.length;
 };
+// IDX-733: `--pidfile <path>`: write this process's pid there (a check stops it for a moment by exact pid).
+const pidfile = process.argv[process.argv.indexOf('--pidfile') + 1];
+if (process.argv.includes('--pidfile') && pidfile) writeFileSync(pidfile, String(process.pid));
 if (alt) out('\x1b[?1049h');
 process.stdout.on('resize', draw);
 process.on('SIGTERM', () => { if (alt) out('\x1b[?1049l'); process.exit(0); });
