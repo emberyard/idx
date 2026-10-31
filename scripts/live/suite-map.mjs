@@ -143,6 +143,7 @@ export const ROWS = [
   { id: 'r-grok', suites: ['grok', 'termstart'], globs: ['apps/renderer/src/grok/**'] },
   { id: 'r-archive', suites: ['archive'], globs: ['apps/renderer/src/archive/**'] },
   { id: 'r-browser', suites: ['devservers', 'annotate', 'browsererrors', 'browseroverlay', 'browsertabs', 'closemany', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/renderer/src/browse/**', 'apps/renderer/src/panel/**', 'apps/renderer/src/openNow/**'] },
+  { id: 'context-intel', suites: ['context-intel', 'details'], note: 'IDX-757 slice 3 Details ▸ Layers: memory links, loaded files, git subjects, hand-off packs', globs: ['apps/renderer/src/details/LayersView.tsx', 'apps/host/src/sync/context-intel-service.ts', 'packages/protocol/src/context-intel.ts', 'scripts/live/context-intel-check.mjs'] },
   { id: 'r-details', suites: ['details', 'fileopen', 'sentfiles'], globs: ['apps/renderer/src/details/**'] },
   { id: 'r-display', suites: ['display', 'layout'], globs: ['apps/renderer/src/display/**'] },
   { id: 'r-files', suites: ['fileopen', 'chatlinks', 'hugefiles', 'details', 'folderdrop'], globs: ['apps/renderer/src/files/**'] },

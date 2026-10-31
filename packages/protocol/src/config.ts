@@ -10107,6 +10107,42 @@ export const CHAT_FORK = {
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
+/**
+ * Ticket 757 slice 3: Details ▸ Layers. One read-only list for the open project. Dates and the stale limit live here.
+ * Confluence has no reader. Ticket status is not fetched from here (Sync check does that, and only when asked).
+ */
+export const CONTEXT_INTEL = {
+  labId: 'chats.context-intel',
+  /** A row with a date older than this is stale. */
+  staleDays: 14,
+  staleAfterMs: 14 * DAY_MS,
+  /** Rows kept after the join (newest dated first, then undated). */
+  maxRows: 40,
+  /** Loaded memory files whose dates we stat. */
+  maxFiles: 20,
+  sources: ['memory', 'file', 'git', 'handoff'] as const,
+  copy: {
+    title: 'Layers',
+    open: 'Layers',
+    close: 'Back to item',
+    tip: 'Dated evidence for this project: memory links, loaded memory files, git subjects and hand-off packs. Read only. Nothing is fetched.',
+    empty: 'Nothing dated in this project yet.',
+    loading: 'Reading layers…',
+    failed: 'Could not read the layers.',
+    off: 'Context layers is off',
+    confluence: 'Confluence',
+    notConnected: 'Not connected',
+    jira: 'Ticket status is not read in this list. Sync check reads it in Settings, and only when you press Check now.',
+    noDate: 'No date',
+    stale: 'Stale',
+    conflict: 'Conflicts',
+    newest: 'Newest',
+    sources: { memory: 'Memory', file: 'Memory file', git: 'Git', handoff: 'Hand-off' } as Record<string, string>,
+    date: (ms: number) => new Date(ms).toISOString().slice(0, 10),
+  },
+} as const;
+export type ContextLayerSource = (typeof CONTEXT_INTEL.sources)[number];
+
 /** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
 export const SUGGEST = {
   windowDays: 14,
@@ -10811,6 +10847,13 @@ export const LABS = {
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
       since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      // Ticket 757 slice 3: read-only join. It runs git log only when Details ▸ Layers is opened.
+      id: 'chats.context-intel', name: 'Context layers',
+      what: 'Details ▸ Layers lists dated evidence for the open project: memory-record links, memory files the CLI loaded, git subjects and hand-off packs linked on the chat. Each row shows its source, date and age. Two rows on the same ticket or path whose claims differ are marked as a conflict; a row older than 14 days is stale. Confluence stays "Not connected".',
+      writes: 'Nothing. It reads the memory record, file dates and local git history. It does not call Confluence, Jira or GitHub.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'chats.memory-record', name: 'Chat memory record',

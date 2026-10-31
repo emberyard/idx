@@ -28,6 +28,7 @@
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
     "./config-sync-check": { "@idx/source": "./src/config-sync-check.ts", "types": "./dist/config-sync-check.d.ts", "default": "./dist/config-sync-check.js" },
     "./sync-check": { "@idx/source": "./src/sync-check.ts", "types": "./dist/sync-check.d.ts", "default": "./dist/sync-check.js" },
+    "./context-intel": { "@idx/source": "./src/context-intel.ts", "types": "./dist/context-intel.d.ts", "default": "./dist/context-intel.js" },
     "./config-jira": { "@idx/source": "./src/config-jira.ts", "types": "./dist/config-jira.d.ts", "default": "./dist/config-jira.js" },
     "./jira-links": { "@idx/source": "./src/jira-links.ts", "types": "./dist/jira-links.d.ts", "default": "./dist/jira-links.js" },
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
