@@ -17,7 +17,7 @@ import { hostRpc, launch, livePorts, log, openProject, rendererFor, sleep, until
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-consistency-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-consistency-scratch-'));
-const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer', 'phone']);
 const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CHAT = { work: u(1), wait: u(2), done: u(3), stop: u(4) };
 const SIZES = [[1440, 900], [3840, 2160]];
@@ -83,7 +83,7 @@ function seedDb(projectId) {
   msg(CHAT.stop, 'system', [task('job-stopped', 'toolu_stop', 'local_bash', 'Copy the archive', 'stopped', { endedAt: now - 5 * MIN, summary: 'stopped', error: 'Background task stopped' })], now - 5 * MIN);
   db.prepare('INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, ?, ?)').run(CHAT.wait, projectId, 'permission', now - 8 * MIN);
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
-    'phone:config', JSON.stringify({ enabled: true, lan: false, port: 8787 }),
+    'phone:config', JSON.stringify({ enabled: true, lan: false, port: PORTS.phone }),
   );
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
     'phone:devices', JSON.stringify([{ id: u(9), name: 'Audit phone', tokenHash: HASH, pairedAt: now - H, lastSeenAt: now - MIN }]),
