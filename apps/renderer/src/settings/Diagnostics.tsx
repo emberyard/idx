@@ -1,7 +1,7 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog } from './ApprovalSettings';
 import { type ReactNode, useState } from 'react';
-import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, TIME_LEDGER, USAGE_LEDGER } from '#config';
+import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF, REAL_SMOKE, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -86,6 +86,7 @@ export function Diagnostics() {
             </Section>
             <Section title="Running now"><RunningNow /></Section>
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
+            <Section title={REAL_SMOKE.copy.section}><RealCliCheck /></Section>
             <Section title="Account usage"><AccountUsage /></Section>
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
             <Section title={USAGE_LEDGER.strings.title}><UsageLedgerCard /></Section>
@@ -191,6 +192,38 @@ function UsageLedgerCard() {
           ) : <Button size="sm" variant="ghost" disabled={!st || st.rows === 0} onClick={() => setConfirming(true)}>{C.resetLabel}</Button>}
         </span>
       </Row>
+    </Card>
+  );
+}
+
+/** Ticket 709: the daily real-CLI check: the switch (Off by default) and the last run, one row per CLI. */
+function RealCliCheck() {
+  const client = useClient();
+  const C = REAL_SMOKE.copy;
+  const status = useAsync(() => client.call('smoke.last', {}), [client]);
+  const st = status.data;
+  const last = st?.runs[0];
+  const label: Record<string, string> = { pass: C.pass, fail: C.fail, 'signed-out': C.signedOut, timeout: C.timeout, missing: C.missing };
+  return (
+    <Card>
+      <Row label={C.switchLabel} description={st ? (st.enabled ? C.switchOn : C.switchOff) : undefined} compact>
+        <Switch aria-label={C.switchLabel} checked={st?.enabled ?? false} disabled={status.status !== 'ready'}
+          onChange={(e) => { void client.call('settings.set', { dailyRealCliCheck: e.target.checked }).then(status.retry, (err: unknown) => { toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }); }); }} />
+      </Row>
+      {last ? (
+        <>
+          <Row label={C.lastRun(new Date(last.at).toLocaleString())} description={C.handCommand} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>
+          {last.results.map((r) => (
+            <Row key={r.cli} label={r.cli} description={r.detail} compact>
+              <span className="flex items-center gap-2" data-testid={`smoke-${r.cli}`}>
+                <Value>{[r.version, r.status === 'missing' ? null : `${(r.ms / UNITS.secondMs).toFixed(1)} s`].filter(Boolean).join(' · ')}</Value>
+                {r.harness === 'newer' ? <Badge>{C.checkHarness}</Badge> : null}
+                <Badge>{label[r.status] ?? r.status}</Badge>
+              </span>
+            </Row>
+          ))}
+        </>
+      ) : <Row label={C.none} description={C.handCommand} compact><span /></Row>}
     </Card>
   );
 }

@@ -22,6 +22,7 @@ import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
 import { readBrowserState, writeBrowserState } from './browser/browser-state';
 import { readReportsState, ReportsStore, type SavedReports, writeReportsState } from './browser/reports';
+import { RunningProcesses } from '@idx/protocol/schemas';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
@@ -308,6 +309,9 @@ async function main(): Promise<void> {
       setLocked: (id: string, on: boolean) => windows.setLocked(id, on),
       adopt: (id: string, projectId: string) => { const st = windows.getState(id); if (st && !st.projectIds.includes(projectId)) windows.update(id, { projectIds: [...st.projectIds, projectId], activeProjectId: projectId }); },
       placement: () => windows.list(),
+      // IDX-731 live check: the newest push number / applied renderer change of a window, and a hand-made push (a late echo of an older state).
+      pushNumbers: (id: string) => windows.pushNumbers(id),
+      sendState: (id: string, state: unknown) => { windows.send(id, IPC.windowState, state); },
       views: () => host.viewList(),
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
@@ -321,6 +325,7 @@ async function main(): Promise<void> {
       browserReports: (projectId: string) => reports.list(projectId),
       reportsPoll: () => { reports.poll(); return true; },
       devServers: (projectId: string) => devScanner.current(projectId),
+      stopDevServer: (projectId: string, pid: number) => devScanner.stopServer(projectId, pid, stopDeps),
       browserPages: () => debugPages(),
       // IDX-53 live check: a key pressed in a Browser page (as the OS sends it: main's before-input-event sees it first).
       pageKey: (url: string, keyCode: string, modifiers: string[]) => {
@@ -460,19 +465,38 @@ async function main(): Promise<void> {
     } catch { return undefined; }
   };
   let projectRoots: ProjectRoot[] = [];
+  const ownProcessIds = async (): Promise<Set<number>> => {
+    const own = new Set<number>([process.pid, ...app.getAppMetrics().map((m) => m.pid)]);
+    const lock = await readHostLock(lockPath).catch(() => null);
+    if (lock) own.add(lock.pid);
+    return own;
+  };
+  /** IDX-735: signals go to one exact pid at a time (never a name, never a group). */
+  const stopDeps = {
+    exec: (file: string, args: string[]) => execText(file, args, C.DEV_SERVER.execTimeoutMs),
+    signal: (pid: number, sig: 'SIGTERM' | 'SIGKILL'): boolean => { try { process.kill(pid, sig); return true; } catch { return false; } },
+    ownPids: ownProcessIds,
+    sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+    graceMs: C.DEV_SERVER.stopGraceMs,
+    pollMs: C.DEV_SERVER.stopPollMs,
+  };
   const devScanner = new DevServerScanner({
     exec: (file, args) => execText(file, args, C.DEV_SERVER.execTimeoutMs),
     probe: (port) => probeHttp(port, C.DEV_SERVER.probeTimeoutMs),
     // Only projects open in a window are scanned.
     projects: () => projectRoots.filter((r) => windows.windowOf(r.id) !== undefined),
-    ownPids: async () => {
-      const own = new Set<number>([process.pid, ...app.getAppMetrics().map((m) => m.pid)]);
-      const lock = await readHostLock(lockPath).catch(() => null);
-      if (lock) own.add(lock.pid);
-      return own;
-    },
+    ownPids: ownProcessIds,
     ignoreCommands: C.DEV_SERVER.ignoreCommands,
     maxAncestors: C.DEV_SERVER.maxAncestors,
+    chatPids: async () => {
+      // IDX-735: the live chats' process-group leaders, from the host; null when it cannot answer right now.
+      try {
+        const r = RunningProcesses.safeParse(await host.request('processes.list', {}));
+        if (!r.success) return null;
+        return new Map(r.data.processes.flatMap((p) => (p.sessionId ? [[p.pid, p.sessionId] as [number, string]] : [])));
+      } catch { return null; }
+    },
+    chatChainMax: C.DEV_SERVER.chatChainMax,
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
   }, C.DEV_SERVER.scanIntervalMs);
   devScanner.start();
@@ -778,6 +802,7 @@ async function main(): Promise<void> {
         if (wc) wc.once('did-finish-load', deliver); else deliver();
       },
       devServers: (projectId) => devScanner.current(projectId),
+      stopDevServer: (projectId, pid) => devScanner.stopServer(projectId, pid, stopDeps),
       reports,
       openInChrome: async (url) => {
         if ((await execText('open', ['-a', C.CHROME_APP_NAME, url], C.SHELL_TIMEOUT_MS.openEditor, true)) === null) await shell.openExternal(url);

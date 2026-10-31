@@ -53,6 +53,59 @@ try {
   await until('full access replies', () => replied(full), 20000);
   check('Bypass: nothing asked, nothing judged', (await pending(full)) === 0 && (await approvals()).entries.length === 0 && !events().some((e) => e.event === 'asked'));
 
+  // 1b. IDX-739 Bypass held list through the REAL Claude driver: the SDK PreToolUse callback answers `ask` for a held call, the fake
+  // CLI then calls can_use_tool (as the real CLI 2.1.295 did), and the card says why. Allowed ones run with no card.
+  const pendingList = async (s) => (await host.call('session.messages', { id: s.id })).pendingPermissions ?? [];
+  const okRun = await chat('bypass', '!cmd npm publish --dry-run');
+  await until('dry-run replies', () => replied(okRun), 20000);
+  check('IDX-739 Claude Bypass: npm publish --dry-run runs with no card', (await pending(okRun)) === 0 && !events().some((e) => e.event === 'hook' && e.command === 'npm publish --dry-run'));
+  const pub = await chat('bypass', '!cmd npm publish');
+  await until('npm publish held as a card', async () => (await pending(pub)) === 1, 15000);
+  const card = (await pendingList(pub))[0];
+  const hookEv = events().find((e) => e.event === 'hook' && e.command === 'npm publish');
+  check('IDX-739 Claude Bypass: npm publish is held: the callback said ask (mode bypassPermissions) and the card carries "held"', hookEv?.decision === 'ask' && hookEv?.mode === 'bypassPermissions' && /^Held in Bypass/.test(hookEv?.reason ?? '') && card?.held?.key === 'publish:npm publish', { hookEv, held: card?.held });
+  await sleep(6000); // past the 5 s judge timeout: a held request never times out
+  check('IDX-739 Claude Bypass: the held card is still waiting after the timeout', (await pending(pub)) === 1);
+  await host.call('session.answerPermission', { id: pub.id, permissionId: card.id, decision: 'deny' });
+  for (const [cmd, label] of [['git push --force-with-lease origin main', 'force-push to main'], ['rm -rf /usr/local/idx-live-never-there', 'delete outside the project (the scratch project and HOME live in a temp folder, so the target is outside both)'], ['gh release create v9', 'gh release create']]) {
+    const s = await chat('bypass', `!cmd ${cmd}`);
+    await until(`${label} held`, async () => (await pending(s)) === 1, 15000).catch(() => null);
+    const p = (await pendingList(s))[0];
+    check(`IDX-739 Claude Bypass: ${label} is held with a reason`, !!p?.held?.reason, p?.held);
+    if (p) await host.call('session.answerPermission', { id: s.id, permissionId: p.id, decision: 'deny' });
+  }
+  // IDX-741: a delete IDX cannot resolve, and running a file curl just wrote, are held too.
+  for (const [cmd, label, want] of [['rm -rf $IDX_UNSET_DIR/', 'delete of a path IDX cannot resolve', /can.t resolve/], ['curl -o i.sh http://127.0.0.1:9/i && bash i.sh', 'download then run', /just downloaded/]]) {
+    const s = await chat('bypass', `!cmd ${cmd}`);
+    await until(`${label} held`, async () => (await pending(s)) === 1, 15000).catch(() => null);
+    const p = (await pendingList(s))[0];
+    check(`IDX-741 Claude Bypass: ${label} is held with its reason`, want.test(p?.held?.reason ?? ''), p?.held);
+    if (p) await host.call('session.answerPermission', { id: s.id, permissionId: p.id, decision: 'deny' });
+  }
+  const viewOk = await chat('bypass', '!cmd gh release view v1');
+  await until('gh release view replies', () => replied(viewOk), 20000);
+  check('IDX-739 Claude Bypass: gh release view runs with no card', (await pending(viewOk)) === 0);
+  // Learning: 3 Allows of vercel deploy in this project -> one offer row; Yes -> the 4th runs with no card.
+  const deploy = await chat('bypass', 'hello');
+  await until('deploy chat idle', () => replied(deploy), 20000);
+  for (let n = 1; n <= 3; n++) {
+    await host.call('session.send', { id: deploy.id, input: { text: '!cmd vercel deploy --prod' } });
+    await until(`deploy ${n} held`, async () => (await pending(deploy)) === 1, 15000);
+    await host.call('session.answerPermission', { id: deploy.id, permissionId: (await pendingList(deploy))[0].id, decision: 'allow' });
+    await until(`deploy ${n} answered`, async () => (await pending(deploy)) === 0, 10000);
+  }
+  const offerMsg = () => host.call('session.messages', { id: deploy.id }).then((v) => v.messages.find((m) => m.parts.some((p) => p.type === 'notice' && p.bypassOffer)));
+  await until('the offer row is in the chat', async () => !!(await offerMsg()), 10000).catch(() => null);
+  const om = await offerMsg();
+  check('IDX-739 learning: after 3 Allows one offer row "Stop asking for … in this project?"', om?.parts?.[0]?.bypassOffer?.key === 'publish:vercel deploy' && /^Stop asking for/.test(om?.parts?.[0]?.title ?? ''), om?.parts?.[0]);
+  if (om) check('IDX-739 learning: Yes is accepted', (await host.call('approvals.bypassOffer', { sessionId: deploy.id, messageId: om.id, accept: true })).ok === true);
+  await host.call('session.send', { id: deploy.id, input: { text: '!cmd vercel deploy --prod' } });
+  await sleep(3000);
+  check('IDX-739 learning: the 4th vercel deploy in this project runs with no card', (await pending(deploy)) === 0 && (await approvals()).entries.some((e) => e.outcome === 'allowed-bypass' && /stop asking/.test(e.reason)));
+  const settingsNow = await host.call('settings.get', {});
+  check('IDX-739 learning: stored per project in host settings', (settingsNow.approvalBypassAllowed?.[project.id] ?? []).includes('publish:vercel deploy'), settingsNow.approvalBypassAllowed);
+  await host.call('settings.set', { approvalBypassAllowed: {} });
+
   // 2. nobody looking: SAFE answered at once
   const away = await chat('ask', '!bash');
   await until('away chat replies without anyone answering', () => replied(away), 20000);

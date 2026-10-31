@@ -91,6 +91,31 @@ describe('IDX-547 working rules: the pack', () => {
   });
 });
 
+describe('IDX-718: the two default rules are in the pack once, editable with Reset', () => {
+  it('Answer every question and Expected vs actual are on by default, once each, with their honest wording', () => {
+    const rules = resolveRules();
+    for (const id of ['answer-every-question', 'expected-vs-actual']) {
+      expect(rules.filter((r) => r.id === id)).toHaveLength(1);
+      expect(byId(id)).toMatchObject({ on: true, edited: false, source: 'built-in' });
+    }
+    expect(new Set(rules.map((r) => r.title)).size).toBe(rules.length); // no duplicate rule under another name
+    const answer = byId('answer-every-question').text;
+    expect(answer).toContain('Answer each one explicitly, first, before status or next steps.');
+    const eva = byId('expected-vs-actual').text;
+    expect(eva).toContain('Only for a task likely to take more than about 2 minutes');
+    expect(eva).toContain('Never mention measured figures unless the user asks');
+    expect(eva).not.toMatch(/not measured|use the figures/);
+    // editable, and Reset (dropping the override) brings the default back
+    for (const id of ['answer-every-question', 'expected-vs-actual']) {
+      expect(byId(id, { user: { [id]: { text: 'mine', on: false } } })).toMatchObject({ text: 'mine', on: false, edited: true });
+      expect(byId(id, { user: {} })).toMatchObject({ edited: false, on: true });
+    }
+    const pack = composePack().text;
+    expect(pack).toContain('## Answer every question asked');
+    expect(pack).toContain('## Expected vs actual');
+  });
+});
+
 describe('IDX-547 working rules: channels', () => {
   it('Claude uses the system prompt; the other CLIs the first turn; a terminal nothing', () => {
     expect(channelFor('claude')).toBe('system-prompt');

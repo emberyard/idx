@@ -3,7 +3,7 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
@@ -257,6 +257,7 @@ export interface RpcMap {
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
+  'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   'usage.reset': { params: Empty; result: { deleted: number } };
@@ -387,6 +388,8 @@ export interface RpcMap {
   'approvals.focus': { params: { windowId: string; focused: boolean; sessionId: string | null }; result: { ok: true } };
   'approvals.log': { params: Empty; result: { entries: ApprovalEntry[]; alwaysAsk: string[] } };
   'approvals.alwaysAsk': { params: { ruleId: string; on: boolean }; result: { alwaysAsk: string[] } };
+  /** ticket 739: the answer to "Stop asking for <kind> in this project?". */
+  'approvals.bypassOffer': { params: { sessionId: string; messageId: string; accept: boolean }; result: { ok: boolean } };
   'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
   'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };
   'yantra.detect': { params: Empty; result: { found: boolean } };

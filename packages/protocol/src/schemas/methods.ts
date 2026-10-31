@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '../observability.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
@@ -667,6 +667,8 @@ export const methods = {
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
   /** IDX-496: the usage ledger's state (recording on/off, rows held, since when). */
   'usage.status': { params: Empty, result: UsageStatus },
+  /** IDX-709: the daily real-CLI check: whether it is on and the recent runs (Settings > Diagnostics). */
+  'smoke.last': { params: Empty, result: SmokeStatus },
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */

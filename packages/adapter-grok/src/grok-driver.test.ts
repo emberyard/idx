@@ -141,7 +141,7 @@ describe('GrokDriver over the fake CLI', () => {
       t.d.answerPermission(p.id, { decision: 'allow' } as never)
       await done
       expect(t.log().some((l) => l.event === 'refused_non_interactive')).toBe(false)
-      expect(t.log().find((l) => l.event === 'session')).toMatchObject({ meta: mode === 'auto' ? { autoMode: true } : { yoloMode: true } })
+      expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual(mode === 'auto' ? { autoMode: true } : {}) // IDX-739: Bypass = Grok's ask + IDX answers
     }
   })
 
@@ -366,10 +366,10 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.failures[0]!.message).toMatch(/rate limit/i)
   })
 
-  it('modes: bypass and auto go in session _meta; live switches use the ext notification; plan uses set_mode', async () => {
+  it('modes: auto goes in session _meta (IDX-739: bypass sends none); live switches use the ext notification; plan uses set_mode', async () => {
     const t = make()
     await t.d.start(t.opts({ mode: 'bypass' }))
-    expect(t.log().find((l) => l.event === 'session')).toMatchObject({ meta: { yoloMode: true } })
+    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({}) // IDX-739: no always-approve; IDX answers every ask
     await t.d.setMode('auto')
     await t.d.setMode('plan')
     await t.d.setMode('ask')
@@ -508,7 +508,7 @@ describe('GrokDriver over the fake CLI', () => {
     const t2 = make()
     await t2.d.resume({ ...t2.opts({ mode: 'bypass' }), providerSessionId: id })
     expect(t2.d.providerSessionId).toBe(id)
-    expect(t2.log().find((l) => l.event === 'session')).toMatchObject({ sessionId: id, meta: { yoloMode: true } })
+    expect(t2.log().find((l) => l.event === 'session')).toMatchObject({ sessionId: id, meta: {} })
     expect(t2.messages).toEqual([])
   })
 

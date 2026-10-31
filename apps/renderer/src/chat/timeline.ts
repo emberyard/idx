@@ -1,4 +1,5 @@
-import { AGENT_ACTIVITY, CHAT_LINKS, INTERRUPT } from '#config';
+import { AGENT_ACTIVITY, CHAT_LINKS, COMPACT_ROW, INTERRUPT } from '#config';
+import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation } from '@idx/protocol/measured';
@@ -456,6 +457,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
     if ('synced' in grp) out.push(grp.synced);
     else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names, summaryLimits));
   });
+  foldCompactions(out);
   foldHookNotices(out);
   foldRepeatedBlocks(out);
   dropRepeatedStops(out);
@@ -492,6 +494,48 @@ function markRepeatedModels(out: TimelineItem[]): void {
     }
     out[idx] = quiet;
   });
+}
+
+/**
+ * ticket 735: a compaction is ONE quiet row. The typed `/compact` and the SessionStart hook lines the CLI prints around it
+ * fold into the row's expandable detail; "Context compacted · N→M tokens" is all that shows. A failed compaction stays loud.
+ */
+const compactCache = new WeakMap<NoticePart, { key: string; item: TimelineItem }>();
+function foldCompactions(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]!;
+    if (it.kind !== 'notice' || it.part.kind !== 'compact' || it.part.tone === 'error' || it.group) continue;
+    const drop: number[] = [];
+    const hooks: NoticePart[] = [];
+    let j = i - 1;
+    while (j >= 0) {
+      const h = items[j]!;
+      if (h.kind === 'notice' && h.part.kind === 'hook' && COMPACT_ROW.hookEvent.test(h.part.detail ?? '')) { hooks.unshift(h.part); drop.push(j); j--; } else break;
+    }
+    // The typed /compact sits just before the hook lines (a message sent meanwhile may sit between).
+    let manual = false;
+    for (let k = j, n = 0; k >= 0 && n < COMPACT_ROW.lookBack; k--, n++) {
+      const c = items[k]!;
+      if (c.kind === 'user' && COMPACT_ROW.command.test(c.text.trim())) { manual = true; drop.push(k); break; }
+      if (c.kind !== 'user') break;
+    }
+    const auto = !manual && COMPACT_ROW.autoTitle.test(it.part.title);
+    const names = hooks.map((h) => h.title.replace(/^#{1,6}\s+/, '').trim()).filter(Boolean);
+    const d = COMPACT_ROW.detail;
+    const lines = [
+      manual ? d.manual : auto ? d.auto : '',
+      ...(it.part.preTokens !== undefined ? [d.before(formatTokens(it.part.preTokens))] : []),
+      ...(it.part.postTokens !== undefined ? [d.after(formatTokens(it.part.postTokens))] : []),
+      ...(names.length ? [d.hooks([...new Set(names)].join(', '))] : []),
+    ].filter(Boolean);
+    const key = `${lines.join('\n')}|${it.part.preTokens}|${it.part.postTokens}`;
+    const hit = compactCache.get(it.part);
+    const item: TimelineItem = hit && hit.key === key ? hit.item
+      : { kind: 'notice', id: it.id, part: { ...it.part, title: COMPACT_ROW.title, ...(lines.length ? { detail: lines.join('\n') } : {}) } };
+    compactCache.set(it.part, { key, item });
+    items[i] = item;
+    for (const k of drop.sort((a, b) => b - a)) { items.splice(k, 1); i--; }
+  }
 }
 
 /**

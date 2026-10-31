@@ -38,6 +38,23 @@ const goodAnswer = (a) => (a?.behavior === 'allow' && typeof a.updatedInput === 
   || (a?.behavior === 'deny' && typeof a.message === 'string');
 const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
 let inited = false;
+// IDX-739: the SDK's hook callbacks (registered in `initialize`). Before a tool runs, the fake calls every matching PreToolUse
+// callback as the real CLI does (`hook_callback` control request) with `permission_mode` = the mode in force. Measured on the real
+// CLI 2.1.295 in bypassPermissions: a callback answering `ask` makes the CLI call can_use_tool; `deny` blocks; nothing = mode decides.
+let hooks = {};
+const call = (request) => new Promise((resolve) => { const id = randomUUID(); waiting.set(id, resolve); send({ type: 'control_request', request_id: id, request }); });
+async function preToolUse(tool, input, toolUseId) {
+  let decision = null; let reason;
+  for (const entry of hooks.PreToolUse ?? []) {
+    if (entry.matcher && !entry.matcher.split('|').includes(tool)) continue;
+    for (const id of entry.hookCallbackIds ?? []) {
+      const out = await call({ subtype: 'hook_callback', callback_id: id, tool_use_id: toolUseId, input: { session_id: sessionId, transcript_path: '/dev/null', cwd, hook_event_name: 'PreToolUse', permission_mode: mode, tool_name: tool, tool_input: input, tool_use_id: toolUseId } });
+      const d = out?.hookSpecificOutput?.permissionDecision;
+      if (d === 'deny' || (d === 'ask' && decision !== 'deny') || (d === 'allow' && decision === null)) { decision = d; reason = out.hookSpecificOutput.permissionDecisionReason; }
+    }
+  }
+  return { decision, reason };
+}
 
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
@@ -45,6 +62,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   if (m.type === 'control_response') { waiting.get(m.response?.request_id)?.(m.response?.response ?? {}); waiting.delete(m.response?.request_id); return; }
   if (m.type === 'control_request') {
     if (m.request?.subtype === 'set_permission_mode') { mode = m.request.mode; log({ event: 'mode', mode }); }
+    if (m.request?.subtype === 'initialize') hooks = m.request.hooks ?? {};
     const response = m.request?.subtype === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models: [{ value: 'default', displayName: 'Default', description: 'Fake' }], account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};
@@ -62,8 +80,12 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   const tool = custom !== null || /^!(bash|sudo|caution)/.test(prompt) ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
   const command = custom ?? (prompt.startsWith('!sudo') ? 'sudo rm -rf /tmp/x' : prompt.startsWith('!caution') ? 'node build.js' : 'ls');
   if (tool) {
-    const asks = mode !== 'bypassPermissions' && !(mode === 'acceptEdits' && tool === 'Edit');
-    if (asks) {
+    const input = tool === 'Bash' ? { command } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' };
+    const hook = await preToolUse(tool, input, `tu_hook_${randomUUID()}`);
+    if (hook.decision !== null) log({ event: 'hook', tool, command, mode, decision: hook.decision, reason: hook.reason });
+    const asks = hook.decision === 'ask' || (hook.decision !== 'allow' && hook.decision !== 'deny' && mode !== 'bypassPermissions' && !(mode === 'acceptEdits' && tool === 'Edit'));
+    if (hook.decision === 'deny') log({ event: 'denied', tool, command, mode });
+    else if (asks) {
       const suggestions = custom !== null ? [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: `${custom.split(/\s+/).slice(0, 3).join(' ')}:*` }], behavior: 'allow', destination: 'localSettings' }] : undefined;
       const answer = await ask(tool, tool === 'Bash' ? { command, description: custom !== null ? 'Check the instance' : undefined } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' }, suggestions);
       if (!goodAnswer(answer)) { log({ event: 'bad_answer', answer }); process.stderr.write(`fake-claude-perm: wrong answer shape ${JSON.stringify(answer)}\n`); }

@@ -50,12 +50,20 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: project }, profiles: [personal, agyPro], draft: { model: 'some-model', mode: 'bypass', profileId: 'pro1' } });
     const actions = createActions(client, store);
     await actions.startAntigravity();
-    expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'ask' });
+    // IDX-734: the draft's mode is kept (here Bypass, which agy has as --dangerously-skip-permissions); the model is still never sent.
+    expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass' });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
     expect(screen.getByText(ANTIGRAVITY.copy.explain)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open Antigravity' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.create')).toHaveLength(2));
+  });
+
+  it("IDX-734: a draft left on a mode agy lacks (Don't ask) starts in Ask first", async () => {
+    const client = createFakeHost({ 'session.create': () => makeSession({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini' }) });
+    const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, agyPro], draft: { model: null, mode: 'dont-ask', profileId: 'pro1' } });
+    await createActions(client, store).startAntigravity();
+    expect(client.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ permissionMode: 'ask' });
   });
 
   it('a chat whose agy is not running offers Resume on a click (session.resume), and sends nothing by itself', async () => {
