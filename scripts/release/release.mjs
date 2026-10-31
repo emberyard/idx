@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+// IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
+//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
+// Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
+//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a `// NEXT (not yet released)` changelog entry exists
+//   2 branch      feat/IDX-n-release-v<version> off origin/main
+//   3 bump        the 12 package.json files the release flow bumps (BUMPED), README header line, changelog NEXT -> <version>, previous version into ROLLBACK.knownSchemas
+//   4 check       check-readme-version, check-rollback-schemas, release-notes --check, then typecheck / test / build as three separate commands (--skip-gate skips the last three)
+//   5 pull request  one commit "IDX-n Release v<version>: version bump", push, `gh pr create`
+//   6 wait        all required CI checks (RELEASE.requiredChecks, 7) green on the PR head
+//   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass)
+//   8 tag         wait for `gate` on the merge commit (scripts/release-gate-status.sh), then `git tag v<version> <merge sha>` and push it
+//   9 watch       exec scripts/release/release-watch.sh <version>
+// `--dry-run` prints every step and changes nothing: it reads (git, tags) and runs the pure rewrites in memory, never writes a file, branch, PR or tag.
+// Only when Rahul says release (CLAUDE.md). Needs: git, gh (authenticated), pnpm, node 22+.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const RELEASE = {
+  /** The package.json files the release flow bumps (from the v0.1.59 bump commit). apps/mobile, packages/phone-core and packages/salvage/pty are not part of it. */
+  bumped: [
+    'package.json', 'apps/desktop/package.json', 'apps/host/package.json', 'apps/phone/package.json', 'apps/renderer/package.json',
+    'packages/acp/package.json', 'packages/adapter-claude/package.json', 'packages/adapter-cursor/package.json', 'packages/adapter-gemini/package.json',
+    'packages/adapter-grok/package.json', 'packages/protocol/package.json', 'packages/tokens/package.json',
+  ],
+  /** The CI checks a PR must have green: check, gate, renderer-test 1-4, ticket-key. */
+  requiredChecks: ['check', 'gate', 'renderer-test (1/4)', 'renderer-test (2/4)', 'renderer-test (3/4)', 'renderer-test (4/4)', 'ticket-key'],
+  nextMarker: /^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m,
+  changelog: 'packages/protocol/src/changelog.ts',
+  config: 'packages/protocol/src/config.ts',
+  migrations: 'apps/host/src/db/migrations.ts',
+  repo: 'emberyard/idx',
+};
+
+const SEMVER = /^\d+\.\d+\.\d+$/;
+const parse = (v) => v.split('.').map(Number);
+/** Pure: <0, 0, >0 like a compare function for X.Y.Z. */
+export function compareVersions(a, b) { const x = parse(a); const y = parse(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }
+
+/** Pure: the package.json text with its top-level version changed. Keeps every other byte. Throws when the file is not at `from`. */
+export function bumpPackageJson(text, from, to) {
+  const re = /^(\s*"version":\s*")([^"]+)(")/m;
+  const m = re.exec(text);
+  if (!m) throw new Error('no "version" field');
+  if (m[2] !== from) throw new Error(`version is ${m[2]}, expected ${from}`);
+  return text.replace(re, `$1${to}$3`);
+}
+
+/** Pure: README's header line "macOS, Apple Silicon · vX.Y.Z · ..." with the new version (the line scripts/check-readme-version.mjs reads). */
+export function bumpReadme(text, from, to) {
+  const lines = text.split('\n');
+  const i = lines.findIndex((l) => /macOS, Apple Silicon/.test(l) && /\bv\d+\.\d+\.\d+\b/.test(l));
+  if (i < 0) throw new Error('README.md has no header line with "macOS, Apple Silicon ... vX.Y.Z"');
+  const found = lines[i].match(/\bv(\d+\.\d+\.\d+)\b/)[1];
+  if (found !== from) throw new Error(`README header says v${found}, expected v${from}`);
+  lines[i] = lines[i].replace(`v${from}`, `v${to}`);
+  return lines.join('\n');
+}
+
+/**
+ * Pure: turns the changelog's NEXT entry into `version`. The entry is the `{` right after a `// NEXT (not yet released)` comment line; its
+ * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is no NEXT marker, more than one,
+ * the entry does not follow the marker, or the version already has an entry. Everything else is kept byte for byte.
+ */
+export function rewriteChangelogNext(text, version, date) {
+  if (!SEMVER.test(version)) throw new Error(`bad version ${version}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
+  const markers = text.match(new RegExp(RELEASE.nextMarker.source, 'gm')) ?? [];
+  if (markers.length === 0) throw new Error('changelog has no "// NEXT (not yet released)" entry: the feature PRs write their lines there');
+  if (markers.length > 1) throw new Error('changelog has more than one NEXT marker');
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => RELEASE.nextMarker.test(l));
+  if (!/^\s*\{\s*$/.test(lines[at + 1] ?? '')) throw new Error('the NEXT marker must be followed by the entry\'s "{" line');
+  const v = lines[at + 2] ?? '';
+  const m = /^(\s*)version:\s*'[^']*',\s*date:\s*'[^']*',?(.*)$/.exec(v);
+  if (!m) throw new Error('the NEXT entry must start with a "version: \'x\', date: \'y\'," line');
+  lines[at + 2] = `${m[1]}version: '${version}', date: '${date}',${m[2]}`;
+  lines.splice(at, 1);
+  const out = lines.join('\n');
+  if ((out.match(new RegExp(`version:\\s*'${version.replace(/\./g, '\\.')}'`, 'g')) ?? []).length !== 1) throw new Error(`changelog already has an entry for ${version}`);
+  return out;
+}
+
+/** Pure: adds `'<version>': <schema>` to ROLLBACK.knownSchemas (last row), once. Throws on a wrong existing number. */
+export function addKnownSchema(text, version, schema) {
+  const start = text.indexOf('knownSchemas: {');
+  if (start < 0) throw new Error('ROLLBACK.knownSchemas not found in config.ts');
+  const end = text.indexOf('}', start);
+  const body = text.slice(start, end);
+  const have = new RegExp(`'${version.replace(/\./g, '\\.')}':\\s*(\\d+)`).exec(body);
+  if (have) {
+    if (Number(have[1]) !== schema) throw new Error(`knownSchemas already says ${version}: ${have[1]}, the tag has ${schema}`);
+    return text;
+  }
+  const before = text.slice(0, end).replace(/\s+$/, '');
+  if (!before.endsWith(',')) throw new Error('ROLLBACK.knownSchemas: last row has no trailing comma');
+  return `${before} '${version}': ${schema},${text.slice(before.length)}`;
+}
+
+/** Pure: the conventional names. */
+export const names = (version, ticket) => ({
+  branch: `feat/${ticket}-release-v${version}`,
+  title: `${ticket} Release v${version}: version bump`,
+  tag: `v${version}`,
+});
+
+/** Pure: the PR body. */
+export function prBody({ version, previous, schema, ticket, sessionUrl }) {
+  return [
+    '## Built', `Version bump ${previous} -> ${version} by scripts/release/release.mjs (${ticket}): ${RELEASE.bumped.length} package.json files, README header line, changelog NEXT entry turned into ${version}, ROLLBACK.knownSchemas gains ${previous}: ${schema}.`,
+    '', '## Tested (CI)', 'check, gate, renderer-test 1-4 and ticket-key. The script waits for all of them before it merges.',
+    '', '## Left', `The script squash-merges this PR, tags the merge commit v${version} and starts scripts/release/release-watch.sh ${version}.`,
+    ...(sessionUrl ? ['', sessionUrl] : []),
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------- impure part
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function parseArgs(argv) {
+  const o = { dry: false, skipGate: false, interval: 20, date: new Date().toISOString().slice(0, 10) };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--dry-run') o.dry = true;
+    else if (a === '--skip-gate') o.skipGate = true;
+    else if (a === '--ticket') o.ticket = argv[++i];
+    else if (a === '--date') o.date = argv[++i];
+    else if (a === '--interval') o.interval = Number(argv[++i]);
+    else if (a === '-h' || a === '--help') o.help = true;
+    else if (a.startsWith('-')) throw new Error(`unknown option ${a}`);
+    else o.version = a.replace(/^v/, '');
+  }
+  return o;
+}
+
+export async function main(argv) {
+  let o;
+  try { o = parseArgs(argv); } catch (e) { console.error(`release: ${e.message}`); return 2; }
+  if (o.help || !o.version || !o.ticket) {
+    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
+    return o.help ? 0 : 2;
+  }
+  if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
+  if (!/^[A-Z][A-Z0-9]+-\d+$/.test(o.ticket)) { console.error(`release: "${o.ticket}" is not a Jira key like IDX-544`); return 2; }
+
+  const say = (s) => console.log(o.dry ? `[dry-run] ${s}` : s);
+  const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...opts }).trim();
+  const git = (...a) => sh('git', a);
+  const step = (n, title) => console.log(`\n== ${n}. ${title}`);
+  const nm = names(o.version, o.ticket);
+  const rd = (f) => readFileSync(join(root, f), 'utf8');
+  const wr = (f, t) => { if (o.dry) say(`would write ${f}`); else writeFileSync(join(root, f), t); };
+
+  try {
+    step(1, 'preflight');
+    const previous = JSON.parse(rd('package.json')).version;
+    if (compareVersions(o.version, previous) <= 0) throw new Error(`${o.version} is not newer than package.json (${previous})`);
+    if (git('status', '--porcelain') !== '') throw new Error('the working tree is not clean');
+    say('git fetch origin main --tags');
+    if (!o.dry) git('fetch', 'origin', 'main', '--tags');
+    if (git('tag', '--list', nm.tag) !== '') throw new Error(`tag ${nm.tag} already exists`);
+    if (git('tag', '--list', `v${previous}`) === '') throw new Error(`tag v${previous} is not here: git fetch --tags (its migration count goes into ROLLBACK.knownSchemas)`);
+    const base = o.dry ? 'HEAD' : 'origin/main';
+    const show = (f, ref = base) => git('show', `${ref}:${f}`);
+
+    step(2, `branch ${nm.branch} off origin/main`);
+    say(`git checkout -b ${nm.branch} origin/main`);
+    if (!o.dry) git('checkout', '-b', nm.branch, 'origin/main');
+
+    step(3, `bump ${previous} -> ${o.version}`);
+    for (const f of RELEASE.bumped) { const next = bumpPackageJson(o.dry ? show(f) : rd(f), previous, o.version); wr(f, next); }
+    wr('README.md', bumpReadme(o.dry ? show('README.md') : rd('README.md'), previous, o.version));
+    wr(RELEASE.changelog, rewriteChangelogNext(o.dry ? show(RELEASE.changelog) : rd(RELEASE.changelog), o.version, o.date));
+    const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));
+    let schema;
+    try {
+      const file = join(tmp, `migrations-${previous}.ts`);
+      writeFileSync(file, git('show', `v${previous}:${RELEASE.migrations}`));
+      schema = (await import(pathToFileURL(file).href)).migrations.length;
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+    say(`ROLLBACK.knownSchemas gains '${previous}': ${schema} (read from the v${previous} tag)`);
+    wr(RELEASE.config, addKnownSchema(o.dry ? show(RELEASE.config) : rd(RELEASE.config), previous, schema));
+
+    step(4, 'checks');
+    const checks = [
+      ['node', ['scripts/check-readme-version.mjs']],
+      ['node', ['scripts/check-rollback-schemas.mjs']],
+      ['node', ['scripts/release-notes.ts', '--check']],
+      ...(o.skipGate ? [] : [['pnpm', ['typecheck']], ['pnpm', ['test']], ['pnpm', ['build']]]),
+    ];
+    for (const [c, a] of checks) {
+      say(`${c} ${a.join(' ')}`);
+      if (!o.dry) { const r = spawnSync(c, a, { cwd: root, stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${c} ${a.join(' ')} failed (the bump is left uncommitted on ${nm.branch})`); }
+    }
+
+    step(5, 'commit, push, pull request');
+    const message = `${nm.title}\n\nVersion bump ${previous} -> ${o.version} by scripts/release/release.mjs.\n`;
+    say(`git add -A && git commit -m "${nm.title}"`);
+    say(`git push -u origin ${nm.branch}`);
+    say(`gh pr create --title "${nm.title}" --base main --head ${nm.branch}`);
+    let pr = '<new PR>';
+    if (!o.dry) {
+      git('add', '-A'); git('commit', '-m', message);
+      git('push', '-u', 'origin', nm.branch);
+      const url = sh('gh', ['pr', 'create', '--repo', RELEASE.repo, '--base', 'main', '--head', nm.branch, '--title', nm.title, '--body', prBody({ version: o.version, previous, schema, ticket: o.ticket })]);
+      pr = url.split('/').pop();
+      console.log(url);
+    }
+
+    step(6, `wait for ${RELEASE.requiredChecks.length} checks: ${RELEASE.requiredChecks.join(', ')}`);
+    say(`poll gh pr checks ${pr} every ${o.interval}s until all pass (a failure stops the script; nothing is merged)`);
+    if (!o.dry) await waitForChecks(pr, o.interval, sh);
+
+    step(7, 'squash-merge');
+    say(`gh pr merge ${pr} --squash --delete-branch   (never --admin)`);
+    let sha = '<merge commit>';
+    if (!o.dry) {
+      sh('gh', ['pr', 'merge', pr, '--repo', RELEASE.repo, '--squash', '--delete-branch']);
+      sha = sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid']);
+      if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not read the merge commit of PR ${pr}`);
+    }
+
+    step(8, `tag ${nm.tag}`);
+    say(`git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
+    say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
+    if (!o.dry) {
+      git('fetch', 'origin', 'main');
+      const verdict = sh('bash', ['scripts/release-gate-status.sh', sha, '900'], { stdio: ['ignore', 'pipe', 'inherit'] }).split('\n').pop();
+      if (verdict !== 'green') throw new Error(`gate is not green on ${sha}; merged but NOT tagged. Fix it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
+      git('tag', nm.tag, sha); git('push', 'origin', nm.tag);
+    }
+
+    step(9, 'watch');
+    say(`scripts/release/release-watch.sh ${o.version}`);
+    if (o.dry) { console.log('\n[dry-run] nothing was changed.'); return 0; }
+    return spawnSync('bash', ['scripts/release/release-watch.sh', o.version], { cwd: root, stdio: 'inherit' }).status ?? 1;
+  } catch (e) {
+    console.error(`\nrelease: ${e.message}`);
+    return 1;
+  }
+}
+
+/** Polls the PR's checks until every required one passed; throws on a failure or after 90 minutes. */
+async function waitForChecks(pr, intervalS, sh) {
+  const deadline = Date.now() + 90 * 60_000;
+  for (;;) {
+    let rows = [];
+    try { rows = JSON.parse(sh('gh', ['pr', 'checks', pr, '--repo', RELEASE.repo, '--json', 'name,bucket'])); } catch { /* none yet, or gh exits non-zero while pending */ }
+    const by = new Map(rows.map((r) => [r.name, r.bucket]));
+    const failed = RELEASE.requiredChecks.filter((n) => ['fail', 'cancel'].includes(by.get(n)));
+    if (failed.length > 0) throw new Error(`checks failed on PR ${pr}: ${failed.join(', ')} (nothing merged)`);
+    const waiting = RELEASE.requiredChecks.filter((n) => by.get(n) !== 'pass');
+    console.log(`checks: ${RELEASE.requiredChecks.length - waiting.length}/${RELEASE.requiredChecks.length} passed${waiting.length ? `, waiting for ${waiting.join(', ')}` : ''}`);
+    if (waiting.length === 0) return;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for checks on PR ${pr}`);
+    await new Promise((r) => setTimeout(r, intervalS * 1000));
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(await main(process.argv.slice(2)));
