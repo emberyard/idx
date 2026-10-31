@@ -96,6 +96,7 @@
     "live:latency": "node --no-warnings scripts/live/send-latency-check.mjs",
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:browsererrors": "node --no-warnings scripts/live/browser-errors-check.mjs",
+    "live:annotate": "node --no-warnings scripts/live/annotate-check.mjs",
     "live:browseroverlay": "node --no-warnings scripts/live/browser-overlay-check.mjs",
     "live:reports": "node --no-warnings scripts/live/browser-reports-check.mjs",
     "live:browsertabs": "node --no-warnings scripts/live/browser-tabs-check.mjs",

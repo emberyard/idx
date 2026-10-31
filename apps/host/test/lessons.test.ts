@@ -13,7 +13,7 @@ const P2 = '22222222-2222-4222-8222-222222222222';
 
 describe('migration v41 (IDX-522)', () => {
   it('adds the lessons table and nothing else', () => {
-    expect(migrations.length).toBe(41);
+    expect(migrations.length).toBeGreaterThanOrEqual(41); // later migrations only add after v41
     const db = new Database(':memory:');
     for (let v = 0; v < 40; v++) db.exec(migrations[v]!);
     const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((t) => t.name);
