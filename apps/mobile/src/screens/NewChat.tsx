@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
 import { go, upsertSession, useApp } from '../store';
-import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, Screen, SectionTitle, s } from '../ui';
+import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Bar, Btn, Chip, Screen, SectionTitle, T, s, useKeyboardUp } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -14,6 +15,8 @@ export const NATIVE_START_MODES = PHONE_REMOTE.modes.filter((m) => m !== 'bypass
 /** New chat: project, agent, mode, first message. Nothing is made until Start. */
 export function NewChatScreen({ conn }: { conn: Connection }) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboardUp = useKeyboardUp();
   const projects = useApp((x) => x.projects);
   const profiles = useApp((x) => x.profiles);
   const safety = useApp((x) => x.safety);
@@ -45,42 +48,44 @@ export function NewChatScreen({ conn }: { conn: Connection }) {
     }
   };
 
-  const chip = (on: boolean) => [st.chip, { borderColor: on ? c.ring : c.border, backgroundColor: on ? c.secondary : c.card }];
   return (
-    <Screen testID="screen-new-chat">
-      <Bar title={GLOSSARY.newChat} onBack={() => go({ name: 'inbox' })} />
-      <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        <SectionTitle title={N.project} inset={false} />
-        <View style={st.chips}>
-          {choices.length === 0 ? <Text style={[TYPE.body, { color: c['muted-foreground'] }]}>{A.noProjects}</Text> : choices.map((p) => (
-            <View key={p.id} style={chip(pid === p.id)}>
-              <Btn kind="quiet" label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
-            </View>
-          ))}
+    <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
+      <Bar title={GLOSSARY.newChat} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+          <SectionTitle title={N.project} inset={false} />
+          <View style={st.chips}>
+            {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T> : choices.map((p) => (
+              <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
+            ))}
+          </View>
+          <SectionTitle title={A.agent} inset={false} />
+          <View style={st.chips}>
+            {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
+              <Chip key={k} on={agent === k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
+            ))}
+          </View>
+          <SectionTitle title={A.mode} inset={false} />
+          <View style={st.chips}>
+            {NATIVE_START_MODES.map((m) => (
+              <Chip key={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
+            ))}
+          </View>
+          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
+            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
+          {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="new-chat-error">{error}</T> : null}
+        </ScrollView>
+        <View style={[st.bottom, { borderTopColor: c.separator, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+          <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
         </View>
-        <SectionTitle title={A.agent} inset={false} />
-        <View style={st.chips}>
-          {agents.length === 0 ? <Text style={[TYPE.body, { color: c['muted-foreground'] }]}>{A.noAgents}</Text> : agents.map((k) => (
-            <View key={k} style={chip(agent === k)}><Btn kind="quiet" label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} /></View>
-          ))}
-        </View>
-        <SectionTitle title={A.mode} inset={false} />
-        <View style={st.chips}>
-          {NATIVE_START_MODES.map((m) => (
-            <View key={m} style={chip(startMode === m)}><Btn kind="quiet" label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} /></View>
-          ))}
-        </View>
-        <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c['field-border'] }]} multiline value={text} onChangeText={setText}
-          placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-        {error ? <Text style={[TYPE.small, { color: c.error }]} accessibilityRole="alert" testID="new-chat-error">{error}</Text> : null}
-        <Btn kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
-      </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
+  page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl, gap: SPACE.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  chip: { borderWidth: HAIRLINE, borderRadius: RADIUS.control },
-  field: { minHeight: TYPE.body.lineHeight * 4, borderWidth: HAIRLINE, borderRadius: RADIUS.control, padding: SPACE.md, textAlignVertical: 'top' },
+  field: { minHeight: TYPE.body.lineHeight! * 5, marginTop: SPACE.xl, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
+  bottom: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, borderTopWidth: HAIRLINE },
 });

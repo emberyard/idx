@@ -16,14 +16,16 @@ export interface AppState extends CoreState {
   route: Route;
   /** When the socket last went down (the "Mac unreachable since" line). */
   offlineSince: number | null;
+  /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
+  homeLoaded: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false }));
 
 export const go = (route: Route): void => useApp.setState({ route });
 
 export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] }): void {
-  useApp.setState({ projects: d.projects, attention: d.attention, profiles: d.profiles, snoozes: d.snoozes, sessions: Object.fromEntries(d.sessions.map((x) => [x.id, x])) });
+  useApp.setState({ projects: d.projects, attention: d.attention, profiles: d.profiles, snoozes: d.snoozes, sessions: Object.fromEntries(d.sessions.map((x) => [x.id, x])), homeLoaded: true });
 }
 
 export function setChat(id: string, messages: Message[], pending: Permission[]): void {
@@ -39,4 +41,4 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' } });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false });

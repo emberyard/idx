@@ -845,6 +845,21 @@ export const PHONE_REMOTE = {
       noResults: 'No finished answers yet.',
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
+      /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
+      pairWhy: 'Answer approvals and follow your chats from this iPhone.',
+      pairSteps: ['On your Mac: Settings ▸ Phone.', 'Click Show QR code.', 'Scan it with this iPhone.'] as readonly string[],
+      /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
+      pairErrorTitle: {
+        wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
+        outdated: 'Update IDX on your Mac', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+      },
+      loading: 'Loading your chats…',
+      emptyTitle: 'No chats yet',
+      emptyHint: 'Start one here or on your Mac.',
+      offlineTitle: 'Can\'t reach your Mac',
+      offlineHint: 'Your chats show here when it is back. Pull down to try now.',
+      /** The chat back button names where it goes (iOS convention). */
+      backToInbox: 'Inbox',
     },
   },
   /** HTTP status for a request whose Host or Origin is not this Mac (DNS rebinding): 421 Misdirected Request. */

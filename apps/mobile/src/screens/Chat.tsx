@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { questionsOf, requestDetail, stepTitle, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { loadChat } from '../net';
 import { go, useApp } from '../store';
-import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, Screen, s, statusWord } from '../ui';
+import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { Bar, Btn, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 
 const A = PHONE_REMOTE.app;
+const N = PHONE_REMOTE.native.copy;
 
 /** One chat: its messages (live), what waits on you (Allow / Deny), Stop while it works, and the message box. */
 export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId) : undefined));
   const chat = useApp((x) => x.chats[id]);
@@ -38,6 +42,7 @@ export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   }, [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const working = session?.status === 'working';
+  const canSend = online && !sending && !!text.trim();
 
   const send = async () => {
     const t = text.trim();
@@ -55,26 +60,75 @@ export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   return (
-    <Screen testID="screen-chat">
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')} onBack={() => go({ name: 'inbox' })} />
+    <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
+      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+        onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })} testID="chat-thread">
+        <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
+          onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })} testID="chat-thread">
           {messages.map((m) => <MessageView key={m.id} m={m} failed={failed} />)}
-          {streaming.map((t, i) => <View key={i} style={st.agent}><Text style={[TYPE.body, { color: c.foreground }]}>{t}</Text></View>)}
-          {working && streaming.length === 0 ? <Text style={[TYPE.small, { color: c['muted-foreground'] }]} testID="chat-working">{A.working}</Text> : null}
+          {streaming.map((t, i) => <View key={i} style={st.agent}><Prose text={t} /></View>)}
+          {working && streaming.length === 0 ? (
+            <View style={st.working} testID="chat-working">
+              <ActivityIndicator size="small" color={c['muted-foreground']} />
+              <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
+            </View>
+          ) : null}
           {(chat?.pending ?? []).map((p) => <PermissionCard key={p.id} p={p} sessionId={id} conn={conn} />)}
         </ScrollView>
-        <View style={[st.composer, { borderTopColor: c.border, backgroundColor: c.background }]}>
-          {error ? <Text style={[TYPE.small, { color: c.error }]} accessibilityRole="alert" testID="chat-error">{error}</Text> : null}
+        <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+          {error ? <T style={[TYPE.footnote, st.composerError, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="chat-error">{error}</T> : null}
           <View style={st.composerRow}>
-            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c['field-border'] }]} multiline value={text} onChangeText={setText}
-              placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
-            {working ? <Btn label={A.stop} onPress={stop} testID="stop" /> : null}
-            <Btn kind="primary" label={A.send} onPress={() => void send()} disabled={!online || sending || !text.trim()} testID="send" />
+            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
+              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
+            {working ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
+                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
+                <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={A.send} accessibilityState={{ disabled: !canSend }} disabled={!canSend} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
+              style={({ pressed }) => [st.round, { backgroundColor: canSend ? c.accent : c.muted }, pressed ? s.pressed : null]}>
+              <T style={[TYPE.headline, { color: canSend ? c['on-accent'] : c['subtle-foreground'] }]} maxFontSizeMultiplier={1}>↑</T>
+            </Pressable>
           </View>
         </View>
       </KeyboardAvoidingView>
     </Screen>
+  );
+}
+
+/** Splits a reply into prose and fenced code blocks (```), so code keeps its lines in a monospaced well. */
+export function splitFences(text: string): Array<{ code: boolean; text: string }> {
+  const out: Array<{ code: boolean; text: string }> = [];
+  const re = /```[^\n]*\n?([\s\S]*?)```/g;
+  let at = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const before = text.slice(at, m.index).trim();
+    if (before) out.push({ code: false, text: before });
+    out.push({ code: true, text: (m[1] ?? '').replace(/\n$/, '') });
+    at = m.index + m[0].length;
+  }
+  const rest = text.slice(at).trim();
+  if (rest) out.push({ code: false, text: rest });
+  return out;
+}
+
+function Prose({ text, color }: { text: string; color?: string }) {
+  const { c } = useTheme();
+  return (
+    <>
+      {splitFences(text).map((b, i) => (b.code ? <CodeBlock key={i} text={b.text} /> : <T key={i} style={[TYPE.body, { color: color ?? c.foreground }]} selectable>{b.text}</T>))}
+    </>
+  );
+}
+
+function CodeBlock({ text }: { text: string }) {
+  const { c } = useTheme();
+  return (
+    <ScrollView horizontal style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} contentContainerStyle={st.codeInner} showsHorizontalScrollIndicator={false}>
+      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable>{text}</T>
+    </ScrollView>
   );
 }
 
@@ -85,16 +139,24 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
     if (!text) return null;
-    return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Text style={[TYPE.body, { color: c.foreground }]}>{text}</Text></View>;
+    return <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={text} color={c['foreground-strong']} /></View>;
   }
   const rows = m.parts.flatMap((p, i) => {
-    const muted = [TYPE.small, { color: c['muted-foreground'] }];
+    const muted = [TYPE.footnote, { color: c['muted-foreground'] }];
     switch (p.type) {
-      case 'text': return p.text.trim() ? [<Text key={i} style={[TYPE.body, { color: c.foreground }]} selectable>{p.text.trim()}</Text>] : [];
-      case 'tool_use': return [<Text key={i} style={muted} testID="step">{stepTitle(p.name, p.input)}{failed.has(p.id) ? ` · ${A.toolFailed}` : ''}</Text>];
-      case 'files_changed': return [<Text key={i} style={muted}>{A.changedFiles(p.files.length)}</Text>];
-      case 'worked': return [<Text key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</Text>];
-      case 'notice': return [<Text key={i} style={[TYPE.small, { color: p.tone === 'error' ? c.error : c['muted-foreground'] }]}>{p.title}</Text>];
+      case 'text': return p.text.trim() ? [<Prose key={i} text={p.text.trim()} />] : [];
+      case 'tool_use': {
+        const bad = failed.has(p.id);
+        return [(
+          <View key={i} style={st.step} testID="step">
+            <View style={[st.stepDot, { backgroundColor: bad ? c.error : c['attn-running'] }]} />
+            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['error-foreground'] : c['muted-foreground'] }]} numberOfLines={2}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
+          </View>
+        )];
+      }
+      case 'files_changed': return [<T key={i} style={muted}>{A.changedFiles(p.files.length)}</T>];
+      case 'worked': return [<T key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</T>];
+      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
       default: return [];
     }
   });
@@ -104,7 +166,8 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
 
 /**
  * A request waiting on you. Tools: Allow / Deny (Always allow stays on the Mac until Face ID lands in P2). Plans: Approve plan /
- * Keep planning. Questions: tap an option. Forms: answered on the Mac. Nothing answers by itself.
+ * Keep planning. Questions: tap an option. Forms: answered on the Mac. Nothing answers by itself. IDX-743: one clear card with
+ * a "Waiting for you" line, the command in a code well, and big (50 pt) side-by-side answers.
  */
 function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: string; conn: Connection }) {
   const { c } = useTheme();
@@ -121,39 +184,48 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
     }
   };
   const serious = p.risk?.level === 'serious';
-  const box = [st.card, { backgroundColor: c['warning-surface'], borderColor: serious ? c.error : c['warning-border'] }];
+  // Amber, never red: a request is a blocker, not an error (a serious one gets the full amber edge and its reason in the body colour).
+  const box = [st.card, { backgroundColor: c.card, borderColor: serious ? c['attn-needs'] : c['warning-border'] }];
   const title = p.title ?? p.displayName ?? p.tool;
-  const head = <Text style={[TYPE.body, s.bold, { color: c['foreground-strong'] }]}>{title}</Text>;
-  const err = error ? <Text style={[TYPE.small, { color: c.error }]} accessibilityRole="alert">{error}</Text> : null;
+  const waiting = (
+    <View style={st.waiting}>
+      <View style={[st.stepDot, { backgroundColor: c['attn-needs'] }]} />
+      <T style={[TYPE.footnote, SEMIBOLD, { color: c['attn-needs-foreground'] }]}>{A.waiting}</T>
+    </View>
+  );
+  const head = <>{waiting}<T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{title}</T></>;
+  const err = error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert">{error}</T> : null;
+  const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
 
   if (p.elicitation) {
-    return <View style={box} testID="permission">{head}<Text style={[TYPE.small, { color: c['muted-foreground'] }]}>{A.formOnMac}</Text></View>;
+    return <View style={box} testID="permission">{head}<T style={muted}>{A.formOnMac}</T></View>;
   }
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   if (qs.length === 1 && !qs[0]!.multiSelect) {
     const q = qs[0]!;
     return (
       <View style={box} testID="permission">
-        <Text style={[TYPE.body, { color: c.foreground }]}>{q.question}</Text>
-        {q.options.map((o, i) => <Btn key={o.label} label={o.label} disabled={busy} onPress={() => void answer('allow', { answers: { [q.question]: o.label } })} testID={`answer-${i}`} />)}
+        {waiting}
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{q.question}</T>
+        {q.options.map((o, i) => <Btn big key={o.label} label={o.label} disabled={busy} onPress={() => void answer('allow', { answers: { [q.question]: o.label } })} testID={`answer-${i}`} />)}
         {err}
-        <Btn kind="quiet" label={A.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" />
+        <Btn kind="plain" label={A.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" />
       </View>
     );
   }
   if (qs.length > 0) {
-    return <View style={box} testID="permission">{head}<Text style={[TYPE.small, { color: c['muted-foreground'] }]}>{A.formOnMac}</Text></View>;
+    return <View style={box} testID="permission">{head}<T style={muted}>{A.formOnMac}</T></View>;
   }
   if (p.tool === 'ExitPlanMode') {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     return (
       <View style={box} testID="permission">
         {head}
-        {plan ? <Text style={[TYPE.small, { color: c.foreground }]}>{plan}</Text> : null}
+        {plan ? <View style={[st.planWell, { backgroundColor: c.background }]}><T style={[TYPE.subhead, { color: c.foreground }]} selectable>{plan}</T></View> : null}
         {err}
         <View style={st.actions}>
-          <Btn kind="primary" label={A.approvePlan} disabled={busy} onPress={() => void answer('allow')} testID="approve-plan" />
-          <Btn label={A.keepPlanning} disabled={busy} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" />
+          <Btn big kind="primary" label={A.approvePlan} disabled={busy} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
+          <Btn big label={A.keepPlanning} disabled={busy} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
         </View>
       </View>
     );
@@ -162,25 +234,35 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
   return (
     <View style={box} testID="permission">
       {head}
-      {detail ? <Text style={[TYPE.code, st.code, { color: c['well-foreground'], backgroundColor: c.well }]} selectable>{detail}</Text> : null}
-      {p.risk ? <Text style={[TYPE.small, { color: c['muted-foreground'] }]}>{p.risk.reason}</Text> : null}
+      {detail ? <CodeBlock text={detail} /> : null}
+      {p.risk ? <T style={[TYPE.subhead, serious ? SEMIBOLD : null, { color: serious ? c.foreground : c['muted-foreground'] }]}>{p.risk.reason}</T> : null}
       {err}
       <View style={st.actions}>
-        <Btn kind="primary" label={A.allow} disabled={busy} onPress={() => void answer('allow')} testID="allow" />
-        <Btn label={A.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" />
+        <Btn big kind="primary" label={A.allow} disabled={busy} onPress={() => void answer('allow')} testID="allow" style={s.grow} />
+        <Btn big label={A.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" style={s.grow} />
       </View>
     </View>
   );
 }
 
+const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
-  thread: { padding: SPACE.lg, gap: SPACE.md },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', padding: SPACE.md, borderRadius: RADIUS.card },
-  agent: { gap: SPACE.xs },
-  card: { padding: SPACE.md, gap: SPACE.sm, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
-  code: { padding: SPACE.sm, borderRadius: RADIUS.control, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
-  actions: { flexDirection: 'row', gap: SPACE.sm, flexWrap: 'wrap' },
-  composer: { padding: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
+  thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
+  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  agent: { gap: SPACE.sm },
+  step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
+  working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
+  code: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, flexGrow: 0 },
+  codeInner: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm + SPACE.xs / 2 },
+  planWell: { padding: SPACE.md, borderRadius: RADIUS.control },
+  actions: { flexDirection: 'row', gap: SPACE.md },
+  composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
+  composerError: { paddingHorizontal: SPACE.xs },
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
-  input: { flex: 1, maxHeight: TYPE.body.lineHeight * 6, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  input: { flex: 1, minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, borderWidth: HAIRLINE, borderRadius: ROUND / 2, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
+  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
+  stopSquare: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
 });

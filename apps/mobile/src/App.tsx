@@ -38,7 +38,7 @@ function Paired({ host }: { host: PairedHost }) {
     case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
     case 'new-chat': return <NewChatScreen conn={conn} />;
     case 'results': return <ResultsScreen conn={conn} />;
-    default: return <InboxScreen />;
+    default: return <InboxScreen conn={conn} />;
   }
 }
 

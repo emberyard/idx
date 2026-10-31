@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { latestResult, unreadIds, type Connection, type ResultCard } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { go, useApp } from '../store';
-import { TYPE, useTheme } from '../theme';
-import { Bar, Row, Screen, Tag, ago, s } from '../ui';
+import { SPACE } from '../theme';
+import { Bar, EmptyState, Group, Row, Screen, ago } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -14,7 +14,7 @@ const RESULT_PAGE = 20;
 
 /** Results: the latest finished answer of each recent chat, as its one- or two-sentence summary and the files it changed. */
 export function ResultsScreen({ conn }: { conn: Connection }) {
-  const { c } = useTheme();
+  const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const online = useApp((x) => x.conn === 'online');
@@ -37,21 +37,29 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   }, [conn, online, ids]);
 
   const shown = finished.filter((x) => cards[x.id]);
+  const projectOf = (pid: string) => projects.find((p) => p.id === pid);
   return (
     <Screen testID="screen-results">
-      <Bar title={N.results} onBack={() => go({ name: 'inbox' })} />
-      <ScrollView testID="results-list" contentContainerStyle={s.listTop}>
-        {shown.length === 0 ? <Text style={[TYPE.body, s.empty, { color: c['muted-foreground'] }]} testID="results-empty">{N.noResults}</Text> : shown.map((x) => {
-          const card = cards[x.id]!;
-          const files = card.files.length > 0 ? `${A.changedFiles(card.files.length)}: ${card.files.slice(0, 3).map((f) => f.path.split('/').pop()).join(', ')}` : null;
-          return (
-            <View key={x.id}>
-              <Row testID={`result-${x.id}`} subLines={5} title={x.title || GLOSSARY.newChat} sub={[card.summary ?? N.summaryMissing, files, ago(card.at)].filter(Boolean).join('\n')}
-                right={unread.has(x.id) ? <Tag text={A.newReply} tone="new" /> : null} onPress={() => go({ name: 'chat', id: x.id })} />
-            </View>
-          );
-        })}
+      <Bar title={N.results} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <ScrollView testID="results-list" contentContainerStyle={st.list}>
+        {shown.length === 0 ? <EmptyState title={N.noResults} testID="results-empty" /> : (
+          <Group>
+            {shown.map((x, i) => {
+              const card = cards[x.id]!;
+              const files = card.files.length > 0 ? `${A.changedFiles(card.files.length)}: ${card.files.slice(0, 3).map((f) => f.path.split('/').pop()).join(', ')}` : null;
+              const p = projectOf(x.projectId);
+              const isNew = unread.has(x.id);
+              return (
+                <Row key={x.id} testID={`result-${x.id}`} first={i === 0} kind={x.kind} eyebrow={p && !p.quick ? p.name : GLOSSARY.noProject} age={ago(card.at)}
+                  title={x.title || GLOSSARY.newChat} strong={isNew} detailLines={6}
+                  flag={isNew ? A.newReply : undefined} detail={[card.summary ?? N.summaryMissing, files].filter(Boolean).join('\n')} onPress={() => go({ name: 'chat', id: x.id })} />
+              );
+            })}
+          </Group>
+        )}
       </ScrollView>
     </Screen>
   );
 }
+
+const st = StyleSheet.create({ list: { flexGrow: 1, paddingTop: SPACE.lg, paddingBottom: SPACE.xl } });
