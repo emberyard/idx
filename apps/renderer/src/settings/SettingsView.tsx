@@ -30,6 +30,7 @@ import { ChatListSettings } from './ChatListSettings';
 import { SidebarSettings } from './SidebarSettings';
 import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
+import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -425,6 +426,7 @@ function General() {
       <ChatListSettings />
       <SidebarSettings />
       <EndOfTurnSettings />
+      <RecapSettings />
       <ObserverSettings />
       <AgentProgressLines />
       <ShellModeRow />

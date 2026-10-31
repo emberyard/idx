@@ -1,6 +1,8 @@
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LABS, ROLLBACK } from '#config';
+import { AUTO_PARK, DAY_MS, LABS, ROLLBACK } from '#config';
+import { makeSession } from '../test/fixtures';
+import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import { methods } from '@idx/protocol/schemas';
 import { createFakeHost, type FakeHost } from '../test/fakeHost';
@@ -138,5 +140,25 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(ROLLBACK.copy.noRestore('0.1.55'))).toBeInTheDocument();
     expect(within(dialog).queryByTestId('rollback-losses')).toBeNull();
+  });
+
+  it('ticket 705 Auto-park: the row previews what it would park, and the first move off Off asks with the list first', async () => {
+    const client = labsHost([row({ id: AUTO_PARK.labId, name: 'Auto-park old chats' })]);
+    stop = startLabsFeed(client);
+    const old = Date.now() - (AUTO_PARK.idleDays + 1) * DAY_MS;
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', sessions: {
+      a: makeSession({ id: 'a', title: 'Old chat', lastEventAt: old, lastActivityAt: old }),
+      b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
+    } } });
+    expect(await screen.findByText(AUTO_PARK.copy.previewLine(1))).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'On' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText(AUTO_PARK.copy.preview(1))).toBeInTheDocument();
+    expect(within(dlg).getByText(/Old chat/)).toBeInTheDocument();
+    expect(client.calls.some((c) => c.method === 'labs.set')).toBe(false);
+    await user.click(within(dlg).getByRole('button', { name: AUTO_PARK.copy.confirm }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: AUTO_PARK.labId, state: 'on' }));
+    expect(usePrefs.getState().autoParkConfirmed).toBe(true);
+    usePrefs.setState({ ...DEFAULT_PREFS });
   });
 });

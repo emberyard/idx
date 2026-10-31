@@ -4,7 +4,7 @@ import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
 import { basename, dirname, join } from 'node:path';
@@ -58,6 +58,9 @@ import { TurnSnapshots } from './turn-snapshots.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
+import { ChatRecapReader } from '../recap/chat-recap.js';
+import { transcriptFilePath } from './transcript-file.js';
+import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
@@ -325,6 +328,7 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
 
 export class SessionService {
   private readonly store: SessionStore;
+  private readonly recapReader: ChatRecapReader;
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
@@ -395,6 +399,7 @@ export class SessionService {
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.recapReader = new ChatRecapReader(deps.db);
     this.labeler = new ChatLabeler({
       getSession: (id) => this.store.getSession(id),
       messages: (id, first, last) => this.store.messagesForLabels(id, first, last),
@@ -691,6 +696,28 @@ export class SessionService {
     const text = parseSearchQuery(query).text;
     return text.length < SEARCH.minQueryChars ? [] : this.store.searchMessages(text, { limit: n, radius: SEARCH.snippetRadiusChars });
   }
+
+  /** IDX-705 O1: the recap card's facts (stored rows only). The Claude transcript path is given only when the file is there. */
+  async recap(id: string): Promise<ChatRecap> {
+    const session = this.get(id);
+    let transcriptPath: string | null = null;
+    if (session.kind === 'claude' && session.providerSessionId) {
+      try {
+        const project = this.deps.projects.get(session.projectId);
+        const file = transcriptFilePath(await this.claudeConfigDir(session), project.path, session.providerSessionId);
+        if (existsSync(file)) transcriptPath = file;
+      } catch { /* no project or folder: no path, never a guess */ }
+    }
+    return this.recapReader.recap(session, transcriptPath);
+  }
+
+  /** IDX-705 O2: New chat suggestions (ticket, branch, then words via the IDX-700 index). */
+  suggest(p: SuggestParams): ChatSuggestion[] {
+    return this.recapReader.suggest(p, { now: this.deps.now(), ftsReady: this.store.search.ready() });
+  }
+
+  /** IDX-705 O4: chats that merged their own pull request. */
+  mergedPrs(): MergedChat[] { return this.recapReader.mergedChats(); }
 
   /** IDX-700: the search index (Settings > Data, ⌘K's "still building" line). */
   searchIndex(): ChatSearchIndex { return this.store.search; }

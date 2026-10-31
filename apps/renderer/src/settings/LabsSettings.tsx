@@ -2,7 +2,8 @@ import { FlaskConical } from 'lucide-react';
 import { LAB_STATES, LABS, type LabState } from '#config';
 import { labCap } from '@idx/protocol/labs';
 import type { LabRow } from '@idx/protocol/schemas';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { LAB_EXTRAS } from './labExtras';
 import { useIdx } from '../store/context';
 import { setLab, useLabsStore } from '../store/labs';
 import { Check, EmptyState, Tabs } from '../ui';
@@ -34,6 +35,10 @@ export function LabsSettings() {
 
 function LabItem({ row }: { row: LabRow }) {
   const C = LABS.copy;
+  // ticket 705: a feature may add a line under its row and ask before it is first turned on (`LAB_EXTRAS`).
+  const extra = LAB_EXTRAS[row.id];
+  const [asking, setAsking] = useState<LabState | null>(null);
+  const move = (next: LabState) => { if (extra?.confirmFirst?.(row, next) && extra.Confirm) setAsking(next); else void setLab({ id: row.id, state: next }); };
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
       <div className="flex flex-wrap items-start gap-3">
@@ -41,14 +46,16 @@ function LabItem({ row }: { row: LabRow }) {
           <p className="text-sm font-medium">{row.name}</p>
           <p className="text-xs break-words text-muted-foreground">{row.what}</p>
         </div>
-        <Tabs label={row.name} value={row.state} onValueChange={(v) => void setLab({ id: row.id, state: v as LabState })}
+        <Tabs label={row.name} value={row.state} onValueChange={(v) => move(v as LabState)}
           items={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s] }))} />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <dt className="font-medium">{C.writes}</dt><dd className="break-words">{row.writes}</dd>
         <dt className="sr-only">Version</dt><dd className="col-span-2">{C.since(row.since)} · {C.shipsAs(C.stateLabels[row.ships])} · {C.keepsData}</dd>
       </dl>
+      {extra?.Detail ? <extra.Detail row={row} /> : null}
       {row.state === 'limited' ? <LimitedChoice row={row} /> : null}
+      {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}
     </li>
   );
 }

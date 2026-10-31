@@ -9,6 +9,7 @@ import type { TimingName } from '#config';
 import type { ProjectCardsResult } from '@idx/protocol/schemas';
 export type { ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
+import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -204,6 +205,10 @@ export interface RpcMap {
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };
   'session.measured': { params: { sessionId: string }; result: ChatMeasured };
+  /** ticket 705: recap facts, New chat suggestions, chats that merged their own PR. */
+  'session.recap': { params: { id: string }; result: ChatRecap };
+  'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
+  'session.mergedPrs': { params: Empty; result: MergedChat[] };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 63: open a terminal chat here (history read from its transcript). */
