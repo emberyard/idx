@@ -796,4 +796,13 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX page_annotations_page ON page_annotations(project_id, page_key, created_at);
   `,
+  // v45 (ticket 757): context snapshots, two per chat (current and previous). JSON is a ContextSnapshot. Additive: an older build ignores the table.
+  `
+  CREATE TABLE context_snapshots (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    json TEXT NOT NULL,
+    PRIMARY KEY (session_id, seq)
+  ) WITHOUT ROWID;
+  `,
 ];

@@ -1,4 +1,4 @@
-import { CHAT_MEMORY, CLI_LOADED, DETAILS, HEALTH, SUBAGENT_BOARD, keysFor, shortcutInfo } from '#config';
+import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, DETAILS, HEALTH, SUBAGENT_BOARD, keysFor, shortcutInfo } from '#config';
 import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -13,7 +13,9 @@ import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { matchShortcut } from '../keys/shortcuts';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { useLab } from '../store/labs';
+import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { useOverlayStore } from '../ui/overlay';
@@ -24,6 +26,7 @@ import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
 import { CliLoadedView } from './CliLoadedView';
+import { ContextChangesSection } from '../chat/ContextChangesSection';
 import { SubagentBoard } from '../subagents/SubagentBoard';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { MemoryView } from './MemoryView';
@@ -144,6 +147,26 @@ function AgentView({ item, chat }: { item: AgentItem; chat: string }) {
       </Section>
     </div>
   );
+}
+
+/** Ticket 757: the same diff as the context popover, as its own section. Hidden while the Labs switch is off. */
+function SinceLastTurn({ sessionId, projectId }: { sessionId: string; projectId: string }) {
+  const on = useLab(CONTEXT_CHANGES.labId).allows({ projectId });
+  const client = useClient();
+  const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const [view, setView] = useState<ContextChangesView | null>(null);
+  useEffect(() => {
+    if (!on) { setView(null); return; }
+    let live = true;
+    client.call('session.contextChanges', { sessionId }).then(
+      (r) => { if (live) setView(r); },
+      () => { if (live) setView(null); },
+    );
+    return () => { live = false; };
+  }, [client, on, sessionId]);
+  if (!on || !view) return null;
+  const cliName = kind && kind in CLI_FEATURES.names ? CLI_FEATURES.names[kind as keyof typeof CLI_FEATURES.names] : 'this CLI';
+  return <ContextChangesSection view={view} cliName={cliName} variant="details" />;
 }
 
 function ItemBody({ resolved, chat, root, timeline }: { resolved: Resolved; chat: string; root: string; timeline: ReturnType<typeof useChatTimeline> }) {
@@ -282,6 +305,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
       ) : null}
       <Tabs chat={chat} items={timeline} root={project?.path ?? ''} />
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <SinceLastTurn sessionId={chat} projectId={projectId} />
         <FoldScopeContext.Provider value={chat}>
           <DetailLevelContext.Provider value={level}>
             <ProjectRootContext.Provider value={project?.path ?? ''}>

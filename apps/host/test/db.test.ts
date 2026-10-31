@@ -187,7 +187,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(44); // IDX-729 v42 orch_children; IDX-539 v43 frecency; IDX-516 v44 page_annotations; IDX-522 v41 lessons; IDX-597 v40; IDX-747 v39
+    expect(migrations.length).toBe(45); // v45 context_snapshots; IDX-516 v44 page_annotations; IDX-539 v43 frecency; IDX-729 v42 orch_children
     expect(cols('time_spans')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'hb_ts', 'basis', 'cause', 'end_cause', 'closed_by_restart'])); // IDX-732 (v33)
     expect(cols('job_history')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'outcome', 'stuck', 'closed_by_restart'])); // IDX-732 P5 (v34)
     expect(cols('messages')).toContain('delivered'); // IDX-739 (v35)

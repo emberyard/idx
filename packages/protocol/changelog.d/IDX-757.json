@@ -1,0 +1,6 @@
+{
+  "new": [
+    "The context popover and Details can show what changed since the last turn: tokens, a skill or file, and a memory line. A compaction summary is kept and is not added to the chat."
+  ],
+  "switches": ["Context changes"]
+}

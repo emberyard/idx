@@ -101,6 +101,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly orchestration?: { statusChanged(sessionId: string, status: SessionStatus): void } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
   readonly memory?: { schedule(sessionId: string): void } | undefined;
+  /** Ticket 757: a context snapshot after a turn or a compaction (off the send path; it never throws). */
+  readonly contextChanges?: { schedule(sessionId: string, reason: 'turn' | 'compaction'): void } | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -677,6 +679,27 @@ export class SessionService {
    * not running answers `waiting`, nothing is started. The other CLIs answer their level (CONTEXT_MAP.cli) with no slices: Grok's total and the
    * meter's numbers live in the chat's own `context` part, which the window already has.
    */
+  /**
+   * Ticket 757: Claude's latest compaction summary from the driver, else from the session file.
+   * The text is not turned into a transcript row.
+   */
+  async compactSummary(id: string): Promise<string | null> {
+    const live = this.usableDriver(id);
+    const direct = live && typeof (live as { compactSummaryText?: unknown }).compactSummaryText === 'function'
+      ? (live as { compactSummaryText: () => string | null }).compactSummaryText()
+      : null;
+    if (direct) return direct;
+    const session = this.store.getSession(id);
+    if (!session?.providerSessionId || session.kind !== 'claude') return null;
+    try {
+      const dir = this.deps.projects.get(session.projectId).path;
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => this.deps.now(), ...(this.deps.claudeSessions ? { fns: this.deps.claudeSessions } : {}) });
+      return history.compactSummary;
+    } catch {
+      return null;
+    }
+  }
+
   async contextMap(id: string): Promise<ContextMap> {
     const session = this.get(id);
     const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
@@ -2814,6 +2837,7 @@ export class SessionService {
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
           try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
+          try { this.deps.contextChanges?.schedule(sessionId, 'turn'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
         }
       }),
       on('messageRemoved', (r) => {
@@ -2893,6 +2917,9 @@ export class SessionService {
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); this.labeler.schedule(sessionId); }
+    if (!m.partial && !m.queued && out.parts.some((p) => p.type === 'notice' && p.kind === 'compact')) {
+      try { this.deps.contextChanges?.schedule(sessionId, 'compaction'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
+    }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */

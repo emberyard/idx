@@ -73,6 +73,7 @@ import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
+import { ContextChanges } from './context/context-changes.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { HealthService } from './health/health-service.js';
 import { chatTimeline } from './health/chat-timeline.js';
@@ -88,7 +89,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, HEALTH, LABS, LESSONS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, GROK_CLI, HEALTH, LABS, LESSONS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -450,6 +451,28 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-732 P5: background-job and release history for the Diagnostics cards (same switch as the usage ledger). Jobs a crash left open end at the last heartbeat, before anything is watched again.
   const history = new DiagHistory({ db, now, log, enabled: () => settings.get().usageTracking !== false });
   history.recover(now());
+  // Ticket 757: context snapshots (Labs, ships Off). The session service is assigned just below; reads go through sessionsRef.
+  const contextChanges = new ContextChanges({
+    db, now, log,
+    allowed: (id) => { try { const s = sessionsRef?.get(id); return !!s && labs.allows(CONTEXT_CHANGES.labId, { projectId: s.projectId }); } catch { return false; } },
+    tokens: (id) => {
+      const messages = sessionsRef?.messages(id).messages ?? [];
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const part = messages[i]!.parts.find((p) => p.type === 'context');
+        if (part && part.type === 'context') return { used: part.usedTokens, max: part.maxTokens };
+      }
+      return null;
+    },
+    map: async (id) => {
+      try {
+        const m = await sessionsRef!.contextMap(id);
+        return m.level === 'breakdown' && !m.waiting ? m : null;
+      } catch { return null; }
+    },
+    memoryIds: (id) => { try { return memory.read({ chatId: id }).entries.map((e) => e.id); } catch { return null; } },
+    summary: (id) => sessionsRef?.compactSummary(id) ?? Promise.resolve(null),
+    cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
+  });
   const sessions = new SessionService({
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
@@ -461,7 +484,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -569,7 +592,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, frecency, compare, links, memory, keepAwake, snooze, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, frecency, compare, links, memory, contextChanges, keepAwake, snooze, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

@@ -189,6 +189,7 @@ export class FakeDriver implements SessionDriver {
       this.requestPermission({ id: pid, tool: 'Bash', input: { command: input.text.trim().slice(this.permissionPrefix.length).trim() || 'true' } });
       return { messageId: id };
     }
+    if (input.text.trim() === '!ctx' || input.text.trim() === '!ctx2') this.#contextProbe(input.text.trim() === '!ctx2');
     if (this.autoReply) {
       this.setStatus({ status: 'working' });
       this.events.emit('message', {
@@ -200,6 +201,36 @@ export class FakeDriver implements SessionDriver {
       this.setStatus({ status: 'done', attention: 'done' });
     }
     return { messageId: id };
+  }
+
+  /** Ticket 757 live check: two readings. The second adds the skill "review" and a compaction whose summary stays off the transcript. */
+  #contextProbe(second: boolean): void {
+    const file = process.env.IDX_CONTEXT_FILE;
+    const rules = file ? [{ name: file, tokens: 500 }] : [{ name: 'CLAUDE.md', tokens: 500 }];
+    const skills = second
+      ? [{ name: 'explain', tokens: 1000 }, { name: 'review', tokens: 2200 }]
+      : [{ name: 'explain', tokens: 1000 }];
+    this.contextFixture = {
+      sessionId: this.sessionId, cli: 'claude', level: 'breakdown', takenAt: this.now(),
+      usedTokens: second ? 46_100 : 40_000, maxTokens: 200_000,
+      slices: [
+        { key: 'messages', tokens: second ? 16_100 : 10_000 },
+        { key: 'skills', tokens: second ? 3200 : 1000, items: skills },
+        { key: 'rules', tokens: 500, items: rules },
+        { key: 'mcp', tokens: 2000, items: [{ name: 'github', tokens: 2000 }] },
+      ],
+    };
+    this.#compactSummary = second ? 'Kept the skill review. Dropped the earlier turns.' : null;
+    if (second) {
+      this.events.emit('message', {
+        id: `compact-${randomUUID()}`, sessionId: this.sessionId, role: 'system', ts: this.now(),
+        parts: [{ type: 'notice', kind: 'compact', title: 'Context compacted', preTokens: 75800, postTokens: 13300 }],
+      });
+    }
+    this.events.emit('message', {
+      id: `context:${randomUUID()}`, sessionId: this.sessionId, role: 'system', ts: this.now(),
+      parts: [{ type: 'context', usedTokens: second ? 46_100 : 40_000, maxTokens: 200_000, percentage: second ? 80 : 75 }],
+    });
   }
 
   async interrupt(): Promise<void> {
@@ -333,6 +364,9 @@ export class FakeDriver implements SessionDriver {
   async chatOptionsInfo() { return this.chatInfo; }
   /** IDX-537: what contextMap() answers; null = the CLI gave nothing usable. */
   contextFixture: import('@idx/protocol/schemas').ContextMap | null = null;
+  /** Ticket 757: the compaction summary the live check's `!ctx2` prompt stores. Not a transcript row. */
+  compactSummaryText(): string | null { return this.#compactSummary; }
+  #compactSummary: string | null = null;
   async contextMap(): Promise<import('@idx/protocol/schemas').ContextMap | null> { this.record('contextMap'); return this.contextFixture; }
   /** IDX-239: what cliLoaded() answers; null = the CLI gave nothing. */
   loadedFixture: import('@idx/protocol/schemas').CliLoaded | null = null;

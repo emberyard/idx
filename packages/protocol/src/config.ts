@@ -6645,6 +6645,34 @@ export const CONTEXT_MAP = {
 } as const;
 
 /**
+ * Ticket 757 slice 1: what changed in one chat since the previous turn (or compaction).
+ * Labs `chats.context-changes`. The snapshot type and `diffContextSnapshots` live in `context-changes.ts`.
+ */
+export const CONTEXT_CHANGES = {
+  labId: 'chats.context-changes',
+  /** Snapshots kept per chat (the current one and the one before it). */
+  keep: 2,
+  /** Wait after a turn or a compaction before reading, so a burst is one snapshot. */
+  debounceMs: 400,
+  /** Claude's compaction summary, stored for a later review. Cut here; never shown in the transcript. */
+  summaryMax: 8_000,
+  title: 'Since last turn',
+  kind: 'Kind',
+  now: 'Now',
+  since: 'Since last turn',
+  same: 'same',
+  noEarlier: 'No earlier reading yet.',
+  nothing: 'Nothing changed.',
+  compacted: 'Context was compacted. The summary is kept for review and is not shown in the chat.',
+  notReported: (cli: string): string => `Not reported by ${cli}.`,
+  added: (n: number): string => (n === 1 ? '1 added' : `${n} added`),
+  fileEditedShort: (name: string): string => `${name} edited`,
+  fileEdited: (name: string): string => `${name} edited · memory file`,
+  skillAdded: (name: string): string => `Skill added · ${name}`,
+  memoryLine: (n: number): string => (n === 1 ? 'Memory line added' : `${n} memory lines added`),
+} as const;
+
+/**
  * IDX-239: "What the CLI loaded", one read-only panel per chat in Details. Every word and number of it is here.
  * Honest per CLI (`cli`): Claude lists memory files, hooks, skills, agents and commands from the running CLI; Gemini, Grok and Cursor list the slash
  * commands their ACP session advertised (`available_commands_update`) and nothing else; Antigravity is a terminal. A kind a CLI does not report
@@ -10811,6 +10839,12 @@ export const LABS = {
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
       since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.context-changes', name: 'Context changes',
+      what: 'After each turn, and after a compaction, remembers what filled the context and what changed since the previous reading: tokens, the breakdown, loaded files, and memory lines. The context popover and Details show "Since last turn". A compaction summary is kept for a later review and is not added to the chat.',
+      writes: 'Only a short snapshot per chat in the app database on this Mac. It reads files\' modified times and, for Claude, the summary the CLI already wrote. Nothing is sent and nothing in your folders is changed.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'chats.memory-record', name: 'Chat memory record',
