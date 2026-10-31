@@ -60,6 +60,7 @@
     "live:attnsurfaces": "node --no-warnings scripts/live/attention-surfaces-check.mjs",
     "live:observer": "node --no-warnings scripts/live/observer-check.mjs",
     "live:keepawake": "node --no-warnings scripts/live/keep-awake-check.mjs",
+    "live:time": "node --no-warnings scripts/live/time-check.mjs",
     "live:labsrollback": "node --no-warnings scripts/live/labs-rollback-check.mjs",
     "live:openprojects": "node --no-warnings scripts/live/openprojects-check.mjs",
     "live:termcopy": "node --no-warnings scripts/live/terminal-copy-check.mjs",
