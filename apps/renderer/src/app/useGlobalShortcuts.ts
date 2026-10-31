@@ -4,7 +4,7 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, PANEL_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
@@ -25,6 +25,7 @@ import type { IdxState } from '../store/store';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { toast } from '../ui';
+import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
 
 /**
@@ -150,6 +151,13 @@ export function useGlobalShortcuts() {
       if (!runProjectRow(p, projectRow[0], actions, placeTargets(st, p?.id ?? ''))) toast({ title: p ? `${PROJECT_MENU.menuBarRows.find((r) => r.id === projectRow[0])?.label ?? ''}: not available here` : PROJECT_MENU.noProject });
       return;
     }
+    // Ticket 530: View ▸ Right Panel ▸ Pop out panel runs the one registration the panel menu uses (nothing else pops a panel out).
+    if (c === PANEL_MENU.popOutCommand) {
+      const st = store.getState();
+      const run = st.rightPanel.open ? usePanelPopOut.getState().byTab[st.rightPanel.tab] : undefined;
+      if (run) run(); else toast({ title: PANEL_MENU.nothingToPopOut });
+      return;
+    }
     if (c === CHAT_STOP.closing.menuCommand) { useClosingHelp.getState().show(); return; }
     if (c === ABOUT.menuCommand) actions.openSettings('about');
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
@@ -185,6 +193,11 @@ export function useGlobalShortcuts() {
     'project.open': () => void actions.addFolder(),
     'panel.toggle': () => actions.togglePanel(),
     'panel.maximize': () => actions.toggleMaximizePanel(),
+    'panel.files': () => actions.openPanel('files'),
+    'panel.browser': () => actions.openPanel('browser'),
+    'panel.diff': () => actions.openPanel('diff'),
+    'panel.terminal': () => actions.openPanel('terminal'),
+    'panel.details': () => actions.openPanel('details'),
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
     'view.popOut': () => void actions.popOutChat(),

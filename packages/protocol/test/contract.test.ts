@@ -30,6 +30,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'project.cards', // IDX-706
   'syncCheck.run', // IDX-520
   'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
+  'bgAgents.list', 'bgAgents.stop', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
@@ -45,6 +46,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
   'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */,
+  'context.layers' /* IDX-757 slice 3 */,
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus' /* IDX-522 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 

@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -116,6 +116,15 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('sidebar.toggle'),
         sc('panel.toggle'),
         sc('panel.maximize'),
+        // Ticket 530: one submenu (Simpler IDX keeps the View menu short) with a shortcut per tab, plus the panel's Pop out.
+        {
+          label: PANEL_MENU.viewMenu,
+          submenu: [
+            ...PANEL_MENU.tabs.map((t) => sc(t.shortcut)),
+            sep,
+            { label: menuBarLabel(PANEL_MENU.popOutMenu), click: () => d.send(PANEL_MENU.popOutCommand) },
+          ],
+        },
         sc('drawer.toggle'),
         sep,
         sc('view.popOut'),

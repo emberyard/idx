@@ -8,6 +8,7 @@ import { DEFAULT_NAV } from '../store/nav';
 import { useStopConfirm } from '../composer/stopState';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { usePanelPopOut } from '../panel/panelPopOut';
 
 function Probe() { useGlobalShortcuts(); return <input aria-label="Other field" />; }
 const state = (status: 'idle' | 'working') => ({
@@ -132,6 +133,33 @@ describe('⌘⌥↑ / ⌘⌥↓ walk the chats the way "This project" lists them
     expect(active(store)).toBe('s1');
     act(() => fire('next-session'));
     expect(active(store)).toBe('s2');
+  });
+});
+
+describe('ticket 530: a shortcut per right-panel tab, and Pop out panel uses the one registration', () => {
+  it('⌃⌘1…5 open that tab, from the key and from the View menu', () => {
+    const fires: ((c: MenuCommand) => void)[] = [];
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fires.push(cb); return () => {}; });
+    const { store } = renderWithIdx(<Probe />, { state: state('idle') });
+    const fire = (c: MenuCommand) => { for (const f of fires) f(c); };
+    const tabs = ['files', 'browser', 'diff', 'terminal', 'details'] as const;
+    tabs.forEach((tab, i) => {
+      fireEvent.keyDown(window, { key: String(i + 1), code: `Digit${i + 1}`, metaKey: true, ctrlKey: true });
+      expect(store.getState().rightPanel).toEqual({ open: true, tab });
+    });
+    act(() => fire('panel-files'));
+    expect(store.getState().rightPanel.tab).toBe('files');
+  });
+  it('View ▸ Pop out panel runs the registration for the tab in front, and says so when there is nothing', () => {
+    const fires: ((c: MenuCommand) => void)[] = [];
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fires.push(cb); return () => {}; });
+    renderWithIdx(<Probe />, { state: { ...state('idle'), rightPanel: { open: true, tab: 'diff' } } });
+    const fire = (c: MenuCommand) => { for (const f of fires) f(c); };
+    const run = vi.fn();
+    act(() => { usePanelPopOut.getState().set('diff', run); fire('panel-pop-out'); });
+    expect(run).toHaveBeenCalledOnce();
+    act(() => { usePanelPopOut.getState().set('diff', null); fire('panel-pop-out'); });
+    expect(run).toHaveBeenCalledOnce();
   });
 });
 

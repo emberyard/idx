@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { Message as MessageSchema, type Message } from '@idx/protocol/schemas';
+import type { JobCpuRow } from '@idx/protocol/jobs';
 import { BackgroundJobs, etimeMs, parsePs, type ProcRow } from '../src/sessions/background-jobs.js';
 
 /**
  * IDX-398 / IDX-399 / IDX-403 with fakes. Every fake rejects a wrong shape: a row the jobs module stores must parse as a protocol Message,
  * a process row must be a ProcRow, and a path read must be absolute; so a test passes only on the shapes the real host sees.
  */
-function rig(o: { alive?: Set<number>; ps?: ProcRow[]; files?: Record<string, string>; folder?: string } = {}) {
+function rig(o: { alive?: Set<number>; ps?: ProcRow[]; psCpu?: JobCpuRow[]; files?: Record<string, string>; folder?: string } = {}) {
   let now = 10_000;
   const stored = new Map<string, Message>();
   const ended: Array<{ sessionId: string; taskId: string; outcome: string }> = [];
   const killed: number[] = [];
   const reads: string[] = [];
+  const logs: string[] = [];
   const alive = o.alive ?? new Set<number>();
   const folder = o.folder ?? '/work/proj';
   const jobs = new BackgroundJobs({
@@ -21,10 +23,11 @@ function rig(o: { alive?: Set<number>; ps?: ProcRow[]; files?: Record<string, st
     getMessage: (id) => stored.get(id),
     recentMessages: () => [...stored.values()],
     onEnded: (sessionId, task, outcome) => { ended.push({ sessionId, taskId: task.taskId, outcome }); },
-    log: () => undefined,
+    log: (msg) => { logs.push(msg); },
     home: '/Users/me',
     alive: (pid) => { if (!Number.isInteger(pid) || pid <= 0) throw new Error(`bad pid ${pid}`); return alive.has(pid); },
     ps: async () => (o.ps ?? []).map((r) => { if (typeof r.pid !== 'number' || typeof r.elapsedMs !== 'number' || typeof r.args !== 'string') throw new Error('bad ps row'); return r; }),
+    psCpu: async () => (o.psCpu ?? []).map((r) => { if (typeof r.pid !== 'number' || typeof r.pgid !== 'number' || typeof r.cpu !== 'number') throw new Error('bad cpu row'); return r; }),
     readTail: (path, bytes) => { if (!path.startsWith('/')) throw new Error(`relative read ${path}`); expect(bytes).toBeGreaterThan(0); reads.push(path); return o.files?.[path] ?? null; },
     realpath: (p) => { if (!(p in (o.files ?? {}))) throw new Error('ENOENT'); return p; },
     kill: (pid) => { killed.push(pid); alive.delete(pid); },
@@ -36,7 +39,7 @@ function rig(o: { alive?: Set<number>; ps?: ProcRow[]; files?: Record<string, st
   const result = (id: string, output: string, isError = false) => jobs.observe('s1', msg({ id: `tool:${id}`, role: 'tool', ts: now, parts: [{ type: 'tool_result', id, output, isError }] }));
   const task = (id: string) => [...stored.values()].flatMap((m) => m.parts).find((p) => p.type === 'task' && p.taskId === id) as Extract<Message['parts'][number], { type: 'task' }> | undefined;
   const flush = () => new Promise((r) => setTimeout(r, 0));
-  return { jobs, stored, ended, killed, reads, alive, bash, result, task, flush, advance: (ms: number) => { now += ms; }, msg };
+  return { jobs, stored, ended, killed, reads, logs, alive, bash, result, task, flush, advance: (ms: number) => { now += ms; }, msg };
 }
 
 describe('IDX-398 detached shell jobs', () => {
@@ -57,6 +60,53 @@ describe('IDX-398 detached shell jobs', () => {
     const notice = r.stored.get('job-ended:job:tu1:0')?.parts[0];
     expect(notice).toMatchObject({ type: 'notice', kind: 'task_done', title: 'Background job ended: python3 pull2.py', tone: 'info' });
     expect(r.ended).toEqual([{ sessionId: 's1', taskId: 'detached-tu1-0', outcome: 'ended' }]);
+  });
+
+  it('IDX-758: the liveness poll samples that pid and, when it leads the group, the group; a busy job is not quiet', async () => {
+    const r = rig({ alive: new Set([4242]), psCpu: [
+      { pid: 4242, pgid: 4242, cpu: 0 },
+      { pid: 4243, pgid: 4242, cpu: 40 },
+    ] });
+    r.bash('tu1', 'nohup node spin.mjs > spin.log 2>&1 & echo $!');
+    r.result('tu1', '4242\n');
+    await r.flush();
+    r.jobs.tick();
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu1-0').cpu).toEqual({ pct: 40, quietMs: 0 });
+    r.advance(60_000);
+    r.jobs.tick();
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu1-0').cpu).toEqual({ pct: 40, quietMs: 0 });
+  });
+
+  it('IDX-758: ~0 processor use keeps one quiet-since mark across polls; a pid in another group is not charged that group', async () => {
+    const rows: JobCpuRow[] = [{ pid: 50, pgid: 9, cpu: 0 }];
+    const r = rig({ alive: new Set([50]), psCpu: rows });
+    r.bash('tu1', 'nohup node quiet.mjs > quiet.log 2>&1 & echo $!');
+    r.result('tu1', '50\n');
+    await r.flush();
+    r.jobs.tick();
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu1-0').cpu).toEqual({ pct: 0, quietMs: 0 });
+    r.advance(30_000);
+    r.jobs.tick();
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu1-0').cpu).toEqual({ pct: 0, quietMs: 30_000 });
+    rows[0] = { pid: 50, pgid: 9, cpu: 25 };
+    r.jobs.tick();
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu1-0').cpu).toEqual({ pct: 25, quietMs: 0 });
+  });
+
+  it('IDX-758: a processor row of the wrong shape is refused and the job is left without a sample', async () => {
+    const r = rig({ alive: new Set([50]), psCpu: [{ pid: 50, pgid: 'nope' as never, cpu: 0 }] });
+    r.bash('tu1', 'nohup node quiet.mjs > quiet.log 2>&1 & echo $!');
+    r.result('tu1', '50\n');
+    await r.flush();
+    r.jobs.tick();
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu1-0').cpu).toBeUndefined();
+    expect(r.logs.join('\n')).toMatch(/bad cpu row/);
   });
 
   it('no pid printed: the process is matched by program, first argument and start time; none found = it already ended', async () => {

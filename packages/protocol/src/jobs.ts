@@ -334,17 +334,61 @@ export interface StuckInput {
   outputChangedAt?: number | undefined;
   /** Minutes of silence before an idle job is flagged. */
   capMinutes: number;
+  /**
+   * IDX-758: the job's latest processor sample (percent). Absent = the host has not sampled this job, so silence alone is not enough.
+   * A number above `cpuQuietPct` means the job is still working.
+   */
+  cpuPct?: number | undefined;
+  /** How long the samples have stayed at or under `cpuQuietPct` (ms). */
+  cpuQuietMs?: number | undefined;
+  /** Minutes of ~0 processor use required. Defaults to `STUCK_JOBS.cpuQuietMin` (Settings passes the same minutes as `capMinutes`). */
+  cpuQuietMin?: number | undefined;
+}
+
+/** One `ps -axo pid=,pgid=,pcpu=` row. */
+export interface JobCpuRow { pid: number; pgid: number; cpu: number }
+
+/** `ps` lines of `pid pgid %cpu`. A line that is not that shape is skipped. */
+export function parseJobCpu(text: string): JobCpuRow[] {
+  const out: JobCpuRow[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+([0-9]+(?:\.[0-9]+)?)\s*$/.exec(line);
+    if (!m) continue;
+    out.push({ pid: Number(m[1]), pgid: Number(m[2]), cpu: Number(m[3]) });
+  }
+  return out;
+}
+
+/**
+ * IDX-758: processor use of one job. The exact pid always counts. When that pid leads its process group (`pgid === pid`), every member of
+ * the group counts too (a job and the children it started). A pid that sits in someone else's group is not charged their work. Null when
+ * the pid is not in the list.
+ */
+export function jobCpuPercent(pid: number, rows: readonly JobCpuRow[]): number | null {
+  const self = rows.find((r) => r.pid === pid);
+  if (!self) return null;
+  const sum = self.pgid === pid ? rows.reduce((n, r) => (r.pgid === pid ? n + r.cpu : n), 0) : self.cpu;
+  return Math.round(sum * 10) / 10;
+}
+
+/** Next quiet-since mark: a sample above the idle percent clears it; the first idle sample starts it. */
+export function nextCpuQuiet(prevSince: number | null | undefined, pct: number, now: number): number | null {
+  if (pct > STUCK_JOBS.cpuQuietPct) return null;
+  return prevSince ?? now;
 }
 
 /**
  * IDX-687: is a running background job "Possibly stuck"? A polling loop that waits on its own command line is flagged at once; any other
- * job when its output has not changed for `capMinutes` (counted from the later of its start and the last change seen). Never kills.
+ * job when its output has not changed for `capMinutes` (counted from the later of its start and the last change seen) AND its process has
+ * used almost no processor time for `cpuQuietMin` (IDX-758). A job that is still working stays quiet. Never kills.
  * `ageText` formats a duration in ms for the one-line reason.
  */
 export function detectStuck(i: StuckInput, ageText: (ms: number) => string = (ms) => `${Math.round(ms / 60_000)}m`): StuckVerdict | null {
   const pattern = selfMatchingPgrep(i.command);
   if (pattern !== null) return { kind: 'self-match', reason: STUCK_JOBS.copy.reasonSelfMatch(pattern) };
   const idleMs = i.now - Math.max(i.startedAt, i.outputChangedAt ?? 0);
-  if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
+  const cpuMin = i.cpuQuietMin ?? STUCK_JOBS.cpuQuietMin;
+  const cpuQuiet = typeof i.cpuPct === 'number' && i.cpuPct <= STUCK_JOBS.cpuQuietPct && (i.cpuQuietMs ?? 0) >= cpuMin * 60_000;
+  if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000 && cpuQuiet) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
   return null;
 }

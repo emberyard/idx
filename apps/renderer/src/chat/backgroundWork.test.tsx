@@ -4,7 +4,7 @@ import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
-import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork } from './jobs';
+import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
 
 const task = (o: Partial<TaskPart> = {}): TaskPart => ({
@@ -195,5 +195,14 @@ describe('ticket 393: Background work', () => {
     expect(row).toHaveAttribute('data-bg-long');
     await user.click(within(row).getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ taskId: 'loop' }));
+  });
+
+  it('ticket 758: silence plus ~0 processor use is Possibly stuck; a job still working stays quiet', () => {
+    const t = task({ startedAt: 0, description: 'node batch.mjs' });
+    const min = 60_000;
+    expect(stuckVerdict(t, [], 31 * min, 0, 30, { pct: 0, quietMs: 31 * min })?.kind).toBe('idle');
+    expect(stuckVerdict(t, [], 31 * min, 0, 30, { pct: 40, quietMs: 0 })).toBeNull();
+    expect(stuckVerdict(t, [], 31 * min, 0, 30, null)).toBeNull();
+    expect(stuckVerdict(t, [], 31 * min, 0, 30, { pct: 0, quietMs: min })).toBeNull();
   });
 });
