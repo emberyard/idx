@@ -9850,7 +9850,7 @@ export const LABS = {
       id: 'chats.memory-record', name: 'Chat memory record',
       what: 'After each turn, records what the chat is about: your goal, decisions you approved, open items, files touched, notable commands, tickets and PRs, and where it stands. Every line quotes its source and links to it. Details ▸ What IDX knows shows it, per chat and per project; pin, edit or delete any line. Rules only, no AI.',
       writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
-      since: '0.1.57', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
     },
     {
       // IDX-625 P1: SNAPSHOTS.labId.
@@ -9982,7 +9982,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30, '0.1.57': 33,
+    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',
