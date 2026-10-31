@@ -40,6 +40,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     new: [
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
+      'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
+      'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
+      'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
@@ -62,7 +65,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
