@@ -33,6 +33,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
+      'A message you send while an agent works now shows a small "Delivered" chip once the agent has it, and it stays after a reload. With Claude Code, if the turn ends and it never replied to that message, IDX asks it once to answer, with a quiet note in the chat.',
+      'New working rule "Short and answer-first" (on by default; edit or reset it in Settings > Working rules): result in the first lines, no recap, tables over prose, at most three questions each with a default.',
       'Chats started elsewhere: each project lists the chats Claude Code, Gemini, Grok, Cursor and Antigravity saved for its folder outside the app (in a terminal or another app), newest first, with the CLI, date and size. Preview one, Hide it, or Open in IDX: the next message continues that same conversation in the same folder. A quiet "N started elsewhere" row sits under the project\'s chats, and the project menu has Chats started elsewhere….',
       '⌘K search also finds words in chats started elsewhere, tagged with their CLI; Enter shows that chat so you can open it in IDX. The files of each CLI are only read, never changed. Antigravity keeps its messages in a format the app cannot read, so only its title and preview are shown and searched.',
       'Every chat now says which CLI it runs on in the same small mark everywhere: the chat header (always), the command bar, the chats list, Needs you and your phone. Hover it for the CLI, model and account. Settings > Appearance > CLI marks can tint each CLI its own colour; monochrome stays the default.',
@@ -55,6 +57,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
     ],
     improved: [
+      'Claude Code can no longer hang a turn on a wait with no end: a pause over 90 seconds, a wait loop with no cap, or a process check that matches itself is held back, with the reason and a capped form to use instead.',
+      'The agent\'s "Expected: ..." line now shows as a small chip on the Worked line instead of in the reply, and a very long reply shows its first block with the rest folded under "Rest of reply". Nothing is cut or rewritten; Copy answer still copies everything.',
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
     ],
     fixed: [

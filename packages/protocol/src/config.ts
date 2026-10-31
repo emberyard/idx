@@ -1879,6 +1879,8 @@ export const TURN_ACTUALS = {
     /** "Worked for 1m 4s · 5 steps · expected about 8m" */
     note: (expected: string) => `expected ${expected}`,
     over: 'over',
+    /** IDX-739: hover text of the chip while the turn still runs. */
+    titleLive: (expected: string) => `The agent expects ${expected}. ${PRODUCT_NAME} measures the actual time when the turn ends.`,
     title: (expected: string, actual: string, over: boolean) =>
       `The agent expected ${expected}; ${PRODUCT_NAME} measured ${actual}${over ? ', more than 25% over' : ''}. Both from this turn: the expectation from the reply, the time from ${PRODUCT_NAME}'s own clock.`,
     /** Over when the actual is more than this share above the expectation's upper end. */
@@ -8583,6 +8585,19 @@ export const WORKING_RULES = {
       ].join('\n'),
     },
     {
+      // IDX-739: the shape of a reply (short, result first). Question ordering stays with 'answer-every-question'; time and cost lines with 'expected-vs-actual'.
+      id: 'short-answer-first',
+      title: 'Short and answer-first',
+      summary: 'Result in the first lines, no recap, tables over prose, at most 3 questions each with your default.',
+      defaultOn: true,
+      text: [
+        'Lead with the result or the decision in the first lines, then only the evidence that changes a decision.',
+        '- No recap, no restating the request, no warm-up or closing summary.',
+        '- Prefer a table or a short list to prose. Bold at most 3 key points.',
+        '- Ask at most 3 questions, each with your default, and recommend one option.',
+      ].join('\n'),
+    },
+    {
       id: 'bounded-waits',
       title: 'Bounded waits',
       summary: 'Wait on a PID or a capped background run; never pgrep -f your own command line.',
@@ -8596,6 +8611,57 @@ export const WORKING_RULES = {
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
+
+/**
+ * IDX-739 mid-run guarantee. A message sent while the agent works is never lost: the chat shows a "Delivered" chip once the CLI has it, and
+ * (Claude) when the turn ends with that message read after the agent's last reply text and no reply text since, IDX asks the agent once to
+ * answer it. Rules only: no model call, no regex on the message. At most one such ask per turn.
+ */
+export const MID_RUN = {
+  /** The chip on a message that was waiting and is now with the agent. */
+  deliveredChip: 'Delivered',
+  deliveredTitle: 'Sent while the agent was working; the agent has now received it.',
+  /** Longest quote of the person's message put into the ask. */
+  quoteMaxChars: 240,
+  /** The reason handed back to the agent by the turn-end hook. */
+  reask: (quotes: readonly string[]): string =>
+    `Answer the message the user sent while you were working, which you have not replied to yet:\n${quotes.map((q) => `> ${q}`).join('\n')}`,
+  /** The quiet note in the chat (one line). */
+  note: (n: number): string => (n === 1 ? 'Asked the agent to answer your message sent mid-run.' : `Asked the agent to answer your ${n} messages sent mid-run.`),
+} as const;
+
+/**
+ * IDX-739 wait guard (Claude, PreToolUse on Bash). A command that waits without a cap is held back with a one-line reason and a capped
+ * form to use instead. 28 Oct 2026: a `pgrep -f` loop matched itself and ran for 7 hours.
+ */
+const WAIT_GUARD_MAX_SLEEP_SECONDS = 90;
+export const WAIT_GUARD = {
+  /** A foreground `sleep` above this many seconds is held back. */
+  maxSleepSeconds: WAIT_GUARD_MAX_SLEEP_SECONDS,
+  /** Words in a loop that count as a cap (a deadline, a counter, a timeout, an exit). */
+  capPattern: /\bbreak\b|\bexit\b|\breturn\b|\bSECONDS\b|\bdeadline\b|\btimeout\b|\bmax[_a-z]*\b|\bcap\b|\blimit\b|-(?:lt|le|gt|ge)\s|\(\(|\bdate\s+\+%s|\bseq\b|\bfor\s+\w+\s+in\b/i,
+  reasons: {
+    sleep: (seconds: number): string => `IDX: sleep ${seconds} s holds this turn for more than ${WAIT_GUARD_MAX_SLEEP_SECONDS} s.`,
+    loop: 'IDX: this wait loop has no cap, so it can run forever.',
+    pgrep: 'IDX: pgrep -f here can match this very command line, so the wait never ends.',
+  },
+  suggest: {
+    sleep: 'Run it in the background (run_in_background) and check every 60 s, or poll with a cap: for i in $(seq 1 20); do <check> && break; sleep 30; done',
+    loop: 'Add a deadline: end=$((SECONDS+1200)); until <check> || [ $SECONDS -ge $end ]; do sleep 30; done',
+    pgrep: 'Wait on the PID you started: while kill -0 <pid> 2>/dev/null && [ $SECONDS -lt 1200 ]; do sleep 30; done',
+  },
+} as const;
+
+/**
+ * IDX-739 long reply: a finished reply over `foldAfterLines` lines shows its opening block (up to the first heading or the end of the first
+ * table) and folds the rest under one line. Display only: the text is never cut, rewritten or dropped, and Copy answer keeps all of it.
+ */
+export const LONG_REPLY = {
+  foldAfterLines: 40,
+  /** A rest shorter than this is not worth a fold. */
+  minRestLines: 8,
+  label: (n: number): string => `Rest of reply \u00b7 ${n} ${n === 1 ? 'line' : 'lines'}`,
+} as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // IDX-705 chat friction: "what was this chat? reuse it or start fresh?". Rules only, quotes only, no model call, $0.

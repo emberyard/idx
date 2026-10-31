@@ -583,4 +583,9 @@ export const migrations: readonly string[] = [
   );
   INSERT INTO time_state (id, heartbeat_ts) VALUES (1, NULL);
   `,
+  // v34 (IDX-739): a message sent while the agent worked and then received by it carries `delivered = 1` (the chat's "Delivered" chip survives a
+  // reload). Additive: one nullable column; NULL = not a mid-run message (or not known).
+  `
+  ALTER TABLE messages ADD COLUMN delivered INTEGER;
+  `,
 ];

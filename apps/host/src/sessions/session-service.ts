@@ -887,7 +887,8 @@ export class SessionService {
       try {
         const shellContext = this.takeShellContext(id, driver);
         const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
-        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        const sent = await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        this.markDelivered(id, sent.messageId);
         shellContext?.commit();
         this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
@@ -898,6 +899,13 @@ export class SessionService {
     } finally {
       this.dispatching.delete(id);
     }
+  }
+
+  /** IDX-739: a message IDX held (an agent that cannot take one mid-turn) is with the agent now: stored and shown with the "Delivered" chip. */
+  private markDelivered(sessionId: string, messageId: string): void {
+    const row = this.store.listMessages(sessionId, { limit: 50 }).find((m) => m.id === messageId);
+    if (!row || row.delivered) return;
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, delivered: true }) });
   }
 
   /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
@@ -2633,6 +2641,8 @@ export class SessionService {
       message.heldBy = 'cli';
       if (m.queuePosition !== undefined) message.queuePosition = m.queuePosition;
     } else if (!m.partial && m.role === 'user') {
+      // IDX-739: it waited in the outbox (sent mid-run) and the agent has it now: the chat says "Delivered".
+      if (this.store.outboxGet(m.id)) message.delivered = true;
       this.store.outboxRemove(m.id);
     }
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);

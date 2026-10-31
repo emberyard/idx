@@ -5,6 +5,8 @@ import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeS
 import { askModeGuardHook } from './edit-guard.js';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
+import { midRunStopHook, type MidRunTracker } from './midrun.js';
+import { waitGuardHook, type WaitVerdict } from './wait-guard.js';
 
 /** IDX mode → SDK 0.3.296 `PermissionMode` (sdk.d.ts: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'). */
 const SDK_MODE: Record<IdxPermissionMode, PermissionMode> = {
@@ -72,6 +74,11 @@ export interface BuildOptionsInput {
    */
   macAutomationAllowed?: (() => boolean) | undefined;
   onAutomationAttempt?: ((command: string, blocked: boolean) => void) | undefined;
+  /** IDX-739: Stop hook that asks the agent once to answer a message it read mid-run and never replied to. Absent = no hook. */
+  midRun?: { tracker: MidRunTracker; onAsk?: ((quotes: readonly string[]) => void) | undefined } | undefined;
+  /** IDX-739: hold back Bash commands that wait without a cap (long sleep, uncapped poll loop, self-matching pgrep -f). False = off; default on. */
+  waitGuard?: boolean | undefined;
+  onWaitHeld?: ((command: string, verdict: WaitVerdict) => void) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
   agentProgressSummaries?: boolean | undefined;
 }
@@ -165,6 +172,8 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   if (i.macAutomationAllowed !== undefined) {
     options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [automationGuardHook(i.macAutomationAllowed, i.onAutomationAttempt)] });
   }
+  if (i.waitGuard !== false) options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [waitGuardHook(i.onWaitHeld)] });
+  if (i.midRun !== undefined) options.hooks.Stop = [{ hooks: [midRunStopHook(i.midRun.tracker, i.midRun.onAsk)] }];
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;
   if (i.fork === true) options.forkSession = true;

@@ -43,9 +43,32 @@ describe('IDX-693 actuals on the Worked line', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(turn('Expected: about 1 minute.', 192_000), false));
     const note = document.querySelector('[data-expected]')!;
     expect(note.getAttribute('data-expected')).toBe('over');
-    expect(note.textContent).toBe(' · expected about 1 minute (over)');
+    expect(note.textContent).toBe('expected about 1 minute (over)'); // IDX-739: a chip, not a trailing phrase
     expect(note.getAttribute('title')).toContain('IDX measured 3m 12s, more than 25% over');
     expect(workLabel().textContent).toContain('Worked for 3m 12s');
+  });
+
+  it('IDX-739: the "Expected:" line is not shown in the reply (the chip carries it); the other words and the stored text stay', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, state(turn('Checking the build.\nExpected: about 1 minute.\nStarting now.', 192_000), false));
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Checking the build.');
+    expect(text).toContain('Starting now.');
+    expect(document.querySelector('[data-interim]')?.textContent).not.toMatch(/Expected:/);
+    expect(document.querySelector('[data-expected]')?.textContent).toBe('expected about 1 minute (over)');
+    // display only: the message the host stored still holds the line
+    expect(turn('Checking the build.\nExpected: about 1 minute.\nStarting now.', 192_000)[1]!.parts[0]).toMatchObject({ text: expect.stringContaining('Expected: about 1 minute.') });
+  });
+
+  it('IDX-739: a reply that is only the "Expected:" line leaves no empty block, and the chip shows while the turn still runs', () => {
+    const live = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 10 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Expected: 3-4 min'), tool], ts: 11 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...state(live, false).state, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'acct', status: 'working' }) } } });
+    expect(document.querySelector('[data-interim]')).toBeNull();
+    const chip = document.querySelector('[data-expected]');
+    expect(chip?.getAttribute('data-expected')).toBe('running');
+    expect(chip?.textContent).toBe('expected 3-4 min');
   });
 
   it('no "Expected" line in the turn: no note (IDX never invents an expectation to compare against)', () => {
