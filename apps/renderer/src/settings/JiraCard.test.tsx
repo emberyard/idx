@@ -1,0 +1,52 @@
+import { screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { JIRA_LINKS } from '@idx/protocol/config-jira';
+import type { JiraStatus, LabRow } from '@idx/protocol/schemas';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { useLabsStore } from '../store/labs';
+import { JiraCard } from './JiraCard';
+
+const labRow = (state: LabRow['state']): LabRow => ({ id: JIRA_LINKS.labId, name: 'Jira and PR beside the chat', what: 'w', writes: 'Reads only.', since: '0.1.60', ships: 'limited', limited: { kind: 'projects' }, state, projects: [], cap: null });
+const none: JiraStatus = { enabled: true, configured: false, site: null, email: null, tokenHint: null };
+afterEach(() => useLabsStore.setState({ snapshot: null, load: 'loading' }));
+
+describe('Settings ▸ Connections ▸ Jira (IDX-726)', () => {
+  it('saves site, email and token through the host, clears the token box, and never shows the token back', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const saved: JiraStatus = { enabled: true, configured: true, site: 'https://t.example.net', email: 'me@example.com', tokenHint: '••••9f3a' };
+    const client = createFakeHost({ 'jira.status': () => none, 'jira.save': () => saved });
+    const { user } = renderWithIdx(<JiraCard />, { client });
+    const save = screen.getByRole('button', { name: JIRA_LINKS.copy.save });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText(JIRA_LINKS.copy.site), 't.example.net');
+    await user.type(screen.getByLabelText(JIRA_LINKS.copy.email), 'me@example.com');
+    await user.type(screen.getByLabelText(JIRA_LINKS.copy.token), 'ATATT-secret');
+    expect(screen.getByLabelText(JIRA_LINKS.copy.token)).toHaveAttribute('type', 'password');
+    await user.click(save);
+    expect(client.calls.find((c) => c.method === 'jira.save')?.params).toEqual({ site: 't.example.net', email: 'me@example.com', token: 'ATATT-secret' });
+    expect(await screen.findByText(JIRA_LINKS.copy.connected('https://t.example.net', 'me@example.com'))).toBeInTheDocument();
+    expect(screen.getByLabelText(JIRA_LINKS.copy.token)).toHaveValue('');
+    expect(document.body.textContent).not.toContain('ATATT-secret');
+  });
+
+  it('keeps the saved token when only the site changes, removes on request, and shows the host\'s refusal', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const have: JiraStatus = { enabled: true, configured: true, site: 'https://t.example.net', email: 'me@example.com', tokenHint: '••••9f3a' };
+    const client = createFakeHost({ 'jira.status': () => have, 'jira.save': () => { throw new Error(JIRA_LINKS.copy.badSite); }, 'jira.clear': () => none });
+    const { user } = renderWithIdx(<JiraCard />, { client });
+    expect(await screen.findByDisplayValue('https://t.example.net')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: JIRA_LINKS.copy.save }));
+    expect(client.calls.find((c) => c.method === 'jira.save')?.params).toEqual({ site: 'https://t.example.net', email: 'me@example.com' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(JIRA_LINKS.copy.badSite);
+    await user.click(screen.getByRole('button', { name: JIRA_LINKS.copy.remove }));
+    expect(await screen.findByText(JIRA_LINKS.copy.notConnected)).toBeInTheDocument();
+  });
+
+  it('says where each credential lives, and that the switch is off', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
+    renderWithIdx(<JiraCard />, { client: createFakeHost({ 'jira.status': () => none }) });
+    for (const line of JIRA_LINKS.copy.whereLines) expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByText(JIRA_LINKS.copy.switchOff)).toBeInTheDocument();
+  });
+});

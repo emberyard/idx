@@ -10,8 +10,11 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER } from '#config';
-import { isSimpler } from '../store/labs';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
+import { isSimpler, labs } from '../store/labs';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { openCompare } from '../compare/CompareDialog';
+import { openLessons } from '../lessons/lessonsUi';
 import { usePrefs, tuned } from '../theme/prefs';
 import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -169,6 +172,8 @@ export function CommandPalette() {
       // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
       // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.
       ...(active ? projectPaletteRows(active, actions, placeTargets(st, active.id)).map((e) => cmd(`project.${e.id}`, e.label, e.onSelect, e.keys)) : []),
+      // ticket 597: Try it N ways (Labs switch, ships Off): only with a project in front and the switch allowing it for that project.
+      ...(active && labs.allows(TRY_N_WAYS.labId, { projectId: active.id }) ? [cmd('try-n-ways', TRY_N_WAYS.copy.action, () => openCompare(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
       cmd('show-archived', archiveCount > 0 ? GLOSSARY.archiveCount(archiveCount) : GLOSSARY.archive, () => actions.openArchive()),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
@@ -202,8 +207,12 @@ export function CommandPalette() {
       ...chatItems,
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
+      ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      // ticket 747: the Usage page (Labs `usage.page`).
+      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openSettings('usage'))] : []),
       // ticket 737: the one-click way back to the old layout, while it is offered (SIMPLER.wayBackDays).
       ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.

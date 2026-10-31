@@ -18,6 +18,7 @@ import { usePrefs } from '../theme/prefs';
 import { StatusGlyph, Truncate } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
+import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { useRecapLine } from './recapLine';
 import { type TicketState, type HomeChat, type HomeSections, homeSections, holdSections, type HomeTicket, type HomeUnsaved } from './homeSections';
 
@@ -53,7 +54,9 @@ const stateOf = (r: HomeChat) => (r.kind === 'needsYou' ? { state: 'needs_you' a
 
 function RecapLine({ sessionId, at }: { sessionId: string; at: number }) {
   const line = useRecapLine(sessionId, at);
-  return <Truncate text={line === undefined ? C.recapLoading : line === null ? C.noRecap : `${C.asked}: ${line}`} className="block text-xs text-muted-foreground" />;
+  const raw = line === undefined ? C.recapLoading : line === null ? C.noRecap : `${C.asked}: ${line}`;
+  const plain = stripInlineMarkdown(raw);
+  return <Truncate text={plain} className="block text-xs text-muted-foreground">{plain === raw ? undefined : <InlineMarkdown text={raw} />}</Truncate>;
 }
 
 function ChatRow({ r, now }: { r: HomeChat; now: number }) {

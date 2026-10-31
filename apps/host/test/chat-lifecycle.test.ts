@@ -82,6 +82,23 @@ describe('IDX-157 session lifecycle', () => {
     expect(busy).toEqual({ [working.id]: 'working', [asking.id]: 'waiting for you', [tasking.id]: 'background task running' });
   });
 
+  it('IDX-235: never stops a chat that waits for a scheduled job (CronCreate, ScheduleWakeup), stops it once the job is gone or fired', async () => {
+    env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 } });
+    const id = await chat();
+    const d = env.lastDriver();
+    const call = (tid: string, name: string, input: unknown, out?: string): void => {
+      d.events.emit('message', { id: `u${tid}`, sessionId: id, role: 'assistant', ts: env.deps.now(), parts: [{ type: 'tool_use', id: tid, name, input }] });
+      if (out !== undefined) d.events.emit('message', { id: `r${tid}`, sessionId: id, role: 'user', ts: env.deps.now(), parts: [{ type: 'tool_result', id: tid, output: out, isError: false }] });
+    };
+    call('c1', 'CronCreate', { cron: '*/10 * * * *', prompt: 'check' }, 'Scheduled job id job1');
+    env.tick(30 * MIN);
+    expect(await env.sessions.lifecycleTick()).toEqual([]);
+    expect(env.sessions.liveChats().find((c) => c.id === id)?.busy).toBe('scheduled work waiting');
+    call('c2', 'CronDelete', { id: 'job1' }, 'ok');
+    env.tick(2 * MIN);
+    expect(await env.sessions.lifecycleTick()).toEqual([id]);
+  });
+
   it('the cap: starting one more stops the least recently used idle chat', async () => {
     env = make(60, 3);
     const ids: string[] = [];

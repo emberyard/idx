@@ -162,6 +162,27 @@ async function handlePrompt(m, promptId) {
       held.set(sid, (r) => { held.delete(sid); done(r, false); });
       return;
     }
+    // IDX-552 IN-TURN FAULTS (apps/host/test/faults): `!exit-mid` some text, then exits 0 with the turn open · `!junk` non-protocol lines
+    // in the middle of a normal turn · `!huge` one ~3 MB junk line and one ~3 MB text chunk, then a normal end · `!exit-junk` junk, then exits 0.
+    if (text.startsWith('!exit-mid') || text.startsWith('!exit-junk')) {
+      if (text.startsWith('!exit-junk')) process.stdout.write('panic: runtime error: index out of range\nexit status 2\n');
+      else update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'partial answer before the crash' } });
+      log({ event: 'fault_exit' });
+      process.stdout.write('', () => process.exit(0));
+      return;
+    }
+    if (text.startsWith('!junk')) {
+      process.stdout.write('WARN deprecated flag --foo\n{not json at all\n[1,2,3]\n"just a string"\n');
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer after junk' } });
+      done('end_turn');
+      return;
+    }
+    if (text.startsWith('!huge')) {
+      process.stdout.write(`${'J'.repeat(3_000_000)}\n`);
+      update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `big:${'x'.repeat(3_000_000)}:end` } });
+      done('end_turn');
+      return;
+    }
     if (text.startsWith('!fail')) { send({ id: m.id, error: { code: -32603, message: 'Internal error: 429 rate limit exceeded' } }); return; }
     if (text.startsWith('!permission')) {
       const cmd = text.slice('!permission'.length).trim() || 'echo hi';

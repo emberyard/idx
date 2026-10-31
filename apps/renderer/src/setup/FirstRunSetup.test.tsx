@@ -15,10 +15,10 @@ const labOn = (on: boolean): void => {
 };
 const ready = { boot: { status: 'ready' as const, error: null } };
 const host = (o: { claude?: unknown; grok?: unknown } = {}) => createFakeHost({
-  'claude.check': () => o.claude ?? { found: true, version: '2.1.295', signedIn: true, tried: [] },
-  'gemini.check': () => ({ found: false, auth: 'none', agyFound: false, tried: [] }),
-  'grok.check': () => o.grok ?? { found: false, auth: 'none', tried: [] },
-  'cursor.check': () => ({ found: false, binary: 'cursor-agent', signedIn: false, tried: [] }),
+  'claude.check': () => (o.claude ?? { found: true, version: '2.1.295', signedIn: true, tried: [] }) as never,
+  'gemini.check': () => ({ found: false, auth: 'none', agyFound: false, tried: [] }) as never,
+  'grok.check': () => (o.grok ?? { found: false, auth: 'none', tried: [] }) as never,
+  'cursor.check': () => ({ found: false, binary: 'cursor-agent', signedIn: false, tried: [] }) as never,
 });
 
 beforeEach(() => { usePrefs.getState().update({ firstRunSeen: false, newChatCli: 'last' }); labOn(true); });

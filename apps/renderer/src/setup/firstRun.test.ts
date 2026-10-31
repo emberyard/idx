@@ -26,7 +26,7 @@ describe('ticket 517: first-run CLI states', () => {
     expect(readyClis(cliStates(c))).toEqual([]);
   });
   it('a sign-in the CLI did not report is unknown, not signed out', () => {
-    expect(by({ ...ok, claude: { ...ok.claude!, signedIn: undefined } as ClaudeCheck }).claude).toBe('unknown');
+    expect(by({ ...ok, claude: { ...ok.claude!, signedIn: null } as ClaudeCheck }).claude).toBe('unknown');
   });
   it('an old Cursor build is flagged and not offered', () => {
     const s = cliStates({ ...ok, cursor: { ...ok.cursor!, version: '2025.01.02-abcdef0' } as CursorCheck });
