@@ -24,6 +24,40 @@ export function replyExcerpt(text: string): string {
   return cutLine(lines.slice(0, RECAP.replyLines).join(' '), RECAP.replyChars);
 }
 
+/** One short line of the card. `markdown` is model or person text that may contain inline marks. */
+export interface RecapLine { id: string; label: string; text: string; markdown?: boolean }
+
+const baseName = (p: string): string => p.split(/[/\\]/).pop() || p;
+
+/** Changed line: the count, then a few file names (the rest as a count). */
+export function changedDetail(f: ChatRecap): string | null {
+  if (f.files.count === 0) return null;
+  const summary = RECAP.copy.files(f.files.count, f.files.add, f.files.del);
+  const names = f.files.paths.slice(-3).map(baseName);
+  const more = f.files.count - names.length;
+  return names.length === 0 ? summary : `${summary}: ${names.join(', ')}${more > 0 ? ` +${more}` : ''}`;
+}
+
+/**
+ * Up to `RECAP.maxLines` lines: what was done, which files changed, decisions (ticket and pull request), what is still open,
+ * then whose turn or how long it has been idle when a line is free. There is no model prompt; these are the stored quotes.
+ */
+export function recapLines(v: RecapView, extra: { changed: string | null; state: string | null; idle: string }): RecapLine[] {
+  const C = RECAP.copy;
+  const out: RecapLine[] = [];
+  if (v.lastReply) out.push({ id: 'done', label: C.doneLine, text: v.lastReply, markdown: true });
+  else if (v.started) out.push({ id: 'started', label: C.started, text: v.started, markdown: true });
+  if (extra.changed) out.push({ id: 'changed', label: C.changed, text: extra.changed });
+  const decisions: string[] = [];
+  if (v.ticket) decisions.push(v.ticket);
+  if (v.pr) decisions.push(v.pr.merged ? `${v.pr.label} · ${C.merged}` : `${v.pr.label} · ${C.prOpen}`);
+  if (decisions.length > 0) out.push({ id: 'decisions', label: C.decisions, text: decisions.join(' · ') });
+  if (v.lastAsked) out.push({ id: 'open', label: C.stillOpen, text: v.lastAsked, markdown: true });
+  if (extra.state && out.length < RECAP.maxLines) out.push({ id: 'state', label: C.state, text: extra.state });
+  if (out.length < RECAP.maxLines) out.push({ id: 'idle', label: C.idle, text: extra.idle });
+  return out.slice(0, RECAP.maxLines);
+}
+
 export function recapView(f: ChatRecap): RecapView {
   const first = asks(f.firstAsks)[0] ?? null;
   const last = asks(f.lastAsks).at(-1) ?? null;
