@@ -82,6 +82,11 @@ describe('phone guard', () => {
   it('refuses every method outside the allow-list', async () => {
     // IDX-746: a phone may read the Labs switches (to see whether phone.v2 is on) and never move one.
     expect(await guardCall('labs.get', {}, noFolders)).toMatchObject({ ok: true });
+    // IDX-746 P5: read-only search and project cards; a phone cannot ask the Mac to re-read every folder.
+    expect(await guardCall('session.search', { query: 'pair' }, noFolders)).toMatchObject({ ok: true });
+    expect(await guardCall('search.status', {}, noFolders)).toMatchObject({ ok: true });
+    expect(await guardCall('project.cards', { refresh: true, ids: ['p'] }, noFolders)).toEqual({ ok: true, params: { ids: ['p'] } });
+    for (const m of ['search.rebuild', 'search.setEnabled']) expect(await guardCall(m, {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     for (const m of ['settings.set', 'phone.revoke', 'phone.configure', 'phone.startPairing', 'terminal.open', 'session.runShell', 'files.read', 'account.delete', 'secrets.provide', 'safety.set', 'labs.set', 'labs.rollback']) {
       expect(await guardCall(m, {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     }

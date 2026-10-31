@@ -1249,6 +1249,10 @@ export const HostSettings = z.object({
   workingRules: z.record(z.string().max(64), WorkingRuleOverride).optional(),
   /** IDX-547: per-project layer (project id -> rule id -> override); wins over the user's layer. */
   workingRulesByProject: z.record(z.string().max(64), z.record(z.string().max(64), WorkingRuleOverride)).optional(),
+  /** IDX-509: the user's layer for templates and instructions (item id -> text). Working-rule texts stay in `workingRules`. */
+  layeredDefaults: z.record(z.string().max(100), z.string().max(8000)).optional(),
+  /** IDX-509: per-project layer (project id -> item id -> text); wins over the user's layer. Kept in IDX's own data, never in the project folder. */
+  layeredDefaultsByProject: z.record(z.string().max(64), z.record(z.string().max(100), z.string().max(8000))).optional(),
   /** Ticket 487: master switch for writing context pointers into projects. Absent = off. */
   intelFilesEnabled: z.boolean().optional(),
   /** Ticket 487: what the app added per project (project id -> record); removal reads this and nothing else. */
@@ -1429,6 +1433,25 @@ export const WorkingRulesState = z.object({
   pack: z.string(),
 });
 export type WorkingRulesState = z.infer<typeof WorkingRulesState>;
+/** IDX-509: one layered item as resolved for a scope (Settings ▸ Working rules ▸ Defaults and overrides). */
+export const LayeredItemView = z.object({
+  id: z.string(), kind: z.enum(['rules', 'templates', 'instructions']), title: z.string(), summary: z.string(),
+  text: z.string(), defaultText: z.string(),
+  source: z.enum(['project', 'user', 'remote', 'built-in']),
+  layers: z.array(z.enum(['project', 'user', 'remote', 'built-in'])),
+  edited: z.boolean(),
+  /** The text this scope's own layer holds (absent = none). */
+  ownText: z.string().optional(),
+  /** What applies without this scope's layer: for a project the user/remote/built-in text, for the user layer the remote/built-in text. */
+  inheritedText: z.string(),
+});
+export type LayeredItemView = z.infer<typeof LayeredItemView>;
+export const LayeredDefaultsState = z.object({
+  /** Labs switch state for this scope (templates and instructions apply only when true). */
+  on: z.boolean(),
+  items: z.array(LayeredItemView),
+});
+export type LayeredDefaultsState = z.infer<typeof LayeredDefaultsState>;
 /** IDX-547: what one chat got (or will get): the chat's disclosure. */
 export const ChatRules = z.object({
   channel: z.enum(['system-prompt', 'first-turn', 'none']),

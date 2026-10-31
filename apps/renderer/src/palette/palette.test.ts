@@ -27,3 +27,17 @@ it('ticket 76: with no query, group caps bound each group', () => {
   expect(out.filter((i) => i.group === 'Commands')).toHaveLength(5);
   expect(rankPalette(items, 'Chats 29', Date.now(), 40).length).toBeLessThanOrEqual(40);
 });
+
+// ticket 539: Labs > Frecency. A row without a score ranks exactly as before.
+it('frecency: with no query, a habit orders rows after running and before recency; no score changes nothing', () => {
+  const rows = [item({ label: 'new', recency: now - 10 }), item({ label: 'habit', recency: 5, frecency: 6 }), item({ label: 'busy', running: true })];
+  expect(rankPalette(rows, '', now, 10).map((i) => i.label)).toEqual(['busy', 'habit', 'new']);
+  expect(rankPalette(rows.map(({ frecency: _f, ...r }) => r as PaletteItem), '', now, 10).map((i) => i.label)).toEqual(['busy', 'new', 'habit']);
+});
+
+it('frecency: with a query a habit lifts a match a little, but a clearly better match still wins', () => {
+  const r = rankPalette([item({ label: 'a long scattered name with i d x apart', frecency: 40 }), item({ label: 'idx' })], 'idx', now, 10);
+  expect(r[0]!.label).toBe('idx');
+  const tie = rankPalette([item({ label: 'idx-a' }), item({ label: 'idx-b', frecency: 3 })], 'idx', now, 10);
+  expect(tie[0]!.label).toBe('idx-b');
+});

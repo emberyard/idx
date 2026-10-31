@@ -49,6 +49,10 @@ const BASH: ReadonlyArray<[string, HeldCategory | null]> = [
   ['sudo rm -rf /', 'system'], ['sudo -n true', 'system'], ['launchctl unload ~/Library/LaunchAgents/x.plist', 'system'], ['launchctl list', null],
   ['defaults write com.apple.dock autohide -bool true', 'system'], ['defaults read com.apple.dock', null], ['pkill -f "Electron"', 'system'], ['killall node', 'system'],
   ['kill 12345', null], ['kill -9 12345 23456', null], ['kill -TERM $PID', null], ['kill $(pgrep -f vite)', 'system'], ['osascript -e "tell app \\"Finder\\" to quit"', 'system'],
+  // IDX-753: kill -0 sends nothing; a pid file is a pid; a name, a glob or pgrep/pidof/ps stays held.
+  ['kill -0 12345', null], ['kill -0 $(pgrep -f vite)', null], ['kill -s 0 $(pidof node)', null],
+  ['kill $(cat /tmp/app.pid)', null], ['kill -TERM "$(cat /tmp/app.pid)"', null], ['kill $(</tmp/app.pid)', null], ['kill `cat /tmp/app.pid`', null],
+  ['kill $(pidof node)', 'system'], ['kill $(ps aux | grep node)', 'system'], ['kill %worker', 'system'], ['kill *.pid', 'system'], ['pkill -f node', 'system'], ['killall node', 'system'],
   ['pmset -g batt', null], ['diskutil list', null], ['crontab -l', null], ['crontab -r', 'system'], ['security find-generic-password -s x', null], ['security delete-generic-password -s x', 'system'],
   // Safeguards and start-up files.
   ['echo "export X=1" >> ~/.zshrc', 'guardrail'], ['cat > .claude/settings.local.json <<EOF', 'guardrail'], ['cp hook.sh .claude/hooks/pre.sh', 'guardrail'],
@@ -105,6 +109,20 @@ describe('IDX-739 Bypass held list: shell commands', () => {
     expect(sh('gh release create v1').key).toBe('publish:gh release create');
     expect(heldKeyLabel('publish:vercel deploy')).toBe('Publish or deploy: vercel deploy');
     expect(heldCategoryOf('force-push:git push --force main')).toBe('force-push');
+  });
+
+  it('IDX-753: kill -0 is read-only; a pid file is a pid kill; a pattern stays held', () => {
+    expect(sh('kill -0 12345')).toMatchObject({ held: false, level: 'safe', ruleId: 'read.safe', reason: 'Only checks whether a process is running' });
+    expect(sh('kill -0 $(pgrep -f vite)')).toMatchObject({ held: false, level: 'safe', ruleId: 'read.safe' });
+    expect(sh('kill -s 0 "$(pidof node)"').held).toBe(false);
+    for (const command of ['kill $(cat /tmp/app.pid)', 'kill -TERM "$(cat /tmp/app.pid)"', 'kill $(</tmp/app.pid)', 'kill `cat /tmp/app.pid`']) {
+      expect(sh(command)).toMatchObject({ held: false, level: 'caution', ruleId: 'kill.pid', reason: 'Stops a process by the id in /tmp/app.pid' });
+    }
+    expect(sh('kill -9 12345')).toMatchObject({ held: false, level: 'caution', ruleId: 'kill.pid', reason: 'Stops a process by its id' });
+    for (const command of ['kill $(pgrep -f vite)', 'kill $(pidof node)', 'kill $(ps aux | grep node)', 'kill %worker', 'kill *.pid', 'pkill node', 'killall Worker']) {
+      expect(sh(command)).toMatchObject({ held: true, category: 'system' });
+    }
+    expect(sh('kill $(pgrep -f vite)').reason).toBe('Stops processes chosen by a pattern, not by id');
   });
 
   it('substitutions are found, nested and in back-ticks, but not inside single quotes', () => {

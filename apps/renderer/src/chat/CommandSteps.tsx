@@ -24,25 +24,45 @@ function TagChip({ step }: { step: CommandStep }) {
   );
 }
 
-export function CommandSteps({ command, d }: { command: string; d: CommandDescription }) {
+/** ticket 753: a step Bypass held, shown first with the reason for that exact line. */
+export function CommandSteps({ command, d, held }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[] }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const reasons = new Map<string, string[]>();
+  for (const h of held ?? []) {
+    const list = reasons.get(h.text) ?? [];
+    list.push(h.reason);
+    reasons.set(h.text, list);
+  }
+  const marked = d.steps.map((s) => {
+    const list = reasons.get(s.text);
+    const heldReason = list && list.length > 0 ? list.shift()! : null;
+    return { step: s, heldReason };
+  });
+  const readOnly = (s: CommandStep): boolean => s.tag === 'read' || s.trivial;
+  const heldRows = marked.filter((s) => s.heldReason);
+  const rest = marked.filter((s) => !s.heldReason);
+  const ordered = heldRows.length > 0 ? [...heldRows, ...rest.filter((s) => !readOnly(s.step)), ...rest.filter((s) => readOnly(s.step))] : marked;
   const many = d.steps.length > APPROVAL_CARD.collapsedSteps;
   const lines = command.split('\n').length;
   const long = !many && d.steps.length === 1 && (lines > APPROVAL_CARD.collapsedLines || command.length > APPROVAL_CARD.collapsedChars);
-  const foldable = many || long;
-  const shown = foldable && !open && many ? d.steps.slice(0, APPROVAL_CARD.collapsedSteps) : d.steps;
+  const foldReads = heldRows.length > 0 && ordered.some((s) => !s.heldReason && readOnly(s.step));
+  const foldable = foldReads || many || long;
+  const shown = !open && foldReads ? ordered.filter((s) => s.heldReason || !readOnly(s.step))
+    : !open && many && heldRows.length === 0 ? ordered.slice(0, APPROVAL_CARD.collapsedSteps) : ordered;
   const copy = async () => { if (await copyText(command, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
   return (
     <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-2 rounded-md bg-well text-well-foreground">
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex flex-col gap-1 px-3 py-2">
-        {shown.map((s, i) => (
-          <li key={i} data-step={i} data-trivial={s.trivial || undefined} className={cn('flex min-w-0 items-start gap-2', s.trivial && 'opacity-70')}>
-            {s.trivial ? <span className="w-0 shrink-0" /> : <TagChip step={s} />}
+        {shown.map((row, i) => (
+          <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
+            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'opacity-70', row.heldReason && 'rounded-sm bg-attn-needs/15 px-1.5 py-1')}>
+            {row.step.trivial && !row.heldReason ? <span className="w-0 shrink-0" /> : <TagChip step={row.step} />}
             <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code', long && !open && 'line-clamp-3')}>
-              {s.op && OP_SHOWN[s.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[s.op]}</span> : null}
-              {s.text}
+              {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
+              {row.step.text}
             </code>
+            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm font-medium text-attn-needs-foreground">{row.heldReason}</span> : null}
           </li>
         ))}
       </ol>

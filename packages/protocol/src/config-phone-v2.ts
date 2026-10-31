@@ -31,6 +31,17 @@ export const PHONE_V2 = {
   doneWindowMs: 24 * 60 * 60_000,
   /** Activity: events listed, newest first. */
   activityMax: 60,
+  /** Search: the host searches message TEXT (an FTS index of user and assistant messages; never tool output). Chat titles and project names are matched on the phone from the lists it already holds. */
+  search: {
+    hitLimit: 40,
+    debounceMs: 250,
+    /** Date filter presets, in days (null = any time). */
+    dates: [{ id: 'today', days: 1 }, { id: 'week', days: 7 }, { id: 'month', days: 30 }] as const,
+    states: ['needs', 'running', 'done', 'stopped'] as const,
+    clis: ['claude', 'gemini', 'grok', 'cursor'] as const,
+  },
+  /** Project detail: results listed. */
+  projectResultsMax: 5,
   copy: {
     running: 'Running',
     done: 'Done',
@@ -49,6 +60,25 @@ export const PHONE_V2 = {
     event: { needs: 'Asked for you', done: 'Finished', failed: 'Stopped with an error', working: 'Working' },
     results: 'Results',
     soon: 'This tab is coming in the next update.',
+    projects: {
+      title: 'Projects', filterPlaceholder: 'Filter projects', pinned: 'Pinned', all: 'All, by last activity', empty: 'No projects yet.', noMatch: 'No project matches.',
+      quiet: 'Quiet', needs: (n: number) => `${n} needs you`, running: (n: number) => `${n} running`, newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
+      branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
+        dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
+      worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', back: 'Projects',
+    },
+    search: {
+      title: 'Search', placeholder: 'Search chats, projects, messages', hint: 'Type at least 2 letters.', chats: 'Chats', messages: 'Messages', projects: 'Projects', none: 'Nothing found.',
+      cli: 'CLI', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters',
+      stateLabel: { needs: 'Needs you', running: 'Running', done: 'Done', stopped: 'Stopped' } as Readonly<Record<'needs' | 'running' | 'done' | 'stopped', string>>,
+      dateLabel: { today: 'Today', week: '7 days', month: '30 days' } as Readonly<Record<'today' | 'week' | 'month', string>>,
+      scope: 'Chats and projects match by name. Messages match by their text.',
+      indexOff: 'Message search is off on the Mac (Settings ▸ Data). Chats and projects still work.',
+      indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',
+      failed: 'Message search did not answer. Chats and projects still work.',
+      chatsCount: (n: number) => `Chats · ${n}`, messagesCount: (n: number) => `Messages · ${n}`, projectsCount: (n: number) => `Projects · ${n}`,
+      projectChats: (n: number) => `${n} chat${n === 1 ? '' : 's'}`,
+    },
   },
 } as const;
 

@@ -12,6 +12,7 @@
 //      3 agents, then 2, then 1, and goes when the turn ends;
 //   3. a background task after the turn: the chat is idle, the Background work list (ticket 393) says 1 job is running, and it goes when the task ends;
 //   4. a message queued during a turn is named on the line;
+//   6. (IDX-400) Labs Follow mode on: the running block opens by itself, at most one step open, a wheel pauses it.
 //   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No output for 1m …, still working" with Stop beside it; Stop
 //      stops the turn and the line goes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -138,6 +139,22 @@ try {
   await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);
   await sleep(1000);
   check('5 Stop stops the turn and the line goes', (await line()) === null);
+
+  // ---------- 6. Follow mode (IDX-400, Labs chats.follow-mode) — written without a Mac run; first run on the Mac may need selector tweaks ----------
+  await host.call('labs.set', { id: 'chats.follow-mode', state: 'on' });
+  const f = await chat();
+  await openChat(f.id);
+  await send(f, '!long:20000 follow');
+  const workOpen = () => M.eval(`(() => { const b = [...document.querySelectorAll('[data-work-label]')].map((l) => l.closest('button')).at(-1); return b ? b.getAttribute('aria-expanded') : null; })()`);
+  await until('follow opens the running block', async () => (await workOpen()) === 'true', 15000).catch(() => {});
+  check('6 follow on: the running work block opens by itself', (await workOpen()) === 'true', await workOpen());
+  const stepStates = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].map((d) => d.querySelector('button')?.getAttribute('aria-expanded'))`);
+  const during = await stepStates();
+  check('6 follow on: at most one step is open while it runs', during.filter((x) => x === 'true').length <= 1, during);
+  await M.eval(`document.querySelector('[role=log]')?.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))`);
+  await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
+  await until('follow turn stopped', async () => (await hostStatus(f)) !== 'working', 30000);
+  await host.call('labs.set', { id: 'chats.follow-mode', state: 'off' });
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));
