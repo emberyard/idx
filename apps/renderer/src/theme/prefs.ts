@@ -1,4 +1,4 @@
-import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, type StartCliId, type AgentChoice } from '#config';
+import { TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -176,6 +176,15 @@ export interface Prefs {
   endOfTurnSteps: number | null;
   /** ticket 687: Settings ▸ General: minutes of silence before a background job is marked Possibly stuck. null = the STUCK_JOBS default. */
   stuckJobMinutes: number | null;
+  /** ticket 705 O1: Settings ▸ General ▸ Chat recap (on by default) and the idle minutes before it shows (null = RECAP.idleMinutes). */
+  recapOn: boolean;
+  recapMinutes: number | null;
+  /** ticket 705 O2: Settings ▸ General: suggest matching recent chats while typing in New chat (on by default). */
+  newChatSuggest: boolean;
+  /** ticket 705 O4: per chat, the activity time it had when auto-park last parked it, so a chat brought back (Undo, a click) is not parked again until it has new activity. Local only. */
+  autoParkStamps: Record<string, number>;
+  /** ticket 705 O4: the "would park N chats" preview was confirmed once (the first time the Labs switch left Off). */
+  autoParkConfirmed: boolean;
 }
 /** ticket 499: a Grok model id and effort level to start new chats on. */
 export interface GrokStart { model: string | null; effort: EffortId | null }
@@ -192,7 +201,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, cliMarkColour: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -312,6 +321,11 @@ export function sanitizePrefs(raw: unknown): Prefs {
     endOfTurnSeconds: typeof r.endOfTurnSeconds === 'number' && resolveEndOfTurnSeconds(r.endOfTurnSeconds) === r.endOfTurnSeconds ? r.endOfTurnSeconds : null,
     endOfTurnSteps: typeof r.endOfTurnSteps === 'number' && resolveEndOfTurnSteps(r.endOfTurnSteps) === r.endOfTurnSteps ? r.endOfTurnSteps : null,
     stuckJobMinutes: typeof r.stuckJobMinutes === 'number' && resolveStuckMinutes(r.stuckJobMinutes) === r.stuckJobMinutes ? r.stuckJobMinutes : null,
+    recapOn: r.recapOn !== false,
+    recapMinutes: typeof r.recapMinutes === 'number' && resolveRecapMinutes(r.recapMinutes) === r.recapMinutes ? r.recapMinutes : null,
+    newChatSuggest: r.newChatSuggest !== false,
+    autoParkStamps: parseParked(r.autoParkStamps),
+    autoParkConfirmed: r.autoParkConfirmed === true,
     browserAttachErrors: typeof r.browserAttachErrors === 'number' && resolveAttachErrors(r.browserAttachErrors) === r.browserAttachErrors ? r.browserAttachErrors : null,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
   };

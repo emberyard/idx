@@ -546,7 +546,12 @@ export const migrations: readonly string[] = [
     computed_at INTEGER NOT NULL
   );
   `,
-  // v32 (IDX-732): the time ledger. One row per span of your focus, an agent working, a wait on you, review time, or a gap IDX could not
+  // v32 (IDX-702): rule-derived chat labels (ticket, branch, areas, PR, files/lines changed) cached on the chat as JSON. Additive: one nullable column.
+  // NULL = not read yet or nothing found; the host rewrites it only when a fact changed, and a failed read leaves it as it was.
+  `
+  ALTER TABLE sessions ADD COLUMN labels TEXT;
+  `,
+  // v33 (IDX-732): the time ledger. One row per span of your focus, an agent working, a wait on you, review time, or a gap IDX could not
   // measure (idle / locked / asleep / closed / off), so a hole is a row with a reason, never zero. Ids and times only, no content; no foreign
   // keys (a span outlives the chat and project it names, like `usage_events`). `end_ts` NULL = still open; `hb_ts` is its last heartbeat, so a
   // crash closes it there on the next start (`closed_by_restart` = 1). `time_state` holds the host's own heartbeat (start of an "IDX closed" gap).

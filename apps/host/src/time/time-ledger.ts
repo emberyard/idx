@@ -38,7 +38,7 @@ const toRow = (r: SpanDbRow): TimeSpanRow => ({
 });
 
 /**
- * IDX-732 time ledger: IDX's own time spans in `time_spans` (migration v32). The rules are `SpanMachine`; this service feeds it the
+ * IDX-732 time ledger: IDX's own time spans in `time_spans` (migration v33). The rules are `SpanMachine`; this service feeds it the
  * host's broadcasts (status, attention), the renderers' focus reports and desktop main's presence, writes what it says, keeps a
  * heartbeat on open spans, and on start closes what a crash left open at its last heartbeat (`closed_by_restart`) and records the
  * time IDX was not running as an "IDX closed" gap. Local only, ids and times. A write that fails is logged and dropped: the ledger

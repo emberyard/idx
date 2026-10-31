@@ -2393,6 +2393,81 @@ export const CHAT_IDENTITY = {
     off: 'Off',
   },
 } as const;
+/**
+ * IDX-702 (C1): rule-based chat labels. The host reads what it already holds about a chat (title, first asks, the branch of its folder, the
+ * files each turn changed, PR links in what was said) and keeps a few plain facts: ticket, branch, area, PR and a "did" line. No model, no
+ * network, no cost. A failure leaves the chat exactly as it was; a title the person set is never touched.
+ */
+export const CHAT_LABELS = {
+  /** A ticket key: letters/digits, a dash, digits (Jira style). Matched on a word boundary, upper case (a branch may be lower case). */
+  ticketSource: '(?<![A-Za-z0-9_])([A-Z][A-Z0-9]{1,9})-(\\d{1,6})(?![A-Za-z0-9_])',
+  /** Prefixes that look like a ticket but are not (UTF-8, SHA-256, ISO-8601 ...). Upper case. */
+  notTickets: ['UTF', 'SHA', 'ISO', 'MD', 'AES', 'RSA', 'HTTP', 'HTTPS', 'TLS', 'SSL', 'TCP', 'UDP', 'IPV', 'RFC', 'CVE', 'CWE', 'ES', 'ECMA', 'GPT', 'WCAG', 'MP', 'ARM', 'WIN', 'COVID', 'SSH', 'EC', 'BASE', 'BLAKE', 'PBKDF', 'HS', 'RS', 'ED', 'IEEE', 'ANSI', 'DDR', 'USB', 'PDF', 'CSS', 'HTML', 'JSON', 'NODE', 'PYTHON', 'GEMINI', 'CLAUDE', 'OPUS', 'SONNET', 'HAIKU', 'GROK', 'GLM', 'QWEN'] as readonly string[],
+  /** How many of the person's first asks are read for a ticket (after the title and the branch). */
+  firstAsks: 3,
+  /** Newest messages read for files and PR links (the first asks are always read). A bound, so a huge chat costs the same as a big one. */
+  scanMessages: 400,
+  /** A first-level folder with these names is a container: the area is the folder under it ("apps/host"). */
+  containerDirs: ['apps', 'packages', 'libs', 'services', 'modules', 'projects', 'src', 'crates', 'cmd', 'internal'] as readonly string[],
+  /** Areas kept per chat (most files first). */
+  areasMax: 2,
+  /** Longest branch / area / ticket text kept. */
+  textMax: 80,
+  /** Wait after the last message before labels are read again (one read per burst). */
+  debounceMs: 1500,
+  /** Longest git call. */
+  gitTimeoutMs: 2000,
+  /** The title prefix of an automatic title: "IDX-702 · Fix the thing". */
+  titleJoiner: ' · ',
+  /** ⌘K: `label:` matches any label word (ticket, branch, area, CLI, PR); `ticket:` matches the ticket. */
+  filters: { label: 'label', ticket: 'ticket' },
+  copy: {
+    files: (n: number) => (n === 1 ? '1 file' : `${n} files`),
+    pr: (n: number) => `PR #${n}`,
+    sep: ' · ',
+    add: '+',
+    del: '−',
+    ticketTip: (k: string) => `Ticket ${k}`,
+    branchTip: (b: string) => `Branch ${b}`,
+    areaTip: (a: string) => `Most of the changes are in ${a}`,
+    prTip: (n: number) => `Pull request #${n}, seen in this chat`,
+    chipsLabel: 'Labels of this chat',
+    derived: 'Read from this chat on this Mac. No AI.',
+  },
+} as const;
+/** IDX-702: the "did" line of a chat, "7 files · +210 −40 · PR #123"; '' when it changed nothing and has no PR. */
+export function chatDidLine(l: { did?: { files: number; add: number; del: number } | undefined; pr?: number | undefined } | undefined): string {
+  if (!l) return '';
+  const c = CHAT_LABELS.copy;
+  const bits: string[] = [];
+  if (l.did && l.did.files > 0) bits.push(c.files(l.did.files), `${c.add}${l.did.add} ${c.del}${l.did.del}`);
+  if (l.pr !== undefined) bits.push(c.pr(l.pr));
+  return bits.join(c.sep);
+}
+
+/** IDX-702: the `label:` / `ticket:` words of a ⌘K query, split from the rest. */
+export function splitLabelFilters(raw: string): { text: string; labels: string[]; tickets: string[] } {
+  const labels: string[] = [];
+  const tickets: string[] = [];
+  const f = CHAT_LABELS.filters;
+  const re = new RegExp(`(?:^|\\s)(${f.label}|${f.ticket}):("[^"]*"|\\S*)`, 'gi');
+  const text = raw.replace(re, (_m, key: string, value: string) => {
+    const v = value.replace(/^"|"$/g, '').trim().toLowerCase();
+    if (v) (key.toLowerCase() === f.ticket ? tickets : labels).push(v);
+    return ' ';
+  }).replace(/\s+/g, ' ').trim();
+  return { text, labels, tickets };
+}
+
+/** IDX-702: does a chat's label set satisfy every `label:` word (contained in any label) and `ticket:` word (start of the ticket)? Case-insensitive. */
+export function labelsMatch(l: { ticket?: string | undefined; branch?: string | undefined; areas?: readonly string[] | undefined; cli?: string | undefined; model?: string | undefined; pr?: number | undefined } | undefined, f: { labels: readonly string[]; tickets: readonly string[] }): boolean {
+  if (f.labels.length === 0 && f.tickets.length === 0) return true;
+  if (!l) return false;
+  if (!f.tickets.every((t) => l.ticket?.toLowerCase().startsWith(t) === true)) return false;
+  const words = [l.ticket, l.branch, ...(l.areas ?? []), l.cli, l.model, l.pr === undefined ? undefined : `pr${l.pr}`, l.pr === undefined ? undefined : String(l.pr)].filter((x): x is string => !!x).map((x) => x.toLowerCase());
+  return f.labels.every((q) => words.some((w) => w.includes(q)));
+}
+
 export const resolveAboutChars = (raw: number | null | undefined): number =>
   typeof raw === 'number' && Number.isInteger(raw) && raw >= CHAT_IDENTITY.limits.aboutChars.min && raw <= CHAT_IDENTITY.limits.aboutChars.max ? raw : CHAT_IDENTITY.aboutChars;
 
@@ -8455,6 +8530,147 @@ export const WORKING_RULES = {
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
 
+// ---------------------------------------------------------------------------------------------------------------------
+// IDX-705 chat friction: "what was this chat? reuse it or start fresh?". Rules only, quotes only, no model call, $0.
+
+/** IDX-705 O1: the recap card shown when a chat is opened after being idle. Every word and number of the card. */
+export const RECAP = {
+  /** Opening a chat idle at least this long shows the card (Settings ▸ General ▸ Chat recap, `prefs.recapMinutes`). */
+  idleMinutes: 30,
+  limits: { min: 5, max: 24 * 60 },
+  /** How many of the person's first and latest messages the host hands over (the renderer drops replies like "ok"). */
+  asksScanned: 12,
+  /** Raw text cap per quoted message (host side); the card cuts further. */
+  textMaxChars: 2_000,
+  askChars: 160,
+  /** The last reply: at most this many lines and characters, verbatim. */
+  replyLines: 2,
+  replyChars: 240,
+  pathsMax: 50,
+  /** A ticket key such as IDX-705 (the same shape Jira and Linear use). */
+  ticketPattern: /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g,
+  prPattern: /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/g,
+  /** gh prints nothing when stdout is not a terminal (cli/cli merge.go `infof`), so the merge is read from the command and its result. */
+  mergeCommand: /\bgh\s+pr\s+merge\b/,
+  mergeAuto: /\s--auto\b/,
+  /** Hand-off: the last turns quoted verbatim (person and reply), each cut at `handoffTurnChars`. */
+  handoffTurns: 3,
+  handoffTurnChars: 600,
+  handoffFilesMax: 10,
+  copy: {
+    title: 'Where this chat stands',
+    started: 'Started',
+    lastAsked: 'Last you asked',
+    lastReply: 'Last reply',
+    changed: 'Changed',
+    state: 'State',
+    idle: 'Idle for',
+    ticket: 'Ticket',
+    pr: 'PR',
+    merged: 'merged',
+    files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n} files`} +${add} −${del}`,
+    noReply: 'No reply with text yet.',
+    continue: 'Continue',
+    fresh: 'Fresh with hand-off',
+    done: 'Done with this',
+    freshHelp: 'Opens a new chat in this project on the same CLI with a hand-off message made from these quotes and a link to this chat. Nothing is sent until you press Enter.',
+    doneHelp: 'Parks the chat: it folds into "N parked chats" and comes back when it needs you or works. Nothing is deleted.',
+    continueHelp: 'Hides this card; the chat goes on as it is.',
+    settingLabel: 'Chat recap',
+    settingHelp: 'Opening a chat that has been idle for a while shows where it stands: what you first and last asked, the last reply (quoted, not rewritten), files changed, whose turn it is, and the ticket or pull request it names. Rules only, no model.',
+    minutesLabel: 'Show it after this many idle minutes',
+    minutesHelp: 'A chat idle for less than this opens without the card.',
+    invalid: (min: number, max: number) => `A whole number from ${min} to ${max}.`,
+    reset: 'Reset',
+    handoff: {
+      heading: 'Hand-off from an earlier chat. Continue the work below; the old chat is kept.',
+      from: (title: string, id: string) => `Earlier chat: “${title}” (${PRODUCT_NAME} chat id ${id}).`,
+      transcript: (path: string) => `Its full transcript: ${path} (read it if you need more than what is quoted here).`,
+      noTranscript: 'Its full transcript is not on disk where this CLI could read it; ask me for anything missing.',
+      started: 'It started with',
+      lastAsked: 'The last thing I asked',
+      lastReply: 'Your last reply there',
+      files: (paths: readonly string[], more: number) => `Files it changed: ${paths.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+      ticket: (key: string) => `Ticket: ${key}.`,
+      pr: (url: string, merged: boolean) => `Pull request: ${url}${merged ? ' (merged)' : ''}.`,
+      turnsHeading: 'Last turns, verbatim',
+      you: 'Me',
+      reply: 'Reply',
+      next: 'Next:',
+    },
+  },
+} as const;
+export const resolveRecapMinutes = (n: number | null | undefined): number =>
+  typeof n === 'number' && Number.isInteger(n) && n >= RECAP.limits.min && n <= RECAP.limits.max ? n : RECAP.idleMinutes;
+
+/** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
+export const SUGGEST = {
+  windowDays: 14,
+  maxResults: 3,
+  maxTextChars: 4_000,
+  /** Wait this long after the last key before asking the host. */
+  debounceMs: 300,
+  /** Word matches need at least this many typed words (stop words out) and this many of them shared with a chat. */
+  minWords: 2,
+  minShared: 2,
+  maxWords: 8,
+  minWordChars: 3,
+  /** A branch-like token: has a slash, no spaces, not a URL or a path. */
+  branchPattern: /(?:^|\s)((?:feat|fix|chore|docs|refactor|test|hotfix|release|bug|feature|dev)\/[\w.-]+(?:\/[\w.-]+)*)/gi,
+  stopWords: ['the', 'and', 'for', 'with', 'this', 'that', 'from', 'into', 'have', 'has', 'are', 'was', 'were', 'you', 'your', 'can', 'could', 'should', 'would', 'please', 'make', 'let', 'lets', 'just', 'also', 'then', 'than', 'what', 'when', 'where', 'which', 'why', 'how', 'not', 'but', 'all', 'any', 'out', 'our', 'its', 'now', 'get', 'got', 'use', 'need', 'want', 'like', 'one', 'some', 'more', 'about', 'there', 'here', 'them', 'they', 'will', 'did', 'does', 'done', 'see', 'look', 'check', 'fix', 'add', 'new'] as readonly string[],
+  copy: {
+    heading: 'You may already have a chat for this',
+    tier: { ticket: 'same ticket', branch: 'same branch', words: 'similar words' } as Record<'ticket' | 'branch' | 'words', string>,
+    chip: (title: string) => `Continue “${title}”`,
+    chipHelp: 'Sends what you typed into that chat instead of starting a new one. Ignore these to start fresh.',
+    attachmentsBlock: 'Remove the attachments first: they stay with the new chat.',
+    settingLabel: 'Suggest matching chats in New chat',
+    settingHelp: 'While you type in New chat, up to 3 chats from the last 14 days that name the same ticket, branch or several of the same words appear under the box. Choosing one sends your text there; ignoring them starts a fresh chat.',
+  },
+} as const;
+
+/** IDX-705 O4: Labs ▸ Auto-park old chats. */
+export const AUTO_PARK = {
+  labId: 'chats.auto-park',
+  idleDays: 7,
+  /** How often a window re-checks (and right after the store changes). */
+  checkMs: 10 * 60_000,
+  /** A chat that merged its PR must also be quiet this long, so a merge you are still reading about does not fold away. */
+  mergedQuietMs: 60 * 60_000,
+  /** After a change in the store, wait this long before the rule runs (a burst of updates runs it once). */
+  settleMs: 1_000,
+  /** One quiet toast with Undo per run of the rule that parked something. */
+  copy: {
+    parked: (n: number) => (n === 1 ? 'Parked 1 old chat' : `Parked ${n} old chats`),
+    undo: 'Undo',
+    previewTitle: 'Turn on Auto-park old chats?',
+    preview: (n: number) => (n === 0 ? 'Nothing would be parked right now.' : n === 1 ? 'It would park 1 chat now:' : `It would park ${n} chats now:`),
+    previewLine: (n: number) => (n === 0 ? 'Would park nothing right now.' : n === 1 ? 'Would park 1 chat right now.' : `Would park ${n} chats right now.`),
+    previewNote: 'They fold into "N parked chats" at the end of each list and come back on any activity. Nothing is deleted.',
+    more: (n: number) => `and ${n} more`,
+    confirm: 'Turn on',
+    cancel: 'Cancel',
+    reasonIdle: '7 days idle',
+    reasonMerged: 'PR merged',
+  },
+} as const;
+
+/** IDX-705 cost add-on: Labs ▸ Reopen cost hint. Anthropic's prompt-caching doc: the main conversation cache lives 1 h on a plan. */
+export const REOPEN_COST = {
+  labId: 'chats.reopen-cost',
+  /** Idle past this, the cache is taken as cold (the longest cache lifetime the CLI docs state). */
+  coldAfterMs: 60 * 60_000,
+  /** At or above this many tokens, Fresh with hand-off becomes the main button. */
+  bigTokens: 200_000,
+  copy: {
+    cold: (tokens: string) => `≈${tokens} tokens re-read to continue, cache cold`,
+    warm: (tokens: string) => `≈${tokens} tokens in context`,
+    unknown: (cli: string) => `Size not reported by ${cli}`,
+    compacted: 'already compacted once',
+    bigNote: 'Big and idle: a fresh chat with a hand-off re-reads far less.',
+  },
+} as const;
+
 /**
  * IDX-589: "Reset <section> to default" in Settings. One button per Settings section, shown only when something in that section differs
  * from its default. The renderer compares the current values with `DEFAULT_PREFS` (which is built from the DEFAULT_* constants and config
@@ -8506,6 +8722,9 @@ export const SETTINGS_RESET = {
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
       { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
+      { keys: ['recapOn'], label: RECAP.copy.settingLabel, show: (v) => (v.recapOn === false ? 'Off' : 'On') },
+      { keys: ['recapMinutes'], label: RECAP.copy.minutesLabel, show: resetNumber('recapMinutes', RECAP.idleMinutes) },
+      { keys: ['newChatSuggest'], label: SUGGEST.copy.settingLabel, show: (v) => (v.newChatSuggest === false ? 'Off' : 'On') },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];
@@ -8534,7 +8753,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
@@ -8785,12 +9004,24 @@ export interface LabFeature {
 export const LABS = {
   section: 'Labs',
   /**
-   * The registry. Empty on purpose: register a feature here in the PR that builds it (no sample rows). As of IDX-708
-   * (31 Oct 2026) no switchable feature has landed on main. Snooze (IDX-698) landed first without a switch: it writes
-   * only to the IDX database and acts only on the person's own choice (their wake time), which the policy lists as
-   * "no flag needed". IDX-705 P4 auto-park (acts on its own) is the first planned entry.
+   * The registry: register a feature here in the PR that builds it (no sample rows). Snooze (IDX-698) landed first without a
+   * switch: it writes only to the IDX database and acts only on the person's own choice (their wake time), which the policy
+   * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint.
    */
-  features: [] as readonly LabFeature[],
+  features: [
+    {
+      id: 'chats.auto-park', name: 'Auto-park old chats',
+      what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
+      writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
+      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.reopen-cost', name: 'Reopen cost hint',
+      what: 'On the recap of a big chat that has been idle for over an hour, says how much the CLI would re-read to continue, and makes "Fresh with hand-off" the main button.',
+      writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
+      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+  ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
   settingsKeyPrefix: 'lab:',

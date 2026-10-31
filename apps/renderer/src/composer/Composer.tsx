@@ -27,6 +27,7 @@ import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
 import { draftMemory, type SavedDraft } from '../store/restoreMemory';
+import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
 import { classifyPaste, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
@@ -235,6 +236,22 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (draftKey.current !== key) return;
     draftMemory.set(key, { text: encodeBox(shell, text), attachments: saveAttachments(att.items) });
   }, [key, text, shell, att.items]);
+  // ticket 705 O2: a draft's text (not a chat's) feeds the New chat suggestions under the box.
+  useEffect(() => {
+    if (sessionId || !focused) return;
+    useNewChatText.setState({ key, text: shell ? '' : text, attachments: att.items.length });
+  }, [sessionId, focused, key, text, shell, att.items.length]);
+  useEffect(() => () => { if (useNewChatText.getState().key === key) useNewChatText.setState({ key: null, text: '', attachments: 0 }); }, [key]);
+  // ticket 705 O2: a suggestion chip took the text to another chat: this draft's box empties (attachments stay).
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== draftKey.current || sessionId) return;
+      setText(''); textRef.current = '';
+      draftMemory.set(draftKey.current, { text: '', attachments: saveAttachments(attItemsRef.current) }, true);
+    };
+    window.addEventListener(COMPOSER_CLEAR_EVENT, on);
+    return () => window.removeEventListener(COMPOSER_CLEAR_EVENT, on);
+  }, [sessionId, attItemsRef]);
   useEffect(() => () => {
     const k = draftKey.current;
     const value = encodeBox(shellRef.current, textRef.current);
