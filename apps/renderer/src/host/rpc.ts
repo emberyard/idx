@@ -16,8 +16,8 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadPara
 export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
-import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
-export type { RewindMode, RewindPlan, RewindResult };
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
+export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
 export type { ApprovalEntry };
 import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
@@ -315,6 +315,10 @@ export interface RpcMap {
   'session.rewindPlan': { params: { sessionId: string; messageId: string }; result: RewindPlan };
   /** ticket 227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
   'session.rewind': { params: { sessionId: string; messageId: string; mode: RewindMode }; result: RewindResult };
+  /** ticket 625: what "Restore files to before this turn" would change (turn snapshots, any CLI). */
+  'session.snapshotPlan': { params: { sessionId: string; messageId: string }; result: SnapshotPlan };
+  'session.snapshotRestore': { params: { sessionId: string; messageId: string }; result: SnapshotRestoreResult };
+  'session.snapshotUndo': { params: { sessionId: string; messageId: string; undoId: string }; result: SnapshotRestoreResult };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
   'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };

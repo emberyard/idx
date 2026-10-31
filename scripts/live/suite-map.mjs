@@ -40,7 +40,7 @@ const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'climark'
 const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus', 'latency', 'modelmenu'];
-const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'restart', 'switchcarry'];
+const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'snapshots', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
 const PERMS = ['trust', 'approvals', 'permissions', 'approvalcard'];
 
@@ -107,6 +107,7 @@ export const ROWS = [
   { id: 'host-projects', suites: ['openprojects', 'sidebar', 'archive', 'titles', 'switch', 'newchat', 'projectcards'], globs: ['apps/host/src/projects/**'] },
   { id: 'host-secrets', suites: ['accounts', 'trust'], globs: ['apps/host/src/secrets/**'] },
   { id: 'labels', suites: ['labels', 'sidebar', 'titles', 'layout'], note: 'IDX-702 rule-based chat labels: the host labeler, header chips, the row did line, the ⌘K filters', globs: ['apps/host/src/sessions/chat-label*.ts', 'apps/renderer/src/chat/LabelChips.tsx'] },
+  { id: 'host-snapshots', suites: ['snapshots', 'rewind'], note: 'IDX-625 turn snapshots: shadow store, turn edges, restore', globs: ['apps/host/src/snapshots/**', 'scripts/live/snapshots-check.mjs'] },
   { id: 'host-sessions', suites: SESSIONS, globs: ['apps/host/src/sessions/**'] },
   { id: 'host-terminal', suites: TERMINAL, globs: ['apps/host/src/terminal/**'] },
   { id: 'host-windows', suites: ['switch', 'dock', 'openprojects', 'restart'], globs: ['apps/host/src/views/**', 'apps/host/src/windows/**'] },
@@ -145,7 +146,7 @@ export const ROWS = [
   { id: 'r-palette', suites: ['menus', 'shortcuts', 'openprojects', 'search', 'outside'], globs: ['apps/renderer/src/palette/**'] },
   { id: 'host-outside', suites: ['outside'], note: 'IDX-716 chats started elsewhere: CLI store readers, dialog, sidebar row, ⌘K outside hits', globs: ['apps/host/src/outside/**', 'apps/renderer/src/shell/StartedElsewhere.tsx', 'apps/renderer/src/sidebar/StartedElsewhereRow.tsx', 'scripts/live/outside-check.mjs', 'scripts/live/outside-fixture.mjs'] },
   { id: 'host-search', suites: ['search', 'outside'], note: 'IDX-700 chat-text search index (FTS5 in idx.db), ⌘K message hits, Settings > Data switch', globs: ['apps/host/src/search/**', 'apps/renderer/src/settings/SearchIndexCard.tsx', 'apps/renderer/src/ui/Listbox.tsx', 'scripts/live/search-check.mjs'] },
-  { id: 'r-rewind', suites: ['rewind'], globs: ['apps/renderer/src/rewind/**'] },
+  { id: 'r-rewind', suites: ['rewind', 'snapshots'], globs: ['apps/renderer/src/rewind/**'] },
   { id: 'r-settings-appearance', suites: [...VISUAL_D, 'whatsnew'], globs: ['apps/renderer/src/settings/Appearance*'] },
   { id: 'r-settings', suites: ['accounts', 'acctui', 'permissions', 'trust', 'approvals', 'limits', 'archive', 'whatsnew', 'shortcuts', 'menus', 'colour', 'runshell'], globs: ['apps/renderer/src/settings/**'] },
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency', 'attnsurfaces', 'rollup'], globs: ['apps/renderer/src/shell/**'] },

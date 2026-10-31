@@ -8,6 +8,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { Button, Kbd, Skeleton, useOverlayRegistration } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
+import { SnapshotRestore } from './SnapshotRestore';
 
 const C = REWIND.copy;
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
@@ -192,6 +193,8 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
           </div>
         </>
       )}
+      {/* ticket 625: turn snapshots work for every CLI (Settings ▸ Labs ▸ Turn snapshots). */}
+      <SnapshotRestore sessionId={sessionId} messageId={messageId} />
     </div>
   );
 }

@@ -31,11 +31,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.59', date: '2026-10-31',
-    headlines: ['The iPhone app pairs in three short steps and feels like an iPhone app.'],
+    headlines: ['The iPhone app pairs in three short steps and feels like an iPhone app.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
     new: [
+      'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
       'Home: the page a window opens on when no chat is in front (and in the sidebar and ⌘K). It lists what needs you, unread replies and pull requests to look at, what is working, the last chats you touched with what you last asked, old folders holding unsaved work, and the tickets your chats name. Nothing on it moves while your pointer is there. Projects stays one click or ⌘0 away.',
       'The coming iPhone app looks and feels like an iPhone app: a pairing screen with three short steps, a calmer Inbox where only Needs you stands out, and bigger Allow and Deny buttons.',
     ],
+    switches: ['Turn snapshots'],
   },
   {
     version: '0.1.58', date: '2026-10-31',

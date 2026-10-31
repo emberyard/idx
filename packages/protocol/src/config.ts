@@ -6594,6 +6594,77 @@ export const REWIND = {
 } as const;
 
 /**
+ * IDX-625 P1: turn snapshots. A private git store per project in IDX's data folder (`GIT_DIR` there, `GIT_WORK_TREE` = the
+ * project folder), so nothing is written into the folder. A snapshot is taken when a turn starts and ends (every CLI), and
+ * before IDX itself changes files (Diff revert, Rewind, a restore, a sandbox delete). Files over `maxFileBytes`, `.env`
+ * files and the folder's own gitignored files are left out. Behind Settings ▸ Labs ▸ Turn snapshots (`labId`).
+ */
+export const SNAPSHOTS = {
+  labId: 'files.turn-snapshots',
+  /** `<data>/<dirName>/<project id>.git`. */
+  dirName: 'snapshots',
+  /** Files bigger than this are not copied (measured: big binaries double the store's disk). */
+  maxFileBytes: 50 * 1024 * 1024,
+  /** Snapshots (and their turn records) older than this are dropped. */
+  retentionDays: 30,
+  /** After this many failed snapshots in one day, a project gets no more snapshots until the next day. */
+  maxFailuresPerDay: 3,
+  /** Each git command; the first snapshot of a big folder reads every file once. */
+  gitTimeoutMs: 120_000,
+  /** A snapshot IDX waits for before it changes files itself (Diff revert, Rewind, restore); past this it goes ahead without one. */
+  beforeActionWaitMs: 30_000,
+  /** Quitting waits at most this long for snapshots still running (they only write into IDX's data folder). */
+  stopWaitMs: 3_000,
+  /** Characters of a failing git command's stderr kept in an error or log line, and the most read per command. */
+  errorChars: 300,
+  stderrMaxChars: 8192,
+  /** Files whose size is checked at once before a snapshot. */
+  statBatch: 64,
+  /** Prune (drop old snapshots, then `git gc`) at most this often per project. */
+  pruneEveryMs: 24 * 60 * 60 * 1000,
+  /** Never copied, on top of the folder's own .gitignore (gitignore syntax). Secrets and rebuildable trees. */
+  defaultExcludes: [
+    '.env', '.env.*', '!.env.example', '!.env.sample', '.DS_Store', 'node_modules/', '.venv/', 'venv/', '__pycache__/', '*.pyc',
+    '.pnpm-store/', '.turbo/', '.next/', '.cache/',
+  ] as readonly string[],
+  /** Tool names that change files (Claude's names; the Gemini, Grok, Cursor and agy drivers map theirs onto these). */
+  editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
+  /** Author of every snapshot commit (never the user's git identity). */
+  author: { name: 'IDX snapshots', email: 'snapshots@idx.invalid' },
+  /** Second-writer records (one JSON line each) beside the stores. */
+  oneWriterLog: 'one-writer.jsonl',
+  copy: {
+    title: 'Turn snapshot',
+    restore: 'Restore files to before this turn',
+    restoreDetail: `Every file in this folder goes back to how it was before this prompt, whichever CLI or command changed it. ${PRODUCT_NAME} saves the current state first, so you can undo this.`,
+    taken: (time: string) => `Snapshot from ${time}`,
+    checking: 'Checking the snapshot…',
+    none: 'No snapshot before this turn: snapshots start once Turn snapshots is on for this project.',
+    nothing: 'No files differ from the snapshot.',
+    working: 'Stop the running turn first.',
+    confirm: (n: number) => `Restore ${n === 1 ? '1 file' : `${n} files`}`,
+    confirmTitle: 'Restore these files?',
+    skipped: (n: number) => `${n === 1 ? '1 file is' : `${n} files are`} left as they are (too big to snapshot, or ignored).`,
+    restored: (n: number) => `Restored ${n === 1 ? '1 file' : `${n} files`} to before this turn`,
+    undo: 'Undo restore',
+    undone: 'Restore undone: files are back as they were.',
+    failed: (why: string) => `Could not restore: ${why}`,
+    noticeTitle: (prompt: string) => `Restored files to before “${prompt}” (turn snapshot)`,
+    noticeUndoTitle: 'Undid a turn-snapshot restore',
+    noticeDetail: (time: string, files: number) => `${time} · ${files === 1 ? '1 file' : `${files} files`}`,
+    secondWriter: (other: string) => `Another chat is also editing this folder: ${other}. Both chats' changes are kept in turn snapshots.`,
+    secondWriterDetail: 'Two chats editing the same files can overwrite each other. A separate copy per chat comes later.',
+    /** What a restore does to each file. */
+    effects: { restore: 'comes back', revert: 'changed back', remove: 'removed' } as Record<'restore' | 'revert' | 'remove', string>,
+    cancel: 'Never mind',
+    more: (n: number) => `and ${n} more`,
+  },
+  /** Notices IDX adds to a chat (ids start with this). */
+  noticeIdPrefix: 'snapshot:',
+  previewFiles: 8,
+} as const;
+
+/**
  * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
  * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
  * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.
@@ -9730,6 +9801,13 @@ export const LABS = {
       what: 'After each turn, records what the chat is about: your goal, decisions you approved, open items, files touched, notable commands, tickets and PRs, and where it stands. Every line quotes its source and links to it. Details ▸ What IDX knows shows it, per chat and per project; pin, edit or delete any line. Rules only, no AI.',
       writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
       since: '0.1.57', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-625 P1: SNAPSHOTS.labId.
+      id: 'files.turn-snapshots', name: 'Turn snapshots',
+      what: 'Saves the project folder at the start and end of every turn, for every CLI, so "Restore files to before this turn" works in any chat and can itself be undone. Says so when a second chat starts editing a folder another chat is working in.',
+      writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
+      since: '0.1.59', ships: 'limited', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

@@ -19,6 +19,7 @@
     "live:hugefiles": "node scripts/live/files-huge-check.mjs",
     "live:switch": "node scripts/live/switch-test.mjs",
     "live:rewind": "node scripts/live/rewind-check.mjs",
+    "live:snapshots": "node --no-warnings scripts/live/snapshots-check.mjs",
     "live:draft": "node --no-warnings scripts/live/draft-check.mjs",
     "live:terminals": "node scripts/live/terminal-scale-test.mjs",
     "live:scatter": "node scripts/live/terminal-scatter-test.mjs",

@@ -326,6 +326,10 @@ export function registerCoreHandlers(
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.rewindPlan', (p) => s.sessions.rewindPlan(p.id, p.messageId));
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
+  // IDX-625 P1: turn snapshots (Settings ▸ Labs ▸ Turn snapshots).
+  server.handle('session.snapshotPlan', (p) => s.sessions.snapshotPlan(p.id, p.messageId));
+  server.handle('session.snapshotRestore', (p) => s.sessions.snapshotRestore(p.id, p.messageId));
+  server.handle('session.snapshotUndo', (p) => s.sessions.snapshotUndo(p.id, p.messageId, p.undoId));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
