@@ -28,7 +28,6 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
   {
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
