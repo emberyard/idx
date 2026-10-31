@@ -686,7 +686,7 @@ export class SessionService {
   async compactSummary(id: string): Promise<string | null> {
     const live = this.usableDriver(id);
     const direct = live && typeof (live as { compactSummaryText?: unknown }).compactSummaryText === 'function'
-      ? (live as { compactSummaryText: () => string | null }).compactSummaryText()
+      ? (live as unknown as { compactSummaryText: () => string | null }).compactSummaryText()
       : null;
     if (direct) return direct;
     const session = this.store.getSession(id);

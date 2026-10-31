@@ -116,7 +116,7 @@ export class ContextChanges {
 
   private async mtimes(paths: string[]): Promise<{ path: string; mtimeMs: number | null }[]> {
     const out: { path: string; mtimeMs: number | null }[] = [];
-    for (const path of [...new Set(paths)].slice(0, 40)) {
+    for (const path of [...new Set(paths)].slice(0, CONTEXT_CHANGES.fileStatCap)) {
       if (!path.startsWith('/')) { out.push({ path, mtimeMs: null }); continue; }
       try { out.push({ path, mtimeMs: Math.round((await stat(path)).mtimeMs) }); } catch { out.push({ path, mtimeMs: null }); }
     }

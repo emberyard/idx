@@ -6656,6 +6656,8 @@ export const CONTEXT_CHANGES = {
   debounceMs: 400,
   /** Claude's compaction summary, stored for a later review. Cut here; never shown in the transcript. */
   summaryMax: 8_000,
+  /** How many file paths get an mtime on one snapshot. */
+  fileStatCap: 40,
   title: 'Since last turn',
   kind: 'Kind',
   now: 'Now',

@@ -30,7 +30,6 @@ import { ContextChangesSection } from '../chat/ContextChangesSection';
 import { SubagentBoard } from '../subagents/SubagentBoard';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { MemoryView } from './MemoryView';
-import { useLab } from '../store/labs';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';

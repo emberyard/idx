@@ -102,7 +102,7 @@ describe('database', () => {
       expect(migrate(db)).toBe(migrations.length);
       expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
       // v29 (IDX-698) adds chat_snoozes and v30 (IDX-700) the search tables (chat_fts and its shadow tables, chat_fts_map, search_state; tested in chat-search-index.test.ts).
-      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes', 'project_cards', 'time_spans', 'time_state', 'job_history', 'release_events', 'found_folders', 'found_ignores', 'context_entries', 'chat_forks', 'usage_samples', 'compare_runs', 'compare_lanes', 'lessons', 'orch_children', 'frecency', 'page_annotations'].sort()); // v39 usage_samples; v40 compare; v41 lessons; v42 orch_children; v43 frecency; v44 page_annotations
+      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes', 'project_cards', 'time_spans', 'time_state', 'job_history', 'release_events', 'found_folders', 'found_ignores', 'context_entries', 'chat_forks', 'usage_samples', 'compare_runs', 'compare_lanes', 'lessons', 'orch_children', 'frecency', 'page_annotations', 'context_snapshots'].sort()); // v39 usage_samples; v40 compare; v41 lessons; v42 orch_children; v43 frecency; v44 page_annotations; v45 context_snapshots
       // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged. v28 (IDX-653) adds last_activity_at (stripped).
       expect(withoutLater(rowsOf(db, oldTables))).toEqual({ ...before,
         projects: (before['projects'] as object[]).map((r) => ({ ...r, deleted_at: null })),
