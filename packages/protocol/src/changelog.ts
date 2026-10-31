@@ -46,6 +46,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
       'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
+      'Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.',
+      'Settings has Read Antigravity usage, Read Grok usage and Read Cursor usage. Each is off until you turn it on. Antigravity reads the limits its own command prints. Grok and Cursor have no such command, so a check says they do not report usage.',
     ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
