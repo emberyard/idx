@@ -3,7 +3,8 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
@@ -316,6 +317,8 @@ export interface RpcMap {
   'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
+  /** ticket 626: this chat and today from the ledger. A null dollar is not reported. */
+  'usage.costBar': { params: { sessionId: string }; result: UsageCostBar };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
