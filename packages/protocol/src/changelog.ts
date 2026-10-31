@@ -33,14 +33,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT
   {
     version: '0.1.60', date: '2026-10-31',
-    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.'],
+    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.', 'Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.'],
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-  },
-  {
-    version: '0.1.60', date: '2026-10-31',
-    headlines: ['Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.'],
     new: [
       'Settings has Read Antigravity usage, Read Grok usage and Read Cursor usage. Each is off until you turn it on. Antigravity reads the limits its own command prints. Grok and Cursor have no such command, so a check says they do not report usage.',
     ],
