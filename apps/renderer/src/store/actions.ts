@@ -559,7 +559,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
-    const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // IDX-726: read before the await; the box empties meanwhile
+    const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     try {
       const session = await client.call('session.create', {
@@ -582,7 +582,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set({ forkPending: null });
         void client.call('context.linkFork', { parentId: fork.parentId, childId: session.id }).catch(() => undefined);
       }
-      // IDX-726: the ticket loaded into this draft stays with the chat. A failed tag never stops the chat.
+      // ticket 726: the ticket loaded into this draft stays with the chat. A failed tag never stops the chat.
       if (ticket) {
         set({ ticketPending: null });
         void client.call('jira.tag', { sessionId: session.id, key: ticket }).catch(() => undefined);

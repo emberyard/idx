@@ -17,7 +17,7 @@ export function LabelChips({ sessionId, className, hideTicket }: { sessionId: st
   if (!labels) return null;
   const c = CHAT_LABELS.copy;
   const chips: Array<{ id: string; text: string; tip: string }> = [];
-  // IDX-726: a ticket the chat is tagged with has its own clickable chip beside this group.
+  // ticket 726: a ticket the chat is tagged with has its own clickable chip beside this group.
   if (labels.ticket && labels.ticket !== hideTicket) chips.push({ id: 'ticket', text: labels.ticket, tip: c.ticketTip(labels.ticket) });
   if (labels.branch) chips.push({ id: 'branch', text: labels.branch, tip: c.branchTip(labels.branch) });
   for (const a of labels.areas ?? []) chips.push({ id: `area:${a}`, text: a, tip: c.areaTip(a) });

@@ -7,7 +7,7 @@ import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
 /**
- * IDX-726 / IDX-627 (Labs `integrations.jira-pr`): what sits beside a chat's name: the Jira ticket it was started from (a chip that opens the
+ * ticket 726 / 627 (Labs `integrations.jira-pr`): what sits beside a chat's name: the Jira ticket it was started from (a chip that opens the
  * ticket in the browser) and the pull request of its branch with the state of its checks (read through the person's own `gh`; nothing shows when
  * gh is missing or signed out). The ticket is read once per chat; the PR on open, when the turn ends and then every `JIRA_LINKS.gh.pollMs`
  * while the window is visible. Off reads nothing. Words: `JIRA_LINKS.copy`.

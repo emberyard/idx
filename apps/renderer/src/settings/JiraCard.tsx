@@ -7,7 +7,7 @@ import { Button, Input } from '../ui';
 import { Card, Row } from './parts';
 
 /**
- * IDX-726 (Labs `integrations.jira-pr`): Settings ▸ Connections ▸ Jira. Site, email and an API token; the token goes to the host's sealed secret store
+ * ticket 726 (Labs `integrations.jira-pr`): Settings ▸ Connections ▸ Jira. Site, email and an API token; the token goes to the host's sealed secret store
  * and never comes back (only a masked hint). Two lines say where each credential lives. Words: `JIRA_LINKS.copy`.
  */
 export function JiraCard() {

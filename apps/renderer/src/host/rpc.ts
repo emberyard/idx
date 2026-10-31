@@ -265,7 +265,7 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
-  /** IDX-726 / IDX-627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
+  /** ticket 726 / 627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
   'jira.status': { params: Empty; result: JiraStatus };
   'jira.save': { params: { site: string; email: string; token?: string }; result: JiraStatus };
   'jira.clear': { params: Empty; result: JiraStatus };

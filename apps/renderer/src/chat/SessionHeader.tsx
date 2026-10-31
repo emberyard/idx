@@ -143,7 +143,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const metered = useMetered(sessionId);
-  const links = useChatLinks(sessionId); // IDX-726 / IDX-627: ticket chip + PR with its checks (Labs, Off reads nothing)
+  const links = useChatLinks(sessionId); // ticket 726 / 627: ticket chip + PR with its checks (Labs, Off reads nothing)
   const store = useIdxStore();
   const client = useClient();
   const actions = useActions();

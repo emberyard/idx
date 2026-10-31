@@ -9,7 +9,7 @@ import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import { Button } from '../ui';
 
 /**
- * IDX-726 (Labs `integrations.jira-pr`): a New chat box that holds only a ticket key (PROJECT-123) offers to load that ticket. One click reads its
+ * ticket 726 (Labs `integrations.jira-pr`): a New chat box that holds only a ticket key (PROJECT-123) offers to load that ticket. One click reads its
  * title and description from Jira (read-only) into the box, in place of the key, and remembers the key so the chat that the first Enter creates
  * is tagged with it. Nothing is loaded or sent by itself; when Jira is not set up it says where to do that. Words: `JIRA_LINKS.copy`.
  */
