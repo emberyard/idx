@@ -478,7 +478,19 @@ export const migrations: readonly string[] = [
     (SELECT MAX(m.ts) FROM messages m WHERE m.session_id = sessions.id AND m.role IN ('user', 'assistant') AND m.parts LIKE '%"type":"text"%'),
     created_at);
   `,
-  // v29 (IDX-700): search over everything said in any chat. SQLite FTS5 in this database (never leaves the Mac): `chat_fts` holds the text of
+  // v29 (IDX-698): snoozed chats. One row per chat: `wake_at` is the time it comes back (ms), NULL = "Until it replies" (comes back when its turn
+  // ends). Additive: one new table, nothing existing is touched. No foreign keys (a row of a chat that is gone is harmless; the host drops it
+  // when the chat is archived and ignores it on wake).
+  `
+  CREATE TABLE chat_snoozes (
+    session_id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    wake_at INTEGER,
+    since INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX chat_snoozes_due ON chat_snoozes(wake_at) WHERE wake_at IS NOT NULL;
+  `,
+  // v30 (IDX-700): search over everything said in any chat. SQLite FTS5 in this database (never leaves the Mac): `chat_fts` holds the text of
   // user and assistant messages (not tool output, not sub-agent rows), `chat_fts_map` maps a message id to its index row so an update or a
   // delete finds it without a scan. Triggers on `messages` keep both current for every write path (insert, upsert-update, delete, cascade);
   // they do nothing while `search_state.enabled` is 0. The migration creates structure only: past messages are filled by the host in the

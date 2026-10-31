@@ -49,6 +49,7 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
+import { SnoozeService } from './snooze/snooze-service.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, OBSERVABILITY, UNITS, USAGE_LEDGER } from '@idx/protocol/config';
@@ -104,8 +105,8 @@ export interface StartHostOptions {
   shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
   register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
-  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
-  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> | undefined;
+  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner and CLI finder. */
+  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'geminiWhich'>> | undefined;
   log?: Log | undefined;
   now?: (() => number) | undefined;
   /**
@@ -146,6 +147,8 @@ export interface HostContext {
   readonly metrics: MetricsService;
   readonly usage: UsageLedger;
   readonly errors: ErrorStore;
+  /** IDX-624 phone remote; IDX-690: tests wait on `phone.push.idle()` instead of sleeping. */
+  readonly phone: PhoneService;
 }
 
 export interface RunningHost {
@@ -257,6 +260,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
+  const snoozeStore = new SessionStore(db);
+  const snooze = new SnoozeService({
+    db, now, session: (id) => snoozeStore.getSession(id), markNewReply: (s) => { attention.raise(s, 'done'); },
+    changed: (items) => deps.broadcast('snooze.changed', { items }),
+  });
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
@@ -313,7 +322,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     log,
   });
   const sessions = new SessionService({
-    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -343,7 +352,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, keepAwake, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -426,7 +435,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, errors, phone };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
@@ -452,6 +461,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void sessions.archiveEmptyChats(undefined, { once: emptyOnce }).then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
   sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
   sessions.startWorkingWatchdog(); // IDX-561
+  snooze.start(); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
@@ -488,6 +498,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
+      snooze.stop();
       await phone.close();
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);

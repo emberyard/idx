@@ -9,7 +9,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
+    "test": "pnpm -r --if-present --workspace-concurrency=1 test",
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
     "dev": "pnpm --filter @idx/desktop dev",
@@ -91,6 +91,7 @@
     "live:chatdogfood": "node --no-warnings scripts/live/chat-dogfood.mjs",
     "live:activitysort": "node --no-warnings scripts/live/activity-sort-check.mjs",
     "live:rollup": "node --no-warnings scripts/live/rollup-check.mjs",
+    "live:snooze": "node --no-warnings scripts/live/snooze-check.mjs",
     "live:loaders": "node --no-warnings scripts/live/loader-check.mjs",
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",

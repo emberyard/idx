@@ -1,7 +1,11 @@
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { SEARCH } from '@idx/protocol/config';
 import { migrate, migrations, openDatabase, type Db } from '../src/db/database.js';
+import { backupBeforeMigration } from '../src/db/safety.js';
 import { ChatSearchIndex, matchExpression, parseSearchQuery } from '../src/search/chat-search-index.js';
 
 /** IDX-700: the chat-text index: triggers, backfill, ranking, filters, the switch, and the 50,000-message budget. */
@@ -89,14 +93,17 @@ describe('chat search index', () => {
     db.close();
   });
 
-  it('migration v29 on a v28 file: nothing indexed yet, the backfill fills it in chunks and is idempotent', () => {
+  it('migration v30 on a file that already ran snooze\'s v29: nothing indexed yet, the backfill fills it in chunks and is idempotent', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
-    for (let v = 0; v < 28; v++) { db.exec(migrations[v]!); db.pragma(`user_version = ${v + 1}`); }
+    for (let v = 0; v < 29; v++) { db.exec(migrations[v]!); db.pragma(`user_version = ${v + 1}`); }
     seed(db as Db);
     for (let i = 0; i < 25; i++) addMsg(db as Db, `old${i}`, 's1', i % 2 ? 'assistant' : 'user', text(`legacy message number ${i} about zebra`), i);
     addMsg(db as Db, 'sub', 's1', 'assistant', text('zebra in a sub-agent'), 99, 'toolu_9');
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts')").all()).toEqual([{ name: 'chat_snoozes' }]);
     expect(migrate(db)).toBe(migrations.length);
+    expect(migrations.length).toBe(30);
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts') ORDER BY name").all()).toEqual([{ name: 'chat_fts' }, { name: 'chat_snoozes' }]);
     const idx = new ChatSearchIndex(db as Db, { chunkRows: 7 });
     expect(idx.status()).toMatchObject({ enabled: true, state: 'building', indexed: 0 });
     expect(idx.ready()).toBe(false);
@@ -142,6 +149,37 @@ async function waitFor(cond: () => boolean, ms = 5000): Promise<void> {
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+describe('migration order (v29 snooze, v30 search)', () => {
+  it('a file that ran snooze\'s v29 gets a pre-migration backup and upgrades to v30; a fresh file runs both', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx700-mig-'));
+    try {
+      const file = join(dir, 'idx.db');
+      const old = new Database(file);
+      old.pragma('journal_mode = WAL');
+      for (let v = 0; v < 29; v++) { old.exec(migrations[v]!); old.pragma(`user_version = ${v + 1}`); }
+      old.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
+      old.prepare("INSERT INTO chat_snoozes (session_id, project_id, wake_at, since) VALUES ('s', 'p', NULL, 1)").run();
+      old.close();
+      const backup = await backupBeforeMigration(dir, migrations.length, { now: 1_700_000_000_000, keep: 7 });
+      expect(backup).not.toBeNull();
+      expect(backup!.name).toContain('pre-migration');
+      expect(backup!.name).toContain('-v29');
+      expect(existsSync(join(dir, 'backups', backup!.name))).toBe(true);
+      const db = openDatabase(file);
+      expect(db.pragma('user_version', { simple: true })).toBe(30);
+      expect(db.prepare('SELECT session_id FROM chat_snoozes').all()).toEqual([{ session_id: 's' }]); // snooze's data untouched
+      expect(db.prepare('SELECT enabled, backfilled FROM search_state').get()).toEqual({ enabled: 1, backfilled: 0 });
+      db.close();
+      expect(readdirSync(join(dir, 'backups')).filter((f) => f.endsWith('.db'))).toHaveLength(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const fresh = openDatabase(':memory:');
+    expect(fresh.pragma('user_version', { simple: true })).toBe(30);
+    const names = (fresh.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts', 'chat_fts_map', 'search_state')").all() as Array<{ name: string }>).map((r) => r.name).sort();
+    expect(names).toEqual(['chat_fts', 'chat_fts_map', 'chat_snoozes', 'search_state']);
+    fresh.close();
+  });
+});
 
 describe('performance (50,000 synthetic messages)', () => {
   it('queries answer under the budget; the backfill runs in short chunks and the event loop keeps turning', async () => {

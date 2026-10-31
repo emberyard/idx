@@ -6,7 +6,7 @@ import type { Db } from '../db/database.js';
 
 /**
  * IDX-700: full-text index over everything said in IDX chats (all CLIs, archived chats too): user and assistant TEXT parts,
- * never tool output. SQLite FTS5 inside idx.db (tables `chat_fts` + `chat_fts_map`, migration v29), so it never leaves the Mac
+ * never tool output. SQLite FTS5 inside idx.db (tables `chat_fts` + `chat_fts_map`, migration v30), so it never leaves the Mac
  * and rides the normal backup. Kept current by database triggers on `messages` (insert, update, delete, cascade), so no write
  * path can forget it; filled once for past messages by `startBackfill`, in short chunks that give the event loop back between
  * steps (the host's RPC and the UI never wait on it). The switch lives in `search_state.enabled`.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
 import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
+import { Snooze } from './snooze.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -47,6 +48,8 @@ export const events = {
   /** IDX addition: a `claude` started in this terminal wrote its session id. */
   'terminal.claudeSession': z.object({ terminalId: Id, providerSessionId: Id }),
   'attention.changed': z.object({ items: z.array(Attention) }),
+  /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
+  'snooze.changed': z.object({ items: z.array(Snooze) }),
   /** IDX-699: how much work is running (chats Working, tracked background jobs) and the keep-awake choice. Sent on change, and every KEEP_AWAKE.pollMs while work runs. */
   'power.keepAwake': KeepAwakeWorkSchema,
   'project.changed': z.object({ project: Project }),

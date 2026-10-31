@@ -13,7 +13,7 @@ export interface FakeHost extends HostClient {
 
 const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'project.list': [], 'session.list': [], 'session.messages': { messages: [], pendingPermissions: [] }, 'session.commands': [],
-  'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [],
+  'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [], 'snooze.list': [],
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'search.status': { enabled: true, state: 'ready', indexed: 0, total: 0 }, 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },

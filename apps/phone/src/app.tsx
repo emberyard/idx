@@ -59,10 +59,13 @@ const subscribeHash = (cb: () => void): (() => void) => {
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
 export async function loadHome(conn: Connection): Promise<void> {
-  const [projects, sessions, attention, profiles] = await Promise.all([
+  const [projects, sessions, attention, profiles, snoozes] = await Promise.all([
     conn.call('project.list', {}), conn.call('session.list', {}), conn.call('attention.list', {}), conn.call('profile.list', {}),
+    // IDX-698: an older Mac does not know snoozes; the phone then shows none.
+    conn.call('snooze.list', {}).catch(() => []),
   ]);
   setHome({ projects, sessions, attention, profiles });
+  usePhone.setState({ snoozes });
   await loadSafety(conn);
 }
 
@@ -102,6 +105,7 @@ export function App({ conn }: { conn: Connection }) {
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); setTick((t) => t + 1); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
+      conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
     ];
