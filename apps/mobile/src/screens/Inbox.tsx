@@ -28,6 +28,8 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   const snoozes = useApp((x) => x.snoozes);
   const loaded = useApp((x) => x.homeLoaded);
   const state = useApp((x) => x.conn);
+  // IDX-747 P6: the Usage entry shows only when the Mac says Labs ▸ Phone usage is on.
+  const usageOn = useApp((x) => x.usage?.enabled === true);
   const inbox = useMemo(() => inboxOf({ sessions, attention, projects, snoozes }), [sessions, attention, projects, snoozes]);
   const [showAway, setShowAway] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -120,7 +122,12 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox">
-      <LargeHeader title={PRODUCT_NAME} action={<Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />} />
+      <LargeHeader title={PRODUCT_NAME} action={(
+        <View style={st.actions}>
+          {usageOn ? <Btn kind="plain" label={N.usage} onPress={() => go({ name: 'usage' })} testID="open-usage" /> : null}
+          <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
+        </View>
+      )} />
       {hasResults ? null : <T style={[TYPE.footnote, st.needs, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
       {unpaired ? <View style={s.pad}><Btn big kind="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
       <ScrollView contentContainerStyle={st.list} testID="inbox-list"
@@ -146,6 +153,7 @@ function Plus({ color }: { color: string }) {
 }
 
 const st = StyleSheet.create({
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
   calm: { marginHorizontal: SPACE.lg + SPACE.lg },
   needs: { marginHorizontal: SPACE.lg + SPACE.lg, marginBottom: SPACE.xs },

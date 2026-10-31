@@ -423,7 +423,7 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean() });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), limit: z.boolean() });
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
@@ -438,6 +438,21 @@ export const PhoneAlertState = z.object({
   lastSentAt: Timestamp.optional(),
 });
 export type PhoneAlertState = z.infer<typeof PhoneAlertState>;
+/**
+ * IDX-747 P6: what the phone's Usage screen reads. Composed on the Mac from `account.usage` and the account labels: no account ids,
+ * no secrets. `enabled: false` while Labs ▸ Phone usage is Off (the phone then shows how to turn it on). A window with no figure has
+ * no `percent` (the phone says "Unknown", never 0%).
+ */
+export const PhoneUsageAccount = z.object({
+  label: z.string(),
+  provider: z.string(),
+  windows: z.array(z.object({ id: z.string(), percent: z.number().min(0).max(1000).optional(), resetsAt: Timestamp.optional(), status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional() })),
+  /** When the CLI last reported (epoch ms); absent = never reported. */
+  reportedAt: Timestamp.optional(),
+});
+export type PhoneUsageAccount = z.infer<typeof PhoneUsageAccount>;
+export const PhoneUsage = z.object({ enabled: z.boolean(), accounts: z.array(PhoneUsageAccount) });
+export type PhoneUsage = z.infer<typeof PhoneUsage>;
 /** What `phone.alerts.*` answer: the state plus the VAPID public key (base64url) a phone subscribes with. */
 export const PhoneAlerts = PhoneAlertState.extend({ deviceId: Id, publicKey: z.string().min(1) });
 export type PhoneAlerts = z.infer<typeof PhoneAlerts>;

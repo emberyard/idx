@@ -5,7 +5,7 @@ import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -505,6 +505,8 @@ export const methods = {
    * IDX-624 S2: a phone's alerts. From a phone the gateway sets `deviceId` to the calling phone's own (PHONE_REMOTE.deviceScoped) and
    * `origin` to the page's checked Origin (the VAPID subject); Settings ▸ Phone calls get / set / test with the device it shows.
    */
+  /** IDX-747 P6: the phone's Usage glance (read-only; `enabled: false` while Labs ▸ Phone usage is Off). */
+  'phone.usage': { params: Empty, result: PhoneUsage },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),

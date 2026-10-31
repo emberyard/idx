@@ -35,7 +35,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-157: chat process lifecycle.
   'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
   // IDX-624: the phone remote.
-  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders',
+  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders', 'phone.usage',
   // IDX-624 S2: phone alerts.
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,

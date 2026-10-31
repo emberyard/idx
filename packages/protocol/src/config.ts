@@ -773,6 +773,35 @@ export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
  * user's own devices); only the explicit "Home Wi-Fi" switch makes it listen on every network (0.0.0.0). Every request needs a
  * paired device's token, except the pairing page and the pairing exchange itself (rate-limited, one-time codes).
  */
+/**
+ * IDX-747 P6: the phone's Usage glance (design: docs/design/usage-limits, lab D). Only what the CLI itself reported (`account.usage`, Claude's
+ * rate_limit_event today); a window with no figure reads "Unknown", never 0%. Account names are the labels the person gave them.
+ */
+export const PHONE_USAGE = {
+  labId: 'phone.usage',
+  /** At or above this share a window reads "Close to the limit" (the desktop warns at 80%). */
+  nearPercent: 80,
+  /** Message ids already alerted for a usage limit, then the oldest is dropped. */
+  limitSeenMax: 500,
+  /** A report older than this reads "Last reported <age>" with a muted look; the age is always shown. */
+  copy: {
+    title: 'Usage',
+    intro: 'What each account last reported. It updates when a chat on that account runs.',
+    off: 'Usage on the phone is off. On your Mac, turn on Settings > Labs > Phone usage.',
+    empty: 'No accounts yet.',
+    unknown: 'Unknown',
+    unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
+    notReported: 'Not reported by this CLI',
+    resets: (when: string): string => `Resets ${when}`,
+    reported: (age: string): string => `Reported ${age}`,
+    used: (pct: number): string => `${pct}% used`,
+    state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,
+    window: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', overage: 'Extra usage' } as Readonly<Record<string, string>>,
+    back: 'Back',
+    refresh: 'Pull down to check again.',
+  },
+} as const;
+
 export const PHONE_REMOTE = {
   /** Fixed so the one-time `tailscale serve` command stays valid; Settings shows it. */
   defaultPort: 47624,
@@ -839,6 +868,7 @@ export const PHONE_REMOTE = {
       cancel: 'Cancel',
       inbox: 'Inbox',
       results: 'Results',
+      usage: 'Usage',
       newChat: 'New chat',
       recent: 'Recent',
       /** IDX-737: the one fold for chats put away (snoozed on the Mac today); its rows use `SNOOZE.copy` for when they come back. */
@@ -890,8 +920,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
-    // ticket 746: read-only. Usage and models feed the phone's new screens; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
-    'account.usage', 'account.models', 'labs.get',
+    // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
+    'account.usage', 'account.models', 'phone.usage', 'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -912,14 +942,14 @@ export const PHONE_REMOTE = {
    */
   push: {
     /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished. */
-    kinds: ['approval', 'finished', 'failed', 'stopped'] as const,
+    kinds: ['approval', 'finished', 'failed', 'stopped', 'limit'] as const,
     /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
     channels: ['webpush'] as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
-    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true } },
+    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, limit: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
     ttlSec: 4 * 60 * 60,
-    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', test: 'high' } as Readonly<Record<string, string>>,
+    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
     /** VAPID JWT lifetime (at most 24 h) and how long one is reused per push service (Apple: refresh at most once an hour). */
     jwtTtlSec: 12 * 60 * 60,
     jwtReuseMs: 60 * 60_000,
@@ -950,7 +980,7 @@ export const PHONE_REMOTE = {
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {
       /** The alert's second line: the chat name, then its state. */
-      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped', string>>,
+      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
       /** The alert's first line for a chat with no project. */
       noProject: 'Chats',
       testBody: 'Alerts work on this phone.',
@@ -958,7 +988,7 @@ export const PHONE_REMOTE = {
       title: 'Alerts',
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
-      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped', string>>,
+      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
       reset: 'Reset alerts to default',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
@@ -10407,6 +10437,13 @@ export const LABS = {
       what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
       writes: 'A quiet "limit reached" note row in that chat (IDX database). Nothing else; it never switches account or sends by itself.',
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-747 P6: read-only on the Mac; the phone gets a new screen and one more alert kind, so it is a Labs feature (Off).
+      id: 'phone.usage', name: 'Phone usage',
+      what: 'On a paired phone, adds a Usage screen (each account\'s plan windows as the CLI last reported them, with "Unknown" where nothing was reported) and an alert when a chat hits a usage limit.',
+      writes: 'Nothing on the Mac. The alert says only the project, the chat name and "Hit a usage limit", like every other phone alert.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.

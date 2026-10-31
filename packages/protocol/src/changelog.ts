@@ -48,6 +48,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Labs > Close helper pages with their chat (Off): when you put a chat away, the Browser pages the app itself opened for it close too. A page you opened yourself never does.',
       'Phone app: New chat as one sheet, Results that tell the whole story, a Usage glance and a Settings screen (Settings > Labs > Phone: new screens).',
       'Settings > Labs > Phone: new screens (Off). On the phone: New chat is one sheet (project, CLI, model, mode and starter templates), a finished chat opens a detailed Result (what happened, why, what was not done, checks that ran, files, one next step), Usage shows each account\'s limits as the CLI reported them ("Unknown" when it reports none, never 0%), and Settings shows your Mac, alerts and appearance.',
+      'Phone usage (Settings > Labs > Phone usage, Off): the phone gets a Usage screen with each account\'s plan windows as its CLI last reported them ("Unknown" where nothing was reported, never 0%), and an alert when a chat hits a usage limit. The alert says only the project, the chat name and "Hit a usage limit".',
       'Correct course: while a chat works, type what is wrong and press Correct course. IDX turns it into a short "Stop / Instead" note and sends it the safest way that agent allows (Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends), then shows Correction queued, seen or applied. It never stops a running step; Redirect is still your own choice.',
       'Scheduled work: when a Claude chat has jobs waiting (/loop, CronCreate, ScheduleWakeup), a small list under the chat shows when each runs next and its prompt, with Cancel (asks Claude to cancel it).',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
@@ -86,7 +87,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

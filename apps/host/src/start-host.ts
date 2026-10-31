@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -570,6 +570,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       },
       badge: () => attention.list().length,
       atMac: () => macPresence.atMac(),
+      // IDX-747 P6: the "hit a usage limit" alert only while Labs ▸ Phone usage is on.
+      limitAlerts: () => labs.allows(PHONE_USAGE.labId),
       ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
@@ -583,6 +585,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   server.handle('phone.folders', () => phone.folders());
+  // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
+  server.handle('phone.usage', () => {
+    if (!labs.allows(PHONE_USAGE.labId)) return { enabled: false, accounts: [] };
+    // Every account is listed; one the CLI never reported for has no windows and reads "Unknown" on the phone (never 0%).
+    const reported = new Map(accounts.usage().map((u) => [u.accountId, u]));
+    const accountsOut = profiles.list().map((p) => {
+      const u = reported.get(p.id);
+      return {
+        label: p.label, provider: p.provider,
+        windows: (u?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}), ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : {}), ...(w.status !== undefined ? { status: w.status } : {}) })),
+        ...(u ? { reportedAt: u.updatedAt } : {}),
+      };
+    });
+    return { enabled: true, accounts: accountsOut };
+  });
   server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
   server.handle('phone.alerts.set', (p) => phone.alertsChanged(phone.push.set(p.deviceId, p)));
   server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));
