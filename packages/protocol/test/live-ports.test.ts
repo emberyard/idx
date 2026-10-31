@@ -46,9 +46,20 @@ describe('livePorts', () => {
   });
   it('skips a port that is taken', async () => {
     const claims = mkdtempSync(join(tmpdir(), 'idx-ports-'));
+    // IDX-690: port 0 gave an ephemeral port, and the OS hands the next ephemeral ports to other processes' listen(0), so
+    // port + 1 was often already taken on a busy Mac. Take a pair below the ephemeral ranges (macOS 49152+, Linux 32768+)
+    // and check that port + 1 is free before asking.
+    const listen = (s: ReturnType<typeof createServer>, p: number) => new Promise<boolean>((r) => { s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => r(true)); });
     const taken = createServer();
-    await new Promise<void>((r) => taken.listen(0, '127.0.0.1', r));
-    const port = (taken.address() as { port: number }).port;
+    let port = 0;
+    for (let tries = 0; tries < 50 && port === 0; tries++) {
+      const p = 20000 + Math.floor(Math.random() * 12000);
+      if (!(await listen(taken, p))) continue;
+      const next = createServer();
+      const nextFree = await listen(next, p + 1);
+      if (nextFree) { await new Promise((r) => next.close(r)); port = p; } else { await new Promise((r) => taken.close(r)); }
+    }
+    expect(port).not.toBe(0);
     const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; console.log((await livePorts(['cdp'], { min: ${port}, max: ${port + 1} })).cdp);`;
     const got = Number(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
     taken.close();
