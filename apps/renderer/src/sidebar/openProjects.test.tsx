@@ -31,7 +31,7 @@ describe('ticket 415: the sidebar lists open projects only', () => {
   it('shows the tabbed projects in the strip order, minus the one in front; a project that is not open is not listed even when active', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p3', 'p1', 'p2'] } });
     expect(rowsOf()).toEqual(['p3', 'p2']);
-    expect(screen.getByRole('region', { name: 'Open projects' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Other projects' })).toBeInTheDocument();
   });
 
   it('the strip and the sidebar show the same set in the same order, in Recent and in Manual', () => {

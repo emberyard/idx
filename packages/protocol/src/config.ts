@@ -3128,9 +3128,11 @@ export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
     thisProject: 'This project',
-    otherProjects: 'Open projects',
+    otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
     projects: 'Open projects',
+    /** The count after the section name. Waiting chats in that list add the one "N needs you" phrase. */
+    sectionCount: (open: number, waiting: number): string => (waiting > 0 ? `${open} open · ${NEEDS_YOU.count(waiting)}` : `${open}`),
     archived: GLOSSARY.archive,
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
