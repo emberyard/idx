@@ -307,6 +307,19 @@ export type EffortId = z.infer<typeof EffortId>;
 /** ticket 202: a Claude chat's effort / fast mode / output style (absent = the CLI's own default). */
 export const ChatOptions = z.object({ effort: EffortId.optional(), fastMode: z.boolean().optional(), outputStyle: z.string().min(1).max(100).optional() });
 export type ChatOptions = z.infer<typeof ChatOptions>;
+/** IDX-702: rule-derived facts about one chat. Every field is optional; an empty object is never stored. */
+export const ChatLabels = z.object({
+  ticket: z.string().max(40).optional(),
+  branch: z.string().max(200).optional(),
+  /** Top folders of the files the chat changed, most files first. */
+  areas: z.array(z.string().max(200)).max(8).optional(),
+  cli: z.string().max(40).optional(),
+  model: z.string().max(120).optional(),
+  pr: z.number().int().positive().optional(),
+  /** The "did" line facts: files changed (distinct), lines added and removed over the chat. */
+  did: z.object({ files: z.number().int().nonnegative(), add: z.number().int().nonnegative(), del: z.number().int().nonnegative() }).optional(),
+});
+export type ChatLabels = z.infer<typeof ChatLabels>;
 export const Session = z.object({
   id: Id,
   projectId: ProjectId,
@@ -353,6 +366,8 @@ export const Session = z.object({
    * answered for the user). Cleared by Continue, Dismiss, or any new message in the chat.
    */
   restartInterrupt: z.object({ at: Timestamp, was: z.enum(['working', 'waiting']) }).optional(),
+  /** IDX-702: facts the host read from this chat by rules (no model). Absent = not read yet or nothing found. */
+  labels: ChatLabels.optional(),
 });
 export type Session = z.infer<typeof Session>;
 
