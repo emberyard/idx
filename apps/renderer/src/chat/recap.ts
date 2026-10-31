@@ -53,8 +53,8 @@ export function recapLines(v: RecapView, extra: { changed: string | null; state:
   if (v.pr) decisions.push(v.pr.merged ? `${v.pr.label} · ${C.merged}` : `${v.pr.label} · ${C.prOpen}`);
   if (decisions.length > 0) out.push({ id: 'decisions', label: C.decisions, text: decisions.join(' · ') });
   if (v.lastAsked) out.push({ id: 'open', label: C.stillOpen, text: v.lastAsked, markdown: true });
-  if (extra.state && out.length < RECAP.maxLines) out.push({ id: 'state', label: C.state, text: extra.state });
   if (out.length < RECAP.maxLines) out.push({ id: 'idle', label: C.idle, text: extra.idle });
+  if (extra.state && out.length < RECAP.maxLines) out.push({ id: 'state', label: C.state, text: extra.state });
   return out.slice(0, RECAP.maxLines);
 }
 

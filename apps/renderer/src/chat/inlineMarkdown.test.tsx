@@ -18,4 +18,17 @@ describe('inline markdown (ticket 744)', () => {
     expect(stripInlineMarkdown('**bold** and *italic* `code` [go](https://x.test)')).toBe('bold and italic code go');
     expect(stripInlineMarkdown('file_name stays')).toBe('file_name stays');
   });
+
+  it('drops an unmatched marker left by a cut quote, and keeps multiplication', () => {
+    const cut = '**It is a good sign, but rea…';
+    const { container } = render(<InlineMarkdown text={cut} />);
+    expect(container.textContent).toBe('It is a good sign, but rea…');
+    expect(container.textContent).not.toContain('*');
+    expect(stripInlineMarkdown(cut)).toBe('It is a good sign, but rea…');
+    const math = '2 * 3';
+    const shown = render(<InlineMarkdown text={math} />);
+    expect(shown.container.textContent).toBe('2 * 3');
+    expect(stripInlineMarkdown(math)).toBe('2 * 3');
+    expect(stripInlineMarkdown('use `code')).toBe('use code');
+  });
 });

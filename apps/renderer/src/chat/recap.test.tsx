@@ -42,6 +42,7 @@ describe('recap words (pure)', () => {
     expect(v.pr).toEqual({ url: PR_URL, label: `#${PR}`, merged: true });
     const lines = recapLines(v, { changed: changedDetail(facts()), state: null, idle: '2h' });
     expect(lines.map((l) => l.id)).toEqual(['done', 'changed', 'decisions', 'open', 'idle']);
+    expect(recapLines(v, { changed: null, state: 'Your turn', idle: '2h' }).map((l) => l.id)).toContain('state');
     expect(lines).toHaveLength(RECAP.maxLines);
     expect(lines.find((l) => l.id === 'changed')?.text).toContain('a.ts');
     expect(lines.find((l) => l.id === 'decisions')?.text).toContain(`#${PR}`);
