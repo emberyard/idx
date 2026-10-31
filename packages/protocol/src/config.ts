@@ -3084,6 +3084,45 @@ export const PASTE_CHIP = {
 } as const;
 
 /**
+ * IDX-235: scheduled work. Claude's /loop, CronCreate and ScheduleWakeup (https://code.claude.com/docs/en/scheduled-tasks) keep a job
+ * inside the running CLI: it fires only while that CLI is up, so the idle stop must never end a chat that waits for its next fire (the
+ * guard, always on, no switch). The list per chat (next fire, prompt, Cancel) is Settings ▸ Labs ▸ Scheduled work (`labId`, ships On).
+ * Read from the chat's own tool calls and results (`@idx/protocol/scheduled`); nothing is polled and nothing is written. Cancel is the
+ * CLI's own cancel (CronDelete / ScheduleWakeup stop) sent as a message the person clicked.
+ */
+export const SCHEDULED_WORK = {
+  labId: 'chats.scheduled-work',
+  /** The tools that make or end a job (Claude Code names; /loop schedules through these). */
+  tools: { create: 'CronCreate', remove: 'CronDelete', wakeup: 'ScheduleWakeup' },
+  /** A recurring cron job fires one last time and is deleted this long after it was made (docs: 7 days). */
+  recurringExpiryMs: 7 * 24 * 60 * 60 * 1000,
+  /** A job fires only when the CLI is idle, so it may be late: still counted this long after its time. */
+  fireGraceMs: 30 * 60 * 1000,
+  /** How far ahead a cron expression is searched for its next match (a pinned date in the next year). */
+  searchDays: 366,
+  /** The list's "next time" clock ticks this often. */
+  clockTickMs: 60_000,
+  /** Rows shown in the chat list before "N more". */
+  maxRows: 5,
+  /** Prompt text shown per row; the full text is the hover title. */
+  promptChars: 120,
+  copy: {
+    title: 'Scheduled work',
+    count: (n: number) => (n === 1 ? '1 job' : `${n} jobs`),
+    next: (when: string) => `Next ${when}`,
+    nextUnknown: 'Next time not known',
+    repeats: 'Repeats',
+    once: 'Once',
+    wakeup: 'Wake-up',
+    cancel: 'Cancel',
+    cancelHint: 'Asks the CLI to cancel this job with its own command. Nothing else changes.',
+    more: (n: number) => `${n} more`,
+    busy: 'scheduled work waiting',
+    cancelMessage: (id: string | null) => (id ? `Cancel the scheduled job ${id} (use CronDelete). Do nothing else.` : 'Cancel the scheduled wake-up (call ScheduleWakeup with stop true). Do nothing else.'),
+  },
+} as const;
+
+/**
  * IDX-347: the one live status line at the bottom of a chat thread. It exists exactly while something is happening (a turn, a send in
  * flight, a wait on you, a background task) and says what, with a clock that ticks. It is derived from the chat's own state, never
  * from a timer that runs by itself, so it cannot say "working" for a chat that is idle (`liveStatus` in the renderer).
@@ -10052,6 +10091,13 @@ export const LABS = {
       what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
       writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-235: a read-only list of the chat's own jobs; the idle-stop guard is not behind this switch.
+      id: 'chats.scheduled-work', name: 'Scheduled work',
+      what: 'Lists the jobs a chat scheduled with /loop, CronCreate or ScheduleWakeup (next time, prompt) and lets you cancel one with the CLI\'s own cancel command.',
+      writes: 'Nothing. It reads the chat\'s tool calls; Cancel sends one message you clicked.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-728: ships On (the person asked for it); every action on the card is a press, nothing runs by itself.
