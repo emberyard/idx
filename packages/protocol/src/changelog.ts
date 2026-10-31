@@ -39,6 +39,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     new: [
+      'Settings > Diagnostics > Real CLI check: a daily test (Off until you switch it on) that sends one tiny prompt to each CLI you have installed, on your existing logins, and shows whether it still answers and whether it is newer than the version IDX was checked with. You can also run it yourself with pnpm smoke:real.',
       'Antigravity chats now have a Mode menu: Ask first, Accept edits, Auto (Preview), Plan and Bypass (agy\'s skip-permissions). Pick it before you start. On a running chat a change applies the next time Antigravity starts or resumes.',
       'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',
     ],

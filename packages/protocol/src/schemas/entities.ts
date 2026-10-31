@@ -1101,6 +1101,8 @@ export const HostSettings = z.object({
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
+  /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
+  dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
