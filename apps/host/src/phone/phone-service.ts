@@ -5,6 +5,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneTailscale, Project } from '@idx/protocol/schemas';
 import type { Broadcast, Log } from '../context.js';
 import type { Db } from '../db/database.js';
+import { phoneAppStatus } from '@idx/protocol/config-compat';
 import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
@@ -177,6 +178,9 @@ export class PhoneService {
         ...(d.lastVia ? { lastVia: d.lastVia } : {}),
         connected: this.gateway?.connections(d.id) ?? 0,
         alerts: alertState(d.alerts),
+        ...(d.app?.version ? { appVersion: d.app.version } : {}),
+        // IDX-746: only when the phone has told us something, and only when it is not fine.
+        ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
     };
   }

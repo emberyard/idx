@@ -73,7 +73,7 @@ import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -479,7 +479,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     now, log,
     readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
-    pollOn: () => labs.allows(USAGE_SAMPLES.labId),
+    pollOn: () => labs.allows(USAGE_SAMPLES.labId) || labs.allows(USAGE_BAR.labId), // IDX-747: the Usage bar promises fresh figures, so it turns the poll on too
     accounts, broadcast: (u) => deps.broadcast('account.usage', u),
     prune: () => { usageSamples.prune(); },
   });

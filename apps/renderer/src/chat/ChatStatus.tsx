@@ -26,9 +26,9 @@ import { chatChecklist, type ItemStatus } from './checklist';
 export const chip = 'inline-flex h-control-xs min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
 /** A small anchored panel (outside click and Escape close it). */
-export function Popover({ anchor, open, onClose, label, children }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+export function Popover({ anchor, open, onClose, label, children, side = 'bottom', align = 'end' }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode; side?: 'bottom' | 'top'; align?: 'start' | 'end' }) {
   const panel = useRef<HTMLDivElement>(null);
-  const pos = useFloating(anchor, panel, open, { side: 'bottom', align: 'end' });
+  const pos = useFloating(anchor, panel, open, { side, align });
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => {

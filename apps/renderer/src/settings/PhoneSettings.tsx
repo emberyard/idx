@@ -1,6 +1,7 @@
 import { Copy, Smartphone } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -209,6 +210,12 @@ export function PhoneSettings() {
               <Button size="xs" variant="outline" data-testid="phone-revoke" onClick={() => setRemoving({ id: d.id, name: d.name })}>{C.revoke}</Button>
             </div>
           </Row>
+          {d.compat ? (
+            <p className="px-4 pb-2 text-xs text-muted-foreground" data-testid="phone-compat">
+              <span className="font-medium text-foreground">{(d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld : PHONE_COMPAT.copy.macBehind).title}.</span>{' '}
+              {d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld.body(d.appVersion ?? '') : PHONE_COMPAT.copy.macBehind.body}
+            </p>
+          ) : null}
           <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
           </div>
         ))}

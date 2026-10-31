@@ -14,7 +14,7 @@ export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMI
 export { CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
-export { PROJECT_MENU, USAGE_STRIP, CACHE_WARM } from '@idx/protocol/config';
+export { PROJECT_MENU, USAGE_STRIP, USAGE_BAR, USAGE_SAMPLES, CACHE_WARM } from '@idx/protocol/config';
 export { HEADLESS } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
@@ -50,7 +50,7 @@ export const TERMINAL_PARITY_UI = {
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
-export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK } from '@idx/protocol/config';
+export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK, SCHEDULED_WORK } from '@idx/protocol/config';
 export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';
 export { HOOK_BLOCK } from '@idx/protocol/config';
 export { LIMIT_REACHED, LIMIT_CARD, NEXT_STEPS, STOPPED_ASK, START_OVER, TERMINAL_DRAFT, NEW_CHAT_TERMINAL_LINK } from '@idx/protocol/config';

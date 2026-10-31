@@ -1,0 +1,162 @@
+import { USAGE_BAR, USAGE_SAMPLES, USAGE_STRIP } from '#config';
+import { RefreshCw } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { asOfText, resetText, useAccountMeta, whenText } from '../accounts/meta';
+import { meterTone } from '../accounts/parts';
+import { Popover } from '../chat/ChatStatus';
+import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
+import { useClient, useIdx } from '../store/context';
+import { useLab } from '../store/labs';
+import { bestNow, checkedAt, checkedText, newestCheck } from './barModel';
+import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
+
+const C = USAGE_BAR.copy;
+const S = USAGE_STRIP.copy;
+
+/** A window's bar with the even-pace marker. Same meaning as the strip's: where usage would stand if spread evenly over the window. */
+function Bar({ w, className }: { w: StripWindow; className?: string }) {
+  const p = Math.min(100, w.percent ?? 0);
+  return (
+    <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
+      aria-valuetext={w.percent === undefined ? S.notReported : S.used(p)} data-testid="usage-bar-meter" className={cn('relative h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted', className)}>
+      {w.percent !== undefined ? <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} /> : null}
+      {w.evenPace !== undefined ? <span aria-hidden data-testid="usage-bar-even-pace" data-pace={w.evenPace} title={S.paceTick(w.evenPace)} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${w.evenPace}%` }} /> : null}
+    </span>
+  );
+}
+
+const paceText = (w: StripWindow): string =>
+  w.pace === 'ahead' ? S.ahead(Math.abs(w.paceGap ?? 0)) : w.pace === 'under' ? S.behind(Math.abs(w.paceGap ?? 0)) : w.pace === 'on' ? S.onPace : S.noPace;
+
+/** One account on the bar: name, its fullest window, percent and when it resets. A failed check shows the failure in words, never a blank or 0. */
+function Item({ a, now }: { a: StripAccount; now: number }) {
+  const w = a.windows[0];
+  const failed = a.check?.ok === false ? a.check.failure : undefined;
+  if (!w) {
+    if (!failed) return null;
+    return <span data-bar-account={a.id} title={`${a.label}: ${failed.message}`} className="flex shrink-0 items-center gap-1 text-warning-foreground"><span className="max-w-24 truncate">{a.label}</span><span>{C.checkFailed}</span></span>;
+  }
+  const reset = resetText(w.resetsAt, now);
+  return (
+    <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
+      <span className="max-w-24 truncate text-foreground/90" title={a.label}>{a.label}</span>
+      <span className="text-muted-foreground">{w.short}</span>
+      <Bar w={w} className="w-9 flex-none" />
+      <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${Math.min(100, w.percent)}%` : S.notReported}</span>
+      {reset ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
+    </span>
+  );
+}
+
+/** Calls the host's Re-check and puts the answers in the store (the broadcast would too; this also covers a failed row). */
+function useRecheck() {
+  const client = useClient();
+  const [busy, setBusy] = useState<string | 'all' | null>(null);
+  const run = async (accountId?: string): Promise<void> => {
+    setBusy(accountId ?? 'all');
+    try {
+      const rows = await client.call('usage.recheck', accountId ? { accountId } : {});
+      useAccountMeta.setState((s) => ({ usage: { ...s.usage, ...Object.fromEntries(rows.flatMap((r) => (r.usage ? [[r.accountId, r.usage] as const] : []))) } }));
+    } catch { /* the host says nothing new; the old figures and their check stay */ } finally { setBusy(null); }
+  };
+  return { busy, run };
+}
+
+/**
+ * ticket 747 P3 (lab A1): the thin usage bar along the window's bottom edge, behind Labs "Usage bar". One line: each reported account's fullest
+ * window, its percent and reset, then "Checked N min ago" and Re-check all. Click the line for the panel: every window of every account
+ * with the even-pace marker, when each was last checked, Re-check per account, a plain failure reason, and which account has the most room.
+ * Replaces the usage strip while on (the strip returns null then).
+ */
+export function UsageBar() {
+  const lab = useLab(USAGE_BAR.labId);
+  const profiles = useIdx((s) => s.profiles);
+  const usage = useAccountMeta((s) => s.usage);
+  const details = useAccountMeta((s) => s.details);
+  const now = useNow(USAGE_STRIP.tickMs);
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const { busy, run } = useRecheck();
+  const poll = useLab(USAGE_SAMPLES.labId).state !== 'off' || lab.state !== 'off';
+  const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
+  if (lab.state === 'off') return null;
+  const shown = accounts.filter((a) => a.reported || a.check?.ok === false).slice(0, USAGE_BAR.maxItems);
+  const more = accounts.filter((a) => a.reported || a.check?.ok === false).length - shown.length;
+  const best = bestNow(accounts, now);
+  const checked = checkedText(newestCheck(accounts), now);
+  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => `${a.label} ${a.windows[0]?.short ?? ''} ${a.windows[0]?.percent !== undefined ? `${a.windows[0].percent}%` : S.notReported}`).join(', ');
+  return (
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
+      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setOpen(!open)}
+        className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="shrink-0">{C.used}</span>
+        {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
+        {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
+      </button>
+      <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>
+      <button type="button" aria-label={C.recheckAll} title={C.recheckAll} disabled={busy !== null} onClick={() => void run()}
+        className="inline-flex size-control-xs shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+        <RefreshCw aria-hidden className={cn('size-icon-sm', busy === 'all' && 'animate-spin')} />
+      </button>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={C.panelTitle} side="top" align="start">
+        <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
+          <p className="flex items-center justify-between gap-2 text-sm font-medium">
+            <span>{C.panelTitle}</span>
+            <button type="button" disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:opacity-50">
+              <RefreshCw aria-hidden className={cn('size-icon-sm', busy === 'all' && 'animate-spin')} />{busy === 'all' ? C.rechecking : C.recheckAll}
+            </button>
+          </p>
+          {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
+          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={() => void run(a.id)} />)}
+          <p className="text-2xs text-muted-foreground">{poll ? C.autoOn : C.autoNote}</p>
+        </div>
+      </Popover>
+    </div>
+  );
+}
+
+function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck: () => void }) {
+  const failed = a.check?.ok === false ? a.check.failure : undefined;
+  const at = checkedAt(a);
+  const readable = a.planWindows && (a.reported || a.check !== undefined);
+  return (
+    <section data-bar-detail={a.id} className="flex flex-col gap-1.5 border-t border-border pt-2 first-of-type:border-t-0">
+      <p className="flex items-center justify-between gap-2 text-xs">
+        <span className="truncate font-medium">{a.label}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+          {a.cli}
+          {readable ? (
+            <button type="button" aria-label={C.recheckOne(a.label)} title={C.recheckOne(a.label)} disabled={disabled} onClick={onRecheck}
+              className="inline-flex size-control-xs items-center justify-center rounded-md hover:bg-hover hover:text-foreground disabled:opacity-50">
+              <RefreshCw aria-hidden className={cn('size-icon-sm', busy && 'animate-spin')} />
+            </button>
+          ) : null}
+        </span>
+      </p>
+      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-warning-foreground">{C.couldNotCheck(failed.message)}</p> : null}
+      {!a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
+        <ul className="flex flex-col gap-2">
+          {a.windows.map((w) => (
+            <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
+              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90">{w.label}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? S.used(w.percent) : S.notReported}</span></span>
+              <Bar w={w} />
+              <span className="text-2xs text-muted-foreground">
+                {w.resetsAt !== undefined ? `${S.resets} ${whenText(w.resetsAt, now)}` : `${S.resets}: ${S.notReported.toLowerCase()}`}{` · ${paceText(w)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {a.planWindows ? (
+        <p data-testid="usage-bar-checked-row" className="text-2xs text-muted-foreground">
+          {checkedText(at, now)}
+          {a.check ? ` · ${a.check.basis === 'estimated' ? C.estimated : C.measured}` : ''}
+          {a.asOf !== undefined && a.asOf !== at ? ` · ${C.reported(asOfText(a.asOf, now))}` : ''}
+          {a.check?.nextAt !== undefined && a.check.nextAt > now ? ` · ${C.nextCheck(whenText(a.check.nextAt, now))}` : ''}
+        </p>
+      ) : null}
+    </section>
+  );
+}

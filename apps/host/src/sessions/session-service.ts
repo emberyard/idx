@@ -76,7 +76,8 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
+import { scheduledJobs } from '@idx/protocol/scheduled';
+import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -355,6 +356,8 @@ export class SessionService {
   private readonly recapReader: ChatRecapReader;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
+  private readonly liveSince = new Map<string, number>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
   /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
@@ -2546,9 +2549,20 @@ export class SessionService {
     if (s.status === 'working' || entry.driver.status === 'working') return 'working';
     if (this.store.pendingPermissions(id).length > 0) return 'waiting for you';
     if (this.store.hasRunningTasks(id)) return 'background task running';
+    if (this.hasScheduledWork(id)) return SCHEDULED_WORK.copy.busy; // IDX-235: never end a chat that waits for its next fire (always on, no Labs switch)
     if (this.phone.get(id)?.status === 'on') return 'phone access on';
     if (this.followTimers.has(id) || this.handoffChain.has(id)) return 'in a terminal';
     return undefined;
+  }
+
+  /** IDX-235: the live Claude CLI holds a job (/loop, CronCreate, ScheduleWakeup) that has not fired yet. */
+  private hasScheduledWork(id: string): boolean {
+    try { return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0).length > 0; } catch { return false; }
+  }
+
+  /** IDX-235: the chat's waiting scheduled jobs, for the host's tests and Diagnostics. */
+  scheduledWork(id: string): ReturnType<typeof scheduledJobs> {
+    return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
   }
 
   private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
@@ -2839,6 +2853,7 @@ export class SessionService {
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
+    this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
     this.emitLive(sessionId);
     if (this.store.getSession(sessionId)?.kind === 'grok') this.startWakePoll();
     return entry;
