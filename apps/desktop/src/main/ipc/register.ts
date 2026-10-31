@@ -75,6 +75,8 @@ export interface IpcDeps {
   dataRemoval?: DataRemoval;
   /** IDX-549: the Recovery screen's exits and Settings > Restore… (absent in tests that predate it). */
   recovery?: { run(action: RecoveryRun, name?: string): Promise<RecoveryResult>; restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> };
+  /** IDX-708: Install previous version (absent in tests that predate it). */
+  rollback?: Pick<import('../updater/rollback').RollbackController, 'info' | 'install' | 'openDmg' | 'restoreAndQuit'>;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
@@ -270,6 +272,13 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
+  const rollback = d.rollback;
+  if (rollback) {
+    handle(IPC.rollbackInfo, (e) => { who(e); return rollback.info(); });
+    handle(IPC.rollbackInstall, (e, [version]) => { who(e); return rollback.install(version); });
+    handle(IPC.rollbackOpenDmg, (e, [version]) => { who(e); return rollback.openDmg(version); });
+    handle(IPC.rollbackRestoreAndQuit, (e, [version]) => { who(e); return rollback.restoreAndQuit(version); });
+  }
 
   const obs = d.obs;
   if (obs) {

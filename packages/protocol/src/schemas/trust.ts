@@ -8,11 +8,15 @@ export const AllowRule = z.object({ projectId: ProjectId, projectName: z.string(
 export type AllowRule = z.infer<typeof AllowRule>;
 const QuietCli = z.enum(['claude', 'gemini']);
 /** IDX-623: one change IDX would make in another program's own file, shown before it is made. */
-export const OtherFileAsk = z.object({ projectId: ProjectId, cli: QuietCli, file: z.string(), before: z.array(z.string()), after: z.array(z.string()) });
+export const OtherFileAsk = z.object({
+  projectId: ProjectId, cli: QuietCli, file: z.string(), before: z.array(z.string()), after: z.array(z.string()),
+  /** IDX-703: `claude-md-import` = the one `@AGENTS.md` line in the project's CLAUDE.md. Absent = the trust question. */
+  kind: z.enum(['trust', 'claude-md-import']).optional(),
+});
 export type OtherFileAsk = z.infer<typeof OtherFileAsk>;
 /** IDX-623: one line of Settings > Files IDX changed. `source: 'earlier'` = found on first run of this version (not recorded then). */
 export const OtherFileChange = z.object({
-  id: z.string(), at: z.number(), cli: QuietCli, kind: z.enum(['trust', 'old-backup']), projectId: z.string().nullable(), projectName: z.string().nullable(),
+  id: z.string(), at: z.number(), cli: QuietCli, kind: z.enum(['trust', 'old-backup', 'claude-md-import']), projectId: z.string().nullable(), projectName: z.string().nullable(),
   file: z.string(), backup: z.string().nullable(), source: z.enum(['idx', 'earlier']), choice: z.enum(['once', 'always']).nullable(),
   undoneAt: z.number().nullable(),
 });
@@ -43,7 +47,7 @@ export const trustMethods = {
    */
   'otherFiles.ask': { params: z.object({ projectId: ProjectId }), result: z.object({ asks: z.array(OtherFileAsk) }) },
   /** IDX-623: the user's answer to one ask. once/always: back up the file into IDX's folder, change the one key, list it. */
-  'otherFiles.decide': { params: z.object({ projectId: ProjectId, cli: QuietCli, choice: z.enum(['once', 'always', 'never']) }), result: z.object({ outcome: Outcome }) },
+  'otherFiles.decide': { params: z.object({ projectId: ProjectId, cli: QuietCli, choice: z.enum(['once', 'always', 'never']), kind: z.enum(['trust', 'claude-md-import']).optional() }), result: z.object({ outcome: Outcome }) },
   /** IDX-623: Settings > Files IDX changed, newest first. */
   'otherFiles.list': { params: z.object({}), result: z.object({ entries: z.array(OtherFileChange) }) },
   /** IDX-623: puts back what was there before (only the one key IDX changed; the file is backed up again first). */

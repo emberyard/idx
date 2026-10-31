@@ -22,8 +22,10 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
+import type { LabsService } from './labs/labs-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
+import type { ProjectCardService } from './projects/project-cards-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -56,6 +58,10 @@ export interface HostServices {
   snooze?: SnoozeService | undefined;
   /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
   keepAwake?: KeepAwakeService | undefined;
+  /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
+  projectCards?: ProjectCardService | undefined;
+  /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
+  labs?: LabsService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -91,6 +97,12 @@ export function registerCoreHandlers(
   server.handle('safety.get', () => safety().get());
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
+  // IDX-708: Settings ▸ Labs. Without the service (old test wiring) the list is empty: every feature reads Off.
+  server.handle('labs.get', () => s.labs?.get() ?? { features: [] });
+  server.handle('labs.set', (p) => {
+    if (!s.labs?.row(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
+    return s.labs.set(p);
+  });
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   server.handle('snooze.list', () => snooze().list());
@@ -200,6 +212,8 @@ export function registerCoreHandlers(
   });
 
   server.handle('project.list', (p) => s.projects.list(p));
+  // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
+  server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {

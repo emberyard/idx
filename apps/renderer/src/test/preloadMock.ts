@@ -102,6 +102,7 @@ export function createPreloadMock(): IdxPreload {
       report: vi.fn(),
       onNotice: vi.fn(() => () => {}),
     },
+    rollback: { info: vi.fn(async () => ({ state: 'unavailable' as const, reason: 'dev' as const, message: 'A development build does not install releases.' })), install: vi.fn(async () => ({ ok: true as const })), openDmg: vi.fn(async () => ({ ok: true as const })), restoreAndQuit: vi.fn(async () => ({ ok: true as const })), onProgress: vi.fn(() => () => {}) },
     update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), skip: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
   };
 }

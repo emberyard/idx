@@ -15,7 +15,9 @@ import { Button, IconButton, toast } from '../ui';
  * question without an answer leaves the file alone, keeps it answerable in Settings, and asks again next time the app starts.
  */
 const C = QUIET_FILES.copy;
-const keyOf = (a: { projectId: string; cli: string }) => `${a.projectId}\u0000${a.cli}`;
+export const isImport = (a: { kind?: string | undefined }): boolean => a.kind === C.importKind;
+const keyOf = (a: { projectId: string; cli: string; kind?: string | undefined }) => `${a.projectId}\u0000${a.cli}\u0000${a.kind ?? 'trust'}`;
+const titleOf = (a: OtherFileAsk, cli: string): string => (isImport(a) ? C.importAskTitle : C.askTitle(cli));
 
 export const useOtherFileAsks = create<{
   asks: OtherFileAsk[];
@@ -46,7 +48,7 @@ function useAnswer() {
   const drop = useOtherFileAsks((s) => s.drop);
   return (ask: OtherFileAsk, choice: QuietFileChoice) => {
     drop(ask, false);
-    void client.call('otherFiles.decide', { projectId: ask.projectId, cli: ask.cli, choice }).then((r) => {
+    void client.call('otherFiles.decide', { projectId: ask.projectId, cli: ask.cli, choice, ...(isImport(ask) ? { kind: 'claude-md-import' as const } : {}) }).then((r) => {
       if (r.outcome === 'error') toast({ title: C.decideFailed, description: C.notChanged, tone: 'error' });
     }, (e: unknown) => toast({ title: C.decideFailed, description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
@@ -56,7 +58,7 @@ function useAnswer() {
 function AskDetail({ ask, cli, name }: { ask: OtherFileAsk; cli: string; name: string }) {
   return (
     <div data-other-file-detail className="flex min-w-0 flex-col gap-2">
-      <p className="text-muted-foreground">{C.askBody(cli, name)}</p>
+      <p className="text-muted-foreground">{isImport(ask) ? C.importBody(name) : C.askBody(cli, name)}</p>
       <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">{C.askFile}</span>
         <code className="break-all">{ask.file}</code>
@@ -69,7 +71,7 @@ function AskDetail({ ask, cli, name }: { ask: OtherFileAsk; cli: string; name: s
           {ask.after.map((l, i) => <div key={`a${i}`} className="text-success">+ {l}</div>)}
         </pre>
       </div>
-      <p className="text-muted-foreground">{C.askBackup}</p>
+      <p className="text-muted-foreground">{isImport(ask) ? `${C.importUndoNote} ` : ''}{C.askBackup}</p>
     </div>
   );
 }
@@ -78,8 +80,8 @@ function AskAnswers({ ask, answer }: { ask: OtherFileAsk; answer: (a: OtherFileA
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
       <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer(ask, 'never')}>{C.never}</Button>
-      <Button size="sm" variant="outline" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>
-      <Button size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{C.once}</Button>
+      {isImport(ask) ? null : <Button size="sm" variant="outline" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>}
+      <Button size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{isImport(ask) ? C.importAdd : C.once}</Button>
     </div>
   );
 }
@@ -108,7 +110,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
         className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
         <div className="flex min-w-0 items-center gap-2">
           <ShieldQuestion aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-          <h2 id={titleId} className="min-w-0 flex-1 text-sm font-medium">{C.askTitle(cli)}</h2>
+          <h2 id={titleId} className="min-w-0 flex-1 text-sm font-medium">{titleOf(ask, cli)}</h2>
           <IconButton size="xs" label={C.notNow} data-other-file-choice="later" onClick={() => drop(ask, true)}><X /></IconButton>
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -140,7 +142,7 @@ function OpenAsks() {
           const name = projects[a.projectId]?.name ?? a.projectId;
           return (
             <li key={keyOf(a)} data-other-file-pending={a.cli} className="flex flex-col gap-2 border-b border-border px-4 py-3 text-xs last:border-b-0">
-              <span className="text-sm">{C.trustMark(cli, name)}</span>
+              <span className="text-sm">{isImport(a) ? C.importMark(name) : C.trustMark(cli, name)}</span>
               <AskDetail ask={a} cli={cli} name={name} />
               <AskAnswers ask={a} answer={answer} />
             </li>
@@ -154,7 +156,7 @@ function OpenAsks() {
 const when = (at: number): string => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const labelOf = (e: OtherFileChange): string => {
   const cli = QUIET_FILES.cliName[e.cli];
-  return e.kind === 'old-backup' ? C.oldBackupLabel(cli) : C.trustMark(cli, e.projectName ?? '');
+  return e.kind === 'old-backup' ? C.oldBackupLabel(cli) : isImport(e) ? C.importMark(e.projectName ?? '') : C.trustMark(cli, e.projectName ?? '');
 };
 
 /** Settings > Files changed: every change the app made in another program's own file, newest first, each with Undo. */
@@ -181,7 +183,7 @@ export function FilesChanged() {
               <span className="text-sm">{labelOf(e)}</span>
               <code className="truncate text-xs text-muted-foreground" title={e.file}>{e.file}</code>
               <span className="text-xs text-muted-foreground">
-                {e.source === 'earlier' ? (e.kind === 'old-backup' ? C.oldBackup : C.earlier) : `${when(e.at)} · ${e.choice === 'always' ? C.always : C.once}`}
+                {e.source === 'earlier' ? (e.kind === 'old-backup' ? C.oldBackup : C.earlier) : `${when(e.at)} · ${isImport(e) ? C.importLine : e.choice === 'always' ? C.always : C.once}`}
               </span>
             </div>
             {e.undoneAt !== null

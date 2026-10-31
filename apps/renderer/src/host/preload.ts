@@ -9,7 +9,8 @@ import type {
   BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
-import type { RecoveryResult, RecoveryRun } from '@idx/desktop/bridge';
+import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
+export type { RollbackInfo, RollbackProgress, RollbackResult };
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
@@ -209,6 +210,14 @@ export interface IdxPreload {
     getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): () => void;
   };
+  /** ticket 708: Settings ▸ About ▸ Install previous version (main reads the feed and the data folder). */
+  rollback: {
+    info(): Promise<RollbackInfo>;
+    install(version: string): Promise<RollbackResult>;
+    openDmg(version: string): Promise<RollbackResult>;
+    restoreAndQuit(version: string): Promise<RollbackResult>;
+    onProgress(cb: (p: RollbackProgress) => void): () => void;
+  };
 }
 
 export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
@@ -366,6 +375,13 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       skip: () => b.update.skip(),
       getStatus: async () => updateFromBridge(await b.update.getStatus()),
       onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),
+    },
+    rollback: {
+      info: () => b.rollback.info(),
+      install: (v) => b.rollback.install(v),
+      openDmg: (v) => b.rollback.openDmg(v),
+      restoreAndQuit: (v) => b.rollback.restoreAndQuit(v),
+      onProgress: (cb) => b.rollback.onProgress(cb),
     },
   };
 }

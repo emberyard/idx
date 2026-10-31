@@ -102,7 +102,7 @@ describe('chat search index', () => {
     addMsg(db as Db, 'sub', 's1', 'assistant', text('zebra in a sub-agent'), 99, 'toolu_9');
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts')").all()).toEqual([{ name: 'chat_snoozes' }]);
     expect(migrate(db)).toBe(migrations.length);
-    expect(migrations.length).toBe(30);
+    expect(migrations.length).toBe(31); // IDX-706 adds v31
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts') ORDER BY name").all()).toEqual([{ name: 'chat_fts' }, { name: 'chat_snoozes' }]);
     const idx = new ChatSearchIndex(db as Db, { chunkRows: 7 });
     expect(idx.status()).toMatchObject({ enabled: true, state: 'building', indexed: 0 });
@@ -167,14 +167,14 @@ describe('migration order (v29 snooze, v30 search)', () => {
       expect(backup!.name).toContain('-v29');
       expect(existsSync(join(dir, 'backups', backup!.name))).toBe(true);
       const db = openDatabase(file);
-      expect(db.pragma('user_version', { simple: true })).toBe(30);
+      expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
       expect(db.prepare('SELECT session_id FROM chat_snoozes').all()).toEqual([{ session_id: 's' }]); // snooze's data untouched
       expect(db.prepare('SELECT enabled, backfilled FROM search_state').get()).toEqual({ enabled: 1, backfilled: 0 });
       db.close();
       expect(readdirSync(join(dir, 'backups')).filter((f) => f.endsWith('.db'))).toHaveLength(1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     const fresh = openDatabase(':memory:');
-    expect(fresh.pragma('user_version', { simple: true })).toBe(30);
+    expect(fresh.pragma('user_version', { simple: true })).toBe(migrations.length);
     const names = (fresh.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts', 'chat_fts_map', 'search_state')").all() as Array<{ name: string }>).map((r) => r.name).sort();
     expect(names).toEqual(['chat_fts', 'chat_fts_map', 'chat_snoozes', 'search_state']);
     fresh.close();

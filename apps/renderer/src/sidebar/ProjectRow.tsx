@@ -28,6 +28,7 @@ import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
+import { hoverText, useProjectCard } from '../projects/cards';
 
 /**
  * ticket 382 the project line (level 2 of the sidebar: section > project > chat), the same in This project and Other projects: the
@@ -80,6 +81,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id) : []), [expanded, sessions, pending, project.id]);
+  const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
@@ -128,7 +130,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
           </button>
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
-            title={`${projectLabel(project)}: click to open, drag to reorder`}
+            title={[`${projectLabel(project)}: click to open, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n')}
             {...pressToDrag}
             onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, project.id); preload().drag.start(project.id); }}
             onDrag={(e) => dragSlop.note(e)}

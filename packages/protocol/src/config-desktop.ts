@@ -174,7 +174,7 @@ export const PNG_SIGNATURE_HEX = '89504e470d0a1a0a';
 export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
 
 // APP_ICON and DEV_ELECTRON_APP live in config.ts (scripts run by plain Node import them); re-exported here.
-export { APP_ICON, DEV_ELECTRON_APP, UPDATE_NOTES_URL } from './config.js';
+export { APP_ICON, DEV_ELECTRON_APP, UPDATE_NOTES_URL, ROLLBACK } from './config.js';
 
 /**
  * IDX-41: Info.plist strings macOS shows the user. Electron's defaults ("This app needs access to the camera",
