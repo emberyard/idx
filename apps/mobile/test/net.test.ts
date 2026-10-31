@@ -28,6 +28,9 @@ describe('pairing from the app', () => {
       globalThis.fetch = jest.fn(async () => ({ status, json: async () => ({ error }) }) as Response) as typeof fetch;
       expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error });
     }
+    // A Mac on an IDX from before the native app refuses the request itself (403 {error:'failed'}): not a wrong code.
+    globalThis.fetch = jest.fn(async () => ({ status: 403, json: async () => ({ error: 'failed' }) }) as Response) as typeof fetch;
+    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'outdated' });
     globalThis.fetch = jest.fn(async () => { throw new Error('offline'); }) as typeof fetch;
     expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'failed' });
   });

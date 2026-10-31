@@ -52,7 +52,9 @@ export function pairTargetFromTyped(address: string, rawCode: string): PairTarge
 
 export const socketUrlOf = (origin: string): string => `${origin.replace(/^http/, 'ws')}/ws`;
 
-export type PairError = 'wrong' | 'expired' | 'limited' | 'full' | 'failed';
+/** `outdated`: the Mac refused the request itself (403 `failed`): an IDX from before the native app checks a browser Origin first. */
+export type PairError = 'wrong' | 'expired' | 'limited' | 'full' | 'failed' | 'outdated';
+const HOST_ERRORS = new Set<string>(['wrong', 'expired', 'limited', 'full']);
 
 /** The pairing reply, by status and body (the same statuses the web pairing page reads). */
 export function pairOutcome(status: number, body: unknown): { ok: true; token: string; deviceId: string } | { ok: false; error: PairError } {
@@ -61,6 +63,10 @@ export function pairOutcome(status: number, body: unknown): { ok: true; token: s
     const b = body as { token?: unknown; deviceId?: unknown };
     if (typeof b.token === 'string' && /^[0-9a-f]{64}$/.test(b.token) && typeof b.deviceId === 'string') return { ok: true, token: b.token, deviceId: b.deviceId };
   }
+  // The Mac's own reason wins: a 403 is a wrong code only when the Mac says so.
+  const said = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
+  if (typeof said === 'string' && HOST_ERRORS.has(said)) return { ok: false, error: said as PairError };
+  if (status === H.forbidden && said === 'failed') return { ok: false, error: 'outdated' };
   const error: PairError = status === H.tooMany ? 'limited' : status === H.gone ? 'expired' : status === H.conflict ? 'full' : status === H.forbidden ? 'wrong' : 'failed';
   return { ok: false, error };
 }

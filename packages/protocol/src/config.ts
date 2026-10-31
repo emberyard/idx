@@ -783,6 +783,8 @@ export const PHONE_REMOTE = {
       badAddress: 'Type the address shown on your Mac, starting with https:// (or http:// on home Wi-Fi).',
       pair: 'Pair',
       pairing: 'Pairing…',
+      /** A Mac whose IDX predates the native app refuses its pairing request outright. */
+      pairOutdated: 'Couldn\'t pair. Update IDX on your Mac, then try again.',
       keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
       cancel: 'Cancel',
       inbox: 'Inbox',
@@ -935,7 +937,10 @@ export const PHONE_REMOTE = {
     pairTitle: 'Pair a phone',
     pairButton: 'Show pairing code',
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
-    pairScan: 'Scan with the iPhone camera, or open the address and type the code. Then use Share > Add to Home Screen.',
+    pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
+    /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
+    pairViaTailscale: 'Show QR code (Tailscale)',
+    pairViaLan: 'Show QR code (home Wi-Fi)',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
     logFromPhone: 'from phone',

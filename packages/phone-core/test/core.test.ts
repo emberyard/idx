@@ -38,6 +38,12 @@ describe('pairing codes from the QR', () => {
     expect(pairOutcome(410, {})).toEqual({ ok: false, error: 'expired' });
     expect(pairOutcome(429, {})).toEqual({ ok: false, error: 'limited' });
     expect(pairOutcome(409, {})).toEqual({ ok: false, error: 'full' });
+    // The Mac's own reason wins over the status (IDX-674 device finding: a v0.1.57 Mac answers 403 {error:'failed'} to the app).
+    expect(pairOutcome(403, { error: 'failed' })).toEqual({ ok: false, error: 'outdated' });
+    expect(pairOutcome(403, { error: 'wrong' })).toEqual({ ok: false, error: 'wrong' });
+    expect(pairOutcome(429, { error: 'limited' })).toEqual({ ok: false, error: 'limited' });
+    expect(pairOutcome(500, { error: 'expired' })).toEqual({ ok: false, error: 'expired' });
+    expect(pairOutcome(403, { error: 'nonsense' })).toEqual({ ok: false, error: 'wrong' });
   });
 });
 

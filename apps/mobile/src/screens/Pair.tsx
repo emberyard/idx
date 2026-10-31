@@ -11,7 +11,7 @@ import { Bar, Btn, Screen, s } from '../ui';
 
 const N = PHONE_REMOTE.native.copy;
 const P = PHONE_REMOTE.pairPage;
-const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed };
+const ERRORS: Record<PairError, string> = { wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: N.pairOutdated };
 
 /** Pairing: scan the QR from Settings ▸ Phone on the Mac (or type the address and code). The token goes to the Keychain. */
 export function PairScreen() {
