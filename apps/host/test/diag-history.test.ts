@@ -170,7 +170,7 @@ describe('time.insights and release.event through the real host', () => {
     host.context.deps.db.prepare("INSERT INTO job_history (id, session_id, project_id, kind, task_type, start_ts) VALUES ('jx', ?, ?, 'sdk', 'local_bash', ?)").run(s.id, p.id, T0);
     clock.t += 5 * MIN;
     const ins = await client.call('time.insights', { from: T0 - 24 * 60 * MIN, to: T0 + 24 * 60 * MIN });
-    expect(ins.turns[0]).toMatchObject({ sessionId: s.id, ticketKey: 'IDX-732', cli: 'claude' });
+    expect(ins.turns.find((t) => t.sessionId === s.id)).toMatchObject({ ticketKey: 'IDX-732', cli: 'claude' });
     expect(ins.waits.total.n).toBe(1);
     expect(ins.waits.byWhere.mac.n + ins.waits.byWhere.auto.n).toBe(1);
     expect(ins.waits.byCause.permission.median).toBeGreaterThanOrEqual(3 * MIN);

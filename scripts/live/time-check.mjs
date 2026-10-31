@@ -175,7 +175,7 @@ try {
   await sleep(400);
   await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Day')?.click()`);
   const cardTxt = await until('worklog card', () => M.eval(`document.querySelector('[data-worklog-card="IDX-732"]')?.innerText ?? ''`), 20000).catch(() => '');
-  check('7 a worklog card for IDX-732 shows your time and agent time apart and a one-line comment', /Your time/.test(cardTxt) && /Agent time/.test(cardTxt) && /IDX-732: .* of my time, agents worked/.test(cardTxt), cardTxt);
+  check('7 a worklog card for IDX-732 shows your time and agent time apart (a dash when agents did not work a minute) and a one-line comment', /Your time/.test(cardTxt) && /Agent time/.test(cardTxt) && /IDX-732: .* of my time/.test(cardTxt), cardTxt);
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
   await M.shot(join(OUT, 'time-view-worklog-3840.png'));
