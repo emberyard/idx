@@ -43,11 +43,50 @@ export const PHONE_COMPAT = {
     { id: 'results.v1', since: '0.1.58', methods: ['session.result', 'session.results', 'session.diff'] },
     { id: 'pair.native', since: '0.1.58', methods: [] },
     { id: 'hello.v1', since: '0.1.60', methods: ['host.hello'] },
+    // Usage, Labs and the Projects/Search screens arrived after 0.1.59. An older Mac must not be called; the phone answers NotSupported.
+    { id: 'phone.screens', since: '0.1.60', methods: ['account.usage', 'account.models', 'phone.usage', 'labs.get', 'project.cards', 'session.search', 'search.status'] },
   ],
-  /** Words (the update screens that use them are IDX-746 PR 2). */
+  /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
+  testflightUrl: 'itms-beta://',
+  /**
+   * Words (plan §4, exact copy). Phone screens: `macPairing` (the probe or the pair POST says the Mac is too old), `macOld` (connected, the
+   * Mac's protocol is below the app's), `appOld` (the app is below the Mac's minimum, or the Mac is past the app's protocol). Mac rows:
+   * Settings ▸ Phone, per phone. "Use in Safari" opens the Mac's own web phone app, which always matches the Mac.
+   */
   copy: {
     needsFeature: (since: string): string => `Needs IDX ${since} on your Mac.`,
     notSupported: (feature: string, since: string): string => `Your Mac does not have ${feature} yet. It needs IDX ${since}.`,
+    tryAgain: 'Try again',
+    useInSafari: 'Use in Safari',
+    openTestFlight: 'Open TestFlight',
+    macPairing: {
+      title: 'Update IDX on your Mac',
+      body: (min: string): string => `This app needs IDX ${min} or later on your Mac. Your Mac has an older IDX. On the Mac, choose IDX ▸ Check for Updates, then scan the code again.`,
+    },
+    macOld: {
+      title: 'Your Mac needs an update',
+      body: (hostVersion: string | null): string => `IDX ${hostVersion ?? 'on your Mac'}${hostVersion ? ' on your Mac' : ''} is too old for this app. Update IDX on the Mac. Your chats are safe.`,
+    },
+    appOld: {
+      title: 'Update this app',
+      body: (hostVersion: string | null): string => `Your Mac runs ${hostVersion ? `IDX ${hostVersion}` : 'a newer IDX'}, which needs a newer IDX Remote. Update it in TestFlight.`,
+    },
+    /** Settings ▸ Macs on the phone. */
+    macLine: (hostVersion: string, protocol: number, upToDate: boolean): string => `Mac IDX ${hostVersion} · protocol ${protocol} · ${upToDate ? 'up to date' : 'update available'}`,
+    checkAgain: 'Check again',
+    /** Mac Settings ▸ Phone, one notice per phone. */
+    phoneOld: {
+      title: 'iPhone needs an update',
+      body: (appVersion: string): string => `This phone's app (${appVersion}) is older than this Mac supports. Some actions are hidden on it. Update IDX Remote in TestFlight.`,
+    },
+    macBehind: {
+      title: 'Update IDX on this Mac',
+      body: 'This phone expects a newer IDX. Some of its screens are hidden until you update.',
+    },
+    pairingTooOld: {
+      title: 'Phone app too old',
+      body: 'The phone tried to pair with an old app. Update IDX Remote in TestFlight, then scan again.',
+    },
   },
 } as const;
 
@@ -93,6 +132,14 @@ export interface Deprecation { name: string; removeAfter: string; note: string }
  */
 export const DEPRECATIONS: readonly Deprecation[] = [];
 
+/**
+ * Output unions a later release widened on purpose. An older phone skips that one value (lenient decode); a removal of an
+ * older value is still a failure. Each `key` is a `CompatProblem.key`.
+ */
+export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = [
+  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps session event. An older phone skips that one event.' },
+];
+
 /** IDX-746 P2: the recorded-snapshot contract (plan §6): how many past releases are replayed, where the files live, how big a sample run is. */
 export const COMPAT_CONTRACT = {
   /** How many past releases each side keeps working with ("the previous 10 releases of the other side"). */
@@ -112,3 +159,16 @@ export const COMPAT_CONTRACT = {
     fix: 'Add the new name and keep the old one (list it in DEPRECATIONS with removeAfter), make new fields optional, or run `node scripts/compat/snapshot.mjs --record <version>` after a release. See docs/DEVELOPING.md "Phone and Mac compatibility".',
   },
 } as const;
+
+/** What the Mac's Settings ▸ Phone says about one phone, from the version and protocol it last reported (`null` = it never told us: no notice). */
+export type PhoneAppStatus = 'ok' | 'phone-old' | 'mac-old';
+export function phoneAppStatus(app: { appVersion?: string | undefined; protocol?: ProtocolRange | undefined } | null | undefined): PhoneAppStatus {
+  if (!app) return 'ok';
+  const { appVersion, protocol } = app;
+  if (protocol && !protocolsCompatible(PHONE_COMPAT.protocol, protocol)) return protocol.current < PHONE_COMPAT.protocol.min ? 'phone-old' : 'mac-old';
+  if (PHONE_COMPAT.phoneMin && isVersionString(appVersion) && compareVersions(appVersion, PHONE_COMPAT.phoneMin) < 0) return 'phone-old';
+  return 'ok';
+}
+
+/** The first Mac release that has a feature (`undefined` for an unknown id). */
+export const featureSince = (id: PhoneFeatureId): string => PHONE_COMPAT.features.find((f) => f.id === id)!.since;

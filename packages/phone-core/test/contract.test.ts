@@ -228,4 +228,10 @@ describe('IDX-746 P2 the contract tests can fail', () => {
  * them. Each row names the phone release, the method or `event:<name>`, and why; the list is closed: a new row needs a reason, and
  * the phone fix is "update the app", never "do not add enum values".
  */
-const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: string }> = [];
+const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: string }> = [
+  '0.1.51', '0.1.52', '0.1.53', '0.1.54', '0.1.55', '0.1.56', '0.1.57', '0.1.58', '0.1.59',
+].map((phone) => ({
+  phone,
+  where: 'event:session.event',
+  why: 'Next-step chips send a next_steps session event. A phone from this release skips that one event; the rest of the chat still decodes.',
+}));

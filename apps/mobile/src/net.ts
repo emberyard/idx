@@ -4,6 +4,9 @@ import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import type { PairedHost } from './hosts';
+import { firstPending, swipeApprovable } from '@idx/phone-core';
+import type { SessionSearchHit } from '@idx/protocol/schemas';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setChat, setHome, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
@@ -72,11 +75,81 @@ export async function loadHome(c: Connection): Promise<void> {
     // An older Mac does not know snoozes: none.
     snoozes: snoozes.status === 'fulfilled' ? snoozes.value : [],
   });
+  // ticket 746 P6: which Labs switches are on (a Mac without this read-only call, or a failure, reads every switch Off).
+  const labs = await c.call('labs.get', {}).then((l) => (l ? l.features.map((f) => ({ id: f.id, state: f.state, projects: f.projects })) : null), () => null);
+  useApp.setState({ labs });
+  void loadUsage(c);
+  await loadSafety(c);
+}
+
+/** The Mac's trust and Bypass facts (read-only); a failure keeps the careful values already held. */
+export async function loadSafety(c: Connection): Promise<void> {
   const s = await c.call('safety.get', {}).catch(() => null);
   if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
+}
+
+/** IDX-747 P6: asks the Mac for the Usage glance. An older Mac refuses the method: that reads as "no usage screen", never an error. */
+export async function loadUsage(c: Connection): Promise<void> {
+  const usage = await c.call('phone.usage', {}).catch(() => null);
+  useApp.setState({ usage });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {
   const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
   setChat(id, messages, pendingPermissions);
+}
+
+/** IDX-746: is the v2 shell on? One read-only call; an older Mac (refuses `labs.get`), an unknown switch or any failure reads Off, so the old Inbox stays. */
+export async function loadLabs(c: Connection): Promise<void> {
+  const snap = await c.call('labs.get', {}).catch(() => null);
+  const row = snap?.features.find((f) => f.id === PHONE_V2.labId);
+  useApp.setState({ v2: !!row && row.state !== 'off' });
+}
+
+/** The oldest waiting request of each given chat (for the risk chip). A chat that fails to answer is left without one ("Checking…"). */
+export async function loadWaiting(c: Connection, ids: readonly string[]): Promise<void> {
+  const got = await Promise.all(ids.map(async (id) => {
+    const r = await c.call('session.messages', { id, limit: 1 }).catch(() => null);
+    return [id, r ? firstPending(r.pendingPermissions) : undefined] as const;
+  }));
+  useApp.setState((s) => {
+    const waiting = { ...s.waiting };
+    for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
+    for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
+    return { waiting };
+  });
+}
+
+/**
+ * Swipe (or tap) Allow on an Inbox row. The request is read again first, and only a plain low or medium risk request that the Mac
+ * did not hold is answered; anything else (changed meanwhile, high risk, a question) is left for the chat. Returns whether it was allowed.
+ */
+export async function allowFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+  const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
+  const p = r ? firstPending(r.pendingPermissions) : undefined;
+  if (!p || !swipeApprovable(p)) return false;
+  try {
+    await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'allow' });
+    useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The Mac's cards for the projects (branch, unsaved counts). A Mac without `project.cards`, or a failure, leaves what is held. */
+export async function loadCards(c: Connection): Promise<void> {
+  const r = await c.call('project.cards', {}).catch(() => null);
+  if (r) useApp.setState({ cards: Object.fromEntries(r.cards.map((x) => [x.projectId, x])) });
+}
+
+export type MessageSearch = { ok: true; hits: SessionSearchHit[]; index: 'ready' | 'building' | 'off' } | { ok: false };
+
+/** Message-text search on the Mac (its FTS index). Also reads the index state so the screen can say when results may be missing. */
+export async function searchMessages(c: Connection, query: string): Promise<MessageSearch> {
+  const [hits, st] = await Promise.all([
+    c.call('session.search', { query, limit: PHONE_V2.search.hitLimit }).catch(() => null),
+    c.call('search.status', {}).catch(() => null),
+  ]);
+  return hits ? { ok: true, hits, index: st?.state ?? 'ready' } : { ok: false };
 }

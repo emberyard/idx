@@ -61,6 +61,11 @@ jobs:
       - name: README version matches package.json
         run: node scripts/check-readme-version.mjs
 
+      # IDX-517: shipped source carries nothing personal (names, personal domains, absolute /Users paths, e-mail addresses).
+      # A legitimate publisher identity goes in scripts/personal-strings.allow.json with a reason.
+      - name: No personal strings in shipped source
+        run: node scripts/check-personal-strings.mjs
+
       # IDX-733: Install previous version needs every released version's data format. A bump PR whose table lacks the previous
       # release (or names the wrong schema) fails here. Reads each v* tag's migrations, so fetch the tags (one commit each).
       - name: Rollback schema table covers every release

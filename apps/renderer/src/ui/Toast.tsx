@@ -1,4 +1,5 @@
 import { useOverlayStore } from './overlay';
+import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
@@ -42,13 +43,13 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     const same = rest.filter((i) => (i.placement ?? 'top') === place);
     let items = [...rest, { ...t, id }];
     // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
-    for (let n = same.length + 1 - RENDERER.toastMax; n > 0; n--) {
+    for (let n = same.length + 1 - tuned('toastMax'); n > 0; n--) {
       const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
       const victim = mine.find((i) => !i.action && !i.secondaryAction) ?? mine[0];
       if (victim) items = items.filter((i) => i.id !== victim.id);
     }
     set({ items });
-    window.setTimeout(() => { if (held.has(id)) expired.add(id); else get().dismiss(id); }, t.durationMs ?? (t.tone === 'error' ? RENDERER.toastErrorMs : RENDERER.toastDurationMs));
+    window.setTimeout(() => { if (held.has(id)) expired.add(id); else get().dismiss(id); }, t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs')));
     return id;
   },
   dismiss(id) {

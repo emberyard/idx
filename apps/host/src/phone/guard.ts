@@ -102,10 +102,23 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
+    case 'account.models': {
+      // IDX-746 P7: the New chat sheet lists models only of an account a phone may start a chat with (same rule as session.create).
+      if (ctx.account) {
+        const acct = ctx.account(typeof p.id === 'string' ? p.id : undefined);
+        if (!acct || !KINDS.has(acct.provider) || String(acct.kind ?? '').startsWith('antigravity') || acct.metered) return refuse(GUARD_COPY.account);
+      }
+      return { ok: true, params: { id: p.id } };
+    }
     case 'project.create': {
       const allowed = await ctx.folders();
       if (typeof p.path !== 'string' || !allowed.includes(p.path)) return refuse(GUARD_COPY.folder);
       return { ok: true, params: p };
+    }
+    // IDX-746 P5: cards are read from the Mac's cache; a phone cannot make the Mac re-read every folder (`refresh`).
+    case 'project.cards': {
+      const { refresh: _no, ...rest } = p;
+      return { ok: true, params: rest };
     }
     case 'project.createSandbox':
       return { ok: true, params: { ...(typeof p.name === 'string' ? { name: p.name } : {}), asProject: true, gitInit: true } };

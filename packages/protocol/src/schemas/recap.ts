@@ -67,6 +67,18 @@ export type MergedChat = z.infer<typeof MergedChat>;
  * IDX-674 P0: a chat's latest finished answer as the phone shows it: a spoken-length summary of the reply (rules only, see
  * `spoken.ts`), the files its turn changed, and the turn summary message whose `session.diff` holds the changes. Read from stored rows.
  */
+const DETAIL_ITEM = z.string().min(1).max(PHONE_REMOTE.results.detail.itemChars + 1);
+const DETAIL_LIST = z.array(DETAIL_ITEM).max(PHONE_REMOTE.results.detail.maxItems);
+export const ChatResultDetail = z.object({
+  happened: DETAIL_LIST,
+  why: DETAIL_LIST,
+  notDone: DETAIL_LIST,
+  question: DETAIL_ITEM.nullable(),
+  checks: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().min(1).max(40), ok: z.boolean() }).strict()).max(PHONE_REMOTE.results.detail.checks.length),
+}).strict();
+export type ChatResultDetail = z.infer<typeof ChatResultDetail>;
+export const ChatResultParams = z.object({ id: Id, detail: z.boolean().optional() });
+export type ChatResultParams = z.infer<typeof ChatResultParams>;
 export const ChatResult = z.object({
   sessionId: Id,
   projectId: ProjectId,
@@ -89,6 +101,12 @@ export const ChatResult = z.object({
   }).strict(),
   workedMs: z.number().int().nonnegative().nullable(),
   steps: z.number().int().nonnegative().nullable(),
+  /**
+   * IDX-746 P7, additive: only when the caller asks (`session.result` with `detail: true`), so an older phone, which never asks, never
+   * sees a field its strict schema does not know. The reply's own sentences sorted into what happened / why / what was not done, the
+   * checks the turn ran (last run of each kind) and the question the reply ended on.
+   */
+  detail: ChatResultDetail.optional(),
 }).strict();
 export type ChatResult = z.infer<typeof ChatResult>;
 export const ChatResultsParams = z.object({

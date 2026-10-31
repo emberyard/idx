@@ -1,3 +1,4 @@
+import { showHealthNotice } from '../obs/healthNotice';
 import { startAccountMetaFeed } from '../accounts/meta';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
@@ -15,7 +16,7 @@ import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { noteSignals } from './liveSignal';
-import { adoptFromMain } from './adoptEcho';
+import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
@@ -236,6 +237,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
+    // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
+    client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
       if (project.archived && !get().projects[project.id]?.archived && closesOnArchive(get(), project.id)) {
@@ -262,6 +265,10 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     })),
     client.on('window.changed', ({ window }) => {
       if (window.kind !== 'view') set((s) => ({ openByWindow: { ...s.openByWindow, [window.id]: [...window.projectIds] } }));
+      // ticket 576: this window's own strip is also pushed by main with a sequence number. Drop only an echo whose
+      // seq/rev is older than a change already sent (the project just left). An unnumbered record is a real move (ticket 86).
+      const self = window.id === get().windowId && window.kind !== 'view' && get().windowKind !== 'view';
+      if (self && !shouldAdoptWindowEcho(window)) return;
       adoptFromMain(() => set(applyWindowChanged(get(), window)));
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
     }),

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { create } from 'zustand';
 import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
 import { preload, type PermissionState } from '../host/preload';
@@ -125,24 +126,40 @@ export function PermissionsCenter() {
 export function AutomationGuardRow() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
-  // ticket 434: the box shows what was just chosen, not what the last fetch said. It used to refetch after every save and be disabled while the
-  // fetch ran, so a second click in that window was dropped (or toggled a stale value) and the setting stayed on.
+  // ticket 434: the box shows what was just chosen. The click does not bubble to the label (that second activation
+  // toggled the box again and both events reported "on", so the off save never stuck). Saves run in order: a slow
+  // "on" cannot be written after "off".
   const [chosen, setChosen] = useState<boolean | null>(null);
   const on = chosen ?? settings.data?.agentsControlMacApps ?? false;
+  const chain = useRef(Promise.resolve());
+  const desired = useRef<boolean | null>(null);
   const G = PERMISSIONS.automationGuard;
+  const save = (next: boolean): void => {
+    desired.current = next;
+    setChosen(next);
+    chain.current = chain.current.then(async () => {
+      while (desired.current !== null) {
+        const value = desired.current;
+        desired.current = null;
+        try {
+          await client.call('settings.set', { agentsControlMacApps: value });
+        } catch (err: unknown) {
+          if (desired.current === null) {
+            setChosen(null);
+            settings.retry();
+            toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
+          }
+          return;
+        }
+      }
+    });
+  };
   return (
     <div className="rounded-xl border border-border bg-card" data-automation-guard>
       <Row label={G.label} description={G.help}>
         <Switch aria-label={G.label} checked={on} disabled={settings.data === null}
-          onChange={(e) => {
-            const next = e.target.checked;
-            setChosen(next);
-            void client.call('settings.set', { agentsControlMacApps: next }).catch((err: unknown) => {
-              setChosen(null);
-              settings.retry();
-              toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
-            });
-          }} />
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => save(e.target.checked)} />
       </Row>
     </div>
   );
@@ -200,6 +217,7 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
 /** First run: one calm screen offering the walk. Skipping, finishing or stopping is remembered; it never returns unless asked. */
 export function PermissionsIntro() {
   const seen = usePrefs((p) => p.permissionsIntroSeen);
+  const firstRun = useFirstRunPending();
   const loaded = usePermissions((s) => s.loaded);
   const states = usePermissions((s) => s.states);
   const steps = useMemo(() => setupSteps(states), [states]);
@@ -207,7 +225,7 @@ export function PermissionsIntro() {
   const skip = useRef<HTMLButtonElement>(null);
   const S = PERMISSIONS.setup;
   const hasMac = useMemo(() => steps.length > 0, [steps]);
-  if (seen || !loaded || (!hasMac && !walking)) return null;
+  if (seen || firstRun || !loaded || (!hasMac && !walking)) return null;
   if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>

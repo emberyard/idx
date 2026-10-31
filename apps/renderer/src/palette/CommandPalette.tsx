@@ -10,9 +10,12 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER } from '#config';
-import { isSimpler } from '../store/labs';
-import { usePrefs } from '../theme/prefs';
+import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
+import { isSimpler, labs } from '../store/labs';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { openCompare } from '../compare/CompareDialog';
+import { openLessons } from '../lessons/lessonsUi';
+import { usePrefs, tuned } from '../theme/prefs';
 import { backToOldLayout, wayBackOpen } from '../store/simpler';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
@@ -33,6 +36,7 @@ import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu'
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
+import { refreshFrecency, useFrecencyScores } from '../store/frecency';
 import { type PaletteItem, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
 import { distinctChatLabel } from '../store/chatTitles';
@@ -80,6 +84,9 @@ export function CommandPalette() {
   }, [client0, open]);
   const archiveCount = archive?.entries.length ?? 0;
 
+  // ticket 539: Labs ▸ Frecency. Null while Off: the rows carry no score and rank exactly as before.
+  const fre = useFrecencyScores();
+  useEffect(() => { if (open) void refreshFrecency(); }, [open]);
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
     // D1: quick chats have no strip tab; ⌘K labels them "Quick chat" and opening one selects its newest session.
@@ -97,7 +104,7 @@ export function CommandPalette() {
     const projectItems = shownProjects.map((p): PaletteItem => ({
       id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
       hint: isQuickChat(p) ? SANDBOX_CHAT_HINT : isSandbox(p) ? SANDBOX_PROJECT_HINT : (nameCount.get(projectLabel(p)) ?? 0) > 1 ? shortPath(p.path) : '',
-      match: p.path, recency: p.lastOpenedAt,
+      match: p.path, recency: p.lastOpenedAt, ...(fre ? { frecency: fre.project[p.id] ?? 0 } : {}),
       running: ['needs_you', 'working'].includes(isProjectBusy(st, p.id) ?? ''),
       run: () => void actions.openChat(p.id),
       runNewWindow: () => void actions.openProjectWindow(p.id),
@@ -107,7 +114,7 @@ export function CommandPalette() {
     // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
     const secondary = distinctChatLabel(listed);
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt, sessionId: x.id,
+      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt, sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
       hint: [placeOf(projects[x.projectId]), secondary.get(x.id) ?? (x.preview && x.preview !== sessionLabel(x) ? x.preview : '')].filter(Boolean).join(' · '),
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
@@ -169,6 +176,8 @@ export function CommandPalette() {
       // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
       // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.
       ...(active ? projectPaletteRows(active, actions, placeTargets(st, active.id)).map((e) => cmd(`project.${e.id}`, e.label, e.onSelect, e.keys)) : []),
+      // ticket 597: Try it N ways (Labs switch, ships Off): only with a project in front and the switch allowing it for that project.
+      ...(active && labs.allows(TRY_N_WAYS.labId, { projectId: active.id }) ? [cmd('try-n-ways', TRY_N_WAYS.copy.action, () => openCompare(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
       cmd('show-archived', archiveCount > 0 ? GLOSSARY.archiveCount(archiveCount) : GLOSSARY.archive, () => actions.openArchive()),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
@@ -202,8 +211,12 @@ export function CommandPalette() {
       ...chatItems,
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
+      ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      // ticket 747: the Usage page (Labs `usage.page`).
+      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openSettings('usage'))] : []),
       // ticket 737: the one-click way back to the old layout, while it is offered (SIMPLER.wayBackDays).
       ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
@@ -245,7 +258,7 @@ export function CommandPalette() {
     }
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
   const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
@@ -327,7 +340,7 @@ export function CommandPalette() {
     ? items.filter((i) => i.group === 'Chats' && labelsMatch(sessions[i.id.slice('session:'.length)]?.labels, lf))
     : [...items, ...terminalItems, ...archivedItems]), [items, terminalItems, archivedItems, labelFiltering, lf, sessions]);
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
-  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
+  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
   const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 

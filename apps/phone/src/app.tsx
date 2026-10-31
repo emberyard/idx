@@ -10,6 +10,9 @@ import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
 import { NewProject } from './screens/NewProject';
+import { SettingsScreen } from './screens/Settings';
+import { UsageScreen } from './screens/Usage';
+import { applyTheme, loadV2, useV2 } from './v2';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -25,14 +28,18 @@ export type Route =
   | { name: 'changes'; id: string; summaryId: string }
   | { name: 'new-chat'; projectId: string }
   | { name: 'new-project' }
-  | { name: 'alerts' };
+  | { name: 'alerts' }
+  | { name: 'usage' }
+  | { name: 'settings' };
 
 export function parseRoute(hash: string): Route {
   const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
   if (a === 'c' && b && c === 'changes' && d) return { name: 'changes', id: decodeURIComponent(b), summaryId: decodeURIComponent(d) };
   if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
   if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
-  if (a === 'new-chat' && b) return { name: 'new-chat', projectId: decodeURIComponent(b) };
+  if (a === 'new-chat') return { name: 'new-chat', projectId: b ? decodeURIComponent(b) : '' };
+  if (a === 'usage') return { name: 'usage' };
+  if (a === 'settings') return { name: 'settings' };
   if (a === 'new-project') return { name: 'new-project' };
   if (a === 'alerts') return { name: 'alerts' };
   return { name: 'home' };
@@ -43,7 +50,9 @@ export function hrefOf(r: Route): string {
     case 'project': return `#/p/${encodeURIComponent(r.id)}`;
     case 'chat': return `#/c/${encodeURIComponent(r.id)}`;
     case 'changes': return `#/c/${encodeURIComponent(r.id)}/changes/${encodeURIComponent(r.summaryId)}`;
-    case 'new-chat': return `#/new-chat/${encodeURIComponent(r.projectId)}`;
+    case 'new-chat': return r.projectId ? `#/new-chat/${encodeURIComponent(r.projectId)}` : '#/new-chat';
+    case 'usage': return '#/usage';
+    case 'settings': return '#/settings';
     case 'new-project': return '#/new-project';
     case 'alerts': return '#/alerts';
     default: return '#/';
@@ -70,7 +79,7 @@ export async function loadHome(conn: Connection): Promise<void> {
   ]);
   setHome({ projects, sessions, attention, profiles });
   usePhone.setState({ snoozes });
-  await Promise.all([loadSafety(conn), loadCatchUp(conn)]);
+  await Promise.all([loadSafety(conn), loadCatchUp(conn), loadV2(conn).catch(() => undefined)]);
 }
 
 /** IDX-674 P0: what finished while you were away (since the list was last cleared here). An older Mac without results shows none. */
@@ -87,8 +96,8 @@ export async function loadCatchUp(conn: Connection): Promise<void> {
 }
 
 /** IDX-674 P0: one chat's latest finished answer (the result card). */
-export async function loadResult(conn: Connection, id: string): Promise<void> {
-  const r = await conn.call('session.result', { id }).catch(() => null);
+export async function loadResult(conn: Connection, id: string, detail = false): Promise<void> {
+  const r = await conn.call('session.result', detail ? { id, detail: true } : { id }).catch(() => null);
   usePhone.setState((s) => ({ results: { ...s.results, [id]: r && typeof r === 'object' && 'files' in r ? r : null } }));
 }
 
@@ -153,6 +162,10 @@ export function App({ conn }: { conn: Connection }) {
   const badge = usePhone((s) => badgeCount(s));
   useEffect(() => { setBadge(badge); }, [badge]);
 
+  // IDX-746 P7: the saved appearance applies at once; the new screens exist only while Labs ▸ Phone: new screens is On.
+  const v2On = useV2((s) => s.on);
+  useEffect(() => { applyTheme(useV2.getState().theme); }, []);
+
   return (
     <ConnContext.Provider value={conn}>
       <Banner />
@@ -162,7 +175,9 @@ export function App({ conn }: { conn: Connection }) {
           : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
             : route.name === 'new-project' ? <NewProject />
               : route.name === 'alerts' ? <AlertsScreen />
-              : <Home />}
+                : route.name === 'usage' && v2On ? <UsageScreen />
+                  : route.name === 'settings' && v2On ? <SettingsScreen />
+                    : <Home />}
     </ConnContext.Provider>
   );
 }

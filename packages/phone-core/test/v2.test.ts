@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import type { Attention, Permission, Session } from '@idx/protocol/schemas';
+import { activityOf, firstPending, inboxV2Of, riskKind, swipeApprovable } from '../src/index.ts';
+
+const session = (id: string, over: Partial<Session> = {}): Session =>
+  ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, ...over } as unknown as Session);
+const attn = (sessionId: string, kind: Attention['kind'], since: number): Attention => ({ sessionId, projectId: 'p', kind, since } as unknown as Attention);
+const perm = (over: Partial<Permission> = {}): Permission => ({ id: 'q', sessionId: 's', tool: 'Bash', input: {}, ts: 1, ...over } as Permission);
+
+describe('risk and swipe approval', () => {
+  it('maps the Mac verdict to low / medium / high', () => {
+    expect(riskKind(perm({ risk: { level: 'safe', reason: '' } }))).toBe('low');
+    expect(riskKind(perm({ risk: { level: 'caution', reason: '' } }))).toBe('medium');
+    expect(riskKind(perm({ risk: { level: 'serious', reason: '' } }))).toBe('high');
+    expect(riskKind(perm())).toBe('unknown');
+    expect(riskKind(undefined)).toBe('unknown');
+  });
+  it('a question, a plan and a held request read as such, and held is high', () => {
+    expect(riskKind(perm({ isQuestion: true }))).toBe('question');
+    expect(riskKind(perm({ tool: 'ExitPlanMode' }))).toBe('plan');
+    expect(riskKind(perm({ held: { reason: 'r', label: 'l', key: 'k' } }))).toBe('high');
+  });
+  it('only a low or medium plain request may be allowed by a swipe', () => {
+    expect(swipeApprovable(perm({ risk: { level: 'safe', reason: '' } }))).toBe(true);
+    expect(swipeApprovable(perm({ risk: { level: 'caution', reason: '' } }))).toBe(true);
+    for (const p of [
+      perm({ risk: { level: 'serious', reason: '' } }), perm(), undefined, perm({ isQuestion: true, risk: { level: 'safe', reason: '' } }),
+      perm({ tool: 'ExitPlanMode', risk: { level: 'safe', reason: '' } }), perm({ risk: { level: 'safe', reason: '' }, held: { reason: 'r', label: 'l', key: 'k' } }),
+      perm({ risk: { level: 'safe', reason: '' }, resolvedAs: 'allow' as never }),
+    ]) expect(swipeApprovable(p)).toBe(false);
+  });
+  it('the oldest unresolved request is first', () => {
+    expect(firstPending([perm({ id: 'b', ts: 5 }), perm({ id: 'a', ts: 2 }), perm({ id: 'c', ts: 1, resolvedAs: 'allow' as never })])?.id).toBe('a');
+  });
+});
+
+describe('Inbox v2 sections', () => {
+  const now = 10 * PHONE_V2.doneWindowMs;
+  it('splits Needs you / Running / Done, and leaves old chats out of Done', () => {
+    const sessions = {
+      n: session('n', { status: 'needs_you', lastEventAt: now - 1 }),
+      r: session('r', { status: 'working', lastEventAt: now - 2 }),
+      d: session('d', { lastEventAt: now - 3 }),
+      e: session('e', { status: 'error', lastEventAt: now - 4 }),
+      old: session('old', { lastEventAt: now - PHONE_V2.doneWindowMs - 1 }),
+    };
+    const v = inboxV2Of({ sessions, attention: [attn('n', 'permission', 1)], projects: [], snoozes: [] }, now);
+    expect(v.needsYou.map((x) => x.session.id)).toEqual(['n']);
+    expect(v.running.map((x) => x.session.id)).toEqual(['r']);
+    expect(v.done.map((x) => x.session.id)).toEqual(['d', 'e']);
+    expect(v.done[1]!.failed).toBe(true);
+  });
+  it('caps Done and counts the rest', () => {
+    const sessions = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${i}`, session(`s${i}`, { lastEventAt: 100 + i })]));
+    const v = inboxV2Of({ sessions, attention: [], projects: [], snoozes: [] }, 200, 5);
+    expect(v.done).toHaveLength(5);
+    expect(v.doneMore).toBe(7);
+  });
+  it('a snoozed working chat is not Running', () => {
+    const v = inboxV2Of({ sessions: { z: session('z', { status: 'working', lastEventAt: 5 }) }, attention: [], projects: [], snoozes: [{ sessionId: 'z', projectId: 'p', wakeAt: null, since: 1 } as never] }, 10);
+    expect(v.running).toHaveLength(0);
+    expect(v.putAway).toHaveLength(1);
+  });
+});
+
+describe('Activity feed', () => {
+  it('lists attention items and the other chats, newest first, one row per chat', () => {
+    const sessions = { a: session('a', { lastEventAt: 3 }), b: session('b', { status: 'working', lastEventAt: 9 }), c: session('c', { archived: true }) };
+    const ev = activityOf({ sessions, attention: [attn('a', 'permission', 7), attn('c', 'done', 8)] });
+    expect(ev.map((e) => [e.sessionId, e.kind])).toEqual([['b', 'working'], ['a', 'needs']]);
+  });
+});
+
+import type { Project } from '@idx/protocol/schemas';
+import type { SessionSearchHit } from '@idx/protocol/schemas';
+import { chatState, filterHits, projectRows, searchLocal, splitSnippet } from '../src/index.ts';
+
+const DAY = 86_400_000;
+const proj = (id: string, over: Partial<Project> = {}): Project => ({ id, name: id, path: `/x/${id}`, kind: 'folder', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false, ...over } as unknown as Project);
+const hit = (over: Partial<SessionSearchHit>): SessionSearchHit => ({ sessionId: 'a', projectId: 'idx', messageId: 'm', role: 'assistant', ts: 100, snippet: 'the pairing code', matchStart: 4, matchLength: 7, matches: [[4, 7]], cli: 'claude', ...over } as SessionSearchHit);
+
+describe('Projects tab', () => {
+  it('counts needs you and running per project, pins first, rest by last activity', () => {
+    const sessions = { a: session('a', { projectId: 'x', status: 'needs_you', lastEventAt: 50 }), b: session('b', { projectId: 'x', status: 'working', lastEventAt: 60 }), c: session('c', { projectId: 'y', lastEventAt: 90 }) };
+    const r = projectRows({ projects: [proj('x'), proj('y'), proj('z', { pinned: true, pinRank: 1 }), proj('q', { quick: true }), proj('gone', { archived: true })], sessions, attention: [attn('a', 'permission', 1)] });
+    expect(r.pinned.map((x) => x.project.id)).toEqual(['z']);
+    expect(r.rest.map((x) => x.project.id)).toEqual(['y', 'x']);
+    const x = r.rest.find((q) => q.project.id === 'x')!;
+    expect([x.needs, x.running, x.chats]).toEqual([1, 1, 2]);
+  });
+});
+
+describe('Search', () => {
+  const s = {
+    projects: [proj('idx'), proj('idx-site')],
+    sessions: { a: session('a', { title: 'Phone v2 compat', projectId: 'idx', status: 'needs_you', lastEventAt: 10 * DAY }), b: session('b', { title: 'Pairing fix', projectId: 'videx', kind: 'gemini' as never, lastEventAt: 5 * DAY }), c: session('c', { title: 'old pairing', projectId: 'idx', lastEventAt: DAY }) },
+    attention: [attn('a', 'permission', 1)],
+  };
+  const now = 10 * DAY;
+  it('matches chat titles and project names on the phone, case-insensitively', () => {
+    expect(searchLocal('PAIR', s, {}, now).chats.map((x) => x.id)).toEqual(['b', 'c']);
+    expect(searchLocal('idx', s, {}, now).projects.map((x) => x.project.id)).toEqual(['idx', 'idx-site']);
+    expect(searchLocal('  ', s, {}, now)).toEqual({ chats: [], projects: [] });
+  });
+  it('filters by CLI, project, state and date', () => {
+    expect(searchLocal('pair', s, { cli: 'gemini' }, now).chats.map((x) => x.id)).toEqual(['b']);
+    expect(searchLocal('pair', s, { projectId: 'idx' }, now).chats.map((x) => x.id)).toEqual(['c']);
+    expect(searchLocal('', s, {}, now).chats).toEqual([]);
+    expect(searchLocal('phone', s, { state: 'needs' }, now).chats.map((x) => x.id)).toEqual(['a']);
+    expect(searchLocal('pair', s, { days: 7 }, now).chats.map((x) => x.id)).toEqual(['b']);
+    expect(searchLocal('idx', s, { cli: 'claude' }, now).projects).toEqual([]);
+  });
+  it('chatState: an urgent item or needs_you wins, error is stopped', () => {
+    expect(chatState(session('x', { status: 'error' }), new Set())).toBe('stopped');
+    expect(chatState(session('x'), new Set(['x']))).toBe('needs');
+    expect(chatState(session('x', { status: 'working' }), new Set())).toBe('running');
+  });
+  it('message hits: drops chats started elsewhere and unknown or archived chats, applies filters', () => {
+    const hits = [hit({}), hit({ messageId: 'o', outside: { cli: 'claude', nativeId: 'n', title: 't' } as never }), hit({ messageId: 'u', sessionId: 'nope' }), hit({ messageId: 'g', sessionId: 'b', cli: 'gemini', projectId: 'videx' })];
+    expect(filterHits(hits, s, {}, now).map((h) => h.messageId)).toEqual(['m', 'g']);
+    expect(filterHits(hits, s, { cli: 'gemini' }, now).map((h) => h.messageId)).toEqual(['g']);
+    expect(filterHits(hits, s, { projectId: 'idx' }, now).map((h) => h.messageId)).toEqual(['m']);
+  });
+  it('splits a snippet around its match without running past the end', () => {
+    expect(splitSnippet(hit({}))).toEqual(['the ', 'pairing', ' code']);
+    expect(splitSnippet(hit({ snippet: 'ab', matchStart: 1, matchLength: 9 }))).toEqual(['a', 'b', '']);
+  });
+});

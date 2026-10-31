@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE } from '../config.js';
+import { SPEND_ALERTS } from '../config-spend.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -273,7 +274,20 @@ export const UsageWindow = z.object({
   statusAt: Timestamp.optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindow>;
-/** IDX-78: the last usage Claude reported for an account (persisted; never polled). */
+/** IDX-747: the last attempt to read an account's usage (event, poll or Re-check). `reportedAt` = when the figures were measured; a failure keeps the old figures. */
+export const UsageCheck = z.object({
+  /** When this attempt finished (epoch ms): "Checked N min ago". */
+  at: Timestamp,
+  source: z.enum(USAGE_SAMPLES.sources),
+  basis: z.enum(USAGE_SAMPLES.basis),
+  ok: z.boolean(),
+  /** A failed attempt: the kind (a `USAGE_SAMPLES.copy.failure` key) and the plain words. Never a stack or a path. */
+  failure: z.object({ kind: z.string().max(40), message: z.string().max(300) }).optional(),
+  /** When the next automatic reading is due, when the poll is on (epoch ms). */
+  nextAt: Timestamp.optional(),
+});
+export type UsageCheck = z.infer<typeof UsageCheck>;
+/** IDX-78: the last usage Claude reported for an account (persisted). IDX-747: `check` says how and when it was last read. */
 export const AccountUsage = z.object({
   accountId: Id,
   /** The window the latest event was about. */
@@ -292,9 +306,25 @@ export const AccountUsage = z.object({
     isUsingOverage: z.boolean().optional(),
     at: Timestamp,
   }).optional(),
+  /** IDX-747: absent on figures stored before readings were tracked. */
+  check: UsageCheck.optional(),
   updatedAt: Timestamp,
 });
 export type AccountUsage = z.infer<typeof AccountUsage>;
+/** IDX-747: one stored reading of one window. `percent` is absent when the report did not carry one (never 0 for unknown). */
+export const UsageSample = z.object({
+  accountId: Id,
+  windowId: z.string().max(60),
+  percent: z.number().min(0).max(1000).optional(),
+  resetsAt: Timestamp.optional(),
+  source: z.enum(USAGE_SAMPLES.sources),
+  basis: z.enum(USAGE_SAMPLES.basis),
+  measuredAt: Timestamp,
+});
+export type UsageSample = z.infer<typeof UsageSample>;
+/** IDX-747: what Re-check did for one account. */
+export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check: UsageCheck, usage: AccountUsage.optional() });
+export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
 export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']);
@@ -393,7 +423,7 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean() });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), limit: z.boolean().default(true) });
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
@@ -408,6 +438,21 @@ export const PhoneAlertState = z.object({
   lastSentAt: Timestamp.optional(),
 });
 export type PhoneAlertState = z.infer<typeof PhoneAlertState>;
+/**
+ * IDX-747 P6: what the phone's Usage screen reads. Composed on the Mac from `account.usage` and the account labels: no account ids,
+ * no secrets. `enabled: false` while Labs ▸ Phone usage is Off (the phone then shows how to turn it on). A window with no figure has
+ * no `percent` (the phone says "Unknown", never 0%).
+ */
+export const PhoneUsageAccount = z.object({
+  label: z.string(),
+  provider: z.string(),
+  windows: z.array(z.object({ id: z.string(), percent: z.number().min(0).max(1000).optional(), resetsAt: Timestamp.optional(), status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional() })),
+  /** When the CLI last reported (epoch ms); absent = never reported. */
+  reportedAt: Timestamp.optional(),
+});
+export type PhoneUsageAccount = z.infer<typeof PhoneUsageAccount>;
+export const PhoneUsage = z.object({ enabled: z.boolean(), accounts: z.array(PhoneUsageAccount) });
+export type PhoneUsage = z.infer<typeof PhoneUsage>;
 /** What `phone.alerts.*` answer: the state plus the VAPID public key (base64url) a phone subscribes with. */
 export const PhoneAlerts = PhoneAlertState.extend({ deviceId: Id, publicKey: z.string().min(1) });
 export type PhoneAlerts = z.infer<typeof PhoneAlerts>;
@@ -430,6 +475,9 @@ export const PhoneDevice = z.object({
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
   alerts: PhoneAlertState.optional(),
+  /** IDX-746: the app version this phone last reported (handshake or pairing), and a notice when it and this Mac cannot work together. */
+  appVersion: z.string().optional(),
+  compat: z.enum(['phone-old', 'mac-old']).optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
@@ -663,6 +711,8 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
+  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
@@ -802,6 +852,12 @@ export const AppWindow = z.object({
   projectIds: z.array(Id),
   activeProjectId: Id.nullable(),
   layout: PanelLayout,
+  /**
+   * IDX-731 / IDX-576: set on a live echo of a save (the push number and the renderer change it includes).
+   * Absent on a row read back from disk. A renderer drops an echo whose numbers are older than a change it already sent.
+   */
+  seq: z.number().optional(),
+  rev: z.number().optional(),
 });
 export type AppWindow = z.infer<typeof AppWindow>;
 
@@ -1124,6 +1180,12 @@ export const HostSettings = z.object({
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
   cursorPath: z.string().max(CURSOR_CLI.pathMaxLength).optional(),
+  /** IDX-747: run `agy -p "/usage"`. Absent = off (new installs). */
+  readAgyUsage: z.boolean().optional(),
+  /** IDX-747: Grok plan-usage reader. Absent = off. The CLI does not report a plan window today. */
+  readGrokUsage: z.boolean().optional(),
+  /** IDX-747: Cursor plan-usage reader. Absent = off. The CLI does not report a plan window today. */
+  readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */
@@ -1146,6 +1208,13 @@ export const HostSettings = z.object({
   dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-747 P5 (Labs ▸ Spend alerts): alert lines for metered accounts in dollars (absent field = SPEND_ALERTS.defaults, 0 = off) and what happens at the month line. */
+  spendAlerts: z.object({
+    dayUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
+    monthUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
+    chatUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
+    atMonthLimit: z.enum(['warn', 'stop']).optional(),
+  }).optional(),
   /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
   trackerBaseUrl: z.string().max(300).optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
@@ -1180,6 +1249,10 @@ export const HostSettings = z.object({
   workingRules: z.record(z.string().max(64), WorkingRuleOverride).optional(),
   /** IDX-547: per-project layer (project id -> rule id -> override); wins over the user's layer. */
   workingRulesByProject: z.record(z.string().max(64), z.record(z.string().max(64), WorkingRuleOverride)).optional(),
+  /** IDX-509: the user's layer for templates and instructions (item id -> text). Working-rule texts stay in `workingRules`. */
+  layeredDefaults: z.record(z.string().max(100), z.string().max(8000)).optional(),
+  /** IDX-509: per-project layer (project id -> item id -> text); wins over the user's layer. Kept in IDX's own data, never in the project folder. */
+  layeredDefaultsByProject: z.record(z.string().max(64), z.record(z.string().max(100), z.string().max(8000))).optional(),
   /** Ticket 487: master switch for writing context pointers into projects. Absent = off. */
   intelFilesEnabled: z.boolean().optional(),
   /** Ticket 487: what the app added per project (project id -> record); removal reads this and nothing else. */
@@ -1360,6 +1433,25 @@ export const WorkingRulesState = z.object({
   pack: z.string(),
 });
 export type WorkingRulesState = z.infer<typeof WorkingRulesState>;
+/** IDX-509: one layered item as resolved for a scope (Settings ▸ Working rules ▸ Defaults and overrides). */
+export const LayeredItemView = z.object({
+  id: z.string(), kind: z.enum(['rules', 'templates', 'instructions']), title: z.string(), summary: z.string(),
+  text: z.string(), defaultText: z.string(),
+  source: z.enum(['project', 'user', 'remote', 'built-in']),
+  layers: z.array(z.enum(['project', 'user', 'remote', 'built-in'])),
+  edited: z.boolean(),
+  /** The text this scope's own layer holds (absent = none). */
+  ownText: z.string().optional(),
+  /** What applies without this scope's layer: for a project the user/remote/built-in text, for the user layer the remote/built-in text. */
+  inheritedText: z.string(),
+});
+export type LayeredItemView = z.infer<typeof LayeredItemView>;
+export const LayeredDefaultsState = z.object({
+  /** Labs switch state for this scope (templates and instructions apply only when true). */
+  on: z.boolean(),
+  items: z.array(LayeredItemView),
+});
+export type LayeredDefaultsState = z.infer<typeof LayeredDefaultsState>;
 /** IDX-547: what one chat got (or will get): the chat's disclosure. */
 export const ChatRules = z.object({
   channel: z.enum(['system-prompt', 'first-turn', 'none']),

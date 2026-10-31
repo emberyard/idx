@@ -1,24 +1,32 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
+import { FRECENCY } from '../config-frecency.js';
+import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { SyncCheckResult } from './sync-check.js';
+import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
+import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
+import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
+import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -338,12 +346,26 @@ export const methods = {
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
   /**
+   * IDX-520 (Labs `diagnostics.sync-check`): the Sync check list in Settings ▸ Diagnostics. Reads each allowed project's git history of
+   * the last SYNC_CHECK.windowDays days and the chats' stored rows, and (only if Jira is connected) the status of the ticket keys in merged
+   * work. Read-only: it writes nothing anywhere (no git, no Jira, no file); the answer is kept in memory for SYNC_CHECK.cacheMs. `refresh`
+   * asks for a new run (not more often than SYNC_CHECK.minRerunMs); `projectId` limits it to one project. Off answers `enabled: false`.
+   */
+  'syncCheck.run': { params: z.object({ projectId: ProjectId.optional(), refresh: z.boolean().optional() }), result: SyncCheckResult },
+  /**
    * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
    * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.
    * `found.ignore` hides a folder (or, with scope `parent`, every folder directly inside its parent); `found.restore` brings ignored ones back.
    * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
    */
   'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
+  'compare.start': { params: CompareStartParams, result: CompareRun },
+  'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'found.scan': { params: Empty, result: FoundListResult },
   'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
   'found.restore': { params: Empty, result: FoundListResult },
@@ -496,6 +518,8 @@ export const methods = {
    * IDX-624 S2: a phone's alerts. From a phone the gateway sets `deviceId` to the calling phone's own (PHONE_REMOTE.deviceScoped) and
    * `origin` to the page's checked Origin (the VAPID subject); Settings ▸ Phone calls get / set / test with the device it shows.
    */
+  /** IDX-747 P6: the phone's Usage glance (read-only; `enabled: false` while Labs ▸ Phone usage is Off). */
+  'phone.usage': { params: Empty, result: PhoneUsage },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),
@@ -515,7 +539,7 @@ export const methods = {
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
   'session.recap': { params: ById, result: ChatRecap },
   /** IDX-674 P0: the chat's latest finished answer (spoken-length summary, files changed, diff id); null = no answer yet or a turn is running. */
-  'session.result': { params: ById, result: ChatResult.nullable() },
+  'session.result': { params: ChatResultParams, result: ChatResult.nullable() },
   /** IDX-674 P0: what finished while you were away: the latest answer of each live chat that finished since `since`, newest first. */
   'session.results': { params: ChatResultsParams, result: z.array(ChatResult) },
   /** IDX-705 O2: up to 3 recent chats that look like the same work as the New chat text (ticket, branch, then words). */
@@ -684,11 +708,26 @@ export const methods = {
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-729 (Labs ▸ Orchestration): child chats under a main chat. `board` is read-only; `delegate` starts or queues one child (or asks first); `stop` ends one child; `collect` returns the stored result. */
+  'orchestration.board': { params: z.object({ mainId: Id }), result: OrchBoard },
+  'orchestration.delegate': { params: OrchDelegateParams, result: OrchDelegateResult },
+  'orchestration.stop': { params: z.object({ childId: Id }), result: Ok },
+  'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
+  /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
+  'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },
+  'lesson.add': { params: LessonAddParams, result: Lesson },
+  'lesson.update': { params: LessonUpdateParams, result: Lesson },
+  'lesson.setStatus': { params: LessonSetStatusParams, result: Lesson },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
   'snooze.wake': { params: z.object({ sessionId: Id, quiet: z.boolean().optional() }), result: Ok },
+  /** IDX-516: comments the person left on a page of the Browser panel (Labs ▸ Annotate), kept per page address. `add` returns the new row; refused while the switch is Off. */
+  'annotate.list': { params: AnnotateListParams, result: z.array(Annotation) },
+  'annotate.add': { params: AnnotateAddParams, result: Annotation },
+  'annotate.resolve': { params: AnnotateResolveParams, result: Annotation },
+  'annotate.remove': { params: AnnotateRemoveParams, result: Ok },
 
   'window.register': {
     params: z.object({
@@ -709,6 +748,9 @@ export const methods = {
       projectIds: z.array(Id).optional(),
       activeProjectId: Id.nullable().optional(),
       layout: PanelLayout.optional(),
+      /** IDX-576: the push number and renderer change this save already includes. Echoed on `window.changed`; not stored. */
+      seq: z.number().optional(),
+      rev: z.number().optional(),
     }),
     result: AppWindow,
   },
@@ -738,6 +780,12 @@ export const methods = {
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
   /** IDX-547: the working rules as resolved for the user layer, or for a project (project > user > built-in). */
   'rules.get': { params: z.object({ projectId: Id.optional() }), result: WorkingRulesState },
+  /** IDX-509: layered defaults for the user layer or a project (project > user > remote > built-in), each item with its source layer. */
+  'defaults.get': { params: z.object({ projectId: Id.optional() }), result: LayeredDefaultsState },
+  /** IDX-509: set (text) or reset (null) one item in the user layer or a project's layer. */
+  'defaults.set': { params: z.object({ projectId: Id.optional(), id: z.string().max(100), text: z.string().max(8000).nullable() }), result: LayeredDefaultsState },
+  /** IDX-509: the resolved text per item id for consumers (hand-off template). Built-in text when the Labs switch is off. */
+  'defaults.texts': { params: z.object({ projectId: Id.optional() }), result: z.record(z.string(), z.string()) },
   /** IDX-547: what a chat got (system prompt or hidden first message) or will get; shown by "IDX rules: on (view)". */
   'rules.forChat': { params: z.object({ sessionId: Id }), result: ChatRules },
   /** Ticket 487: what writing context pointers into a project would do (nothing is written). */
@@ -762,6 +810,10 @@ export const methods = {
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
   /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
   'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** Ticket 521: warnings and errors in the last hour or day, grouped by message (Labs `diagnostics.health`; read-only over the log files). */
+  'health.summary': { params: HealthSummaryParams, result: HealthSummary },
+  /** Ticket 521: one chat's timeline, from its stored rows (read-only). */
+  'session.timeline': { params: ById, result: ChatTimeline },
   /** IDX-549: backups of idx.db (Settings > Data): the list, the keep count, where they live. */
   'db.status': { params: Empty, result: DbBackupStatus },
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
@@ -777,6 +829,8 @@ export const methods = {
   /** IDX-709: the daily real-CLI check: whether it is on and the recent runs (Settings > Diagnostics). */
   'smoke.last': { params: Empty, result: SmokeStatus },
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
+  /** IDX-747 P5: dollars the CLIs reported for metered accounts today and this month (and for one chat). Turns with no reported cost add nothing, never 0 by guess. */
+  'usage.spend': { params: z.object({ sessionId: z.string().optional() }), result: z.object({ dayUsd: z.number(), monthUsd: z.number(), chatUsd: z.number().nullable() }) },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
@@ -788,6 +842,13 @@ export const methods = {
     }),
     result: Ok,
   },
+  /**
+   * IDX-539: frecency (Labs ▸ Frecency). `frecency.record` notes one open (Off or outside a Limited project: nothing is written);
+   * `frecency.scores` answers the decayed scores of one kind, best first (Off: empty); `frecency.forget` clears the list (also while Off).
+   */
+  'frecency.record': { params: z.object({ kind: z.enum(FRECENCY.kinds), key: z.string().min(1).max(FRECENCY.keyMaxChars), projectId: z.string().min(1).optional() }), result: Ok },
+  'frecency.scores': { params: z.object({ kind: z.enum(FRECENCY.kinds), limit: z.number().int().min(1).max(FRECENCY.scoresMax).optional() }), result: z.object({ scores: z.array(z.object({ key: z.string(), score: z.number() })), total: z.number().int() }) },
+  'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
@@ -805,6 +866,12 @@ export const methods = {
   /** IDX-496: delete every ledger row. */
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
+  /** IDX-747: read plan usage again now, for one account or all (omit `accountId`). Returns one row per account asked; a failure keeps the old figures. */
+  'usage.recheck': { params: z.object({ accountId: Id.optional() }), result: z.array(UsageRecheckRow) },
+  /** IDX-747: stored readings, oldest first (history for pace and trends). */
+  'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
+  /** IDX-747 P4: chats' use of accounts since a time (tokens and cost from the usage ledger, share of the weekly window split from the readings). */
+  'usage.eaters': { params: z.object({ sinceMs: Timestamp, accountId: Id.optional() }), result: UsageEaters },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
@@ -817,6 +884,8 @@ export const methods = {
     params: z.object({ idleMs: z.number().int().nonnegative().max(365 * 86_400_000), locked: z.boolean(), asleep: z.boolean(), appFocused: z.boolean().optional() }),
     result: Ok,
   },
+  /** ticket 540: "How I use IDX" for [from, to): feature coverage, rollups, heatmap, hurdles and wins (`on: false` while the Labs switch is Off). */
+  'usage.timeline': { params: UsageTimelineParams, result: UsageTimeline },
   /** IDX-732 P5: the Diagnostics history cards for [from, to): turn timeline, needs-you response times, background jobs, releases and updates, share of each day measured. */
   'time.insights': { params: TimeSummaryParams, result: TimeInsights },
   /** IDX-732 P5: desktop main reports a release or update event (started on a version, update found / downloaded / restart asked / failed). Times are the host's. */

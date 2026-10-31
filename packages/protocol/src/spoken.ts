@@ -74,3 +74,52 @@ export function spokenSummary(reply: string | null | undefined): string | null {
   const space = cut.lastIndexOf(' ');
   return `${(space > S.maxChars / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, '')}…`;
 }
+
+const D = PHONE_REMOTE.results.detail;
+const NOT_DONE = new RegExp(`^(?:${D.notDoneLead.join('|')})\\b`, 'i');
+const WHY = new RegExp(`\\b(?:${D.whyMarkers.join('|')})\\b`, 'i');
+const CHECKS = D.checks.map((c) => ({ id: c.id, label: c.label, re: new RegExp(c.pattern, 'i') }));
+
+export interface ResultDetailShape {
+  happened: string[];
+  why: string[];
+  notDone: string[];
+  question: string | null;
+  checks: Array<{ id: string; label: string; ok: boolean }>;
+}
+
+function clip(s: string): string {
+  if (s.length <= D.itemChars) return s;
+  const cut = s.slice(0, D.itemChars - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > D.itemChars / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, '')}…`;
+}
+
+/**
+ * IDX-746 P7: the detailed summary of a finished answer, by rules only. Every item is a sentence of the reply itself (a list item is one
+ * sentence), sorted into: not done (starts with a "not done" phrase), why (carries a reason word), else what happened. `question` is the
+ * last sentence ending in a question mark when the reply ends on it. `runs` are the turn's shell calls (command + whether it failed):
+ * the last run of each kind of check wins, so a failure that was fixed and run again reads as passed.
+ */
+export function resultDetail(reply: string | null | undefined, runs: ReadonlyArray<{ command: string; failed: boolean }> = []): ResultDetailShape {
+  const all = reply ? sentences(plainText(reply)).map((x) => x.trim()).filter(Boolean) : [];
+  const happened: string[] = [];
+  const why: string[] = [];
+  const notDone: string[] = [];
+  for (const s of all) {
+    if (NOT_DONE.test(s.replace(/^[\p{P}\s]+/u, ''))) notDone.push(clip(s));
+    else if (WHY.test(s)) why.push(clip(s));
+    else happened.push(clip(s));
+  }
+  const last = all[all.length - 1];
+  const question = last && /\?["')\]]*$/.test(last) ? clip(last) : null;
+  const kinds = new Map<string, { id: string; label: string; ok: boolean }>();
+  for (const r of runs) {
+    const hit = CHECKS.find((c) => c.re.test(r.command));
+    if (hit) kinds.set(hit.id, { id: hit.id, label: hit.label, ok: !r.failed });
+  }
+  const checks = CHECKS.flatMap((c) => (kinds.has(c.id) ? [kinds.get(c.id)!] : []));
+  const cap = (a: string[]) => a.slice(0, D.maxItems);
+  // The closing question stays out of the lists: it is the next action, shown on its own.
+  return { happened: cap(question ? happened.filter((x) => x !== question) : happened), why: cap(why), notDone: cap(notDone), question, checks };
+}

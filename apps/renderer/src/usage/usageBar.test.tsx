@@ -1,0 +1,131 @@
+import { USAGE_BAR, USAGE_SAMPLES } from '#config';
+import type { LabRow } from '@idx/protocol/schemas';
+import { act, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useAccountMeta } from '../accounts/meta';
+import type { AccountUsage } from '../host/rpc';
+import { useLabsStore } from '../store/labs';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { sanitizePrefs, usePrefs } from '../theme/prefs';
+import { UsageBar } from './UsageBar';
+import { UsageStrip } from './UsageStrip';
+import { bestNow, checkedText } from './barModel';
+import { stripAccounts } from './stripModel';
+
+const HOUR = 3_600_000;
+const NOW = Date.now();
+const profiles = [
+  makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }),
+  makeProfile({ id: 'work', label: 'Company', kind: 'claude-subscription' }),
+  makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),
+];
+const usage = (id: string, five: number | undefined, week: number | undefined, extra: Partial<AccountUsage> = {}): AccountUsage => ({
+  accountId: id, updatedAt: NOW - 5 * 60_000,
+  windows: [
+    { id: 'five_hour', ...(five !== undefined ? { percent: five } : {}), resetsAt: NOW + 2 * HOUR },
+    { id: 'seven_day', ...(week !== undefined ? { percent: week } : {}), resetsAt: NOW + 3 * 24 * HOUR },
+  ],
+  ...extra,
+});
+const labRow = (state: LabRow['state']): LabRow => ({ id: USAGE_BAR.labId, name: 'Usage bar', what: 'w', writes: 'Nothing.', since: '0.1.60', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null });
+const setLab = (state: LabRow['state']) => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' });
+beforeEach(() => usePrefs.setState(sanitizePrefs({})));
+afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+
+describe('IDX-747: Best now', () => {
+  const accts = (a: AccountUsage[]) => stripAccounts(profiles, Object.fromEntries(a.map((u) => [u.accountId, u])), {}, NOW);
+  it('names the account with the most room and when a blocked one frees; nothing with fewer than two readings', () => {
+    expect(bestNow(accts([usage('personal', 93, 61), usage('work', 18, 10)]), NOW)).toBe('Best now: Company (82% free in 5-hour)');
+    const blocked = usage('personal', 100, 61, { windows: [{ id: 'five_hour', percent: 100, status: 'rejected', statusAt: NOW - 60_000, resetsAt: NOW + HOUR }] });
+    expect(bestNow(accts([blocked, usage('work', 18, 10)]), NOW)).toMatch(/^Best now: Company \(82% free in 5-hour\)\. Personal frees /);
+    expect(bestNow(accts([usage('work', 18, 10)]), NOW)).toBeUndefined();
+    expect(bestNow(accts([usage('personal', undefined, undefined), usage('work', 18, 10)]), NOW)).toBeUndefined(); // an unread account is not "full" or "empty"
+  });
+  it('says nothing when every account is out', () => {
+    const out = (id: string) => usage(id, 100, 100, { windows: [{ id: 'five_hour', percent: 100, status: 'rejected', statusAt: NOW - 1000, resetsAt: NOW + HOUR }] });
+    expect(bestNow(accts([out('personal'), out('work')]), NOW)).toBeUndefined();
+  });
+  it('checked text: never recorded is "Not checked yet", otherwise minutes', () => {
+    expect(checkedText(undefined, NOW)).toBe(USAGE_BAR.copy.notChecked);
+    expect(checkedText(NOW - 2 * 60_000, NOW)).toBe('Checked 2 min ago');
+    expect(checkedText(NOW - 5_000, NOW)).toBe('Checked just now');
+  });
+});
+
+describe('IDX-747: the usage bar', () => {
+  const seed = () => useAccountMeta.setState({
+    usage: { personal: usage('personal', 93, 61, { check: { at: NOW - 2 * 60_000, source: 'sdk-usage', basis: 'measured', ok: true } }), work: usage('work', 18, 10) },
+    details: { gemini: { plan: 'Google' } as never },
+  });
+  it('is off by default (the old strip stays) and replaces the strip when the lab is on', () => {
+    seed();
+    const { unmount } = renderWithIdx(<><UsageBar /><UsageStrip place="sidebar" /></>, { state: { profiles } });
+    expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
+    expect(screen.getByTestId('usage-strip')).toBeTruthy();
+    unmount();
+    setLab('on');
+    renderWithIdx(<><UsageBar /><UsageStrip place="sidebar" /></>, { state: { profiles } });
+    expect(screen.getByTestId('thin-usage-bar')).toBeTruthy();
+    expect(screen.queryByTestId('usage-strip')).toBeNull();
+  });
+  it('one line: each reported account with its fullest window, percent, reset, the even-pace mark, "Checked N min ago" and Re-check all', () => {
+    seed(); setLab('on');
+    renderWithIdx(<UsageBar />, { state: { profiles } });
+    const bar = screen.getByTestId('thin-usage-bar');
+    const personal = within(bar).getByText('Personal').closest('[data-bar-account]') as HTMLElement;
+    expect(personal).toHaveTextContent('5-hour');
+    expect(personal).toHaveTextContent('93%');
+    expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '60');
+    expect(bar).not.toHaveTextContent('Gemini'); // it reports no windows: panel only
+    expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
+    expect(within(bar).getByRole('button', { name: 'Re-check all' })).toBeTruthy();
+  });
+  it('the panel lists every window, Best now, "Not reported by <CLI>", and a failed check says why while the old figure stays (never 0)', async () => {
+    useAccountMeta.setState({
+      usage: {
+        personal: usage('personal', 93, undefined, { check: { at: NOW - 60_000, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } }),
+        work: usage('work', 18, 10),
+      },
+      details: { gemini: { plan: 'Google' } as never },
+    });
+    setLab('on');
+    const { user } = renderWithIdx(<UsageBar />, { state: { profiles } });
+    await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
+    const panel = await screen.findByTestId('usage-bar-panel');
+    expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company (82% free in 5-hour)');
+    const personal = within(panel).getByText('Personal').closest('section') as HTMLElement;
+    expect(within(personal).getByTestId('usage-bar-failure')).toHaveTextContent('Could not check: Claude asked for a pause');
+    expect(within(personal).getByRole('meter', { name: 'Current session usage' })).toHaveAttribute('aria-valuenow', '93');
+    expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
+    expect(personal).not.toHaveTextContent('0% used');
+    expect(personal).toHaveTextContent('Checked 1 min ago');
+    expect(within(panel).getByTestId('usage-bar-not-reported')).toHaveTextContent('Not reported by Gemini');
+  });
+  it('Re-check per account and for all call the host and show the new figures', async () => {
+    seed(); setLab('on');
+    const calls: Array<{ accountId?: string }> = [];
+    const h = createFakeHost({
+      'usage.recheck': (p: { accountId?: string }) => {
+        calls.push(p);
+        return [{ accountId: 'work', ok: true, check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true }, usage: usage('work', 33, 10, { check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true } }) }];
+      },
+    } as never);
+    const { user } = renderWithIdx(<UsageBar />, { state: { profiles }, client: h });
+    await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
+    const panel = await screen.findByTestId('usage-bar-panel');
+    await user.click(within(panel).getByRole('button', { name: 'Re-check Company' }));
+    expect(calls).toEqual([{ accountId: 'work' }]);
+    await act(async () => { await user.click(within(screen.getByTestId('thin-usage-bar')).getByRole('button', { name: 'Re-check all' })); });
+    expect(calls).toEqual([{ accountId: 'work' }, {}]);
+    const work = (await screen.findAllByText('Company'))[0]!.closest('[data-bar-account]') as HTMLElement;
+    expect(work).toHaveTextContent('33%');
+  });
+  it('before anything is read it says so plainly', () => {
+    setLab('on');
+    renderWithIdx(<UsageBar />, { state: { profiles } });
+    expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent('Usage not read yet');
+    expect(screen.getByTestId('usage-bar-checked')).toHaveTextContent('Not checked yet');
+  });
+});

@@ -8,6 +8,7 @@ import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { resolveEditor, useInstalledEditors } from '../lib/editor';
 import type { Actions } from '../store/actions';
+import { noteOpen } from '../store/frecency';
 import { usePrefs } from '../theme/prefs';
 import type { MenuEntry } from '../ui/DropdownMenu';
 
@@ -77,7 +78,7 @@ export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboar
   if (d.chat && (inDetails || detailsCan)) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
   if (!d.projectId) return;
   if (target.kind === 'files') d.actions.openFileInPanel(d.projectId, target.rel, t.line);
-  else d.actions.openUrlInPanel(d.projectId, target.url);
+  else d.actions.openUrlInPanel(d.projectId, target.url, d.chat);
 }
 
 /** The editor (or macOS default app). If the system cannot open it (the file is gone), the file shows its calm "no longer there" state in the app instead; no error toast. */
@@ -88,6 +89,7 @@ export function openInEditor(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyb
 /** The one opener. A click: the setting's way; ⌘-click: the other. */
 export function openFile(d: FileOpenDeps, t: FileTarget, o: OpenOptions = {}): FileWay {
   const way = o.way ?? wayFor(usePrefs.getState().fileOpen, !!o.other);
+  noteOpen('file', t.abs, d.projectId); // ticket 539: a no-op unless Labs ▸ Frecency is on
   if (way === 'editor') openInEditor(d, t, o.by); else openInApp(d, t, o.by);
   return way;
 }

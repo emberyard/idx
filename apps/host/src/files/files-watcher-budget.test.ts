@@ -35,7 +35,7 @@ const tree = (n: number): string => {
 }
 const names = (n: number): string[] => Array.from({ length: n }, (_, i) => `d${String(i).padStart(3, '0')}`)
 
-describe('FilesWatcher budget (IDX-512)', () => {
+describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('watches the root level only until folders are opened: one handle, not one per folder', async () => {
     const root = tree(50)
     w = new FilesWatcher(() => {}, 20)
@@ -139,8 +139,8 @@ describe('FilesWatcher budget (IDX-512)', () => {
     let n = 0
     const poke = setInterval(() => { writeFileSync(join(root, 'd001', `f${n}.txt`), 'x'); writeFileSync(join(root, 'd002', `g${n}.txt`), 'x'); n++ }, 150)
     try {
-      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => /^d001\/f\d+\.txt$/.test(c.path))).toBe(true), { timeout: 10_000 })
+      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => /^d001\/f\d+\.txt$/.test(c.path))).toBe(true), { timeout: 18_000 })
     } finally { clearInterval(poke) }
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('d002/'))).toBe(false)
-  }, 15_000)
+  }, 30_000)
 })

@@ -1,0 +1,85 @@
+/**
+ * IDX-746 P4/P5: the words and numbers of the phone app's v2 shell (tab bar, Inbox with Running and Done, swipe actions, Activity,
+ * Projects, Search). Behind Settings ▸ Labs ▸ `phone.v2` (the Mac's switch, read by the phone through `labs.get`); Off or an older Mac
+ * keeps the single-screen Inbox exactly as it was. One file (not config.ts) so parallel work does not collide. Browser-safe.
+ */
+import type { PermissionRisk } from './schemas/entities.js';
+
+export const PHONE_V2 = {
+  /** The Labs row that turns the new shell on (registered in `LABS.features`). */
+  labId: 'phone.v2',
+  /** Bottom tabs, in order. `testID` is `tab-<id>` (Maestro flows rely on it). */
+  tabs: [
+    { id: 'inbox', label: 'Inbox' },
+    { id: 'projects', label: 'Projects' },
+    { id: 'search', label: 'Search' },
+    { id: 'activity', label: 'Activity' },
+  ] as const,
+  /**
+   * How the Mac's risk judge (`Permission.risk.level`) maps to the phone's chip. Low and medium approve with one swipe; high always
+   * opens the chat (the lab's "press and hold" is a later step: the card in the chat is the only place that approves a high one).
+   * A request with no verdict, a question, a plan, a form or a Bypass-held request is never swipe-approved.
+   */
+  risk: {
+    safe: 'low',
+    caution: 'medium',
+    serious: 'high',
+  } as const satisfies Record<PermissionRisk['level'], 'low' | 'medium' | 'high'>,
+  /** Rows listed per Inbox section before "See all". */
+  doneMax: 8,
+  /** The Done section covers this long (the Mac's own "today" is a calendar day; a phone shows the last 24 hours). */
+  doneWindowMs: 24 * 60 * 60_000,
+  /** Activity: events listed, newest first. */
+  activityMax: 60,
+  /** Search: the host searches message TEXT (an FTS index of user and assistant messages; never tool output). Chat titles and project names are matched on the phone from the lists it already holds. */
+  search: {
+    hitLimit: 40,
+    debounceMs: 250,
+    /** Date filter presets, in days (null = any time). */
+    dates: [{ id: 'today', days: 1 }, { id: 'week', days: 7 }, { id: 'month', days: 30 }] as const,
+    states: ['needs', 'running', 'done', 'stopped'] as const,
+    clis: ['claude', 'gemini', 'grok', 'cursor'] as const,
+  },
+  /** Project detail: results listed. */
+  projectResultsMax: 5,
+  copy: {
+    running: 'Running',
+    done: 'Done',
+    doneEmpty: 'Nothing finished in the last day.',
+    seeAll: 'See all',
+    risk: { low: 'Low risk', medium: 'Medium risk', high: 'High risk', question: 'Question', plan: 'Plan', unknown: 'Checking…' },
+    approve: 'Allow',
+    later: 'Later',
+    openChat: 'Open chat',
+    approveFailed: 'Could not allow that. Open the chat to look at it.',
+    highOpens: 'High risk: open the chat to decide.',
+    activityTitle: 'Activity',
+    activityEmpty: 'Nothing has happened yet.',
+    activityToday: 'Today',
+    activityEarlier: 'Earlier',
+    event: { needs: 'Asked for you', done: 'Finished', failed: 'Stopped with an error', working: 'Working' },
+    results: 'Results',
+    soon: 'This tab is coming in the next update.',
+    projects: {
+      title: 'Projects', filterPlaceholder: 'Filter projects', pinned: 'Pinned', all: 'All, by last activity', empty: 'No projects yet.', noMatch: 'No project matches.',
+      quiet: 'Quiet', needs: (n: number) => `${n} needs you`, running: (n: number) => `${n} running`, newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
+      branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
+        dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
+      worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', back: 'Projects',
+    },
+    search: {
+      title: 'Search', placeholder: 'Search chats, projects, messages', hint: 'Type at least 2 letters.', chats: 'Chats', messages: 'Messages', projects: 'Projects', none: 'Nothing found.',
+      cli: 'CLI', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters',
+      stateLabel: { needs: 'Needs you', running: 'Running', done: 'Done', stopped: 'Stopped' } as Readonly<Record<'needs' | 'running' | 'done' | 'stopped', string>>,
+      dateLabel: { today: 'Today', week: '7 days', month: '30 days' } as Readonly<Record<'today' | 'week' | 'month', string>>,
+      scope: 'Chats and projects match by name. Messages match by their text.',
+      indexOff: 'Message search is off on the Mac (Settings ▸ Data). Chats and projects still work.',
+      indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',
+      failed: 'Message search did not answer. Chats and projects still work.',
+      chatsCount: (n: number) => `Chats · ${n}`, messagesCount: (n: number) => `Messages · ${n}`, projectsCount: (n: number) => `Projects · ${n}`,
+      projectChats: (n: number) => `${n} chat${n === 1 ? '' : 's'}`,
+    },
+  },
+} as const;
+
+export type PhoneRiskWord = 'low' | 'medium' | 'high';

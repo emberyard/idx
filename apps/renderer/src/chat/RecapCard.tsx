@@ -24,14 +24,15 @@ import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldS
  */
 
 const C = RECAP.copy;
+const textsParams = (projectId: string | undefined): { projectId?: string } => (projectId ? { projectId } : {});
 
 /** Fresh with hand-off: a New chat draft in the same project on the same account (so the same CLI), with the hand-off text in the box. Nothing is sent. */
-export async function startHandoff(actions: Actions, store: IdxStore, sessionId: string, facts: ChatRecap): Promise<void> {
+export async function startHandoff(actions: Actions, store: IdxStore, sessionId: string, facts: ChatRecap, texts: Readonly<Record<string, string>> = {}): Promise<void> {
   const session = store.getState().sessions[sessionId];
   if (!session) return;
   await actions.newSession();
   if (store.getState().draft.profileId !== session.profileId) actions.setDraftProfile(session.profileId, { remember: false });
-  const text = handoffMessage(facts, { id: session.id, title: session.title });
+  const text = handoffMessage(facts, { id: session.id, title: session.title }, texts);
   store.setState((s) => ({ composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
 }
 
@@ -101,7 +102,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
   const fresh = (
     <Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'outline'} data-recap-action="fresh" title={C.freshHelp}
-      onClick={() => { setDismissed(true); void startHandoff(actions, store, sessionId, facts); }}>{C.fresh}</Button>
+      onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button>
   );
   const cont = (
     <Button key="continue" size="sm" variant={freshFirst ? 'outline' : 'primary'} data-recap-action="continue" title={C.continueHelp}

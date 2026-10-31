@@ -6,7 +6,7 @@ import type { Duplex } from 'node:stream';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
-import { PHONE_COMPAT, isVersionString } from '@idx/protocol/config-compat';
+import { PHONE_COMPAT, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeRequest } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult } from './guard.js';
@@ -207,6 +207,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     deps.store.touch(device.id, t, via);
   };
 
+  const protocolOf = (v: unknown): ProtocolRange | null => {
+    const r = v as { current?: unknown; min?: unknown } | null;
+    return r && Number.isInteger(r.current) && Number.isInteger(r.min) ? { current: r.current as number, min: r.min as number } : null;
+  };
   const hostVersion = (): string => deps.hostVersion ?? HOST_VERSION;
   /** IDX-746: what this Mac is, for the phone's probe and the pairing reply. Versions and ids only. */
   const capabilities = (): Record<string, unknown> => ({
@@ -245,6 +249,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const added = deps.store.add(name, deps.now());
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req), true);
+    const reported = protocolOf(body.protocol);
+    if (appVersion || reported) deps.store.setApp(added.device.id, { version: appVersion ?? undefined, protocol: reported ?? undefined });
     if (native) {
       deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
@@ -389,6 +395,13 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const a = g.params as { id?: unknown; sessionId?: unknown } | null;
           const sid = typeof a?.sessionId === 'string' ? a.sessionId : method.startsWith('session.') && typeof a?.id === 'string' ? a.id : null;
           if (sid) { try { deps.onSessionCall?.(sid); } catch { /* never blocks the call */ } }
+        }
+        if (method === 'host.hello') {
+          // IDX-746: the phone's own version, for Settings ▸ Phone (versions only; the hello itself is answered by the host).
+          const a = g.params as { appVersion?: unknown; protocol?: unknown } | null;
+          const v = isVersionString(a?.appVersion) ? a.appVersion : undefined;
+          const pr = protocolOf(a?.protocol) ?? undefined;
+          if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
         }
         if (method === 'session.interrupt') {
           const a = g.params as { id?: unknown };

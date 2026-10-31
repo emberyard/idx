@@ -8,6 +8,15 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const LIVE = join(ROOT, 'scripts/live');
+// Vitest (and a local terminal) sets FORCE_COLOR. A child that console.log's a number then prints ANSI, and Number() is NaN.
+// CI has no color, so the same line is plain digits there. Machine-readable children write one raw line and drop FORCE_COLOR.
+const childEnv = (extra: Record<string, string>) => {
+  const env = { ...process.env, ...extra };
+  delete env.FORCE_COLOR;
+  env.NO_COLOR = '1';
+  return env;
+};
+const runNode = (script: string, extra: Record<string, string>) => execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: childEnv(extra), encoding: 'utf8' });
 const files = readdirSync(LIVE).filter((f) => /\.(mjs|cjs|sh)$/.test(f));
 
 /** A fixed port: a number literal (4 or 5 digits) next to a port-like name, or a literal passed to a debug / listen flag. */
@@ -36,8 +45,8 @@ describe('live harness: no fixed debug ports (use livePorts from lib.mjs)', () =
 describe('livePorts', () => {
   it('hands out distinct, bindable ports and releases its claims when the process exits', () => {
     const claims = mkdtempSync(join(tmpdir(), 'idx-ports-'));
-    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; const a = await livePorts(['cdp','inspector','renderer']); const b = await livePorts(['cdp']); console.log(JSON.stringify({ ...a, again: b.cdp }));`;
-    const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
+    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; const a = await livePorts(['cdp','inspector','renderer']); const b = await livePorts(['cdp']); process.stdout.write(JSON.stringify({ ...a, again: b.cdp }) + '\\n');`;
+    const out = JSON.parse(runNode(script, { IDX_LIVE_PORT_CLAIMS_DIR: claims }));
     const ports = [out.cdp, out.inspector, out.renderer, out.again];
     expect(new Set(ports).size).toBe(4);
     for (const p of ports) expect(p).toBeGreaterThanOrEqual(20000);
@@ -60,8 +69,8 @@ describe('livePorts', () => {
       if (nextFree) { await new Promise((r) => next.close(r)); port = p; } else { await new Promise((r) => taken.close(r)); }
     }
     expect(port).not.toBe(0);
-    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; console.log((await livePorts(['cdp'], { min: ${port}, max: ${port + 1} })).cdp);`;
-    const got = Number(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
+    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; process.stdout.write(String((await livePorts(['cdp'], { min: ${port}, max: ${port + 1} })).cdp) + '\\n');`;
+    const got = Number(runNode(script, { IDX_LIVE_PORT_CLAIMS_DIR: claims }));
     taken.close();
     expect(got).toBe(port + 1);
     rmSync(claims, { recursive: true, force: true });
@@ -72,8 +81,8 @@ describe('livePorts claim race (IDX-491)', () => {
   it('a claim dir whose owner file is not written yet is skipped, not a crash', () => {
     const claims = mkdtempSync(join(tmpdir(), 'idx-ports-'));
     mkdirSync(join(claims, '24000')); // another run between mkdir and writing its owner
-    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; console.log((await livePorts(['cdp'], { min: 24000, max: 24001 })).cdp);`;
-    const got = Number(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, IDX_LIVE_PORT_CLAIMS_DIR: claims }, encoding: 'utf8' }));
+    const script = `import { livePorts } from ${JSON.stringify(join(LIVE, 'lib.mjs'))}; process.stdout.write(String((await livePorts(['cdp'], { min: 24000, max: 24001 })).cdp) + '\\n');`;
+    const got = Number(runNode(script, { IDX_LIVE_PORT_CLAIMS_DIR: claims }));
     expect(got).toBe(24001);
     rmSync(claims, { recursive: true, force: true });
   });

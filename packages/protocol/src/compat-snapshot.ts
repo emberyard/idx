@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COMPAT_CONTRACT, DEPRECATIONS, compareVersions, type Deprecation } from './config-compat.js';
+import { ADDITIVE_OUTPUT_UNIONS, COMPAT_CONTRACT, DEPRECATIONS, compareVersions, type Deprecation } from './config-compat.js';
 
 /**
  * IDX-746 P2 (plan `docs/design/phone-v2/compat-plan.md` §6, T6/T7/T8): the recorded shape of what a phone may call and receive.
@@ -240,8 +240,13 @@ export function allowedByDeprecation(p: CompatProblem, newestShipped: string, li
 }
 
 /** What fails CI: the problems of `cur` against the newest recorded release, minus the ones a past-due deprecation allows. */
+/** A new output-union value is allowed only when that key is listed. A value the Mac no longer accepts still fails. */
+export function allowedAdditiveOutput(p: CompatProblem, rows: readonly { key: string }[] = ADDITIVE_OUTPUT_UNIONS): boolean {
+  return p.message.startsWith('the Mac may now send') && rows.some((r) => r.key === p.key);
+}
+
 export function snapshotDiff(old: ProtocolSnapshot, cur: ProtocolSnapshot, list: readonly Deprecation[] = DEPRECATIONS): CompatProblem[] {
-  return snapshotProblems(old, cur).filter((p) => !allowedByDeprecation(p, old.version, list));
+  return snapshotProblems(old, cur).filter((p) => !allowedByDeprecation(p, old.version, list) && !allowedAdditiveOutput(p));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

@@ -6,8 +6,8 @@
  *  - the CI check that fails a version bump without an entry (scripts/release-notes.ts --check).
  *
  * Rules for an entry: newest first; short lines a person reads in a second; no ticket numbers, file names or jargon;
- * `headlines` are the 1-2 things worth knowing before updating. Add the entry in the same PR that bumps the version.
- * This file imports nothing, so a plain `node` script can load it.
+ * `headlines` are the 1-2 things worth knowing before updating. The release PR turns the NEXT entry into that version.
+ * Feature PRs add a fragment under `changelog.d/` and never edit the NEXT entry. `foldChangelog` joins them.
  */
 
 export interface ChangelogEntry {
@@ -29,6 +29,103 @@ export interface ChangelogEntry {
   readonly switches?: readonly string[];
 }
 
+/** One PR's lines. `headline` is a single line; the array names match `ChangelogEntry`. */
+export interface ChangelogFragment {
+  readonly headline?: string;
+  readonly new?: readonly string[];
+  readonly improved?: readonly string[];
+  readonly fixed?: readonly string[];
+  readonly removed?: readonly string[];
+  readonly switches?: readonly string[];
+}
+
+export interface NamedFragment {
+  readonly key: string;
+  readonly fragment: ChangelogFragment;
+}
+
+/** Fields a fragment file may contain. `headline` is the one line a fragment may add above the fold. */
+export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed', 'switches'] as const;
+
+const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
+type FragmentList = (typeof FRAGMENT_LISTS)[number];
+
+const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+(?:-[a-z0-9]+)?$/;
+const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+/**
+ * NEXT (the first entry) plus every fragment. Headlines: the entry's own, then fragment headlines in key order, at most
+ * `maxHeadlines` (CHANGELOG_LIMITS in config.ts; this file imports nothing so plain node can load it). A headline that does not
+ * fit is kept as a New line of that fragment, ahead of its other New lines.
+ * Every other list is the entry's lines, then each fragment's lines in key order.
+ */
+export function foldNextEntry(entry: ChangelogEntry, fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry {
+  const sorted = [...fragments].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+  const headlines = [...entry.headlines];
+  const extra: { [K in FragmentList]?: string[] } = {};
+  const push = (key: FragmentList, lines: readonly string[]): void => { (extra[key] ??= []).push(...lines); };
+  for (const { fragment } of sorted) {
+    if (typeof fragment.headline === 'string') {
+      if (headlines.length < maxHeadlines) headlines.push(fragment.headline);
+      else push('new', [fragment.headline]);
+    }
+    for (const key of FRAGMENT_LISTS) {
+      const lines = fragment[key];
+      if (lines && lines.length > 0) push(key, lines);
+    }
+  }
+  const out: {
+    version: string; date: string; headlines: string[];
+    new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; switches?: string[];
+  } = { version: entry.version, date: entry.date, headlines };
+  for (const key of FRAGMENT_LISTS) {
+    const lines = [...(entry[key] ?? []), ...(extra[key] ?? [])];
+    if (lines.length > 0) out[key] = lines;
+  }
+  return out;
+}
+
+/** The list the app and the release notes show. Fragments fold into the first entry only; a release deletes them. */
+export function foldChangelog(list: readonly ChangelogEntry[], fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry[] {
+  if (list.length === 0 || fragments.length === 0) return [...list];
+  return [foldNextEntry(list[0]!, fragments, maxHeadlines), ...list.slice(1)];
+}
+
+/** Problems with fragment files (empty = fine): the ticket-key name, known fields, and the same plain-words rules as an entry. */
+export function fragmentProblems(items: readonly { key: string; fragment: unknown }[]): string[] {
+  const known = new Set<string>(FRAGMENT_FIELDS);
+  const bad: string[] = [];
+  for (const { key, fragment } of items) {
+    const tag = `fragment ${key}`;
+    if (!TICKET_KEY.test(key)) bad.push(`${tag}: file name must be a ticket key like IDX-751`);
+    if (fragment === null || typeof fragment !== 'object' || Array.isArray(fragment)) {
+      bad.push(`${tag}: must be a JSON object`);
+      continue;
+    }
+    const row = fragment as Record<string, unknown>;
+    for (const field of Object.keys(row)) if (!known.has(field)) bad.push(`${tag}: unknown field ${field}`);
+    if ('headline' in row && typeof row.headline !== 'string') bad.push(`${tag}: headline must be a string`);
+    for (const field of FRAGMENT_LISTS) {
+      if (!(field in row)) continue;
+      const value = row[field];
+      if (!Array.isArray(value) || value.some((line) => typeof line !== 'string')) bad.push(`${tag}: ${field} must be a list of strings`);
+    }
+    const lines: string[] = [];
+    if (typeof row.headline === 'string') lines.push(row.headline);
+    for (const field of ['new', 'improved', 'fixed', 'removed'] as const) {
+      const value = row[field];
+      if (Array.isArray(value)) for (const line of value) if (typeof line === 'string') lines.push(line);
+    }
+    for (const line of lines) {
+      if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
+      if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
+    }
+    const switches = row.switches;
+    if (Array.isArray(switches)) for (const name of switches) if (typeof name === 'string' && (name.trim() === '' || name !== name.trim())) bad.push(`${tag}: a switch name is empty or has stray spaces`);
+  }
+  return bad;
+}
+
 export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
@@ -38,27 +135,70 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
     ],
     new: [
+      'Settings > Labs > Sync check (Limited): a list in Diagnostics of where git, your chats, Jira and the docs have drifted apart: merged work with no ticket key, a chat with a ticket key and changes but no pull request, a merged ticket Jira still shows as not Done (only when Jira is connected), and app code changed with no docs. Each line opens the chat, pull request or ticket. It only reads; nothing is changed in git or Jira.',
+      'Settings > Labs > Frecency (Off): the projects and chats you open most come first in the command bar and the New chat project row.',
+      'Settings > Labs > Frecency (Off): IDX remembers how often and how lately you open each project, chat, file and web page, on this Mac only, and puts your habits first in the command bar, Go to project and the New chat project row. A better typed match still wins. Off changes nothing; Forget clears the list.',
+      'Layered defaults (Settings > Labs > Layered defaults, Off): Settings > Working rules lists every built-in instruction and template (the working rules, the hand-off message to a fresh chat, the rules header) with where its text comes from: built-in, yours, or one project. Edit it for every project or just one, see what changed from the default, and reset it. Stored in IDX\'s own settings; nothing is written into your project folders.',
+      'First-run setup: on a brand-new install, one skippable card shows which of your CLIs (Claude, Gemini, Antigravity, Grok, Cursor) are installed and signed in, lets you pick the one new chats start with, and shows that the theme follows your Mac and where your data lives. It only looks; it never signs in or installs.',
+      'Fine tuning (Settings > General): ten behaviours that were fixed numbers now have a setting with its default and Reset: how long notices and Undo stay, how many notices show, the hover-text delay, how many lines of tool output and edits show, how many prompts the Up key remembers, and how many results ⌘K lists.',
+      'Follow mode (Settings > Labs, Off): while a chat works, the newest step opens by itself and older passing steps fold.',
+      'Follow mode: while a chat works, the newest step opens by itself and older passing steps fold, so you watch the work without clicking. Scrolling or clicking in the chat pauses it until the turn ends; a failed step stays open and your own open and close clicks always win.',
+      'iPhone app (Settings > Labs > Phone chat v2): approvals show how risky they are, and the risky ones need a press and hold.',
+      'iPhone app, Settings > Labs > Phone chat v2 (Off): the new Chat screen. Each step is a card you can open to read the change or the end of its output, the waiting approval stays above the message box, Low and Medium risk answer with one tap, High risk needs a press and hold and never offers always allow, and one sheet shows the model and switches the mode, with Stop and Continue.',
+      'Close many at once: close other or all terminals, put away all finished chats of a project, each with the count and an Undo.',
+      'A new "Open now" list per project shows its browser tabs, terminals, dev servers and chats with how long each has been idle.',
+      'Project menu > More > Open now… lists everything a project has open: browser tabs, terminals, running dev servers and chats, each with its idle age where the app knows it. Close a tab or terminal, or put away a finished chat, right from the list.',
+      'Right-click a terminal tab to close the other terminals or all of them. It asks first with the count (and says how many still run a command); Undo opens fresh shells in the same folder.',
+      'Project menu > More > Put away finished chats puts away every chat of the project that is not working, waiting on you, pinned or in front, with the count in the confirm and one Undo. Nothing is archived or deleted.',
+      'Settings > Labs > Close helper pages with their chat (Off): when you put a chat away, the Browser pages the app itself opened for it close too. A page you opened yourself never does.',
+      'Phone app: New chat as one sheet, Results that tell the whole story, a Usage glance and a Settings screen (Settings > Labs > Phone: new screens).',
+      'Settings > Labs > Phone: new screens (Off). On the phone: New chat is one sheet (project, CLI, model, mode and starter templates), a finished chat opens a detailed Result (what happened, why, what was not done, checks that ran, files, one next step), Usage shows each account\'s limits as the CLI reported them ("Unknown" when it reports none, never 0%), and Settings shows your Mac, alerts and appearance.',
+      'Phone usage (Settings > Labs > Phone usage, Off): the phone gets a Usage screen with each account\'s plan windows as its CLI last reported them ("Unknown" where nothing was reported, never 0%), and an alert when a chat hits a usage limit. The alert says only the project, the chat name and "Hit a usage limit".',
+      'Correct course: while a chat works, type what is wrong and press Correct course. IDX turns it into a short "Stop / Instead" note and sends it the safest way that agent allows (Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends), then shows Correction queued, seen or applied. It never stops a running step; Redirect is still your own choice.',
+      'Scheduled work: when a Claude chat has jobs waiting (/loop, CronCreate, ScheduleWakeup), a small list under the chat shows when each runs next and its prompt, with Cancel (asks Claude to cancel it).',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
+      'Orchestration (Settings > Labs, limited to a few children at once): hand a task from one chat to a child chat on any CLI. A board shows each child with its state, CLI, model, time and last line; before a child starts, IDX checks the account\'s usage and asks only when it is near its limit; when a child finishes, its answer comes back to the main chat as one summary card. Nothing starts until you press Start child.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
+      'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
+      'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
+      'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
+      'Usage bar: one thin line along the bottom of the window shows each account\'s fullest usage window and when it resets. Click it for every window with an even-pace marker, when it was last checked, Re-check per account or for all, and which account has the most room. Unknown is shown as "Not reported", never 0.',
+      'Settings > Usage: one card per account with its 5-hour and weekly use, when it resets, whether you are ahead of an even pace and when it would run out (marked Estimated), money spent on key-billed accounts with a credit left you can set, and a list of which chats used the most. Switch: Settings > Labs > Usage page.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Next-step chips (Settings > Labs > Next-step chips, Off): after a Claude turn, the CLI\'s guess at your next message shows above the box. Tab puts it in the box, or click it; nothing is ever sent for you. Other CLIs show nothing because they offer no suggestions.',
+      'Spend alerts: an API-key account tells you when a day, the month or one chat passes your dollar line (new installs: $10 a day, $50 a month; Settings > General > Spend alerts), and at the month line you can choose to be told or to stop new API-key chats. Chats already running are never cut off.',
+      'Try it N ways (Settings > Labs, off by default): send one task to 2 to 4 agents, any mix of CLIs and accounts. In code mode each run gets its own copy of the project (a git worktree on the same starting commit; your folder is not touched); in research mode there is no copy and you compare the answers. A compare view shows each run\'s answer, changes, tests, time, cost and risk notes side by side. You keep one; discarding a copy saves its work to its branch first and keeps the branch. Open it from ⌘K.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
-      'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
       'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
       'Settings > Connections has a Jira card: your site, email and an API token. The token is sealed in the app\'s own database and sent only to your Jira site. A line under it says where each key lives.',
       'The chat header shows the ticket as a chip that opens it in your browser, and the pull request of the chat\'s branch with its checks (passing, failing or running), read through your own gh. Without gh or a sign-in, nothing shows.',
+      'Lessons (Settings > Labs > Lessons, off by default): under an answer, "Save as lesson" keeps a problem and its fix on this Mac. Search them from the command palette (Lessons…); a newer lesson that contradicts an older one marks it disputed, and nothing is ever deleted or added to a chat by itself.',
+      'Antigravity can report its weekly and 5-hour limits when you turn the switch on. Grok and Cursor still cannot.',
+      'Settings > Labs > Health panel and chat timeline (Off): Settings > Diagnostics > Log health lists warnings and errors from the last hour or day, one row per message with how often, first and last seen, and a plain explanation where known. A warning that keeps repeating raises one notice. Details > Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
+      'Settings has Read Antigravity usage, Read Grok usage and Read Cursor usage. Each is off until you turn it on. Antigravity reads the limits its own command prints. Grok and Cursor have no such command, so a check says they do not report usage.',
+      'The iPhone app can show four tabs (Inbox, Projects, Search, Activity) and allow low and medium risk requests with a swipe (Settings > Labs > Phone app v2).',
+      'Phone app v2 (Off): the iPhone app gets a tab bar. The Inbox splits into Needs you, Running and Done, each approval shows its risk (low, medium, high, question or plan), and a low or medium risk request is allowed with a swipe or the Allow button. High risk, questions and plans always open the chat. Activity lists what each chat did last. With the switch Off the app looks exactly as before.',
+      'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
+      'How I use the app (Settings > Labs > Usage timeline, Off): under Settings > Diagnostics > Time, a map of the hours you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or went quickly. Counted on this Mac only; nothing is sent anywhere.',
     ],
     improved: [
+      'Gemini CLI 0.65.0 was checked live: a chat still starts, lists its models and finishes a short reply.',
+      'When the iPhone app and your Mac are too far apart in versions, the app now says which one to update (with Try again and Use in Safari) and Settings > Phone shows a note for a phone that is out of date, instead of broken lists.',
       'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
-      'Every release now records what the iPhone app may ask your Mac and what it gets back, and a check fails the build if a later version removes or renames any of it, so an older iPhone app keeps working after a Mac update (and the new app keeps working with the last ten Mac versions).',
+      'The usage line above the message box now says when a plan limit will run out at your pace, for example "runs out ~3:55 PM, before the 4:40 PM reset", not only a percent.',
       'Releases are now cut by one script, so a version bump can no longer miss a file.',
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
+      'A permanent fault test runs on every change: damaged or older databases, rows the app cannot read, and CLIs that print garbage, hang, die mid-answer or send huge lines. Your messages are kept in every case.',
+      'The background service log writes a message that repeats once and then one count line, instead of the same line over and over; the two chattiest info lines are now debug lines.',
     ],
     fixed: [
+      'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
+      'In Bypass, kill -0 (only checks that a process is still there) and stopping the process id written in a file are allowed. A held command shows the held line first, with the reason beside it, and counts it as held.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration', 'Frecency', 'Layered defaults', 'Usage timeline', 'First-run setup', 'Follow mode', 'Health panel and chat timeline', 'Sync check'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
@@ -1184,7 +1324,7 @@ export function switchLine(names: readonly string[]): string {
 }
 
 /** The problems with a changelog list (empty = fine): order, dates, empty entries, ticket numbers in the prose. */
-export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): string[] {
+export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG, maxHeadlines = 2): string[] {
   const bad: string[] = [];
   const seen = new Set<string>();
   list.forEach((e, i) => {
@@ -1194,11 +1334,11 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG): 
     seen.add(e.version);
     if (i > 0 && compareVersions(list[i - 1]!.version, e.version) <= 0) bad.push(`${tag}: must come after ${list[i - 1]!.version} (newest first)`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) bad.push(`${tag}: date must be YYYY-MM-DD`);
-    if (e.headlines.length < 1 || e.headlines.length > 2) bad.push(`${tag}: needs one or two headlines`);
+    if (e.headlines.length < 1 || e.headlines.length > maxHeadlines) bad.push(`${tag}: needs one or two headlines`);
     if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
-    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? [])]) {
+    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? []), ...(e.removed ?? [])]) {
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
-      if (/\b[A-Z][A-Z0-9]+-\d+\b/.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
+      if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }
     for (const name of e.switches ?? []) if (name.trim() === '' || name !== name.trim()) bad.push(`${tag}: a switch name is empty or has stray spaces`);
   });

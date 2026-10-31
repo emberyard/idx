@@ -18,6 +18,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { readFragments } from '../changelog-fragments.mjs';
+import { foldNextEntry } from '../../packages/protocol/src/changelog.ts';
+import { CHANGELOG_LIMITS } from '../../packages/protocol/src/config.ts';
 
 export const RELEASE = {
   /** The package.json files the release flow bumps (from the v0.1.59 bump commit). apps/mobile, packages/phone-core and packages/salvage/pty are not part of it. */
@@ -30,6 +34,8 @@ export const RELEASE = {
   requiredChecks: ['check', 'gate', 'renderer-test (1)', 'renderer-test (2)', 'renderer-test (3)', 'renderer-test (4)', 'ticket-key'],
   nextMarker: /^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m,
   changelog: 'packages/protocol/src/changelog.ts',
+  /** IDX-751: one JSON file per PR. The release commit folds these into the version entry and deletes them. */
+  fragmentDir: 'packages/protocol/changelog.d',
   config: 'packages/protocol/src/config.ts',
   migrations: 'apps/host/src/db/migrations.ts',
   repo: 'emberyard/idx',
@@ -63,9 +69,43 @@ export function bumpReadme(text, from, to) {
 /**
  * Pure: turns the changelog's NEXT entry into `version`. The entry is the `{` right after a `// NEXT (not yet released)` comment line; its
  * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is no NEXT marker, more than one,
- * the entry does not follow the marker, or the version already has an entry. Everything else is kept byte for byte.
+ * the entry does not follow the marker, or the version already has an entry. With no fragments, everything else is kept byte for byte.
+ * With fragments, the NEXT object is rewritten with those lines folded in (headlines capped, extras become New).
  */
-export function rewriteChangelogNext(text, version, date) {
+function quoteLine(s) {
+  return `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+/** The changelog object as source, in the same shape the file already uses. */
+export function renderChangelogEntry(entry) {
+  const indent = '  ';
+  const list = (key, lines) => {
+    if (!lines || lines.length === 0) return '';
+    return `${indent}  ${key}: [\n${lines.map((l) => `${indent}    ${quoteLine(l)},`).join('\n')}\n${indent}  ],\n`;
+  };
+  return `${indent}{\n${indent}  version: '${entry.version}', date: '${entry.date}',\n${list('headlines', entry.headlines)}${list('new', entry.new)}${list('improved', entry.improved)}${list('fixed', entry.fixed)}${list('removed', entry.removed)}${list('switches', entry.switches)}${indent}},\n`;
+}
+
+function matchBrace(text, open) {
+  let depth = 0;
+  let quote = '';
+  let esc = false;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === quote) quote = '';
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') { depth--; if (depth === 0) return i + 1; }
+  }
+  throw new Error('the NEXT entry is not closed');
+}
+
+export function rewriteChangelogNext(text, version, date, fragments = []) {
   if (!SEMVER.test(version)) throw new Error(`bad version ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
   const markers = text.match(new RegExp(RELEASE.nextMarker.source, 'gm')) ?? [];
@@ -77,11 +117,32 @@ export function rewriteChangelogNext(text, version, date) {
   const v = lines[at + 2] ?? '';
   const m = /^(\s*)version:\s*'[^']*',\s*date:\s*'[^']*',?(.*)$/.exec(v);
   if (!m) throw new Error('the NEXT entry must start with a "version: \'x\', date: \'y\'," line');
-  lines[at + 2] = `${m[1]}version: '${version}', date: '${date}',${m[2]}`;
-  lines.splice(at, 1);
-  const out = lines.join('\n');
+  let out;
+  if (fragments.length === 0) {
+    lines[at + 2] = `${m[1]}version: '${version}', date: '${date}',${m[2]}`;
+    lines.splice(at, 1);
+    out = lines.join('\n');
+  } else {
+    const lineStart = lines.slice(0, at).join('\n').length + (at > 0 ? 1 : 0);
+    const brace = text.indexOf('{', lineStart);
+    const end = matchBrace(text, brace);
+    const entry = runInNewContext(`(${text.slice(brace, end)})`);
+    const folded = foldNextEntry({ ...entry, version, date }, fragments, CHANGELOG_LIMITS.maxHeadlines);
+    let cut = end;
+    if (text[cut] === ',') cut++;
+    if (text[cut] === '\n') cut++;
+    out = text.slice(0, lineStart) + renderChangelogEntry(folded) + text.slice(cut);
+  }
   if ((out.match(new RegExp(`version:\\s*'${version.replace(/\./g, '\\.')}'`, 'g')) ?? []).length !== 1) throw new Error(`changelog already has an entry for ${version}`);
   return out;
+}
+
+/** The changelog text for the release commit, and the fragment paths that commit deletes. */
+export function releaseChangelog(text, version, date, fragments = []) {
+  return {
+    text: rewriteChangelogNext(text, version, date, fragments),
+    delete: fragments.map((f) => `${RELEASE.fragmentDir}/${f.key}.json`),
+  };
 }
 
 /** Pure: adds `'<version>': <schema>` to ROLLBACK.knownSchemas (last row), once. Throws on a wrong existing number. */
@@ -174,7 +235,10 @@ export async function main(argv) {
     step(3, `bump ${previous} -> ${o.version}`);
     for (const f of RELEASE.bumped) { const next = bumpPackageJson(o.dry ? show(f) : rd(f), previous, o.version); wr(f, next); }
     wr('README.md', bumpReadme(o.dry ? show('README.md') : rd('README.md'), previous, o.version));
-    wr(RELEASE.changelog, rewriteChangelogNext(o.dry ? show(RELEASE.changelog) : rd(RELEASE.changelog), o.version, o.date));
+    const fragments = readFragments(join(root, RELEASE.fragmentDir));
+    const folded = releaseChangelog(o.dry ? show(RELEASE.changelog) : rd(RELEASE.changelog), o.version, o.date, fragments);
+    wr(RELEASE.changelog, folded.text);
+    for (const f of folded.delete) { say(`delete ${f}`); if (!o.dry) rmSync(join(root, f)); }
     const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));
     let schema;
     try {

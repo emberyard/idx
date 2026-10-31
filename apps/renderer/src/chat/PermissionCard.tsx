@@ -18,6 +18,7 @@ import { useStoppedChat } from './stoppedAsk';
 import { riskIcon, riskStyle, type RiskLevel } from './risk';
 import { APPROVAL_CARD, DANGER_RULES } from '@idx/protocol/config-approval-card';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, commandHeadline, describeCommand } from '@idx/protocol/command-steps';
 import { CommandSteps } from './CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
@@ -228,6 +229,8 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const agent = AGENT_NAME[cli] ?? 'Claude';
   const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
   const steps = command ? describeCommand(command) : null;
+  // ticket 753: which lines Bypass held, so the card leads with those and counts them as held.
+  const heldSteps = command && permission.held ? heldShellSteps(command, { cwd: '/', home: '/' }) : [];
   const danger = permissionDanger(permission);
   const mcp = mcpName(permission.tool);
   const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
@@ -237,7 +240,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const bare = (t: string): string => t.trim().replace(/^Execute\s+/, '').replace(/^`([\s\S]*)`$/, '$1').trim();
   const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
   const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
-  const title = steps ? commandHeadline(steps, agent) : ownTitle ?? `Allow ${name}?`;
+  const title = steps ? commandHeadline(steps, agent, heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
   // A description that only repeats what the body shows (WebFetch's URL, a title that is the command) is dropped.
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
@@ -254,7 +257,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
-      {steps && command ? <CommandSteps command={command} d={steps} /> : <PermissionBody permission={permission} />}
+      {steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} /> : <PermissionBody permission={permission} />}
       {permission.held ? <HeldLine held={permission.held} />
         : bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">

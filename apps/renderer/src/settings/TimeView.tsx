@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { TIME_LEDGER, UNITS } from '#config';
+import { TIME_LEDGER, UNITS, USAGE_TIMELINE } from '#config';
 import { rangeOf, type TimeDay, type TimeGapKey, type TimeGroupRow } from '@idx/protocol/time-ledger';
 import type { TimeSummary } from '../host/rpc';
 import { formatDuration } from '../lib/format';
@@ -10,6 +10,8 @@ import { useClient, useIdx } from '../store/context';
 import { AsyncBoundary, Button, IconButton, Segmented, SkeletonList } from '../ui';
 import { Card } from './parts';
 import { WorklogCards } from './WorklogCards';
+import { HowIUse } from './HowIUse';
+import { useLab } from '../store/labs';
 
 const C = TIME_LEDGER.copy;
 type Span = 'day' | 'week';
@@ -38,6 +40,7 @@ export function TimeView() {
     const t = setInterval(() => setTick((n) => n + 1), TIME_LEDGER.heartbeatMs);
     return () => clearInterval(t);
   }, []);
+  const timelineOn = useLab(USAGE_TIMELINE.labId).state !== 'off';
   const data = useAsync(() => client.call('time.summary', range), [client, range.from, range.to, tick]);
   const isCurrent = range.from === rangeOf(span, Date.now()).from;
   const step = (d: number) => {
@@ -63,6 +66,7 @@ export function TimeView() {
         skeleton={<SkeletonList rows={4} label={C.viewTitle} />} errorTitle={C.viewTitle}>
         {data.data ? <Body s={data.data} span={span} /> : null}
       </AsyncBoundary>
+      {timelineOn ? <HowIUse /> : null}
     </div>
   );
 }

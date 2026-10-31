@@ -6,13 +6,13 @@
  * tool input, no file contents, no secrets. A record's `context` keeps ids only (allow-listed keys).
  */
 import { z } from 'zod';
-import { OBSERVABILITY } from './config.js';
+import { DAY_MS, OBSERVABILITY, USAGE_PAGE } from './config.js';
 
 export const LogLevel = z.enum(['debug', 'info', 'warn', 'error']);
 export type LogLevel = z.infer<typeof LogLevel>;
 
 /** Context keys a record may carry: ids and kinds only. Anything else is dropped. */
-export const CONTEXT_KEYS = ['sessionId', 'projectId', 'windowId', 'terminalId', 'kind', 'method', 'code', 'pid', 'signal', 'exitCode', 'restarts', 'reason', 'url'] as const;
+export const CONTEXT_KEYS = ['sessionId', 'projectId', 'windowId', 'terminalId', 'kind', 'method', 'code', 'pid', 'signal', 'exitCode', 'restarts', 'reason', 'url', 'repeats'] as const;
 export type ContextKey = (typeof CONTEXT_KEYS)[number];
 
 export const ErrorRecord = z.object({
@@ -235,6 +235,77 @@ export const UsageDailyRow = z.object({
   unpricedTurns: z.number().int().nonnegative(),
 });
 export type UsageDailyRow = z.infer<typeof UsageDailyRow>;
+
+// ---- IDX-747 P4 usage page ----
+
+/** One chat's use of one account over a period (`usage.eaters`). Null = not reported, never 0. `sharePercent` is IDX's own split (Estimated). */
+export const UsageEater = z.object({
+  sessionId: z.string(),
+  accountId: z.string().nullable(),
+  cli: z.string().nullable(),
+  turns: z.number().int().nonnegative(),
+  tokens: z.number().nonnegative().nullable(),
+  costUsd: z.number().nonnegative().nullable(),
+  /** Points of the weekly window this chat is credited with (null = no plan readings to split). */
+  sharePercent: z.number().nonnegative().nullable(),
+  lastTs: z.number(),
+});
+export type UsageEater = z.infer<typeof UsageEater>;
+export const UsageEaters = z.object({
+  rows: z.array(UsageEater),
+  /** Per account: points the window rose in stretches no recorded chat ran in. */
+  unassigned: z.array(z.object({ accountId: z.string(), percent: z.number().nonnegative() })),
+});
+export type UsageEaters = z.infer<typeof UsageEaters>;
+
+export interface ReadingPoint { percent: number; resetsAt?: number | undefined; at: number }
+export interface TurnPoint { sessionId: string; at: number; tokens: number }
+
+/**
+ * Splits each rise in a window's percent across the chats that ran in the gap between two readings, weighted by their tokens. A gap with no
+ * chat in it is `unassigned`; a fall (the window reset) or a change of reset time starts over and credits nobody. Readings oldest first.
+ */
+export function attributeShares(readings: readonly ReadingPoint[], turns: readonly TurnPoint[]): { bySession: Map<string, number>; unassigned: number } {
+  const bySession = new Map<string, number>();
+  let unassigned = 0;
+  for (let i = 1; i < readings.length; i++) {
+    const a = readings[i - 1]!;
+    const b = readings[i]!;
+    const delta = b.percent - a.percent;
+    if (delta <= 0 || a.resetsAt !== b.resetsAt) continue;
+    const inGap = turns.filter((t) => t.at > a.at && t.at <= b.at && t.tokens > 0);
+    const total = inGap.reduce((n, t) => n + t.tokens, 0);
+    if (total <= 0) { unassigned += delta; continue; }
+    for (const t of inGap) bySession.set(t.sessionId, (bySession.get(t.sessionId) ?? 0) + (delta * t.tokens) / total);
+  }
+  return { bySession, unassigned };
+}
+
+export type RunOut = { kind: 'fine' } | { kind: 'runs-out'; at: number } | { kind: 'unknown' };
+
+/**
+ * When a window would reach 100% at the pace of the last day's readings (same reset time only). `fine` = it resets first, or usage is not rising.
+ * `unknown` = fewer than two readings far enough apart. Estimated: the caller marks it so.
+ */
+export function projectRunOut(o: { percent: number | undefined; resetsAt: number | undefined; now: number; readings: readonly ReadingPoint[] }): RunOut {
+  if (o.percent === undefined) return { kind: 'unknown' };
+  if (o.percent >= 100) return { kind: 'runs-out', at: o.now };
+  const same = o.readings.filter((r) => r.resetsAt === o.resetsAt && r.at >= o.now - USAGE_PAGE.projectionLookbackMs && r.at <= o.now);
+  const first = same[0];
+  const last = same.at(-1);
+  if (!first || !last || last.at - first.at < USAGE_PAGE.projectionMinSpanMs) return { kind: 'unknown' };
+  const rate = (last.percent - first.percent) / (last.at - first.at); // points per ms
+  if (rate <= 0) return { kind: 'fine' };
+  const at = o.now + (100 - o.percent) / rate;
+  return o.resetsAt !== undefined && at >= o.resetsAt ? { kind: 'fine' } : { kind: 'runs-out', at };
+}
+
+/** Credit left (start balance minus cost since) and the day it would run out at the recent average per day. Null average = no spend yet. */
+export function creditOutlook(o: { start: number; spent: number; spentLastDays: number; days: number; now: number }): { left: number; runsOutAt: number | null; perDay: number | null } {
+  const left = Math.max(0, o.start - o.spent);
+  const perDay = o.spentLastDays > 0 ? o.spentLastDays / o.days : null;
+  return { left, perDay, runsOutAt: perDay === null ? null : o.now + (left / perDay) * DAY_MS };
+}
 
 // ---- IDX-709 daily real-CLI check ----
 

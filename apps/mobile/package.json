@@ -1,6 +1,6 @@
 {
   "name": "@idx/mobile",
-  "version": "0.1.56",
+  "version": "0.1.60",
   "private": true,
   "description": "IDX native iPhone app (IDX-674 P1): Expo, iOS first, talks to the same host gateway as the web phone app",
   "main": "index.ts",

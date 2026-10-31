@@ -1,4 +1,4 @@
-import { USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, type StartCliId, type AgentChoice } from '#config';
+import { USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, TUNING, resolveTuning, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -11,6 +11,16 @@ export type ChatWidth = ChatWidthId;
 export type ChatSurface = 'chat' | 'terminal';
 /** ticket 293: how new chats open: a fixed surface, or `last` = the one last used in that project. */
 export type OpenMode = OpenModeId;
+/** ticket 747: `Prefs.usageCredit`; anything that is not a positive amount with a time is dropped. */
+function parseUsageCredit(v: unknown): Prefs['usageCredit'] {
+  const out: Prefs['usageCredit'] = {};
+  if (typeof v !== 'object' || v === null) return out;
+  for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
+    const r = e as { amount?: unknown; since?: unknown } | null;
+    if (r && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0 && typeof r.since === 'number') out[k] = { amount: r.amount, since: r.since };
+  }
+  return out;
+}
 /** ticket 531: see `Prefs.lastWorking`. */
 export interface LastWorking { profileId: string; surface: 'chat' | 'terminal'; mode: string | null }
 function parseLastWorking(v: unknown): LastWorking | null {
@@ -107,6 +117,10 @@ export interface Prefs {
   rememberModeChoice: boolean;
   /** ticket 170: the first-run macOS permissions explanation was shown (or skipped) once. */
   permissionsIntroSeen: boolean;
+  /** ticket 517: the first-run setup card was shown (or skipped) once. */
+  firstRunSeen: boolean;
+  /** ticket 517: Settings ▸ General ▸ Fine tuning: only the numbers that differ from their default, by `TUNING` row id. */
+  tuning: Record<string, number>;
   /** ticket 209: permissions seen granted (read live), so a later revoke shows as drift. */
   permissionsSeenGranted: Record<string, true>;
   /** ticket 209: drift the user dismissed; cleared when that permission is granted again. */
@@ -141,6 +155,8 @@ export interface Prefs {
   observerOn: string[];
   /** ticket 626: Settings ▸ General ▸ Usage strip: where the always-visible usage strip lives (sidebar footer, top bar, off). */
   usageStrip: 'sidebar' | 'topbar' | 'off';
+  /** ticket 747: Settings ▸ Usage: what a key-billed account's balance was when the person started counting (dollars) and when. Local only; Clear removes it. */
+  usageCredit: Record<string, { amount: number; since: number }>;
   /** ticket 617: chats the person parked ("Done with this"), by id, with the time. Local only; a chat that needs you or starts working is unparked. */
   parked: Record<string, number>;
   /** ticket 617: Settings ▸ General ▸ Sidebar: only the parts that differ from SIDEBAR_ITEMS' default (id -> shown). */
@@ -210,8 +226,8 @@ const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); r
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
-  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default,
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -238,6 +254,18 @@ const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MOD
 const EDITOR_CHOICES: ReadonlySet<string> = new Set([...EDITOR_IDS, 'default']);
 const isEditor = (v: unknown): v is EditorChoice => typeof v === 'string' && EDITOR_CHOICES.has(v);
 export const isDetailLevel = (v: unknown): v is DetailLevelId => typeof v === 'string' && (DETAIL_LEVEL_IDS as readonly string[]).includes(v);
+/** ticket 517: keep only known rows whose value is in range and differs from the default. */
+const parseTuning = (v: unknown): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (typeof v !== 'object' || v === null) return out;
+  for (const row of TUNING.rows) {
+    const n = (v as Record<string, unknown>)[row.id];
+    if (typeof n === 'number' && resolveTuning(row.id, n) === n && n !== row.default) out[row.id] = n;
+  }
+  return out;
+};
+/** ticket 517: the value in force for a Fine tuning row (non-React callers: toasts, timers, store actions). */
+export const tuned = (id: string): number => resolveTuning(id, usePrefs.getState().tuning[id]);
 const isStartCli = (v: unknown): v is StartCliId => typeof v === 'string' && (NEW_CHAT_CLI.ids as readonly string[]).includes(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -296,6 +324,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
     trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
     rememberModeChoice: r.rememberModeChoice !== false,
     permissionsIntroSeen: r.permissionsIntroSeen === true,
+    firstRunSeen: r.firstRunSeen === true,
+    tuning: parseTuning(r.tuning),
     permissionsSeenGranted: trueMap(r.permissionsSeenGranted),
     permissionsDriftHidden: trueMap(r.permissionsDriftHidden),
     displaySize: isDisplaySize(r.displaySize) ? r.displaySize : DISPLAY.default,
@@ -311,6 +341,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     turnMarks: turnMarks(r.turnMarks),
     observerOff: parseObserverOff(r.observerOff),
     observerOn: parseObserverOff(r.observerOn),
+    usageCredit: parseUsageCredit(r.usageCredit),
     usageStrip: (USAGE_STRIP.places as readonly unknown[]).includes(r.usageStrip) ? (r.usageStrip as Prefs['usageStrip']) : USAGE_STRIP.default,
     parked: parseParked(r.parked),
     sidebarItems: boolMap(r.sidebarItems, SIDEBAR_ITEM_IDS),
