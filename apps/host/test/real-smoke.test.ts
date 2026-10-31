@@ -138,7 +138,7 @@ describe('realExec banner handling', () => {
     expect(afterMark(`Welcome! all ok here\n${START_MARK}\nok\n`)).toBe('ok\n');
     expect(afterMark('no marker')).toBe('no marker');
   });
-  it('kills a command that outlives its timeout', async () => {
+  it.skipIf(process.platform !== 'darwin')('kills a command that outlives its timeout (macOS: uses /bin/zsh)', async () => {
     const r = await realExec('sleep', ['30'], { cwd: dir, env: {}, timeoutMs: 500 });
     expect(r.timedOut).toBe(true);
   }, 15_000);
