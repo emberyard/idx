@@ -19,6 +19,15 @@ import { join } from 'node:path';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
+// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
+// The Simpler layout has its own check (simpler-check.mjs).
+async function oldLayout(dir) {
+  const h = await hostRpc(dir);
+  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
+  await sleep(500);
+}
+
+
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-time-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-time-scratch-')));
@@ -48,6 +57,7 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  await oldLayout(DIR);
   await openProject(M, project.id);
   const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'Build IDX-732 time ledger' });
 

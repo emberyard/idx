@@ -16,6 +16,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
+// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
+// The Simpler layout has its own check (simpler-check.mjs).
+async function oldLayout(dir) {
+  const h = await hostRpc(dir);
+  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
+  await sleep(500);
+}
+
+
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-labels-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
@@ -53,6 +62,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:2400,height:1300})`);
+  await oldLayout(DIR);
   await openProject(C, project.id);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
