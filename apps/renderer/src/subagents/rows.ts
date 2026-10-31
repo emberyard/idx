@@ -97,5 +97,9 @@ export function hasSubagentWork(messages: readonly Message[]): boolean {
 
 /** Running rows, and rows that ended within `recentMs`. A row whose end time nobody reported is old (it is in the transcript, not on the board). */
 export function liveRows(rows: readonly SubagentRow[], now: number): SubagentRow[] {
-  return rows.filter((r) => r.state === 'running' || (r.endedAt !== null && now - r.endedAt <= SUBAGENT_BOARD.recentMs));
+  return rows.filter((r) => {
+    // ticket 755: a stopped background job leaves the running list at once (it is not "recently finished").
+    if (r.kind === 'job' && r.state === 'stopped') return false;
+    return r.state === 'running' || (r.endedAt !== null && now - r.endedAt <= SUBAGENT_BOARD.recentMs);
+  });
 }

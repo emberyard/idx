@@ -1,5 +1,5 @@
 {
   "fixed": [
-    "A background job shows a plain name, whether it is running, how long it has run and its last line. The list stays folded to one summary. Stop is a labelled button that names the job and asks before it stops anything."
+    "A background job shows a plain name, whether it is running, how long it has run and its last line. The list stays folded to one summary. Stop is one labelled button that names the job and asks before it stops anything. A quiet paced job says Quiet, not Possibly stuck. A monitor is marked Watcher."
   ]
 }

@@ -65,9 +65,9 @@ describe('ticket 393: Background work', () => {
     client.handlers['session.stopTask'] = () => undefined;
     const folded = screen.getByTestId('background-work');
     expect(folded.querySelector('[data-bg-job]')).toBeNull();
-    expect(folded.querySelector('[data-bg-summary]')).toHaveTextContent(/2 background jobs running · oldest/);
+    expect(folded.querySelector('[data-bg-summary]')).toHaveTextContent(/Background work · 2 running · oldest/);
     const strip = await openJobs(user);
-    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 background jobs running');
+    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('Background work · 2 running');
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
     expect(up).toHaveTextContent('1m');
@@ -131,12 +131,12 @@ describe('ticket 393: Background work', () => {
   });
   it('ticket 632: runningWork is the one count: shells, monitors and sub-agents left running; a sub-agent row opens Details', async () => {
     const s = state([task(), task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff' }), task({ taskId: 'd', status: 'completed' }), task({ taskId: 'e', background: false })], undefined, 'working');
-    expect(runningWork(s.messages.s1, true).map((t) => t.taskId).sort()).toEqual(['a', 'c']);
+    expect(runningWork(s.messages.s1, true).map((t) => t.taskId).sort()).toEqual(['a']);
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job · 1 sub-agent running');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 1 running');
     await openJobs(user);
-    expect(within(strip.querySelector('[data-bg-job="c"]') as HTMLElement).getByRole('button', { name: 'Open in Details' })).toBeInTheDocument();
+    expect(strip.querySelector('[data-bg-job="c"]')).toBeNull();
   });
   it('is not there when nothing runs', () => {
     renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'completed' })]) });
@@ -151,7 +151,7 @@ describe('ticket 393: Background work', () => {
     client.handlers['session.jobTail'] = (p: unknown) => { asked.push(p); return { lines: ['Traceback (most recent call last):', 'KeyError: channel_id'] }; };
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s, client });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job running');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 1 running');
     await openJobs(user);
     expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
     const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
@@ -170,13 +170,35 @@ describe('ticket 393: Background work', () => {
     useDismissedJobs.setState({ ids: [] });
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job failed');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 failed');
     expect(strip.querySelector('[data-bg-summary]')).not.toHaveTextContent('running');
     await openJobs(user);
     expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');
     expect(strip.querySelector('[data-bg-job="z"]')).toBeNull();
   });
 
+  it('ticket 756: a monitor is a Watcher with one labelled Stop, a paced silence is Quiet once, and a stopped job is not listed', async () => {
+    const call = makeMessage({ id: 'm-pace', role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id: 'toolu_P', name: 'Bash', input: { command: 'python3 $O/anuj/month-pool/run_invites.py run --count 10', description: 'run invites' } }] as never });
+    const s = state([
+      task({ taskId: 'pace', toolUseId: 'toolu_P', description: 'python3 $O/anuj/month-pool/run_invites.py run --count 10', summary: 'sleeping until the next send', startedAt: Date.now() - 32 * 60_000 }),
+      task({ taskId: 'watch', toolUseId: undefined, taskType: 'monitor', description: 'Outreach 31-Oct: real replies, errors, stops, run ends' }),
+      task({ taskId: 'gone', status: 'stopped', description: 'stopped already' }),
+    ], [call]);
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const strip = await openJobs(user);
+    expect(strip.querySelector('[data-bg-job="gone"]')).toBeNull();
+    const pace = strip.querySelector('[data-bg-job="pace"]') as HTMLElement;
+    expect(pace.querySelector('[data-bg-stuck-label]')).toBeNull();
+    expect(pace.querySelector('[data-bg-stuck]')).toHaveTextContent(/Quiet for/);
+    expect(pace.querySelectorAll('[data-bg-meta]')).toHaveLength(1);
+    expect(pace.querySelector('[data-bg-line]')).toHaveTextContent('sleeping until the next send');
+    expect(pace.querySelectorAll('[data-bg-stop]')).toHaveLength(1);
+    const watch = strip.querySelector('[data-bg-job="watch"]') as HTMLElement;
+    expect(watch).toHaveAttribute('data-bg-kind', 'watcher');
+    expect(watch.querySelector('[data-bg-state]')).toHaveTextContent('Watcher');
+    expect(within(watch).getByRole('button', { name: /Stop Outreach/ })).toHaveTextContent('Stop…');
+    expect(watch.querySelectorAll('button')).toHaveLength(1);
+  });
   it('IDX-687: a loop waiting on its own pgrep pattern shows a calm "Possibly stuck" label, a reason and Stop that asks first', async () => {
     const loop = 'until ! pgrep -f "release-watch.sh 0.1.50"; do sleep 15; done';
     const call = makeMessage({ id: 'm-loop', role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id: 'toolu_L', name: 'Bash', input: { command: loop, description: 'Waiting on release watch' } }] as never });
@@ -185,7 +207,9 @@ describe('ticket 393: Background work', () => {
     client.handlers['session.stopTask'] = () => undefined;
     await openJobs(user);
     const row = screen.getByTestId('background-work').querySelector('[data-bg-job="loop"]') as HTMLElement;
-    expect(row.querySelector('[data-bg-stuck-label]')).toHaveTextContent('Possibly stuck · 7h');
+    expect(row.querySelector('[data-bg-stuck-label]')).toHaveTextContent('Possibly stuck');
+    expect(row.querySelectorAll('[data-bg-stop]')).toHaveLength(1);
+    expect(row.querySelector('[data-bg-meta]')?.textContent).toMatch(/^7h/);
     expect(row.querySelector('[data-bg-stuck]')).toHaveTextContent('can never finish');
     expect(screen.getByTestId('background-work').querySelector('[data-bg-job="ok"] [data-bg-stuck-label]')).toBeNull();
     await user.click(row.querySelector('[data-bg-stuck-stop]') as HTMLElement);

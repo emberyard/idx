@@ -6,7 +6,7 @@ import { showInDetails } from '../details/useDetails';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useActions } from '../store/context';
-import { liveRows, runningCount } from './rows';
+import { liveRows } from './rows';
 import { SubagentLine } from './SubagentLine';
 import { useSubagentRows } from './useSubagentRows';
 import { useSubagentBoard } from './boardStore';
@@ -22,7 +22,6 @@ export function SubagentTree({ session, nested }: { session: Session; nested: bo
   const [open, setOpen] = useState(false);
   const actions = useActions();
   if (rows.length === 0) return null;
-  const running = runningCount(rows);
   const shown = rows.slice(0, SUBAGENT_BOARD.treeMaxRows);
   const pad = nested ? 'pl-8.5' : 'pl-2.5';
   const openRow = (ref: (typeof rows)[number]['ref']) => async () => {
@@ -34,7 +33,7 @@ export function SubagentTree({ session, nested }: { session: Session; nested: bo
       <button type="button" aria-expanded={open} aria-label={open ? SUBAGENT_BOARD.copy.treeToggleHide : SUBAGENT_BOARD.copy.treeToggle} onClick={() => setOpen(!open)}
         className={cn('flex min-h-control-xs items-center gap-1.5 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
         <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', open && 'rotate-90')} />
-        <span data-sub-count>{SUBAGENT_BOARD.copy.treeSummary(rows.filter((r) => r.kind === 'agent').length, rows.filter((r) => r.kind === 'job').length, running)}</span>
+        <span data-sub-count>{SUBAGENT_BOARD.copy.treeSummary(rows.filter((r) => r.kind === 'agent').length, rows.filter((r) => r.kind === 'job' && r.state === 'running').length)}</span>
       </button>
       {open ? (
         <div className="flex flex-col">

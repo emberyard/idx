@@ -1,6 +1,7 @@
 import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
 import { detectStuck, parseProgress, plainCommand, readableJobName, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
+import { formatDurationWords } from '../lib/format';
 import { chatTasks, type TaskPart } from './timeline';
 
 /**
@@ -20,9 +21,9 @@ export function backgroundJobs(messages: readonly Message[], working = false): T
 }
 
 /**
- * ticket 632 (H2): the ONE answer to "what is running in this chat": background shells, monitors, workflows AND sub-agents left running
- * (a task the turn is waiting on is the live line's step while the turn works). The header chip and the Background work list both
- * count this list, so the pane never shows two different numbers. Oldest start first.
+ * ticket 632 / ticket 755: the ONE answer to "what is running in Background work": background shells, monitors and workflows left running.
+ * A sub-agent stays on its transcript card, not in this list. A stopped job is not running. A task the turn is waiting on is the
+ * live line's step while the turn works. The header chip and the Background work list both count this list. Oldest start first.
  */
 export function runningWork(messages: readonly Message[], working = false): TaskPart[] {
   const seen = new Set<string>();
@@ -30,7 +31,8 @@ export function runningWork(messages: readonly Message[], working = false): Task
   for (const t of chatTasks(messages)) {
     if (seen.has(t.taskId)) continue;
     seen.add(t.taskId);
-    if (t.status === 'running' && (t.background || !working)) out.push(t);
+    if (t.status !== 'running' || t.taskType === 'local_agent') continue;
+    if (t.background || !working) out.push(t);
   }
   return out.sort((a, b) => a.startedAt - b.startedAt);
 }
@@ -108,7 +110,7 @@ export function jobCommand(task: TaskPart, messages: readonly Message[]): string
  * ticket 687: "Possibly stuck" for a running job (never for a sub-agent): a polling loop waiting on its own command line, or no output change
  * for `capMinutes`. `outputChangedAt` is the last time this window saw the job's output change.
  */
-export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes): StuckVerdict | null {
+export function stuckVerdict(task: TaskPart, messages: readonly Message[], now: number, outputChangedAt: number | undefined, capMinutes: number = STUCK_JOBS.capMinutes, lastLine?: string, cpuIdle?: boolean): StuckVerdict | null {
   if (task.status !== 'running' || task.taskType === 'local_agent') return null;
-  return detectStuck({ command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes });
+  return detectStuck({ command: jobCommand(task, messages), startedAt: task.startedAt, now, outputChangedAt, capMinutes, lastLine, cpuIdle }, (ms) => formatDurationWords(ms).replace(/ 0 s$/, ''));
 }

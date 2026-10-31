@@ -104,7 +104,7 @@ try {
   check('3 the live status line names the current step in words (the description), not a raw command', /Wait for the proxy encode to finish/.test(w.live ?? '') && !/pgrep|while /.test(w.live ?? ''), w.live);
   // IDX-632 (H2): one count in one set of words. The header chip shows only while the Background work list is out of view, and then says the same number.
   const runChip = (x) => x.chips.find((c) => c.id === 'running-badge');
-  check('5 one running count: the Background work list says "2 background jobs running"; the header chip is hidden while the list is on screen, or says the same', /2 background jobs running/.test(w.bgHeader) && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
+  check('5 one running count: the Background work list says "Background work · 2 running"; the header chip is hidden while the list is on screen, or says the same', /Background work · 2 running/.test(w.bgHeader) && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
   await sleep(1200);

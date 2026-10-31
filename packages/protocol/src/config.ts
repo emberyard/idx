@@ -3349,20 +3349,21 @@ export const BACKGROUND_WORK = {
   nameJoin: ' · ',
   running: 'Running',
   waiting: 'Waiting',
+  /** A monitor task (it watches, it does not run a script). */
+  watcher: 'Watcher',
   finished: 'Finished',
   stopped: 'Stopped',
   /** The log control, with its words on the button (never a bare icon). */
   viewLog: 'View log',
   /** Stop, with the ellipsis that means a question follows. */
   stopAsk: 'Stop…',
+  /** The same words on the folded list, the sidebar and the live line. `n` is background jobs only (a sub-agent has its own card). */
+  headline: (n: number): string => `Background work \u00b7 ${n === 1 ? '1 running' : `${n} running`}`,
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
-  summary: (jobs: number, agents: number, oldest: string | null, failed: number): string => {
-    const parts: string[] = [];
-    if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
-    if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
-    let line = parts.length > 0 ? `${parts.join(' · ')} running` : '';
-    if (oldest) line += `${line ? ' · ' : ''}oldest ${oldest}`;
-    if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background job failed' : `${failed} background jobs failed`}`;
+  summary: (jobs: number, oldest: string | null, failed: number): string => {
+    let line = jobs > 0 ? `Background work \u00b7 ${jobs === 1 ? '1 running' : `${jobs} running`}` : '';
+    if (oldest && jobs > 0) line += ` \u00b7 oldest ${oldest}`;
+    if (failed > 0) line += `${line ? ' \u00b7 ' : ''}${failed === 1 ? '1 failed' : `${failed} failed`}`;
     return line;
   },
   /** Names the job and how long it has run. Stop is the destructive button; Cancel is focused. */
@@ -3391,17 +3392,27 @@ export const BACKGROUND_WORK = {
  * command line, so the condition can never change (28 Oct: three such loops ran about 7 h).
  */
 export const STUCK_JOBS = {
-  /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
+  /** Minutes without an output change before a job is noted (Settings can change it; null there = this). */
   capMinutes: 30,
+  /** Minutes with no CPU as well as no output before "Possibly stuck" (a paced job never uses this). */
+  cpuQuietMin: 10,
+  /** A `sleep` at least this long (seconds) is a paced wait, not a hang. */
+  longSleepSec: 60,
+  /** Substrings of a command that sleeps between steps on purpose. */
+  pacedHints: ['run_invites', 'per hour'] as readonly string[],
+  /** Substrings of a last output line that announce a wait. Matched without case. */
+  waitPhrases: ['sleeping', 'waiting until', 'next send at'] as readonly string[],
   limits: { min: 1, max: 1440 },
   copy: {
-    label: (age: string): string => `Possibly stuck \u00b7 ${age}`,
-    reasonIdle: (age: string): string => `No new output for ${age}.`,
+    /** No clock here: the row already shows how long the job has run. */
+    label: 'Possibly stuck',
+    reasonIdle: (age: string): string => `No output and no CPU for ${age}.`,
+    reasonQuiet: (age: string): string => `Quiet for ${age}.`,
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
     settingLabel: 'Flag silent background jobs after (minutes)',
-    settingHelp: 'A background job with no new output for this long is marked "Possibly stuck". Nothing is stopped for you.',
+    settingHelp: 'A background job with no new output for this long is marked "Quiet". "Possibly stuck" needs no CPU for that long as well, or a wait loop that matches its own command. A job that says it is sleeping is left as Quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -3488,10 +3499,10 @@ export const LIVE_STATUS = {
     retrying: (attempt: number, max: number): string => `Retrying\u2026${max > 0 ? ` (${attempt}/${max})` : ''}`,
     compacting: 'Compacting the conversation',
     agents: (n: number): string => (n === 1 ? 'Waiting for 1 agent' : `Waiting for ${n} agents`),
-    background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
+    background: (n: number): string => `Background work \u00b7 ${n === 1 ? '1 running' : `${n} running`}`,
     /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
     workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
-    alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
+    alsoRunning: (n: number): string => `Background work \u00b7 ${n === 1 ? '1 running' : `${n} running`}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,
@@ -7293,12 +7304,11 @@ export const SUBAGENT_BOARD = {
     running: (n: number): string => `${n} running`,
     treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
     /** The fold under a chat. Shell work is a background job; an agent task is a sub-agent. */
-    treeSummary: (agents: number, jobs: number, running: number): string => {
-      const parts: string[] = [];
-      if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
-      if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
-      const head = parts.join(' · ');
-      return running > 0 ? `${head} · ${running === 1 ? '1 running' : `${running} running`}` : head;
+    /** Same name and running count as the Background work list. A sub-agent is named beside that, not added into the count. */
+    treeSummary: (agents: number, jobsRunning: number): string => {
+      const head = jobsRunning > 0 ? `Background work \u00b7 ${jobsRunning === 1 ? '1 running' : `${jobsRunning} running`}` : '';
+      const agentsLine = agents > 0 ? (agents === 1 ? '1 sub-agent' : `${agents} sub-agents`) : '';
+      return [head, agentsLine].filter(Boolean).join(' \u00b7 ');
     },
     treeToggle: 'Show sub-agents',
     treeToggleHide: 'Hide sub-agents',

@@ -38,7 +38,7 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
       void actions.jobTail(sessionId, task.taskId).then((l) => {
         if (!alive) return;
         const same = seen.current !== null && seen.current.length === l.length && seen.current.every((x, i) => x === l[i]);
-        if (!same) { seen.current = l; setLines(l); setChangedAt(Date.now()); }
+        if (!same) { seen.current = l; setLines(l); if (l.length > 0) setChangedAt(Date.now()); }
       });
     };
     pull();
@@ -60,9 +60,10 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const file = outputFileOf(task, messages);
   const { lines: tail, changedAt } = useJobTail(sessionId, task);
   const capPref = usePrefs((p) => p.stuckJobMinutes);
-  const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref));
   // The job's own output when the host can read it; else the SDK's one reported line.
   const shownLines = tail.length > 0 ? tail : task.summary ? [task.summary] : [];
+  const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
+  const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref), lastLine);
   const progress = parseProgress(shownLines);
   const percent = progress.percent;
   const stop = useStopConfirm();
@@ -71,17 +72,18 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const elapsed = Math.max(0, now - task.startedAt);
   // ticket 756: every Stop asks. Past confirmAfterMin the question is mandatory (there is no other way to stop).
   const longJob = elapsed >= BACKGROUND_WORK.confirmAfterMin * UNITS.minuteMs;
-  const stateWord = task.taskType.includes('monitor') ? BACKGROUND_WORK.waiting : BACKGROUND_WORK.running;
+  const watcher = task.taskType.includes('monitor');
+  const stateWord = watcher ? BACKGROUND_WORK.watcher : BACKGROUND_WORK.running;
   const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}`;
-  const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
+  const alarm = stuck !== null && stuck.kind !== 'quiet';
   return (
-    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li data-bg-job={task.taskId} data-bg-kind={watcher ? 'watcher' : 'job'} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span data-bg-name className="min-w-0 truncate text-foreground/90" title={hover}>{title}</span>
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
-          {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
+          {alarm ? <span data-bg-stuck-label className="shrink-0 font-medium text-warning-foreground">{STUCK_JOBS.copy.label}</span> : null}
           <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
             {formatDuration(elapsed)}
             {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
@@ -91,7 +93,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
         {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
         {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
-        {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-warning-foreground">{stuck.reason}</span> : null}
+        {stuck ? <span data-bg-stuck={stuck.kind} className={alarm ? 'min-w-0 text-warning-foreground' : 'min-w-0 text-muted-foreground'}>{stuck.reason}</span> : null}
         {percent !== null ? (
           <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
@@ -104,7 +106,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
             {agent && task.toolUseId ? <Button size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
             {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
           </div>
-          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
+          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" data-bg-stop data-bg-stuck-stop={alarm ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
         </div>
       </div>
     </li>
@@ -160,7 +162,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   // ticket 632 (H2): the same list the header chip counts (runningWork), sub-agents included, so both say the same number.
-  const jobs = useMemo(() => runningWork(messages, working), [messages, working]);
+  const jobs = useMemo(() => runningWork(messages, working).filter((t) => t.status === 'running'), [messages, working]);
   // ticket 644: failed jobs stay here (with their last lines) until dismissed, so the chat that started one keeps its trace.
   const dismissed = useDismissedJobs((s) => s.ids);
   const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)); }, [messages, dismissed]);
@@ -179,9 +181,8 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   if (jobs.length === 0 && failed.length === 0) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
-  const agents = jobs.filter((t) => t.taskType === 'local_agent').length;
   const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
-  const summary = BACKGROUND_WORK.summary(jobs.length - agents, agents, jobs.length > 0 ? formatDurationWords(oldest) : null, failed.length);
+  const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDurationWords(oldest) : null, failed.length);
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
       <button type="button" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left font-medium text-muted-foreground">

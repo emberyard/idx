@@ -124,7 +124,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   const extra = queued > 0 ? [LIVE_STATUS.copy.queued(queued)] : [];
   const quietMs = i.lastSignalAt !== undefined ? Math.max(0, i.now - i.lastSignalAt) : null;
   // ticket 394: with the turn waiting on one step, say how many jobs it left running behind it.
-  const behind = i.status === 'working' ? runningTasks(i.messages).filter((t) => t.background && t.taskType !== 'local_agent').length : 0;
+  const behind = i.status === 'working' ? runningTasks(i.messages).filter((t) => t.status === 'running' && t.background && t.taskType !== 'local_agent').length : 0;
   if (behind > 0) extra.push(LIVE_STATUS.copy.alsoRunning(behind));
   const base = { extra, quietMs, since: null as number | null, stoppable: true };
 
@@ -164,7 +164,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   }
   // Not working: a send in flight is still "sent"; otherwise only background tasks keep the line.
   if (i.sending > 0) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
-  const tasks = runningTasks(i.messages);
+  const tasks = runningTasks(i.messages).filter((t) => t.status === 'running' && t.taskType !== 'local_agent');
   if (tasks.length > 0) {
     return { ...base, kind: 'background', label: LIVE_STATUS.copy.background(tasks.length), step: tasks.length === 1 ? tasks[0]!.description : undefined, since: Math.min(...tasks.map((t) => t.startedAt)), stoppable: false, quietMs: null };
   }

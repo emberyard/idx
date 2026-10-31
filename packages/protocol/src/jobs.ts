@@ -283,7 +283,8 @@ export function parseProgress(lines: readonly string[] | string | undefined): Jo
 }
 
 export interface StuckVerdict {
-  kind: 'self-match' | 'idle';
+  /** `quiet` is neutral (a paced job, or silence without a known idle CPU). `idle` is Possibly stuck. */
+  kind: 'self-match' | 'idle' | 'quiet';
   /** One plain line saying why (shown under the job). */
   reason: string;
 }
@@ -332,19 +333,48 @@ export interface StuckInput {
   now: number;
   /** Epoch ms of the last change in the job's output seen by the window; undefined = never watched. */
   outputChangedAt?: number | undefined;
-  /** Minutes of silence before an idle job is flagged. */
+  /** Minutes of silence before a quiet or stuck note. */
   capMinutes: number;
+  /** The job's latest output line, when one exists. */
+  lastLine?: string | undefined;
+  /**
+   * The process has used no CPU for `cpuQuietMin`. Undefined means CPU was not sampled: silence is "Quiet", never "Possibly stuck".
+   * False means it is using CPU, so silence is not a hang.
+   */
+  cpuIdle?: boolean | undefined;
+}
+
+/** A line that says the job is waiting on purpose (a paced send, a sleep until a clock time). */
+export function announcesWait(line: string | undefined): boolean {
+  if (!line) return false;
+  const s = line.toLowerCase();
+  return STUCK_JOBS.waitPhrases.some((p) => s.includes(p));
+}
+
+/** A command that is built to sleep a long time between steps (an outreach runner), not a tight poll. */
+export function pacedCommand(command: string): boolean {
+  if (STUCK_JOBS.pacedHints.some((p) => command.toLowerCase().includes(p))) return true;
+  const m = /\bsleep\s+(\d+)\s*([smh])?/i.exec(command);
+  if (!m) return false;
+  const n = Number(m[1]);
+  const unit = (m[2] ?? 's').toLowerCase();
+  const sec = unit === 'h' ? n * 3600 : unit === 'm' ? n * 60 : n;
+  return sec >= STUCK_JOBS.longSleepSec;
 }
 
 /**
- * IDX-687: is a running background job "Possibly stuck"? A polling loop that waits on its own command line is flagged at once; any other
- * job when its output has not changed for `capMinutes` (counted from the later of its start and the last change seen). Never kills.
+ * IDX-687 / IDX-756: a self-matching wait loop is "Possibly stuck" at once. Silence alone is "Quiet for …", including a paced job
+ * whose last line says it is sleeping. "Possibly stuck" also needs the process to have used no CPU (`cpuIdle`). Never kills.
  * `ageText` formats a duration in ms for the one-line reason.
  */
-export function detectStuck(i: StuckInput, ageText: (ms: number) => string = (ms) => `${Math.round(ms / 60_000)}m`): StuckVerdict | null {
+export function detectStuck(i: StuckInput, ageText: (ms: number) => string = (ms) => `${Math.round(ms / 60_000)} m`): StuckVerdict | null {
   const pattern = selfMatchingPgrep(i.command);
   if (pattern !== null) return { kind: 'self-match', reason: STUCK_JOBS.copy.reasonSelfMatch(pattern) };
   const idleMs = i.now - Math.max(i.startedAt, i.outputChangedAt ?? 0);
-  if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
-  return null;
+  if (!(i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000)) return null;
+  const paced = pacedCommand(i.command) || announcesWait(i.lastLine);
+  if (paced) return { kind: 'quiet', reason: STUCK_JOBS.copy.reasonQuiet(ageText(idleMs)) };
+  if (i.cpuIdle === true) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
+  if (i.cpuIdle === false) return null;
+  return { kind: 'quiet', reason: STUCK_JOBS.copy.reasonQuiet(ageText(idleMs)) };
 }

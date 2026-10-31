@@ -88,12 +88,19 @@ describe('IDX-687: Possibly stuck', () => {
     expect(selfMatchingPgrep('until ! pgrep -u rahul -f "x-wait"; do sleep 1; done')).toBe('x-wait');
     expect(selfMatchingPgrep('until ! pgrep -u rahul -f "[x]-wait"; do sleep 1; done')).toBeNull();
   });
-  it('flags a job silent past the cap, counted from the later of start and last output change', () => {
-    expect(detectStuck({ ...base, now: 31 * MIN })?.kind).toBe('idle');
+  it('silence alone is Quiet; Possibly stuck needs no CPU, and a paced wait stays Quiet', () => {
+    expect(detectStuck({ ...base, now: 31 * MIN })?.kind).toBe('quiet');
+    expect(detectStuck({ ...base, now: 31 * MIN, cpuIdle: false })).toBeNull();
+    expect(detectStuck({ ...base, now: 31 * MIN, cpuIdle: true })?.kind).toBe('idle');
+    expect(detectStuck({ ...base, now: 31 * MIN, cpuIdle: true })?.reason).toMatch(/No output and no CPU/);
     expect(detectStuck({ ...base, now: 29 * MIN })).toBeNull();
     expect(detectStuck({ ...base, now: 40 * MIN, outputChangedAt: 20 * MIN })).toBeNull();
-    expect(detectStuck({ ...base, now: 51 * MIN, outputChangedAt: 20 * MIN })?.reason).toMatch(/No new output for 31m/);
+    expect(detectStuck({ ...base, now: 51 * MIN, outputChangedAt: 20 * MIN })?.reason).toMatch(/Quiet for 31 m/);
     expect(detectStuck({ ...base, now: 90 * MIN, capMinutes: 120 })).toBeNull();
+    const paced = 'python3 $O/anuj/month-pool/run_invites.py run --count 10';
+    expect(detectStuck({ ...base, command: paced, now: 40 * MIN, cpuIdle: true, lastLine: 'sleeping until the next send' })?.kind).toBe('quiet');
+    expect(detectStuck({ ...base, command: 'python3 pull2.py', now: 40 * MIN, cpuIdle: true, lastLine: 'next send at 14:10' })?.kind).toBe('quiet');
+    expect(detectStuck({ ...base, command: 'sleep 120', now: 40 * MIN, cpuIdle: true })?.kind).toBe('quiet');
   });
   it('a healthy job (recent output, plain command) is not flagged', () => {
     expect(detectStuck({ ...base, command: 'pytest -x', now: 5 * MIN, outputChangedAt: 4 * MIN })).toBeNull();
