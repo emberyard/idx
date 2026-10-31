@@ -10025,6 +10025,13 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-507: delivers a message into a running turn, so it is a Labs feature (Limited to the projects the person picks).
+      id: 'chats.correct-course', name: 'Correct course',
+      what: 'While a chat works, a Correct course button turns what you typed into a short correction (what to stop, what to do instead) and sends it the strongest safe way for that CLI: Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends. The sent message shows Queued, Seen, then Applied. It never stops a running tool; Redirect stays your own choice.',
+      writes: 'Only a message in that chat, like Send. Nothing is stopped, killed or changed in your folders.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
       id: 'approvals.away-answer', name: 'Answer for me when away',
       what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
