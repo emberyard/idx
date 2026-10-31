@@ -61,6 +61,8 @@ export const SUPERVISOR = {
   alertCooldownMs: 10 * 60_000,
   /** The in-app note is set this far ahead (the local notification path takes a future time). */
   alertDelayMs: 1_000,
+  /** Diagnostics reads the list again this often while it is open (ms). */
+  uiRefreshMs: 5_000,
   /** Flags kept for Diagnostics at most. */
   listMax: 50,
   /** Characters of a tool name and its input kept in a reason. */

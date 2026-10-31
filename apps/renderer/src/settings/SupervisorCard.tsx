@@ -9,7 +9,6 @@ import { Card, Row } from './parts';
 import type { SupervisorList } from '../host/rpc';
 
 const whole = (id: SupervisorRuleId, v: string): boolean => /^\d+$/.test(v.trim()) && resolveSupervisorLimit(id, Number(v)) === Number(v);
-const CHECK_EVERY_MS = 5_000;
 
 /**
  * ticket 506, Settings ▸ Diagnostics ▸ Supervisor: the chats the Supervisor flagged right now, each with why (the sentence and the numbers
@@ -22,11 +21,11 @@ export function SupervisorCard() {
   const [list, setList] = useState<SupervisorList | null>(null);
   const [off, setOff] = useState<readonly string[]>([]);
   const [limits, setLimits] = useState<Readonly<Record<string, number>>>({});
-  const read = useCallback(() => { void client.call('supervisor.list', {}).then(setList, () => undefined); }, [client]);
+  const read = useCallback(() => { void Promise.resolve().then(() => client.call('supervisor.list', {})).then((l) => { if (l && Array.isArray(l.chats)) setList(l); }, () => undefined); }, [client]);
   useEffect(() => {
     read();
-    void client.call('settings.get', {}).then((s) => { setOff(s.supervisorOff ?? []); setLimits(s.supervisorLimits ?? {}); }, () => undefined);
-    const t = window.setInterval(read, CHECK_EVERY_MS);
+    void Promise.resolve().then(() => client.call('settings.get', {})).then((s) => { setOff(s?.supervisorOff ?? []); setLimits(s?.supervisorLimits ?? {}); }, () => undefined);
+    const t = window.setInterval(read, SUPERVISOR.uiRefreshMs);
     return () => { window.clearInterval(t); };
   }, [client, read]);
   const save = (patch: { supervisorOff?: SupervisorRuleId[]; supervisorLimits?: Record<string, number> }) => {
