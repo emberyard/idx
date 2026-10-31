@@ -26,9 +26,9 @@ function BoardChat({ session, now, report }: { session: Session; now: number; re
   if (rows.length === 0) return null;
   return (
     <section data-board-chat={session.id} data-updated-at={at} className="flex min-w-0 flex-col gap-1">
-      <header className="flex min-w-0 items-center gap-2 px-3">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <MessageSquare aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <h3 className="min-w-0 flex-1 truncate text-xs font-medium text-subtle-foreground">{sessionLabel(session)}</h3>
+        <h3 className="min-w-16 flex-1 truncate text-xs font-medium text-subtle-foreground">{sessionLabel(session)}</h3>
         <CliMark session={session} always surface="panel" />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{running > 0 ? SUBAGENT_BOARD.copy.running(running) : `updated ${formatAge(Math.max(0, now - at))}`}</span>
         <Button size="xs" variant="ghost-muted" onClick={() => void actions.openChat(session.projectId, session.id)}>{SUBAGENT_BOARD.copy.openChat}</Button>
@@ -64,8 +64,8 @@ export function SubagentBoard() {
     return agent && !SUBAGENT_BOARD.reported[agent] && x.status === 'working' ? [{ session: x, agent }] : [];
   });
   return (
-    <div data-testid="subagent-board" className="flex min-w-0 flex-col gap-3 py-3">
-      <div className="flex items-center gap-2 px-3">
+    <div data-testid="subagent-board" className="flex min-w-0 max-w-full flex-col gap-3 overflow-hidden py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <h2 className="text-sm font-medium">{SUBAGENT_BOARD.copy.title}</h2>
         <span data-board-total className="text-xs tabular-nums text-muted-foreground">{SUBAGENT_BOARD.copy.running(total)}</span>
         <span className="flex-1" />

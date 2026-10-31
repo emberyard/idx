@@ -234,7 +234,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
         </Tooltip>
         <Tooltip label={SUBAGENT_BOARD.copy.hint}>
           <Button size="xs" variant="ghost-muted" aria-label={SUBAGENT_BOARD.copy.open} aria-pressed={board} data-testid="subagent-board-toggle"
-            className={cn(board && 'bg-hover text-foreground')} onClick={() => useSubagentBoard.getState().set(!board)}><Bot />{board ? SUBAGENT_BOARD.copy.close : SUBAGENT_BOARD.copy.open}</Button>
+            className={cn(board && 'bg-hover text-foreground')} onClick={() => useSubagentBoard.getState().set(!board)}><Bot />{SUBAGENT_BOARD.copy.open}</Button>
         </Tooltip>
         {hasAgents ? (
           <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>

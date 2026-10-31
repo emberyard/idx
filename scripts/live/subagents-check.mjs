@@ -71,7 +71,7 @@ try {
   await openChat(a.id);
 
   await section('A', async () => {
-    await send(a, '!agent explorer 12 0'); await calm(a);
+    await send(a, '!agent explorer 25 0'); await calm(a);
     await send(a, '!agent reviewer 8 1'); await calm(a);
     await send(a, '!bgjob 0 60'); await calm(a);
     const t = await until('tree', async () => { const x = await tree(a.id); return x && /3 sub-agents/.test(x.count ?? '') ? x : null; }, 15000);
@@ -80,10 +80,10 @@ try {
     const p = await panel();
     check('A: nothing opened by itself (the right panel is closed)', p.open === false, p);
     await M.eval(`document.querySelector('[data-sub-tree="${a.id}"] button[aria-expanded]').click()`);
-    const o = await until('children', async () => { const x = await tree(a.id); return x && x.rows.length === 3 && x.rows.filter((r) => r.key.startsWith('agent:')).every((r) => r.last) ? x : null; }, 10000);
+    const o = await until('children', async () => { const x = await tree(a.id); return x && x.rows.length === 3 && x.rows.filter((r) => r.key.startsWith('agent:')).every((r) => /step \d+ of/.test(r.last ?? '')) ? x : null; }, 20000).catch(async () => tree(a.id));
     const ex = o.rows.find((r) => r.name === 'explorer');
     check('A: a child has its name, role, Cc mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'Cc' && /^Running · \d+s$/.test(ex.stateText ?? ''), ex);
-    check('A: a child shows its last line', /^explorer: step \d+ of 12$/.test(ex?.last ?? ''), ex);
+    check('A: a child shows its last line', /^explorer: step \d+ of 25$/.test(ex?.last ?? ''), ex);
     const job = o.rows.find((r) => r.key.startsWith('job:'));
     check('A: the background job is a child too', job?.state === 'running' && /pull2\.py/.test(job.name ?? ''), job);
     check('A: running children are not amber (state word uses the muted ink)', await M.eval(`!document.querySelector('[data-sub-tree="${a.id}"] [class*="warning"]')`));
@@ -95,7 +95,7 @@ try {
     const t0 = Date.now();
     while (Date.now() - t0 < 6000) { const x = await tree(a.id); if (x) ats.add(x.at); await sleep(500); }
     check('B: over 6 s of per-second progress the tree redrew at most once (once-a-minute rule)', ats.size <= 2, [...ats]);
-    const done = await until('states', async () => { const x = await tree(a.id); const e = x?.rows.find((r) => r.name === 'explorer'); const r = x?.rows.find((q) => q.name === 'reviewer'); return e?.state === 'done' && r?.state === 'failed' ? x : null; }, 30000).catch(() => null);
+    const done = await until('states', async () => { const x = await tree(a.id); const e = x?.rows.find((r) => r.name === 'explorer'); const r = x?.rows.find((q) => q.name === 'reviewer'); return e?.state === 'done' && r?.state === 'failed' ? x : null; }, 60000).catch(() => null);
     check('B: the finish and the failure show promptly (state change is not held to a minute)', !!done, await tree(a.id));
     const r = done?.rows.find((q) => q.name === 'reviewer');
     check('B: the failed child says why, in red text (no amber)', /could not read the folder/.test(r?.last ?? ''), r);
@@ -143,7 +143,8 @@ try {
       await M.eval(`document.querySelector('[data-testid=subagent-board-toggle]:not([aria-pressed=true])')?.click()`); await sleep(500);
       const bad = await measure();
       const doc = await docOver();
-      check(`E: no sideways scroll in the tree or the board at ${w} px (page overflow ${doc} vs ${base} with the panel open and no board)`, bad.length === 0 && doc <= base + 1, { bad, doc, base });
+      const wide = await M.eval(`[...document.querySelectorAll('[data-testid=subagent-board] *, [data-sub-tree] *, aside *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).slice(0, 60) + ' ' + Math.round(e.getBoundingClientRect().right))`);
+      check(`E: no sideways scroll in the tree or the board at ${w} px (page overflow ${doc} vs ${base} with the panel open and no board)`, bad.length === 0 && doc <= base + 1, { bad, doc, base, wide });
     }
   });
 } catch (e) {
