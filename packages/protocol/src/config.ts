@@ -10875,6 +10875,13 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-519: several projects in one window as a tile grid. It writes only this window's layout (local storage) and acts on the person's own pick.
+      id: 'windows.project-tiles', name: 'Several projects in one window',
+      what: 'Lay up to six of a window\'s open projects out side by side as tiles, each at Glance, Compact or Full density. Drag a tile header to reorder; one tile is focused and gets the keyboard. The layout is saved per window.',
+      writes: 'Nothing outside this window: the layout is kept in its own local storage. It never opens, closes or moves a project or chat. Limited = only windows showing one of the chosen projects.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.
       id: 'look.new', name: 'New look',
       what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',
