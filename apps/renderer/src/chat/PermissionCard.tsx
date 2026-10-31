@@ -253,7 +253,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
         <h3 data-headline className="min-w-0 text-base font-medium text-foreground">{title}</h3>
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
-      {!steps || risk === 'serious' ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
+      {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
       {steps && command ? <CommandSteps command={command} d={steps} /> : <PermissionBody permission={permission} />}
       {permission.held ? <HeldLine held={permission.held} />
         : bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}

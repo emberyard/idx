@@ -67,7 +67,7 @@ try {
   await sleep(6000); // past the 5 s judge timeout: a held request never times out
   check('IDX-739 Claude Bypass: the held card is still waiting after the timeout', (await pending(pub)) === 1);
   await host.call('session.answerPermission', { id: pub.id, permissionId: card.id, decision: 'deny' });
-  for (const [cmd, label] of [['git push --force-with-lease origin main', 'force-push to main'], ['rm -rf ../x', 'delete outside the project'], ['gh release create v9', 'gh release create']]) {
+  for (const [cmd, label] of [['git push --force-with-lease origin main', 'force-push to main'], ['rm -rf /usr/local/idx-live-never-there', 'delete outside the project (the scratch project and HOME live in a temp folder, so the target is outside both)'], ['gh release create v9', 'gh release create']]) {
     const s = await chat('bypass', `!cmd ${cmd}`);
     await until(`${label} held`, async () => (await pending(s)) === 1, 15000).catch(() => null);
     const p = (await pendingList(s))[0];

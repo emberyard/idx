@@ -117,11 +117,11 @@ export class ApprovalService {
 
   /** IDX-739: the person's answer to the offer. Yes = this kind runs in Bypass in that project from now on. */
   answerOffer(projectId: string, key: string, accept: boolean): void {
-    const set = this.d.settings.set;
-    if (!set) return;
+    if (!this.d.settings.set) return;
     const s = this.d.settings.get();
     const offered = add(s.approvalBypassOffered ?? {}, projectId, key);
-    set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
+    // Called as a method: SettingsService.set reads `this`.
+    this.d.settings.set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
   }
 
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown }): { autoAllowAt?: number } {

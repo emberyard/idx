@@ -14,7 +14,7 @@ function setup() {
   let sessions: SessionService | null = null;
   const approvals = new ApprovalService({
     now: () => Date.now(), log: () => {}, home: '/Users/nobody', file: null,
-    settings: { get: () => ({ sandboxCleanupDays: 14, ...store }) as HostSettings, set: (p) => { Object.assign(store, p); return { sandboxCleanupDays: 14, ...store } as HostSettings; } },
+    settings: new (class { get(): HostSettings { return { sandboxCleanupDays: 14, ...store } as HostSettings; } set(p: Partial<HostSettings>): HostSettings { Object.assign(store, p); return this.get(); } })(), // a method that reads `this`, like SettingsService
     session: (id) => { const s = sessions?.get(id); return s ? { cwd: env.root, mode: s.permissionMode ?? 'ask', projectId: s.projectId } : undefined; },
     allow: async () => {},
   });
