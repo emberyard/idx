@@ -1477,7 +1477,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  * separator above it, a shield in the danger colour and `aria-describedby` on this line. Chat actions read these in `buildChatActions`.
  */
 export const MENU_DANGER = {
-  bypass: 'Nothing asks first, and what runs cannot be taken back. Switch mode to stop',
+  bypass: 'Asks only before publishing, spending, force-pushing main or deleting outside the project. What runs cannot be taken back',
   archive: 'Leaves the sidebar. Undo: Archive page, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
@@ -1585,7 +1585,7 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
   { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
   { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Bypasses all permission checks', dangerous: true },
+  { id: 'bypass', label: 'Bypass', description: 'Runs everything; still asks before publishing, spending, force-pushing main or deleting outside the project', dangerous: true },
 ];
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
@@ -4142,7 +4142,9 @@ export const GEMINI_CLI = {
     plan: { modeId: 'plan' },
     auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
     'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
-    bypass: { modeId: 'yolo' },
+    // IDX-739: Bypass runs Gemini in its default mode and IDX answers every ask itself (all allowed except the Bypass held list),
+    // so publishing, spending and deletes outside the project still reach the person. yolo would skip IDX entirely.
+    bypass: { modeId: 'default' },
   } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
   /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
   probeDirName: 'gemini-probe',
@@ -4292,7 +4294,7 @@ export const GROK_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
     plan: 'Grok plans without executing tools',
     auto: "Grok's own auto mode: Grok decides which calls need you",
-    bypass: `Grok's always-approve: skips all permission checks`,
+    bypass: `Done by ${PRODUCT_NAME}: approves every Grok request except publishing, spending, force-push to main and deletes outside the project`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -4437,7 +4439,8 @@ export const CURSOR_CLI = {
     // `cursor-agent --auto-review acp` parses (exit 0 on EOF; an unknown root flag exits 1). A launch flag, like Plan on 2026.01.23.
     auto: { approve: 'none', args: ['--auto-review'] },
     'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
-    bypass: { approve: 'all' },
+    // IDX-739: every request reaches IDX, which allows all but the Bypass held list.
+    bypass: { approve: 'none' },
   } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
   /** IDX-470: what each mode means for Cursor (Ask, Accept edits and Bypass are done by IDX, not by Cursor). */
   modeCopy: {
@@ -4445,7 +4448,7 @@ export const CURSOR_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
     plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
     auto: "Cursor's Smart Auto: its classifier runs safe calls and asks for the rest (set when the chat starts)",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request`,
+    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request except publishing, spending, force-push to main and deletes outside the project`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -4457,7 +4460,7 @@ export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>
   ask: "Gemini's default mode: asks before each tool",
   'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
   plan: "Gemini's plan mode: read-only",
-  bypass: "Gemini's yolo: every tool runs without asking",
+  bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -7454,7 +7457,7 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
 }>> = {
   careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
   balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**

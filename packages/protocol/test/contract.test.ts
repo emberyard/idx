@@ -28,7 +28,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'power.keepAwake', // IDX-699
   'project.cards', // IDX-706
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
-  'approvals.focus', 'approvals.log', 'approvals.alwaysAsk',
+  'approvals.focus', 'approvals.log', 'approvals.alwaysAsk', 'approvals.bypassOffer',
   // IDX-157: chat process lifecycle.
   'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
   // IDX-624: the phone remote.
