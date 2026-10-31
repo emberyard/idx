@@ -1,6 +1,7 @@
 import { END_OF_TURN } from '#config';
 import { Fold } from '../ui/Fold';
 import { useSimpler } from '../store/labs';
+import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
 import type { ProblemStep, TurnSummary } from './turnSummary';
 
 const C = END_OF_TURN.copy;
@@ -21,8 +22,8 @@ function Problems({ name, heading, steps }: { name: 'fixed' | 'failed'; heading:
       <ul className="text-2xs">
         {shown.map((s) => (
           <li key={s.id} data-problem={s.id} className="flex min-w-0 flex-col py-0.5">
-            <span className="min-w-0 truncate font-mono" title={s.label}>{s.label}</span>
-            {s.reason ? <span className="min-w-0 truncate text-muted-foreground" title={s.reason}>{s.reason}</span> : null}
+            <span className="min-w-0 truncate font-mono" title={stripInlineMarkdown(s.label)}><InlineMarkdown text={s.label} /></span>
+            {s.reason ? <span className="min-w-0 truncate text-muted-foreground" title={stripInlineMarkdown(s.reason)}><InlineMarkdown text={s.reason} /></span> : null}
           </li>
         ))}
       </ul>
