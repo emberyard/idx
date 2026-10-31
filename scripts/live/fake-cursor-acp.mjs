@@ -11,7 +11,7 @@
 //   Signed in, the model ids/names are the REAL ones captured live on 23 Oct 2026 (the router row is id `default` named `auto`;
 //   `composer-2.5`, `cursor-grok-4.5-high`, `grok-4.7-low`, billed `gpt-*` / `claude-*` / `gemini-*`), `session/set_mode` answers {} after
 //   re-sending available_commands_update, and a new session starts on `default` (Cursor's router, which may pick a billed model).
-//   Root flags before `acp` (--mode plan, --resume <id>, --force) are parsed like the real CLI's; --resume reloads that chat's store.
+//   Root flags before `acp` (--mode plan, --resume <id>, --force, IDX-711 --auto-review from the 2026.10.22 --help) are parsed like the real CLI's; --resume reloads that chat's store.
 //   IDX-515: FAKE_CURSOR_SHAPE=new (default `old`) speaks cursor-agent 2026.10.22 as captured on 24 Oct 2026: `session/new` answers
 //   modes {agent, plan, ask} + models {currentModelId 'composer-2.5[fast=true]', 46 availableModels with option suffixes} + configOptions
 //   (mode and model selects); `session/set_mode` accepts ONLY agent/plan/ask and REJECTS a model id with the real -32603 "Invalid mode ID:
@@ -181,7 +181,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const store = readStore(chatId);
       const model = store.model ?? process.env.FAKE_CURSOR_DEFAULT_MODEL ?? (NEW ? 'composer-2.5[fast=true]' : 'default');
       sessions.set(sessionId, { chatId, model, mode: startMode });
-      log({ event: 'start', argv, mode: startMode, resumeId: resumeId ?? null, chatId, sessionId, earlierTurns: store.turns.length, model, force: argv.includes('--force') });
+      log({ event: 'start', argv, mode: startMode, resumeId: resumeId ?? null, chatId, sessionId, earlierTurns: store.turns.length, model, force: argv.includes('--force'), autoReview: argv.includes('--auto-review') });
       if (NEW) send({ id: m.id, result: { sessionId, modes: { currentModeId: startMode, availableModes: MODES }, configOptions: configOptions({ mode: startMode, model }), models: { currentModelId: model, availableModels: MODELS } } });
       else send({ id: m.id, result: { sessionId, modes: { currentModeId: model, availableModes: MODELS.map((x) => ({ id: x.modelId, name: x.name })) } } });
       setTimeout(() => commands(sessionId), 0);

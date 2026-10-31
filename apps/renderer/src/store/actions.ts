@@ -914,9 +914,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   // ticket 697: every chat or project this window comes to is added to its Back / Forward trail. Back / Forward set `navigating`
   // while they move, so the place they land on is not recorded again (and the trail ahead is not cut).
+  // ticket 715: nor is a front project that main pushed (window.changed). Main sends every saved window state back to this window,
+  // and on a busy Mac the echo of a state saved just before a step lands after it: recording that brief flip added the chat
+  // you came from (and the one you went to) to the trail again, so the next Back returned where you had just been.
   let navigating = false;
   const unsubHistory = store.subscribe((s, prev) => {
-    if (s.boot.status !== 'ready' || s.windowKind === 'view' || navigating) return;
+    if (s.boot.status !== 'ready' || s.windowKind === 'view' || navigating || isAdopting()) return;
     const place = currentPlace(s);
     if (!place) return;
     const before = prev.boot.status === 'ready' ? currentPlace(prev) : null;

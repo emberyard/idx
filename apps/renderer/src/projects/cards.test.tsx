@@ -1,0 +1,120 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
+import { describe, expect, it } from 'vitest';
+import type { ProjectCard } from '../host/rpc';
+import { Sidebar } from '../sidebar/Sidebar';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
+import { ProjectsPage } from './ProjectsPage';
+
+const now = Date.now();
+const DAY = 86_400_000;
+const card = (over: Partial<ProjectCard> = {}): ProjectCard => ({
+  projectId: 'p1', description: 'Idx: a cockpit for coding CLIs', descriptionSource: 'README.md', stack: ['TypeScript', 'React', 'Electron', 'pnpm', 'Docker'], monorepo: true, git: true,
+  remote: 'emberyard/idx', branch: 'main', dirty: 0, unpushed: 0, chats: 3, lastActivityAt: now - 2 * DAY, lastActivitySource: 'commit', state: 'active', unsaved: false, unsavedReasons: [],
+  suggestArchive: false, folderMissing: false, sampled: false, computedAt: now - 1000, ...over,
+});
+
+describe('card words (IDX-706)', () => {
+  it('one line for what it is, never invented', () => {
+    expect(aboutLine(card())).toBe('Idx: a cockpit for coding CLIs');
+    expect(aboutLine(card({ description: null }))).toBe(PROJECT_CARDS.copy.noDescription);
+    expect(aboutLine(card({ folderMissing: true }))).toBe(PROJECT_CARDS.copy.folderMissing);
+    expect(aboutLine(card({ computedAt: null }))).toBe(PROJECT_CARDS.copy.reading);
+    expect(aboutLine(undefined)).toBe(PROJECT_CARDS.copy.reading);
+  });
+  it('the second line: at most 4 stack items, monorepo, remote and branch; no git and no remote say so', () => {
+    expect(metaLine(card())).toBe('TypeScript · React · Electron · pnpm · Monorepo · emberyard/idx · main');
+    expect(metaLine(card({ git: false, remote: null, branch: null, stack: [], monorepo: false }))).toBe('No git');
+    expect(metaLine(card({ remote: null, stack: ['Rust'], monorepo: false }))).toBe('Rust · No remote · main');
+    expect(metaLine(card({ computedAt: null }))).toBe('');
+  });
+  it('unsaved reasons and the age line', () => {
+    const c = card({ unsaved: true, unsavedReasons: ['dirty', 'unpushed', 'noRemote'], dirty: 1, unpushed: 2 });
+    expect(unsavedWhy(c)).toEqual(['1 changed file not committed', '2 commits not pushed', 'no remote: this folder is the only copy']);
+    expect(sinceLine(card(), now)).toBe('last activity 2d ago');
+    expect(sinceLine(card({ lastActivityAt: null }), now)).toBe('no activity found');
+  });
+  it('hover text: what, stack, state and age, unsaved, source; empty until the folder was read', () => {
+    const h = hoverText(card({ unsaved: true, unsavedReasons: ['dirty'], dirty: 2, sampled: true }), now).split('\n');
+    expect(h[0]).toBe('Idx: a cockpit for coding CLIs');
+    expect(h).toContain('Active: last activity 2d ago');
+    expect(h).toContain('Unsaved work: 2 changed files not committed');
+    expect(h).toContain(PROJECT_CARDS.copy.sampled);
+    expect(h).toContain('from README.md');
+    expect(hoverText(card({ computedAt: null }), now)).toBe('');
+  });
+});
+
+const projects = {
+  p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now - 1000 }),
+  p2: makeProject({ id: 'p2', name: 'old-site', kind: 'repo', path: '/code/old-site', lastOpenedAt: now - 2000 }),
+  p3: makeProject({ id: 'p3', name: 'old-work', kind: 'repo', path: '/code/old-work', lastOpenedAt: now - 3000 }),
+  p4: makeProject({ id: 'p4', name: 'fresh', kind: 'repo', path: '/code/fresh', lastOpenedAt: now - 4000 }),
+};
+const cards = [
+  card(),
+  card({ projectId: 'p2', description: 'Old site', state: 'dormant', lastActivityAt: now - 200 * DAY, suggestArchive: true, stack: ['Static site'], monorepo: false, remote: 'a/old-site' }),
+  card({ projectId: 'p3', description: null, state: 'dormant', lastActivityAt: now - 300 * DAY, unsaved: true, unsavedReasons: ['dirty'], dirty: 4, suggestArchive: false }),
+  card({ projectId: 'p4', computedAt: null, description: null }),
+];
+const ready = { recentLoad: { status: 'ready' as const, error: null } };
+
+describe('Projects page cards (IDX-706)', () => {
+  it('shows what each project is, its state, unsaved work and a quiet Suggest archive only where it is safe', async () => {
+    const client = createFakeHost({ 'project.cards': () => ({ cards, refreshing: 0 }) });
+    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) } } });
+    const row = (id: string) => document.querySelector(`[data-projects-row="${id}"]`) as HTMLElement;
+    await waitFor(() => expect(row('p1')).toHaveTextContent('Idx: a cockpit for coding CLIs'));
+    expect(row('p1')).toHaveTextContent('emberyard/idx · main');
+    expect(row('p1').querySelector('[data-project-state]')).toHaveTextContent('Active');
+    expect(row('p2').querySelector('[data-project-state]')).toHaveTextContent('Dormant');
+    expect(within(row('p2')).getByRole('button', { name: 'Suggest archive: old-site' })).toBeInTheDocument();
+    expect(within(row('p3')).queryByRole('button', { name: /Suggest archive/ })).toBeNull();
+    expect(row('p3').querySelector('[data-project-unsaved]')).toHaveTextContent('Unsaved work');
+    expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('title', '4 changed files not committed');
+    expect(row('p3')).toHaveTextContent(PROJECT_CARDS.copy.noDescription);
+    expect(row('p4')).toHaveTextContent(PROJECT_CARDS.copy.reading);
+    expect(row('p4').querySelector('[data-project-state]')).toBeNull(); // no state claim before the folder was read
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(expect.arrayContaining([PROJECT_CARDS.copy.column, PROJECT_CARDS.copy.stateColumn]));
+  });
+
+  it('Suggest archive is a plain click that archives in IDX only (project.archive, nothing else is asked of the host)', async () => {
+    const client = createFakeHost({ 'project.cards': () => ({ cards, refreshing: 0 }), 'project.archive': ({ projectId }) => ({ ...projects.p2, id: projectId, archived: true } as never) });
+    const { user } = renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects, sessions: {} } });
+    await user.click(await screen.findByRole('button', { name: 'Suggest archive: old-site' }));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'project.archive')).toBe(true));
+    expect(client.calls.filter((c) => c.method === 'project.archive')).toEqual([{ method: 'project.archive', params: { projectId: 'p2' } }]);
+  });
+
+  it('asks again while the host is still reading, then stops', async () => {
+    let n = 0;
+    const client = createFakeHost({ 'project.cards': () => { n++; return n === 1 ? { cards: [card({ computedAt: null, description: null })], refreshing: 1 } : { cards: [card()], refreshing: 0 }; } });
+    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Reading…'));
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(n).toBe(2);
+  });
+
+  it('a host that cannot answer leaves the page working without cards', async () => {
+    const client = createFakeHost({ 'project.cards': () => { throw new Error('down'); } });
+    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
+    expect(await screen.findByText('idx')).toBeInTheDocument();
+    expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Reading…');
+  });
+});
+
+describe('Sidebar project hover (IDX-706)', () => {
+  it('the project line carries the card as its hover text, and nothing before the folder was read', async () => {
+    const client = createFakeHost({ 'project.cards': () => ({ cards: [card(), card({ projectId: 'p2', computedAt: null })], refreshing: 0 }) });
+    renderWithIdx(<Sidebar />, { client, state: { ...ready, projects: { p1: projects.p1, p2: projects.p2 }, sessions: {}, activeProjectId: null, windowProjectIds: ['p1', 'p2'] } });
+    const p1 = () => document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement;
+    await waitFor(() => expect(p1().getAttribute('title')).toContain('Idx: a cockpit for coding CLIs'));
+    expect(p1().getAttribute('title')).toContain('Active: last activity 2d ago');
+    expect(p1().getAttribute('title')?.startsWith('idx: click to open, drag to reorder')).toBe(true);
+    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('title')).toBe('old-site: click to open, drag to reorder');
+  });
+});

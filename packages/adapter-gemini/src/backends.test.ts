@@ -40,7 +40,9 @@ describe('agy backend (antigravity.google/docs/cli/commands/resume, agy 1.3.3 --
   })
   it('maps IDX mode to --mode', () => {
     expect(agyBackend.launch({ newId: () => U, mode: 'plan' }).args).toEqual(['--mode', 'plan'])
-    expect(agyBackend.launch({ newId: () => U, mode: 'auto' }).args).toEqual(['--mode', 'accept-edits'])
+    // IDX-711: agy 1.4.12 --help lists `--mode auto`
+    expect(agyBackend.launch({ newId: () => U, mode: 'auto' }).args).toEqual(['--mode', 'auto'])
+    expect(modeFallbackDetail('agy', 'auto')).toBeUndefined()
     expect(agyBackend.launch({ newId: () => U, mode: 'accept-edits' }).args).toEqual(['--mode', 'accept-edits'])
     expect(agyBackend.launch({ newId: () => U, mode: 'bypass' }).args).toEqual(['--dangerously-skip-permissions'])
     expect(agyBackend.launch({ newId: () => U, mode: 'dont-ask' }).args).toEqual([])

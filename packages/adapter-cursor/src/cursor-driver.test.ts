@@ -185,6 +185,15 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'start')).toHaveLength(1)
   })
 
+  it('IDX-711: Auto starts the CLI with --auto-review (Smart Auto); switching it on a running chat says it applies on the next start', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d, 'auto')
+    expect(s.log().find((l) => l.event === 'start')).toMatchObject({ autoReview: true, force: false })
+    await d.setMode('ask')
+    expect(ev.statuses.some((x) => x.detail === CURSOR_CLI.copy.autoNeedsRestart)).toBe(true)
+  })
+
   it('Plan starts the CLI with --mode plan; switching it on a running chat says it applies to a new chat', async () => {
     const s = setup()
     const { d, ev } = s.make()
