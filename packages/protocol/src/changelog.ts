@@ -30,6 +30,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.60', date: '2026-11-01',
+    headlines: ['The iPhone app and your Mac now tell each other their versions, so an older Mac is recognised instead of showing a wrong-code error.'],
+    new: [
+      'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
+    ],
+    improved: [
+      'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
+    ],
+  },
   {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],

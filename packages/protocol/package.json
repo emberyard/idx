@@ -23,6 +23,7 @@
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
+    "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
     "./config-bypass": { "@idx/source": "./src/config-bypass.ts", "types": "./dist/config-bypass.d.ts", "default": "./dist/config-bypass.js" },
     "./config-away": { "@idx/source": "./src/config-away.ts", "types": "./dist/config-away.d.ts", "default": "./dist/config-away.js" },
     "./bypass-policy": { "@idx/source": "./src/bypass-policy.ts", "types": "./dist/bypass-policy.d.ts", "default": "./dist/bypass-policy.js" },

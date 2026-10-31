@@ -833,6 +833,8 @@ export const PHONE_REMOTE = {
       pairing: 'Pairing…',
       /** A Mac whose IDX predates the native app refuses its pairing request outright. */
       pairOutdated: 'Couldn\'t pair. Update IDX on your Mac, then try again.',
+      /** IDX-746: the Mac is newer than this app can talk to. */
+      pairAppOutdated: 'Couldn\'t pair. Update this app, then try again.',
       keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
       cancel: 'Cancel',
       inbox: 'Inbox',
@@ -851,7 +853,7 @@ export const PHONE_REMOTE = {
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       pairErrorTitle: {
         wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
-        outdated: 'Update IDX on your Mac', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+        outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
       },
       loading: 'Loading your chats…',
       emptyTitle: 'No chats yet',
@@ -877,7 +879,7 @@ export const PHONE_REMOTE = {
   wsCloseHostGone: 1011,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
-    'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
+    'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
