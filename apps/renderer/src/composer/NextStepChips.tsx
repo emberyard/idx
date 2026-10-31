@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { cn } from '../lib/cn';
 
 /**
- * IDX-401: the CLI's predicted next messages, one calm line above the message box (Labs ▸ Next-step chips). A click puts the text
+ * ticket 401: the CLI's predicted next messages, one calm line above the message box (Labs ▸ Next-step chips). A click puts the text
  * in the box and focuses it; Tab in the empty box does the same for the first one (Composer). Nothing here ever sends.
  */
 export function NextStepChips({ steps, onPick, onHide }: { steps: readonly string[]; onPick: (text: string) => void; onHide: () => void }) {

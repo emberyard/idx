@@ -9,7 +9,7 @@ import { createIdxStore } from '../store/store';
 import { setSimplerForTest, useLabsStore } from '../store/labs';
 import { Composer } from './Composer';
 
-// IDX-401: next-step chips. Tab in the empty box and a click put the text in the box; nothing is ever sent.
+// ticket 401: next-step chips. Tab in the empty box and a click put the text in the box; nothing is ever sent.
 const setLab = (state: 'on' | 'off' | 'limited', projects: string[] = []): void => {
   const f = LABS.features.find((x) => x.id === NEXT_STEPS.labId)!;
   const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state, projects, cap: null } as LabRow;

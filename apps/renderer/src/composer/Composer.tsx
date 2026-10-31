@@ -168,7 +168,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const working = status === 'working';
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
-  // IDX-401: the CLI's predicted next messages (Labs ▸ Next-step chips); shown only for an idle chat with an empty box.
+  // ticket 401: the CLI's predicted next messages (Labs ▸ Next-step chips); shown only for an idle chat with an empty box.
   const nextStepsLab = useLab(NEXT_STEPS.labId);
   const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
   const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
@@ -576,7 +576,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         return;
       }
     }
-    // IDX-401: Tab in the empty box puts the first suggested next message in it (never sends); a click on a chip does the same.
+    // ticket 401: Tab in the empty box puts the first suggested next message in it (never sends); a click on a chip does the same.
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing && steps.length > 0 && !search && !menuOpen) {
       e.preventDefault();
       takeStep(steps[0] ?? '');
