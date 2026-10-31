@@ -14,7 +14,7 @@ export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMI
 export { CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
-export { PROJECT_MENU, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, CACHE_WARM } from '@idx/protocol/config';
+export { PROJECT_MENU, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, CACHE_WARM, usagePercent } from '@idx/protocol/config';
 export { HEADLESS } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';

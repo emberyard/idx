@@ -7700,6 +7700,11 @@ export const ACCOUNTS = {
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
+    /**
+     * IDX-754: a reading older than this is labelled "as of HH:MM" on every surface that shows it.
+     * Newer than this, the number stands alone.
+     */
+    staleAfterMs: 10 * 60 * 1000,
     overageStatusMax: 40,
     /** Window ids in display order, with their names. */
     windows: [
@@ -7724,6 +7729,11 @@ export const ACCOUNTS = {
     signOut: 'Sign out',
     signIn: 'Sign in',
     usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
+    /** IDX-754: the one approaching sentence (chat line and anywhere else that says the limit was crossed). */
+    approachingLine: (window: string, percent: number, reset: string | null) =>
+      `Approaching your ${window.toLowerCase()} limit · ${percent}% used${reset ? ` · Resets ${reset}` : ''}`,
+    /** IDX-754: appended when the reading is older than `usage.staleAfterMs`. `time` is a clock, e.g. "09:12". */
+    usageStaleAsOf: (time: string) => `as of ${time}`,
     usageResets: 'Resets',
     usageChipTitle: 'Plan usage',
     usageAsOf: (time: string) => `As last reported at ${time}`,
@@ -8135,6 +8145,17 @@ export const USAGE_BAR = {
     label: 'Usage bar',
   },
 } as const;
+
+/**
+ * IDX-754: the only rounding for a plan-usage percent.
+ * `fraction` is a provider utilization (0–1). `points` is a percent already in points.
+ * Undefined for a missing or nonsense figure (never 0 for unknown).
+ */
+export function usagePercent(value: number, from: 'fraction' | 'points' = 'fraction'): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
+  const points = from === 'fraction' ? value * ACCOUNTS.usage.percent : value;
+  return Math.min(ACCOUNTS.usage.percentMax, Math.round(points));
+}
 
 /**
  * IDX-747 P1: usage readings. Every report of an account's plan windows is kept as `usage_samples` rows (source + time + measured/estimated),

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { ACCOUNTS, DATA_PERMISSIONS, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, DATA_PERMISSIONS, UNITS, usagePercent } from '@idx/protocol/config';
 import type { AccountDetails, AccountStatus, AccountUsage, ModelInfo, UsageWindow } from '@idx/protocol/schemas';
 
 /** IDX-78: what is remembered per account (no secrets: plan / email / org as the CLI reports them, usage, model list). */
@@ -17,7 +17,7 @@ const USAGE_STATUS = ['allowed', 'allowed_warning', 'rejected'] as const;
 type UsageStatus = (typeof USAGE_STATUS)[number];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const status = (v: unknown): UsageStatus | undefined => (USAGE_STATUS as readonly unknown[]).includes(v) ? (v as UsageStatus) : undefined;
-const pct = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(ACCOUNTS.usage.percentMax, Math.round(v * ACCOUNTS.usage.percent)) : undefined);
+const pct = (v: unknown): number | undefined => (typeof v === 'number' ? usagePercent(v, 'fraction') : undefined);
 /** resetsAt is epoch seconds on the wire. */
 const ms = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * UNITS.secondMs) : undefined);
 const WINDOW_ID = /^[a-z0-9_]{1,60}$/;

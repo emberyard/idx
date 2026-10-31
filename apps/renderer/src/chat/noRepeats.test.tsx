@@ -1,5 +1,6 @@
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { resetUsageAnnouncements, useAccountMeta } from '../accounts/meta';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { Composer } from '../composer/Composer';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -21,11 +22,18 @@ const base = (messages: ReturnType<typeof makeMessage>[]) => ({
   messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] }), ...messages] },
 });
 
+afterEach(() => { resetUsageAnnouncements(); useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
+
 describe('IDX-230: nothing is said twice', () => {
   it('a weekly-limit WARNING shows once (the calm line), not also as the orange banner', () => {
-    const { container } = renderWithIdx(<><LimitBanner sessionId="s1" /><UsageWarning profileId="personal" sessionId="s1" /></>,
+    resetUsageAnnouncements();
+    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 70, resetsAt: Date.now() + 3 * 3600_000 }] } } });
+    const view = renderWithIdx(<><LimitBanner sessionId="s1" /><UsageWarning profileId="personal" sessionId="s1" /></>,
       { state: base([limit('Approaching your weekly limit · 77% used', 'allowed_warning')]) });
-    expect(screen.getAllByText(/Approaching your weekly limit/)).toHaveLength(1);
+    act(() => useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, resetsAt: Date.now() + 3 * 3600_000 }] } } }));
+    const { container } = view;
+    expect(screen.getAllByText(/Approaching your weekly limit · 96% used/)).toHaveLength(1);
+    expect(screen.queryByText(/77%/)).toBeNull();
     expect(screen.queryByTestId('limit-banner')).toBeNull();
     expect(repeatedTexts(container)).toEqual([]);
   });

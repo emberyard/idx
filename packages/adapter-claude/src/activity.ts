@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, CLI_MARKUP } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, CLI_MARKUP, usagePercent } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape } from '@idx/protocol/driver';
 
 /**
@@ -374,7 +374,7 @@ export class ActivityMapper {
     const windows = isObj(info.unifiedWindows) ? info.unifiedWindows : {};
     const win = isObj(windows[window]) ? windows[window] : {};
     const util = typeof win.utilization === 'number' ? win.utilization : info.utilization;
-    const utilization = typeof util === 'number' ? Math.round(util * 100) : undefined;
+    const utilization = typeof util === 'number' ? usagePercent(util, 'fraction') : undefined;
     const title = covered ? `Over your ${label} · extra usage is covering it`
       : status === 'rejected' ? `Usage limit reached · ${label}`
       : status === 'allowed_warning' ? `Approaching your ${label}${utilization !== undefined ? ` · ${utilization}% used` : ''}`

@@ -1,7 +1,7 @@
-import { USAGE_BAR, USAGE_STRIP } from '#config';
+import { ACCOUNTS, USAGE_BAR, USAGE_STRIP } from '#config';
 import { Gauge } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { asOfText, resetText, useAccountMeta, whenText } from '../accounts/meta';
+import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
 import { meterTone } from '../accounts/parts';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
@@ -15,7 +15,7 @@ const C = USAGE_STRIP.copy;
 
 /** A window's bar with the "even pace" tick: where usage would stand if spread evenly over the window. */
 export function Bar({ w, className }: { w: StripWindow; className?: string }) {
-  const p = Math.min(100, w.percent ?? 0);
+  const p = w.percent ?? 0;
   return (
     <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
       aria-valuetext={w.percent === undefined ? C.notReported : C.used(p)} data-testid="usage-bar" className={cn('relative h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-muted', className)}>
@@ -38,8 +38,9 @@ function Line({ a, now, bar }: { a: StripAccount; now: number; bar: boolean }) {
       <span className="min-w-0 max-w-[40%] shrink truncate text-sidebar-foreground/90" title={a.label}>{a.label}</span>
       <span className="shrink-0 text-sidebar-subtle-foreground">{w.short}</span>
       {bar ? <Bar w={w} /> : null}
-      <span className="shrink-0 tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${Math.min(100, w.percent)}%` : C.notReported}</span>
+      <span className="shrink-0 tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : C.notReported}</span>
       {reset ? <span className="min-w-0 shrink truncate text-sidebar-subtle-foreground" data-testid="strip-reset">{reset}</span> : null}
+      {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="shrink-0 text-sidebar-subtle-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
   );
 }

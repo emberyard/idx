@@ -183,6 +183,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A permanent fault test runs on every change: damaged or older databases, rows the app cannot read, and CLIs that print garbage, hang, die mid-answer or send huge lines. Your messages are kept in every case.',
     ],
     fixed: [
+      'Plan usage is one number per account. The bar in the sidebar is where it stays; the message box no longer repeats it, and the approaching line uses that same number only when the limit is first crossed in that chat. A reading older than 10 minutes says "as of" the time it was taken.',
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
