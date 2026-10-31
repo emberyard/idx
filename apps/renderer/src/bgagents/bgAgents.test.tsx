@@ -18,7 +18,7 @@ const state = () => ({ activeProjectId: 'p1', projects: { p1: makeProject({ id: 
 beforeEach(() => { setLab('on'); act(() => useBgAgentsView.getState().open('p1')); });
 afterEach(() => { act(() => useBgAgentsView.getState().close()); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
-describe('IDX-236 Background agents view', () => {
+describe('ticket 236 Background agents view', () => {
   it('splits this project\'s agents from the rest, counted not listed', () => {
     expect(splitForProject([agent('a') as never, agent('b', { projectId: 'p2' }) as never, agent('c', { projectId: null }) as never], 'p1')).toMatchObject({ elsewhere: 2 });
   });

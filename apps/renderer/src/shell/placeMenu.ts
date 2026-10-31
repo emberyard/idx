@@ -93,8 +93,8 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
       // ticket 598: everything the project has open in one list, and one step to put away its finished chats (both ask or list; neither deletes).
       { kind: 'item', id: 'open-now', label: CLOSE_MANY.copy.openNow, icon: ListChecks, onSelect: () => actions.openNow(p.id) },
-      // IDX-236: only while Labs ▸ Background agents allows this project; the view reads the Claude CLI's own list and can stop one.
-      ...(labs.allows(BG_AGENTS.labId, { projectId: p.id }) ? [{ kind: 'item' as const, id: 'bg-agents', label: BG_AGENTS.copy.menu, icon: Bot, onSelect: () => useBgAgentsView.getState().open(p.id) }] : []),
+      // ticket 236: only while Labs ▸ Background agents allows this project; the view reads the Claude CLI's own list and can stop one.
+      ...(labs.allows(BG_AGENTS.labId, { projectId: p.id }) ? [{ kind: 'item' as const, id: 'agents-view', label: BG_AGENTS.copy.menu, icon: Bot, onSelect: () => useBgAgentsView.getState().open(p.id) }] : []),
       { kind: 'item', id: 'put-away-finished', label: CLOSE_MANY.copy.menuFinished, icon: Archive, onSelect: () => actions.putAwayFinished(p.id) },
       { kind: 'item', id: 'import-terminal', label: OUTSIDE_CHATS.copy.menuItem, icon: Import, onSelect: () => actions.openImport(p.id) },
       // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.

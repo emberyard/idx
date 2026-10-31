@@ -3,8 +3,6 @@
  * Browser-safe: must not import node built-ins (enforced by test/surface.test.ts).
  */
 
-import { BG_AGENTS } from './config-bg-agents.js';
-
 /** Front-facing product name. Everything user-visible reads this; never hardcode the display name. */
 export const PRODUCT_NAME = 'IDX';
 /** Software codename / bundle id. Not user-visible. */
@@ -10796,7 +10794,8 @@ export const LABS = {
     },
     {
       // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
-      id: BG_AGENTS.labId, name: 'Background agents',
+      id: 'agents.background', // = BG_AGENTS.labId (config-bg-agents.ts; config.ts stays import-free, release.mjs loads it raw; a test ties the two)
+      name: 'Background agents',
       what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can open one in a terminal or stop it (after a question).',
       writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, and its stop command when you confirm a Stop. It never starts an agent and writes no file.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },

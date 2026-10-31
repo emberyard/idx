@@ -41,7 +41,7 @@ export const BG_AGENTS = {
   copy: {
     menu: 'Background agents…',
     title: (project: string) => `Background agents in ${project}`,
-    note: 'These are the sessions the Claude CLI itself lists as running in the background (claude --bg). IDX only reads that list and can stop one; it never starts one.',
+    note: 'These are the sessions the Claude CLI itself lists as running in the background (claude --bg). This app only reads that list and can stop one; it never starts one.',
     columns: { name: 'Name', started: 'Started', status: 'Status', last: 'Last line' },
     status: { running: 'Running', waiting: 'Waiting', done: 'Done', failed: 'Failed', stopped: 'Stopped', unknown: 'Not reported' },
     startedUnknown: 'Not reported',
@@ -58,7 +58,7 @@ export const BG_AGENTS = {
     empty: 'No background agents. Start one in a terminal with claude --bg "<task>".',
     off: 'Turn on Settings ▸ Labs ▸ Background agents to list them.',
     unavailable: 'Claude Code was not found, so background agents cannot be listed.',
-    unreadable: 'The Claude CLI did not answer in time or in a form IDX can read. Nothing was stopped.',
+    unreadable: 'The Claude CLI did not answer in time or in a form this app can read. Nothing was stopped.',
     stopFailed: 'The Claude CLI did not confirm the stop. The list below is what it reports now.',
     stopNotListed: 'That agent is no longer in the list, so nothing was stopped.',
     stoppedToast: (name: string) => `Stopped ${name}`,
