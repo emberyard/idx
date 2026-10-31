@@ -25,6 +25,7 @@ import type { IdxState } from '../store/store';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { toast } from '../ui';
+import { useHistoryStep } from '../chat/useHistoryNav';
 
 /**
  * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
@@ -56,6 +57,19 @@ export function useGlobalShortcuts() {
   const askStop = useAskStop();
   const store = useIdxStore();
   const makeChatOps = useChatActionOps({ confirm: (run) => run() });
+  const historyStep = useHistoryStep();
+  /**
+   * ticket 697: ⌘[ / ⌘] go Back / Forward between the chats and projects this window opened. With the Browser panel in focus the same
+   * keys stay that panel's own Back / Forward (a page in focus never reaches here: main handles its keys).
+   */
+  const stepHistory = (dir: -1 | 1) => {
+    const st = store.getState();
+    if (focusedPaneNow() === 'panel' && st.rightPanel.open && st.rightPanel.tab === 'browser') {
+      if (st.activeProjectId) (dir === -1 ? preload().browser.back : preload().browser.forward)(st.activeProjectId);
+      return;
+    }
+    historyStep(dir);
+  };
   /** ticket 665: ⌘. / Stop Turn asks "Stop this turn?" for the active chat while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
     const id = selectActiveSessionId(store.getState());
@@ -187,6 +201,8 @@ export function useGlobalShortcuts() {
     'project.quickSwitch': () => actions.setPaletteOpen(true, 'switch'),
     'project.recent': () => cycleRecent(1),
     'project.recentBack': () => cycleRecent(-1),
+    'history.back': () => stepHistory(-1),
+    'history.forward': () => stepHistory(1),
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {

@@ -73,6 +73,8 @@ export interface RendererLayout {
   emptyHome?: true;
   /** ticket 66: sidebar expansion, Quick chats section, projects home sort and filter. */
   nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name' | 'status'; homeFilter: string };
+  /** ticket 697: the places this window opened, for Back / Forward. */
+  chatHistory?: { places: Array<{ projectId: string; sessionId: string | null }>; index: number };
   /** ticket 76: this window was made for one project (its own window); the sidebar then shows only that project. */
   dedicatedProjectId?: string;
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
