@@ -301,7 +301,7 @@ try {
   };
   await theme('light'); await sleep(300);
   const closed = await M.eval(FOLDS_PROBE);
-  check('8 folds: the closed Worked row names time, steps, failures and files', /^Worked for 1m 34s · 5 steps · 1 failed · 2 files$/.test(closed.work), closed.work);
+  check('8 folds: the closed Worked row names steps, failures and files (the clock is the header)', /^Worked · 5 steps · 1 failed · 2 files$/.test(closed.work), closed.work);
   check('8 folds: everything starts closed (only headers in the page)', closed.heads.length >= 1 && closed.heads.every((h) => !h.open), closed.heads);
   await dpr2(2560, 1440, 'folds-after-closed-2560x1440@2x.png');
   await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`);
@@ -418,7 +418,7 @@ try {
   const st = await M.eval(STORY_PROBE);
   check('10 story: every sentence the agent wrote between steps is visible with every fold closed', st.open === 0 && st.shown.every(Boolean), st);
   check('10 story: the turn reads say → steps → say → steps → … → answer', st.flow === 'say steps say steps say steps say steps answer', st.flow);
-  check('10 story: each steps row names its own count (2, 2, 1, 2 steps) and its own time', st.works.length === 4 && ['2 steps', '2 steps', '1 step', '2 steps'].every((n, i) => st.works[i]?.endsWith(n) && /^Worked for /.test(st.works[i])), st.works);
+  check('10 story: each steps row names its own count (2, 2, 1, 2 steps) and not a second duration', st.works.length === 4 && ['2 steps', '2 steps', '1 step', '2 steps'].every((n, i) => st.works[i]?.endsWith(n) && /^Worked · /.test(st.works[i]) && !/\d+s/.test(st.works[i])), st.works);
   check('10 story: thinking stays folded (its text is not in the flow)', !st.thought, st);
   check('10 story: the final answer (Copy answer) is only the last reply, as before', st.answerOnlyFinal, st);
   const wide = {};

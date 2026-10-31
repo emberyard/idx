@@ -42,7 +42,8 @@ export function turnMeasure(m: MessageLike): TurnMeasure | null {
     else if (p.type === 'usage') usage = p;
   }
   if (!worked && !usage) return null;
-  const ms = usage?.durationMs ?? worked?.durationMs ?? 0;
+  // IDX-755: one clock. The worked part is IDX wall time (turn start to end). usage.durationMs can be the CLI's own figure, so it never wins when both exist.
+  const ms = worked?.durationMs ?? usage?.durationMs ?? 0;
   return {
     ms,
     steps: worked?.toolCount ?? 0,
@@ -50,6 +51,24 @@ export function turnMeasure(m: MessageLike): TurnMeasure | null {
     ...(usage && usage.costUsd > 0 ? { costUsd: usage.costUsd } : {}),
     ...(usage?.cliDurationMs !== undefined ? { cliMs: usage.cliDurationMs } : {}),
   };
+}
+
+/**
+ * IDX-755: when the open turn began, or null when the newest turn already has its summary. The first message after that summary
+ * (a queued message does not start the clock). The header adds `now - this` on top of the finished turns, once.
+ */
+export function openTurnStartedAt(messages: readonly { role: string; ts: number; queued?: boolean | undefined; parts: readonly { type: string }[] }[]): number | null {
+  let lastSummary = -1;
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]!;
+    if (m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage')) lastSummary = i;
+  }
+  for (let i = lastSummary + 1; i < messages.length; i++) {
+    const m = messages[i]!;
+    if (m.queued === true) continue;
+    return m.ts;
+  }
+  return null;
 }
 
 export function chatMeasure(messages: readonly MessageLike[]): ChatMeasure {
@@ -70,6 +89,21 @@ export function sumMeasures(turns: readonly TurnMeasure[]): ChatMeasure {
     ...(turns.length > 0 && withCli.length === turns.length ? { cliMs: withCli.reduce((s, t) => s + (t.cliMs ?? 0), 0) } : {}),
     ...(turns.length > 0 ? { last: turns[turns.length - 1] } : {}),
   };
+}
+
+/**
+ * IDX-755: the one duration for a chat. Finished turns contribute `finishedMs` (each turn's wall time). An open turn adds
+ * `now - startedAt` once. The header is the only place that shows it.
+ */
+export function chatWallMs(finishedMs: number, open: { startedAt: number; now: number } | null): number {
+  const extra = open === null ? 0 : Math.max(0, open.now - open.startedAt);
+  return Math.max(0, finishedMs) + extra;
+}
+
+/** "Worked 1h 2m" when the chat is idle, "Working for 1m 5s" while a turn is open. Same clock, two words. */
+export function chatClockLabel(ms: number, live: boolean): string {
+  const time = measuredDuration(ms);
+  return live ? TURN_ACTUALS.measured.workingFor(time) : TURN_ACTUALS.measured.chip(time);
 }
 
 /** 43s · 13m 53s · 1h 2m (the renderer's `formatDuration`, kept here so the host words a time the same way). */

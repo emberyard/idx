@@ -70,6 +70,26 @@ describe('Settings > Phone (ticket 624)', () => {
     act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-pairing')).toBeNull());
     expect(screen.getByText('iPhone')).toBeInTheDocument();
+    expect(screen.queryByText(C.pairTitle)).toBeNull();
+    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
+    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
+    expect(screen.queryByTestId('phone-qr')).toBeNull();
+  });
+
+  it('hides Pair a phone and the QR actions while a phone is listed, and shows them again once none are', async () => {
+    const listed = on({ devices: [{ id: 'd1', name: 'Audit phone', pairedAt: Date.now(), connected: 0 }] });
+    const client = createFakeHost({ 'phone.status': () => listed, 'phone.revoke': () => on() });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByText('Audit phone')).toBeInTheDocument();
+    expect(screen.queryByText(C.pairTitle)).toBeNull();
+    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
+    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
+    expect(screen.queryByTestId('phone-qr')).toBeNull();
+    await user.click(screen.getByTestId('phone-revoke'));
+    await user.click(within(screen.getByRole('dialog')).getByTestId('phone-revoke-confirm'));
+    expect(await screen.findByText(C.pairTitle)).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-tailscale')).toBeInTheDocument();
   });
 
   it('says when pairing is locked by wrong codes, until a new code is shown', async () => {

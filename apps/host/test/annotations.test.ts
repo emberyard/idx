@@ -24,7 +24,7 @@ const add = (svc: AnnotationService, url: string, note = 'n') => svc.add({ proje
 describe('migration v44 (IDX-516)', () => {
   it('adds page_annotations and nothing else', () => {
     const db = new Database(':memory:');
-    const v44 = 43;
+    const v44 = 43; // later migrations have their own tests
     for (let v = 0; v < v44; v++) db.exec(migrations[v]!);
     const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((x) => x.name);
     const before = tables();

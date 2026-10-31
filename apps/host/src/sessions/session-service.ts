@@ -68,6 +68,7 @@ import { transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
+import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
@@ -357,6 +358,7 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
 
 export class SessionService {
   private readonly store: SessionStore;
+  private readonly jobLedger: JobLedger;
   private readonly recapReader: ChatRecapReader;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
@@ -437,6 +439,7 @@ export class SessionService {
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.jobLedger = new JobLedger(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
     this.resultReader = new ChatResultReader(deps.db);
     this.labeler = new ChatLabeler({
@@ -501,6 +504,8 @@ export class SessionService {
       changed: () => { deps.workChanged?.(); },
       isLive: (id) => this.isLive(id),
       history: deps.jobHistory,
+      ledger: this.jobLedger,
+      survive: (sessionId) => deps.labs?.allows(BACKGROUND_JOBS.survive.labId, { projectId: this.store.getSession(sessionId)?.projectId ?? null }) ?? false,
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));

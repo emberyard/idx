@@ -56,12 +56,9 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   const footerOn = usePrefs((p) => p.showTurnUsage) && !simplerUsage;
   const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
   const exp = item.expected;
-  // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 retried · 2 files".
-  // ticket 661: in a turn the agent narrates, each row is one run of steps between its sentences and times only that run.
-  const head = item.live
-    ? `Working for ${formatDuration(now - (item.runStartedAt ?? item.startedAt))}`
-    : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')
-    : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : 'Worked';
+  // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
+  // ticket 755: the duration lives on the header. A row names the run and the steps.
+  const head = item.live ? WORK_ROW.working : thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
   return (
     <div className="border-b border-border/60" data-fold={item.id}>
       <button {...fold.buttonProps} disabled={empty}

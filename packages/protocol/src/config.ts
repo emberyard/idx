@@ -2188,8 +2188,10 @@ export const TURN_ACTUALS = {
     tokensOut: (t: string, n: number) => `${t} ${n === 1 ? 'token' : 'tokens'} out`,
     cost: (usd: string) => `≈ $${usd} CLI estimate`,
     use: `The user already sees these figures in ${PRODUCT_NAME}. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.`,
-    /** The header chip: "Worked 1h 2m" (the chat's total on IDX's clock). */
+    /** The header chip when the chat is idle: "Worked 1h 2m" (the chat's total on IDX's clock). */
     chip: (time: string) => `Worked ${time}`,
+    /** IDX-755: the same clock while a turn is open. One phrase, the header only. */
+    workingFor: (time: string) => `Working for ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
     titleLast: (figures: string) => `Last turn: ${figures}.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same turns.`,
@@ -3457,6 +3459,28 @@ export const BACKGROUND_JOBS = {
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
     stoppedByYou: 'Stopped by you',
+  },
+  /**
+   * IDX-566: background work that outlives an app restart (Labs `jobs.survive-restart`, ships Off). With the switch On, every detached job IDX
+   * starts to watch is recorded in its own table (pid, command, folder, start, owning chat, how to recognise the process). On the next host
+   * start a recorded job whose process is still the same process is watched again; one that is gone, or whose pid now belongs to another
+   * program, is marked finished with its last output. IDX never kills a job because of a restart.
+   */
+  survive: {
+    labId: 'jobs.survive-restart',
+    /** The process-start time read from `ps` is only this exact (ps `etime` has whole seconds, and the clock moves between two reads). */
+    startToleranceMs: 5000,
+    /** Lines of output kept on a finished job's row (the last ones). */
+    lastOutputLines: 5,
+    /** Finished rows are kept this long, then pruned (running rows never are). */
+    keepFinishedDays: 30,
+    copy: {
+      /** Added to the quiet "ended" row when the job was found gone after a restart. */
+      goneAfterRestart: 'It ended while IDX was closed.',
+      /** Added when the pid now belongs to a different program (pid reuse): the job is gone, the other program is left alone. */
+      pidReused: 'It ended while IDX was closed (its process number now belongs to another program, which IDX left alone).',
+      lastOutput: (lines: readonly string[]): string => `Last output: ${lines.join(' / ')}`,
+    },
   },
 } as const;
 
@@ -9184,6 +9208,10 @@ export const FOLDS = {
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
 export const WORK_ROW = {
+  /** IDX-755: a row names the run. The clock is the header's, so a row never repeats a duration. */
+  working: 'Working',
+  worked: 'Worked',
+  thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
 } as const;
@@ -10828,6 +10856,13 @@ export const LABS = {
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
       since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+    },
+    {
+      // IDX-566: keeps a record of the detached background jobs IDX watches, in IDX's own database, and watches them again after a restart.
+      id: 'jobs.survive-restart', name: 'Background work survives restart',
+      what: 'Remembers each background job IDX watches (a command a chat sent to the background with &) and, after you quit and reopen IDX, watches the ones still running again. A job that finished meanwhile is shown as finished with its last output. IDX never stops a job because it restarted.',
+      writes: 'Only a small list in IDX\'s own database: process number, command, folder, start time, the chat it belongs to, and the last few lines of output once it ends. It reads the process list to make sure a number is still the same program. It never kills or starts anything. Limited = only jobs of chats in the chosen projects. Off: the older behaviour (jobs are watched again by process number alone); nothing saved is deleted.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-539: remembers opens (projects, chats, files, page addresses) in IDX's own database and orders existing lists by it.

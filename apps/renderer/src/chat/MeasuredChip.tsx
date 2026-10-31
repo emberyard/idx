@@ -1,8 +1,9 @@
-import { measuredDuration, measuredTitle } from '@idx/protocol/measured';
+import { chatClockLabel, chatWallMs, measuredDuration, measuredTitle, openTurnStartedAt } from '@idx/protocol/measured';
 import { useEffect, useState } from 'react';
-import { MODELS, TIME_LEDGER, TURN_ACTUALS } from '#config';
+import { MODELS, RENDERER, TIME_LEDGER } from '#config';
 import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
 import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { useMetered } from './usage';
 
@@ -17,17 +18,20 @@ export function lastSummaryId(messages: readonly Message[] | undefined): string 
 }
 
 /**
- * ticket 662: the chat's total on the app's own clock ("Worked 1h 2m") in the chat header; the hover text has the turns, steps, tokens and
- * cost where the CLI reported them, the last turn, and the CLI's own time beside the app's when it gives one. Read from the host (every
- * stored turn, not only the loaded page) once per finished turn. Nothing shows before the first turn ends.
+ * ticket 662 / ticket 755: the one clock in the chat header ("Worked 1h 2m", or "Working for 1m 5s" while a turn is open).
+ * The hover text has the turns, steps, tokens and cost where the CLI reported them. Read from the host once per finished turn.
  */
 export function MeasuredChip({ sessionId, className }: { sessionId: string; className?: string | undefined }) {
   const client = useClient();
   const turnKey = useIdx((s) => lastSummaryId(s.messages[sessionId]));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const status = useIdx((s) => s.sessions[sessionId]?.status);
+  const startedAt = useIdx((s) => openTurnStartedAt(s.messages[sessionId] ?? []));
   const metered = useMetered(sessionId); // ticket 693 / ticket 147: a dollar figure only for an account billed per token
   const [m, setM] = useState<ChatMeasured | null>(null);
   const [time, setTime] = useState<TimeSessionTotals | null>(null);
+  // ticket 755: the header is the one clock. It runs while this chat is working or waiting, then settles to the stored wall time.
+  const open = status === 'working' || status === 'needs_you';
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
     let live = true;
@@ -36,13 +40,21 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   }, [client, sessionId, turnKey]);
   // ticket 732: one quiet line from the time ledger in the hover text, read when the pointer arrives (never on a timer).
   const readTime = () => { client.call('time.session', { sessionId }).then(setTime, () => undefined); };
-  if (!m || m.turns === 0) return null;
+  const running = open && startedAt !== null;
+  if ((!m || m.turns === 0) && !running) return null;
   const cli = kind !== undefined && Object.hasOwn(MODELS.providerLabel, kind) ? MODELS.providerLabel[kind as keyof typeof MODELS.providerLabel] : undefined;
+  const title = m && m.turns > 0 ? [measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
   return (
-    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={[measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n')} onPointerEnter={readTime} onFocus={readTime}>
-      {TURN_ACTUALS.measured.chip(measuredDuration(m.ms))}
+    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={title} onPointerEnter={readTime} onFocus={readTime}>
+      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} /> : chatClockLabel(m?.ms ?? 0, false)}
     </span>
   );
+}
+
+/** Ticks only while the turn is open, so an idle chat does not re-render on the clock. */
+function OpenClock({ finishedMs, startedAt }: { finishedMs: number; startedAt: number }) {
+  const now = useNow(RENDERER.clockTickMs);
+  return chatClockLabel(chatWallMs(finishedMs, { startedAt, now }), true);
 }
 
 /** ticket 732: "Time ledger: you 42m · agent 1h 10m · waited on you 18m" (null until read; nothing recorded says so). */

@@ -55,7 +55,7 @@ describe('Follow mode logic (IDX-400)', () => {
 describe('Follow mode in the transcript (IDX-400)', () => {
   it('Off: nothing opens by itself', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
-    expect(screen.getByRole('button', { name: /^Working for/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /^Working/ }).getAttribute('aria-expanded')).toBe('false');
   });
   it('On while working: the block opens, only the newest step is open, a failed one stays open', () => {
     setLab('on');
@@ -93,6 +93,6 @@ describe('Follow mode in the transcript (IDX-400)', () => {
   it('Limited to other projects: Off here', () => {
     setLab('limited', ['other']);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
-    expect(screen.getByRole('button', { name: /^Working for/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /^Working/ }).getAttribute('aria-expanded')).toBe('false');
   });
 });
