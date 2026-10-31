@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
-import { SNOOZE } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/protocol/config';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 
@@ -120,4 +120,27 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
       </ul>
     </details>
   );
+}
+
+/** IDX-712: the CLI a chat runs on (a Gemini-family chat on an Antigravity account is Antigravity), as the desktop's `agentOfSession`. */
+export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: ReadonlyArray<{ id: string; kind?: string | undefined }>): AgentChoice | null {
+  if (session.kind !== 'claude' && session.kind !== 'gemini' && session.kind !== 'grok' && session.kind !== 'cursor') return null;
+  const kind = profiles.find((p) => p.id === session.profileId)?.kind;
+  return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
+}
+
+/** IDX-712: the same two-letter CLI mark as the desktop (monochrome, hairline box), named in words for VoiceOver. */
+export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {
+  const profiles = usePhone((s) => s.profiles);
+  const agent = agentOf(session, profiles);
+  if (!agent) return <span>{session.kind}</span>;
+  const label = CLI_MARK.copy.label(CLI_MARK.products[agent]);
+  return <span className="cli-mark" data-cli-mark={agent} role="img" aria-label={label} title={label}>{CLI_MARK.marks[agent]}</span>;
+}
+
+/** IDX-712: the CLI's product name for a header line ("Claude Code"). */
+export function useCliName(session: Pick<Session, 'kind' | 'profileId'> | undefined): string {
+  const profiles = usePhone((s) => s.profiles);
+  const agent = session ? agentOf(session, profiles) : null;
+  return agent ? CLI_MARK.products[agent] : session?.kind ?? '';
 }

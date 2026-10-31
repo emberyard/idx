@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
 import { go, hrefOf } from '../app';
 import { chatsOf, needsYou, splitSnoozed, unreadIds, usePhone } from '../store';
-import { ChatTag, Header, ModeBadge, Section, SnoozedList, ago } from '../parts/ui';
+import { ChatTag, CliMark, Header, ModeBadge, Section, SnoozedList, ago } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
 
@@ -71,7 +71,7 @@ export function Home() {
                 <a className="row" href={hrefOf({ name: 'chat', id: c.id })}>
                   <span className="row-main">
                     <span className="row-title">{c.title || GLOSSARY.newChat}</span>
-                    <span className="row-sub">{AGENT_CHOICE_LABEL[c.kind as keyof typeof AGENT_CHOICE_LABEL] ?? c.kind} · {ago(c.lastEventAt)}</span>
+                    <span className="row-sub"><CliMark session={c} /> · {ago(c.lastEventAt)}</span>
                   </span>
                   <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                   <ChatTag status={c.status} unread={unread.has(c.id)} />

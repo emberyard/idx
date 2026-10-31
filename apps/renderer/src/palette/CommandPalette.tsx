@@ -32,6 +32,7 @@ import { shortPath } from '../browse/Browser';
 import { distinctChatLabel } from '../store/chatTitles';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
+import { CliMark } from '../ui/CliMark';
 
 const LIST_ID = 'palette-list';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
@@ -100,7 +101,7 @@ export function CommandPalette() {
     // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
     const secondary = distinctChatLabel(listed);
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt,
+      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt, sessionId: x.id,
       hint: [placeOf(projects[x.projectId]), secondary.get(x.id) ?? (x.preview && x.preview !== sessionLabel(x) ? x.preview : '')].filter(Boolean).join(' · '),
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
@@ -315,7 +316,7 @@ export function CommandPalette() {
       </div>
       <div className="min-h-0 max-h-composer-max flex-1 overflow-y-auto overscroll-contain">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
-          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.disabled ? { disabled: true } : {}) }))} />
+          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.disabled ? { disabled: true } : {}), ...(r.sessionId && sessions[r.sessionId] ? { trail: <CliMark session={sessions[r.sessionId]} surface="panel" /> } : {}) }))} />
       </div>
       <footer ref={footer} className="flex h-control shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>

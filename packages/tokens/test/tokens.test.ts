@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { paint, resolveToken } from '../src/contrast.ts';
 import { cie76 } from './cie76.ts';
-import { ansi, ANSI_NAMES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, windowBackground } from '../src/tokens.ts';
+import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -190,6 +190,35 @@ describe('project accents (IDX-379: clearly colours, not grey)', () => {
           expect(dist(slot, colors[t][role]), `${t} project-${i} vs ${role}`).toBeGreaterThanOrEqual(0.1);
         }
       }
+    });
+  }
+});
+
+describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)', () => {
+  const lch = (v: string) => srgbToOklch(parseColor(v));
+  const lab = (v: string) => { const c = lch(v); const h = (c.h * Math.PI) / 180; return [c.l, c.c * Math.cos(h), c.c * Math.sin(h)] as const; };
+  const dist = (a: string, b: string) => { const x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  const roles = Object.keys(CLI_MARK_HUES).map((k) => `cli-${k}` as (typeof COLOR_ROLES)[number]);
+  it('one role per CLI, all five', () => {
+    expect([...roles].sort()).toEqual(['cli-antigravity', 'cli-claude', 'cli-cursor', 'cli-gemini', 'cli-grok']);
+    for (const r of roles) expect(COLOR_ROLES).toContain(r);
+  });
+  for (const t of ['light', 'dark'] as const) {
+    it(`${t}: each is a real colour at 3:1 on the window and the sidebar, its own hue, and clear of error, warning and Needs you`, () => {
+      const hues: number[] = [];
+      for (const role of roles) {
+        const v = colors[t][role];
+        const c = lch(v);
+        expect(c.c, `${t} ${role} chroma`).toBeGreaterThanOrEqual(0.09);
+        for (const bg of [paint(t, ['background']), paint(t, ['sidebar', 'grain'])]) expect(contrast(paint(t, [role]), bg), `${t} ${role} contrast`).toBeGreaterThanOrEqual(3);
+        expect((c.h >= 90 && c.h <= 270) || (c.h >= 330 && c.h < 345), `${t} ${role} hue ${c.h.toFixed(0)}`).toBe(true);
+        for (const other of ['error', 'error-foreground', 'warning', 'warning-foreground', 'status-approval', 'attn-needs', 'attn-needs-foreground', 'attn-error'] as const) {
+          expect(dist(v, colors[t][other]), `${t} ${role} vs ${other}`).toBeGreaterThanOrEqual(0.1);
+        }
+        hues.push(c.h);
+      }
+      const sorted = [...hues].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i++) expect(sorted[i]! - sorted[i - 1]!, `${t} hue gap`).toBeGreaterThanOrEqual(18);
     });
   }
 });

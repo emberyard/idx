@@ -84,7 +84,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               {title}
               {wide ? null : <span className="sr-only">{meta}</span>}
             </Truncate>
-            <CliMark session={sessions[a.sessionId]} className="border-sidebar-border text-sidebar-subtle-foreground" />
+            <CliMark session={sessions[a.sessionId]} />
             <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
           </span>
           {wide ? (
