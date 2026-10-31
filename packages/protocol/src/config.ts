@@ -9146,7 +9146,7 @@ export const LABS = {
       id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
       what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
       writes: 'Only the IDX database and this Mac\'s settings: parked chats and come-back reminders are copied into Put away once. The old values are kept, so Off shows everything as before.',
-      since: '0.1.57', ships: 'on', limited: { kind: 'projects' },
+      since: '0.1.58', ships: 'on', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,
