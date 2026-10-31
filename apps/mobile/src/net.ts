@@ -50,6 +50,14 @@ export async function loadHome(c: Connection): Promise<void> {
     c.call('snooze.list', {}).catch(() => []),
   ]);
   setHome({ projects, sessions, attention, profiles, snoozes });
+  // IDX-746 P6: which Labs switches are on (a Mac without this read-only call, or a failure, reads every switch Off).
+  const labs = await c.call('labs.get', {}).then((l) => l.features.map((f) => ({ id: f.id, state: f.state, projects: f.projects })), () => null);
+  useApp.setState({ labs });
+  await loadSafety(c);
+}
+
+/** The Mac's trust and Bypass facts (read-only); a failure keeps the careful values already held. */
+export async function loadSafety(c: Connection): Promise<void> {
   const s = await c.call('safety.get', {}).catch(() => null);
   if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
 }
