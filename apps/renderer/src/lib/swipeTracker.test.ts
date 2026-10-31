@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSwipeTracker } from './swipeTracker';
 
-const cfg = { minDeltaX: 100, maxDriftRatio: 0.5, settleMs: 300 };
+const cfg = { minDeltaX: 100, maxDriftRatio: 0.5, settleMs: 300, verticalLockPx: 30 };
 
 describe('IDX-697: two-finger swipe', () => {
   it('a sideways run fires once: swipe right = Back (-1), swipe left = Forward (1)', () => {
@@ -28,6 +28,28 @@ describe('IDX-697: two-finger swipe', () => {
     t.claim(0);
     expect(t.feed(-300, 0, 16)).toBeNull();
     expect(t.feed(-300, 0, 2_000)).toBe(-1);
+  });
+  it('IDX-715: a vertical scroll that curves sideways at the end is still a scroll (every event counts, dx = 0 too)', () => {
+    const t = createSwipeTracker(cfg);
+    const fired: (number | null)[] = [];
+    let now = 0;
+    for (let i = 0; i < 30; i++) fired.push(t.feed(0, 60, (now += 16)));
+    for (let i = 0; i < 8; i++) fired.push(t.feed(-25, 3, (now += 16)));
+    expect(fired.filter((x) => x !== null)).toEqual([]);
+  });
+  it('IDX-715: up/down movement before the sideways distance is reached locks the gesture as a scroll', () => {
+    const t = createSwipeTracker(cfg);
+    expect(t.feed(-10, 40, 0)).toBeNull();
+    // Even a strong sideways run later in the same gesture does not fire.
+    expect([-80, -80, -80].map((dx, i) => t.feed(dx, 0, 16 * (i + 1)))).toEqual([null, null, null]);
+    // A new gesture after a real pause is judged afresh.
+    expect(t.feed(-150, 0, 2_000)).toBe(-1);
+  });
+  it('IDX-715: a long scroll keeps one gesture alive (no reset in the middle), so its sideways tail cannot fire', () => {
+    const t = createSwipeTracker(cfg);
+    let now = 0;
+    for (let i = 0; i < 100; i++) t.feed(0, 30, (now += 16));
+    expect(t.feed(-200, 0, (now += 16))).toBeNull();
   });
   it('small drifts under the distance do not fire', () => {
     const t = createSwipeTracker(cfg);

@@ -48,8 +48,9 @@ export function useSwipeHistory(area: RefObject<HTMLElement | null>): void {
       return false;
     };
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey || e.deltaX === 0 || store.getState().view !== 'chat') return;
-      if (scrollsSideways(e.target, e.deltaX)) { tracker.claim(e.timeStamp); return; }
+      if (e.ctrlKey || e.metaKey || store.getState().view !== 'chat') return;
+      // ticket 715: pure up/down events are fed too: they keep the gesture alive and count as scroll intent (see swipeTracker).
+      if (e.deltaX !== 0 && scrollsSideways(e.target, e.deltaX)) { tracker.claim(e.timeStamp); return; }
       const dir = tracker.feed(e.deltaX, e.deltaY, e.timeStamp);
       if (dir !== null) step(dir);
     };

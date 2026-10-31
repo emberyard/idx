@@ -2535,8 +2535,11 @@ export const SIDEBAR_LAYOUT = {
 export const CHAT_HISTORY = {
   /** The most places a window remembers; the oldest drop first. */
   max: 50,
-  /** Two-finger horizontal swipe on the chat area: total sideways distance (px) that counts as a swipe, and how much up/down it may drift. */
-  swipe: { minDeltaX: 140, maxDriftRatio: 0.6, settleMs: 450 },
+  /**
+   * Two-finger horizontal swipe on the chat area: total sideways distance (px) that counts as a swipe, and how much up/down it may drift.
+   * IDX-715: up/down travel (px) that, while ahead of the sideways travel, marks the gesture as a scroll for good (no Back from it).
+   */
+  swipe: { minDeltaX: 140, maxDriftRatio: 0.6, settleMs: 450, verticalLockPx: 30 },
   copy: {
     back: 'Back to the previous chat',
     forward: 'Forward to the next chat',

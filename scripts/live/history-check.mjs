@@ -9,7 +9,8 @@
 //   3. The header buttons go the same way; the sidebar rows keep their order through every step.
 //   4. A project switch is a step too: Back from beta returns to the alpha chat that was in front.
 //   5. Typing in the message box: ⌘[ keeps the caret in the message box of the chat that comes up.
-//   6. A two-finger sideways swipe on the chat goes Back (swipe right) and Forward (swipe left), once per gesture; a vertical scroll does nothing.
+//   6. A two-finger sideways swipe on the chat goes Back (swipe right) and Forward (swipe left), once per gesture; a vertical scroll does
+//      nothing, also when it curves sideways at its end (IDX-715).
 //   7. Browser panel in focus: ⌘[ / ⌘] are the Browser's, the chat does not move.
 //   8. The trail is saved with the window layout.
 // Pictures (1440x900 window): dimmed / active header. Exit 0 only when every check passes. Results (JSON) go to outDir.
@@ -122,35 +123,67 @@ try {
   check('the tooltip names the key (⌘[)', /⌘\[/.test(tipText), tipText || String(tip));
   const order1 = { alpha: await own([a1.id, a2.id]), beta: await own([b1.id]) };
   check('the sidebar rows kept their order through every step (each project\'s chats)', JSON.stringify(order0) === JSON.stringify(order1), { before: order0, after: order1 });
+  // IDX-715: the trail itself, as saved with the window: Back / Forward across a project switch added nothing (main's late echo of
+  // an older window state used to be recorded as a new place, so the next Back returned to the chat you had just left).
+  const names = { [a1.id]: 'a1', [a2.id]: 'a2', [b1.id]: 'b1' };
+  const trailNow = async () => { const h = (await host.call('window.list', {}).catch(() => []))?.[0]?.layout?.chatHistory; return h ? h.places.map((p, i) => (i === h.index ? '*' : '') + (names[p.sessionId] ?? `${p.projectId.slice(0, 6)}/${p.sessionId}`)).join(',') : null; };
+  const trail3 = await until('trail saved', async () => ((await trailNow()) === 'a1,*a2,b1' ? 'a1,*a2,b1' : null), 6000).catch(async () => trailNow());
+  check('the trail after the buttons is still alpha one, *alpha two, beta (nothing recorded twice)', trail3 === 'a1,*a2,b1', trail3);
 
   // 5. Typing: the caret stays in the message box.
   const composerFocused = () => M.eval(`!!document.activeElement && !!document.activeElement.closest('[data-testid=composer-slot]')`);
   await M.eval(`(() => { const t = document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'); t?.focus(); return !!t; })()`);
   await M.send('Input.insertText', { text: 'typing now' });
   await cmdBack();
-  await front('Alpha chat one|Beta chat one');
+  const landed5 = await front('Alpha chat one').then(() => 'Alpha chat one').catch(async () => (await shown()).slice(0, 60));
+  check('⌘[ from alpha two goes back to alpha one', landed5 === 'Alpha chat one', { landed: landed5, trail: await trailNow() });
   await until('message box focused after Back', composerFocused, 4000).catch(() => null);
   check('5. ⌘[ while typing: the caret is in the message box of the chat that came up', await composerFocused(), await M.eval(`document.activeElement?.tagName + ' ' + (document.activeElement?.getAttribute('aria-label') ?? '')`));
   await cmdFwd();
+  await front('Alpha chat two').catch(() => null); // IDX-715: the step lands before the swipe baseline is taken
   await until('message box focused after Forward', composerFocused, 4000).catch(() => null);
   check('⌘] while typing: same', await composerFocused());
 
   // 6. Swipe: real wheel events over the chat area.
   const where = await M.eval(`(() => { const r = (document.querySelector('[data-transcript-scroller]') ?? document.querySelector('main')).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  // IDX-715: the renderer's own record of each gesture (largest gap between wheel events as the page saw them), so a gesture the
+  // busy Mac split in two (gap over settleMs) is told apart from a wrong result.
+  await M.eval(`(() => { window.__wheelLog = []; window.addEventListener('wheel', (e) => window.__wheelLog.push(e.timeStamp), { capture: true, passive: true }); return true; })()`);
   const wheel = async (dx, dy, n) => { for (let i = 0; i < n; i++) { await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: where.x, y: where.y, deltaX: dx, deltaY: dy }); await sleep(16); } };
+  const settleMs = 450;
+  const gesture = async (parts) => {
+    await M.eval(`window.__wheelLog = []`);
+    for (const [dx, dy, n] of parts) await wheel(dx, dy, n);
+    const ts = await M.eval(`window.__wheelLog`);
+    return { events: ts.length, maxGapMs: Math.round(ts.slice(1).reduce((m, t, i) => Math.max(m, t - ts[i]), 0)) };
+  };
   const here = async () => (await shown()).match(/Alpha chat (one|two)|Beta chat one/)?.[0] ?? null;
-  const before = await here();
-  await wheel(0, 60, 25);
-  await sleep(700);
-  check('6. a vertical scroll does not navigate', (await here()) === before, { before, after: await here() });
+  // IDX-715: the place in front must have settled (the ⌘] above can still be landing on a busy Mac) before it is the baseline.
+  const settled = async () => {
+    let last = await here(); let since = Date.now();
+    await until('chat in front settled', async () => { const now = await here(); if (now !== last) { last = now; since = Date.now(); } return now !== null && Date.now() - since >= 800; }, 10000).catch(() => null);
+    return last;
+  };
+  // Waits up to 8 s for the place in front to satisfy `ok`, else returns what is there.
+  const landed = async (ok) => (await until('chat in front', async () => { const h = await here(); return ok(h) ? h : null; }, 8000).catch(() => null)) ?? await here();
+  // A swipe that the Mac split into two gestures (gap over settleMs) is replayed once, and the gap is reported.
+  const swipe = async (dx) => { let g = await gesture([[dx, 1, 8]]); if (g.maxGapMs > settleMs) g = { retried: g, ...(await gesture([[dx, 1, 8]])) }; return g; };
   await M.eval(`document.activeElement?.blur()`);
-  await wheel(-40, 1, 8);
-  await sleep(900);
-  const afterRight = await here();
-  check('a two-finger swipe right goes Back, once', afterRight !== before && afterRight !== null, { before, afterRight });
-  await wheel(40, 1, 8);
-  await sleep(900);
-  check('a swipe left goes Forward', (await here()) === before, { expected: before, got: await here() });
+  const before = await settled();
+  const vert = await gesture([[0, 60, 25]]);
+  check('6. a vertical scroll does not navigate', (await settled()) === before, { before, after: await here(), vert });
+  // IDX-715: a scroll that curves sideways at its end (one gesture: down, then 240 px sideways) is still a scroll.
+  const curve = await gesture([[0, 60, 20], [-30, 2, 8]]);
+  check('a vertical scroll that curves sideways at its end does not navigate', (await settled()) === before, { before, after: await here(), curve });
+  await sleep(settleMs + 200); // the next gesture starts after a real pause
+  const right = await swipe(-40);
+  await landed((h) => h !== null && h !== before);
+  const afterRight = await settled(); // settled, so a second Back from the same gesture would show
+  check('a two-finger swipe right goes Back, once', afterRight !== before && afterRight !== null, { before, afterRight, right });
+  await sleep(settleMs + 200);
+  const left = await swipe(40);
+  const afterLeft = await landed((h) => h === before);
+  check('a swipe left goes Forward', afterLeft === before, { expected: before, got: afterLeft, left });
 
   // 7. Browser panel in focus keeps its own keys.
   if (!(await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`))) await key('j', 'KeyJ', 74, META);
