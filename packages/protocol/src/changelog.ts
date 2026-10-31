@@ -55,6 +55,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
+      'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
+      'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     switches: ['Auto-park old chats', 'Reopen cost hint'],
   },

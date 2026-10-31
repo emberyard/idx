@@ -287,6 +287,9 @@ async function main(): Promise<void> {
       setLocked: (id: string, on: boolean) => windows.setLocked(id, on),
       adopt: (id: string, projectId: string) => { const st = windows.getState(id); if (st && !st.projectIds.includes(projectId)) windows.update(id, { projectIds: [...st.projectIds, projectId], activeProjectId: projectId }); },
       placement: () => windows.list(),
+      // IDX-731 live check: the newest push number / applied renderer change of a window, and a hand-made push (a late echo of an older state).
+      pushNumbers: (id: string) => windows.pushNumbers(id),
+      sendState: (id: string, state: unknown) => { windows.send(id, IPC.windowState, state); },
       views: () => host.viewList(),
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
