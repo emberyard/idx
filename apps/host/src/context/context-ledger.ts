@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { CHAT_MEMORY } from '@idx/protocol/config';
-import type { ContextAppendParams, ContextDetail, ContextEntry, ContextKind, ContextRecord, ContextSource, ContextUpdateParams, Message, Permission, Session } from '@idx/protocol/schemas';
+import { CHAT_FORK, CHAT_MEMORY, CLI_MARK } from '@idx/protocol/config';
+import type { ContextAppendParams, ContextDetail, ContextEntry, ContextKind, ContextRecord, ContextSource, ContextUpdateParams, ForkLinks, ForkPack, Message, Permission, Session } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { extractChatContext, type Observed } from './context-extract.js';
+import { buildForkPack } from './fork-pack.js';
 
 /*
  * IDX-460 A1: the chat memory record, IDX's own copy of what a chat is about. Built only from rows the host already stores
@@ -224,5 +225,47 @@ export class ContextLedger {
     if (r.origin === 'user') this.d.db.prepare('DELETE FROM context_entries WHERE id = ?').run(r.id);
     else this.d.db.prepare('UPDATE context_entries SET deleted = 1, pinned = 0, written_at = ? WHERE id = ?').run(this.d.now(), r.id);
     this.d.changed(r.session_id, r.project_id);
+  }
+
+  // ---------- IDX-460 A3: Fork to another CLI ----------
+
+  /** The hand-off pack of a chat (rebuilt first so it is current). Refused when the Labs switch does not allow the chat's project. */
+  pack(chatId: string, transcriptPath: string | null): ForkPack {
+    const session = this.d.getSession(chatId);
+    if (!session) throw new Error(`Unknown chat ${chatId}`);
+    if (!this.d.allowed(session.projectId)) throw new Error('Labs > Chat memory record is off for this project');
+    this.rebuild(chatId);
+    return buildForkPack({
+      chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
+      entries: this.rowsOf(chatId), messages: this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), transcriptPath,
+      budget: CHAT_FORK.budgetChars,
+    });
+  }
+
+  /** `childId` was forked from `parentId`: one link row, and a line in each record (typed by the person: they made the fork). */
+  linkFork(parentId: string, childId: string): void {
+    const parent = this.d.getSession(parentId);
+    const child = this.d.getSession(childId);
+    if (!parent || !child) throw new Error('Unknown chat');
+    if (parentId === childId) throw new Error('A chat cannot be its own fork');
+    const now = this.d.now();
+    const name = (s: Session): string => CLI_MARK.names[s.kind as keyof typeof CLI_MARK.names] ?? s.kind;
+    this.d.db.transaction(() => {
+      this.d.db.prepare('INSERT OR IGNORE INTO chat_forks (child_id, parent_id, created_at) VALUES (?, ?, ?)').run(childId, parentId, now);
+      const put = this.d.db.prepare(`INSERT OR IGNORE INTO context_entries (id, session_id, project_id, key, kind, text, detail, source_kind, source_id, source_message_id, source_role, source_ts, origin, pinned, deleted, written_at)
+        VALUES (?, ?, ?, ?, 'link', ?, NULL, 'user', 'you', NULL, NULL, ?, 'user', 0, 0, ?)`);
+      put.run(randomUUID(), parentId, parent.projectId, `fork:to:${childId}`, CHAT_FORK.copy.linkChild(child.title, name(child)), now, now);
+      put.run(randomUUID(), childId, child.projectId, `fork:from:${parentId}`, CHAT_FORK.copy.linkParent(parent.title, name(parent)), now, now);
+    })();
+    this.d.changed(parentId, parent.projectId);
+    this.d.changed(childId, child.projectId);
+  }
+
+  /** The chat this one was forked from, and the chats forked from it (newest first). A chat that is gone is left out. */
+  forks(chatId: string): ForkLinks {
+    const peer = (id: string, at: number) => { const s = this.d.getSession(id); return s ? { sessionId: s.id, title: s.title, kind: s.kind, at } : null; };
+    const up = this.d.db.prepare('SELECT parent_id, created_at FROM chat_forks WHERE child_id = ?').get(chatId) as { parent_id: string; created_at: number } | undefined;
+    const down = this.d.db.prepare('SELECT child_id, created_at FROM chat_forks WHERE parent_id = ? ORDER BY created_at DESC').all(chatId) as Array<{ child_id: string; created_at: number }>;
+    return { parent: up ? peer(up.parent_id, up.created_at) : null, children: down.map((r) => peer(r.child_id, r.created_at)).filter((x): x is NonNullable<typeof x> => x !== null) };
   }
 }

@@ -1373,6 +1373,8 @@ export const CHAT_ACTIONS = {
   pin: { label: 'Pin chat', on: ['header', 'sidebar', 'palette'] },
   unpin: { label: 'Unpin chat', on: ['header', 'sidebar', 'palette'] },
   fork: { label: 'Fork chat', shortcut: 'session.fork', on: ALL_SURFACES },
+  /** IDX-460 A3: hand the chat to another CLI (new chat draft with a hand-off pack). Behind Labs ▸ Chat memory record. */
+  forkTo: { label: 'Fork to another CLI\u2026', on: ['header', 'sidebar', 'palette'] },
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   stop: { label: 'Stop chat', command: 'chat-stop', on: ALL_SURFACES },
@@ -1406,6 +1408,7 @@ export const CHAT_ACTIONS = {
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
+    forkToCliOnly: 'Nothing to hand off yet',
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
     turnRunning: 'Wait for the current turn',
@@ -8765,6 +8768,56 @@ export const CHAT_MEMORY = {
   },
 } as const;
 export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
+
+/**
+ * IDX-460 A3: Fork to another CLI. A size-capped hand-off pack made from the memory record (each line with its source) and the last
+ * turns verbatim, plus where the full transcript is. No model summary (T3's portable hand-off rule: a budgeted selection, not a rewrite).
+ * It opens a NEW chat draft in the same project on the chosen CLI with the pack in the message box; nothing is sent until Enter.
+ * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
+ */
+export const CHAT_FORK = {
+  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  budgetChars: 64_000,
+  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
+  turns: 6,
+  turnChars: 4_000,
+  /** Record lines per kind in the pack (newest first). */
+  perKind: 12,
+  /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
+  stampChars: 16,
+  copy: {
+    action: 'Fork to another CLI\u2026',
+    title: 'Fork to another CLI',
+    intro: 'Opens a new chat in this project on the CLI you pick, with a hand-off message in the box: what IDX recorded (each line with its source), the last turns word for word, and where the full transcript is. Nothing is sent until you press Enter. This chat stays as it is.',
+    account: 'CLI and account',
+    model: 'Model',
+    modelDefault: 'The CLI\u2019s default',
+    modelsLoading: 'Reading models\u2026',
+    claudeNative: 'Claude to Claude uses Fork chat: the new chat gets the whole history, not a hand-off.',
+    useNative: 'Fork chat',
+    confirm: 'Open the new chat',
+    cancel: 'Cancel',
+    noAccounts: 'No other CLI is set up. Add one in Settings \u25B8 Accounts.',
+    failed: 'Could not build the hand-off.',
+    size: (chars: number, budget: number) => `${Math.round(chars / 1000)}k of ${Math.round(budget / 1000)}k characters`,
+    forkedFrom: 'Forked from',
+    forkedTo: 'Forked to',
+    linkParent: (title: string, cli: string) => `Forked from \u201C${title}\u201D (${cli})`,
+    linkChild: (title: string, cli: string) => `Forked to \u201C${title}\u201D (${cli})`,
+    pack: {
+      heading: (cli: string, title: string, id: string) => `Hand-off from a ${cli} chat \u201C${title}\u201D (${PRODUCT_NAME} chat id ${id}). Continue the work here; that chat is kept.`,
+      transcript: (path: string) => `Its full transcript: ${path} (read it for anything not quoted here).`,
+      noTranscript: 'Its full transcript is not in a file this CLI can read; ask me for anything missing.',
+      recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
+      turns: 'Last turns, word for word',
+      omitted: (n: number) => `${n} earlier turn${n === 1 ? '' : 's'} left out to fit; they are in the transcript.`,
+      cut: '[cut to fit]',
+      me: 'Me',
+      reply: 'Reply',
+      next: 'Next:',
+    },
+  },
+} as const;
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 

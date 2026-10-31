@@ -17,7 +17,7 @@ import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } fro
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
-import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams } from './context.js';
+import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -441,6 +441,11 @@ export const methods = {
   'context.remove': { params: z.object({ entryId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
   /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
   'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
+  /** IDX-460 A3: the hand-off pack of a chat (record lines with sources + last turns verbatim + transcript path), capped at `CHAT_FORK.budgetChars`. */
+  'context.pack': { params: z.object({ chatId: Id }).strict(), result: ForkPack },
+  /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
+  'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
+  'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),

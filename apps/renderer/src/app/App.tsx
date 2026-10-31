@@ -10,6 +10,7 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
+import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
@@ -221,6 +222,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ShortcutsGuide />
       <StopChatDialogs />
       <SnoozePicker />
+      <ForkToCli />
       <CloseProjectDialog />
       <YantraPickerHost />
       <ProjectTrustDialog />
