@@ -47,9 +47,9 @@ export function acceptWindowPush(p: { seq?: number | undefined; rev?: number | u
 }
 
 /**
- * IDX-576: a host `window.changed` of this window is the same kind of push as main's IPC state.
+ * ticket 576: a host `window.changed` of this window is the same kind of push as main's IPC state.
  * Drop it only when its `seq` or `rev` is older (a save from before the project switch). A record
- * with no numbers is a real change (a project moved in or out, IDX-86) and is applied.
+ * with no numbers is a real change (a project moved in or out, ticket 86) and is applied.
  */
 export function shouldAdoptWindowEcho(p: { seq?: number | undefined; rev?: number | undefined }): boolean {
   return acceptWindowPush(p);

@@ -125,7 +125,7 @@ export function PermissionsCenter() {
 export function AutomationGuardRow() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
-  // IDX-434: the box shows what was just chosen. The click does not bubble to the label (that second activation
+  // ticket 434: the box shows what was just chosen. The click does not bubble to the label (that second activation
   // toggled the box again and both events reported "on", so the off save never stuck). Saves run in order: a slow
   // "on" cannot be written after "off".
   const [chosen, setChosen] = useState<boolean | null>(null);
