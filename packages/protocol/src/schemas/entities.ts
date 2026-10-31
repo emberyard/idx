@@ -796,6 +796,12 @@ export const AppWindow = z.object({
   projectIds: z.array(Id),
   activeProjectId: Id.nullable(),
   layout: PanelLayout,
+  /**
+   * IDX-731 / IDX-576: set on a live echo of a save (the push number and the renderer change it includes).
+   * Absent on a row read back from disk. A renderer drops an echo whose numbers are older than a change it already sent.
+   */
+  seq: z.number().optional(),
+  rev: z.number().optional(),
 });
 export type AppWindow = z.infer<typeof AppWindow>;
 

@@ -669,6 +669,9 @@ export const methods = {
       projectIds: z.array(Id).optional(),
       activeProjectId: Id.nullable().optional(),
       layout: PanelLayout.optional(),
+      /** IDX-576: the push number and renderer change this save already includes. Echoed on `window.changed`; not stored. */
+      seq: z.number().optional(),
+      rev: z.number().optional(),
     }),
     result: AppWindow,
   },

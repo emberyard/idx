@@ -23,6 +23,9 @@ export interface SaveLayoutInput {
   projectIds?: string[] | undefined;
   activeProjectId?: string | null | undefined;
   layout?: PanelLayout | undefined;
+  /** IDX-576: echoed on `window.changed` for this save; not written to the row. */
+  seq?: number | undefined;
+  rev?: number | undefined;
 }
 
 const toWindow = (r: WindowRow): AppWindow => ({
@@ -90,6 +93,8 @@ export class WindowService {
       projectIds: input.projectIds ?? current.projectIds,
       activeProjectId: input.activeProjectId !== undefined ? input.activeProjectId : current.activeProjectId,
       layout: input.layout ?? current.layout,
+      ...(input.seq !== undefined ? { seq: input.seq } : {}),
+      ...(input.rev !== undefined ? { rev: input.rev } : {}),
     }));
   }
 
@@ -108,7 +113,9 @@ export class WindowService {
         active_project_id = excluded.active_project_id, layout = excluded.layout, updated_at = excluded.updated_at`)
       .run(w.id, w.kind ?? 'project', JSON.stringify(w.bounds), JSON.stringify(w.projectIds), w.activeProjectId, JSON.stringify(w.layout), this.deps.now());
     // Every window write is broadcast so all windows (and the source of a moved project) stay in sync.
-    this.deps.broadcast('window.changed', { window: w });
-    return w;
+    // seq/rev ride on this echo only (IDX-576); the stored row has no columns for them.
+    const { seq, rev, ...stored } = w;
+    this.deps.broadcast('window.changed', { window: { ...stored, ...(seq !== undefined ? { seq } : {}), ...(rev !== undefined ? { rev } : {}) } });
+    return stored;
   }
 }

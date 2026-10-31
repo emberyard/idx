@@ -10,7 +10,7 @@ import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft } from './answerDrafts';
-import { isAdopting, nextWindowRev, noteWindowSnapshot, seenWindowSeq, windowRevFailed } from './adoptEcho';
+import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
@@ -812,8 +812,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const key = JSON.stringify(state);
     if (key === lastWindow) return;
     lastWindow = key;
-    // IDX-576: remembered even when the change came from main, so a late host echo of an older strip is not applied over it.
-    noteWindowSnapshot(s.windowProjectIds, s.activeProjectId);
     if (isAdopting()) return; // ticket 569: main pushed this state; writing it back would return a stale copy
     const rev = nextWindowRev(); // ticket 731: numbered, so main can tell which pushes already include this change
     void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).catch(() => { windowRevFailed(rev); });

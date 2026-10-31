@@ -365,8 +365,9 @@ export class WindowManager {
     }
     const r = this.model.patch(windowId, patch);
     this.dropStaleLock(windowId);
-    this.schedule(windowId, patch.projectIds !== undefined); // IDX-431: tab open / close / reorder is written at once
+    // Set before the save is snapshotted, so that echo carries this change's rev and not the previous one.
     if (rev !== undefined) this.appliedRev.set(windowId, rev);
+    this.schedule(windowId, patch.projectIds !== undefined); // IDX-431: tab open / close / reorder is written at once
     // IDX-731: the renderer made this change before it saw our latest push (that push was ignored as older than the change):
     // send the merged result now, so the window ends on the state main holds.
     if (r && seenSeq !== undefined && seenSeq < (this.pushSeq.get(windowId) ?? 0)) this.push(windowId);
@@ -624,9 +625,18 @@ export class WindowManager {
     this.push(windowId);
   }
 
+  /** The row plus the push number and renderer rev this save includes (IDX-576). Zero means "not numbered yet". */
+  private snapshot(windowId: string): SavedWindow | undefined {
+    const w = this.model.get(windowId);
+    if (!w) return undefined;
+    const seq = this.pushSeq.get(windowId) ?? 0;
+    const rev = this.appliedRev.get(windowId) ?? 0;
+    return { ...w, ...(seq > 0 ? { seq } : {}), ...(rev > 0 ? { rev } : {}) };
+  }
+
   private schedule(windowId: string, structural = false): void {
-    if (structural) this.d.persister.scheduleNow(windowId, () => this.model.get(windowId));
-    else this.d.persister.schedule(windowId, () => this.model.get(windowId));
+    if (structural) this.d.persister.scheduleNow(windowId, () => this.snapshot(windowId));
+    else this.d.persister.schedule(windowId, () => this.snapshot(windowId));
   }
 
   /** User-closed windows (projectIds: []) were just skipped by restore; drop their records so they don't pile up. */

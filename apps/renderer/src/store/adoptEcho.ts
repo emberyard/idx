@@ -47,26 +47,13 @@ export function acceptWindowPush(p: { seq?: number | undefined; rev?: number | u
 }
 
 /**
- * IDX-576: the last strip this window sent to main, or adopted from a push that matched it.
- * A host `window.changed` carries no sequence number. One saved before a project switch can arrive after it and
- * put the project just left back in front. An echo is applied only when it is that snapshot (or nothing has been sent yet,
- * so the first restore still comes from the host). A newer local switch is kept.
+ * IDX-576: a host `window.changed` of this window is the same kind of push as main's IPC state.
+ * Drop it only when its `seq` or `rev` is older (a save from before the project switch). A record
+ * with no numbers is a real change (a project moved in or out, IDX-86) and is applied.
  */
-let latestWindowKey = '';
-
-export function windowSnapshotKey(projectIds: readonly string[], activeProjectId: string | null): string {
-  return JSON.stringify({ projectIds: [...projectIds], activeProjectId });
-}
-
-export function noteWindowSnapshot(projectIds: readonly string[], activeProjectId: string | null): void {
-  latestWindowKey = windowSnapshotKey(projectIds, activeProjectId);
-}
-
-/** True when a host echo of this window should replace the strip. */
-export function shouldAdoptWindowEcho(projectIds: readonly string[], activeProjectId: string | null): boolean {
-  if (latestWindowKey === '') return true;
-  return latestWindowKey === windowSnapshotKey(projectIds, activeProjectId);
+export function shouldAdoptWindowEcho(p: { seq?: number | undefined; rev?: number | undefined }): boolean {
+  return acceptWindowPush(p);
 }
 
 /** Tests only. */
-export function resetWindowEcho(): void { revCounter = Date.now(); sentRev = 0; seenSeq = 0; latestWindowKey = ''; }
+export function resetWindowEcho(): void { revCounter = Date.now(); sentRev = 0; seenSeq = 0; }
