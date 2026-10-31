@@ -135,6 +135,16 @@ vitest shards) behind one required wrapper check named `gate` (about 3 min wall-
 
 No unit or e2e test may run a real `claude`, `gemini`, `agy`, `grok` or `cursor-agent`: they time out on a Mac that has them installed and could reach an account. A host test passes `hermeticClis()` (`apps/host/test/helpers.ts`: empty home, no login-shell PATH, nothing executable, every run throws) to `startHost`; a driver test injects `spawn` pointing at a fake. `packages/adapter-gemini/src/fixtures/fake-agy.mjs` refuses wrong shapes on purpose (unknown flag, a flag without its value, half-set stream-json, unknown mode, an input line that is not `{event:'user', message:{content}}`), and a test pins that.
 
+## Fault-injection suite (IDX-552)
+
+`pnpm test:faults` (about 10 s; also part of `pnpm test`, so CI's `check` job runs it) breaks things on purpose and asserts IDX recovers in plain words and never loses what the person wrote. Nothing here starts a real CLI or touches a real data folder.
+
+- Databases, on copies in a temp folder, through a real `startHost` (`apps/host/test/faults/db-faults.test.ts`): a database from an older app (several schema versions with chats in them: backed up first, migrated, every message unchanged), rows of the wrong shape (the readable ones are served, the others are skipped, noted in `rowProblems()` and left byte for byte as they were), and a schema marker that does not match the tables. The damaged-FILE cases (truncated, zero bytes, garbage header, bit flips, newer schema, read-only) are `db-safety.test.ts` (IDX-549).
+- CLIs in a chat (`apps/host/test/faults/cli-faults.test.ts`): the real SessionService and real Grok driver on `scripts/live/fake-grok.mjs`, whose in-turn faults are the prompts `!exit-mid`, `!exit-junk`, `!junk`, `!huge` and `!lose` (with `FAKE_GROK_LOSE_ALL=*`); start faults are `FAKE_GROK_START` (IDX-551, `grok-driver.test.ts`).
+- The shared ACP client against a real misbehaving process (`packages/acp/src/connection.faults.test.ts`): garbage then exit 0, exit mid-frame, a hang, 5 MB lines, wrong-shaped frames, kill reaching grandchildren.
+
+A new failure class gets a case here first, then the fix.
+
 ## Live checks (scratch app, fake CLIs)
 
 Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
