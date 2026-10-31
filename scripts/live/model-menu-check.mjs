@@ -42,6 +42,15 @@ const menu = () => M.eval(`(() => {
 const chip = (which) => M.eval(`(() => { const b = document.querySelector('[data-picker=${which}]'); if (!b) return null; const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), l: r.left, r: r.right, focused: document.activeElement === b }; })()`);
 const openMenu = async (which) => { await M.eval(`document.querySelector('[data-picker=${which}]')?.click()`); return until(`${which} menu`, menu, 5000); };
 const close = async () => { await key('Escape', 'Escape', 27); await until('menu closed', async () => (await menu()) === null, 4000).catch(() => null); };
+const snap = async (name) => {
+  // A picture of the open menu and its chip, clipped (a full 3840x2160 capture of a hidden window timed out under load); never fails the run.
+  try {
+    const m = await menu();
+    const clip = m ? { x: Math.max(0, m.box.l - 80), y: Math.max(0, m.box.t - 80), width: Math.min(m.vw, m.box.r - m.box.l + 160), height: Math.min(m.vh, m.box.b - m.box.t + 200), scale: 1 } : undefined;
+    const r = await Promise.race([M.send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) }), sleep(20000).then(() => null)]);
+    if (r) writeFileSync(join(OUT, name), Buffer.from(r.data, 'base64')); else log('picture skipped (capture slow)', name);
+  } catch (e) { log('picture skipped', name, String(e).slice(0, 120)); }
+};
 const inside = (m, c) => m.box.l >= -1 && m.box.t >= -1 && m.box.r <= m.vw + 1 && m.box.b <= m.vh + 1 && (c.l + c.r) / 2 >= m.box.l - 2 && (c.l + c.r) / 2 <= m.box.r + 2;
 const openChat = async (id) => {
   await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
@@ -92,7 +101,7 @@ try {
     check(`${size.name}: Model menu has the Latest group and one More models row`, m.labels.includes('Latest') && !!more, { labels: m.labels, rows: m.rows.map((r) => r.text.slice(0, 40)) });
     check(`${size.name}: Latest holds only each family's newest (no older fake-pro-4 / fake-pro-3 there)`, !live.some((r) => /^fake-pro-(4|3)(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 30)));
     check(`${size.name}: the menu is inside the window and over its chip`, inside(m, c), { box: m.box, chip: c, vw: m.vw, vh: m.vh });
-    writeFileSync(join(OUT, `model-menu-latest-${size.name}.png`), Buffer.from((await M.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await snap(`model-menu-latest-${size.name}.png`);
     // keyboard: End lands on More, ArrowRight opens it, ArrowLeft back, Escape closes and focus returns to the chip
     await key('End', 'End', 35);
     const atEnd = await menu();
@@ -102,7 +111,7 @@ try {
     const subRows = sub.rows.filter((r) => !/^Latest|^Back|^More models/.test(r.text) && r.checked !== null);
     check(`${size.name}: ArrowRight opens More in place with every older row`, subRows.some((r) => /^fake-pro-4(?![\d.-])/.test(r.text)) && subRows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), sub.rows.map((r) => r.text.slice(0, 30)));
     check(`${size.name}: More is inside the window too`, inside(sub, c), { box: sub.box });
-    writeFileSync(join(OUT, `model-menu-more-${size.name}.png`), Buffer.from((await M.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await snap(`model-menu-more-${size.name}.png`);
     await key('ArrowLeft', 'ArrowLeft', 37);
     const back = await menu();
     check(`${size.name}: ArrowLeft goes back to the Latest list`, back.labels.includes('Latest'), back.labels);
@@ -116,7 +125,7 @@ try {
     const om = await openMenu('model');
     const row = om.rows.find((r) => /^fake-pro-3/.test(r.text) && r.checked === 'true');
     check(`${size.name}: older-model chat: its row is in the main list, checked, tagged Older`, !!row && /Older/.test(row.text) && om.labels.includes('Latest'), om.rows.map((r) => [r.text.slice(0, 30), r.checked]));
-    writeFileSync(join(OUT, `model-menu-older-${size.name}.png`), Buffer.from((await M.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await snap(`model-menu-older-${size.name}.png`);
     await close();
 
     // modes: all six for Claude, Auto carries the caution tag, Bypass keeps the danger style
@@ -124,7 +133,7 @@ try {
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
     check(`${size.name}: Mode menu: six Claude modes, Auto tagged Caution`, ['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && modeLive.some((t) => /^AutoCaution|^Auto Caution/.test(t)), modeLive.map((t) => t.slice(0, 40)));
     check(`${size.name}: Mode menu is inside the window`, inside(mm, await chip('mode')), mm.box);
-    writeFileSync(join(OUT, `mode-menu-${size.name}.png`), Buffer.from((await M.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await snap(`mode-menu-${size.name}.png`);
     await close();
   }
 
