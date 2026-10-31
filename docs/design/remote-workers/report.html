@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDX-761: remote workers for agent CLI jobs</title>
+<style>
+:root{--bg:#fbfaf8;--fg:#1d1c1a;--mute:#6b6862;--card:#fff;--line:#e3e0da;--bar:#3b5b8c;--bar2:#9aa9c2;--ok:#2f6b3f;--warn:#9a5b00;--bad:#9c2f2f}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe8;--mute:#a09d96;--card:#1f1f1c;--line:#34332f;--bar:#8fb0e6;--bar2:#52627d;--ok:#7fcf92;--warn:#e0a85a;--bad:#e88a8a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:.4em 0 .2em}h2{font-size:1.15rem;margin:1.6em 0 .5em}
+p,li{max-width:70ch}.mute{color:var(--mute);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.88rem}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;white-space:nowrap}
+.row{display:grid;grid-template-columns:minmax(110px,170px) 1fr;gap:8px;align-items:center;margin:7px 0}
+.lab{font-size:.85rem}
+.track{background:transparent;position:relative;height:22px}
+.fill{height:100%;background:var(--bar);border-radius:3px;min-width:2px}
+.fill.alt{background:var(--bar2)}
+.val{position:absolute;left:6px;top:0;line-height:22px;font-size:.8rem;white-space:nowrap;mix-blend-mode:normal}
+.range{position:absolute;top:0;height:100%;background:var(--bar2);border:2px solid var(--bar);border-radius:3px}
+.tag{display:inline-block;font-size:.72rem;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:4px;color:var(--mute)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.big{font-size:1.6rem;font-weight:700}
+@media (max-width:520px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Remote workers for agent CLI jobs</h1>
+<p class="mute">IDX-761 · design and research only · researched 2026-10-31 · full text: <code>plan.md</code>. Tags: <b>D</b> vendor docs read today, <b>S</b> search result or third party, <b>I</b> calculated here, <b>?</b> unknown.</p>
+
+<div class="grid">
+  <div class="card"><div class="mute">Recommended</div><div class="big">GCE Spot, 1 VM per job</div><div>8 vCPU, custom image, secrets from Secret Manager, self-deleting</div></div>
+  <div class="card"><div class="mute">Cost, 12 jobs × 8 h</div><div class="big">$9 to $14 a day</div><div>VM only, <span class="tag">S+I</span>. Model tokens extra if metered.</div></div>
+  <div class="card"><div class="mute">Build</div><div class="big">17 to 24 agent h</div><div>3 steps; step 1 alone is 4 to 6 h</div></div>
+</div>
+
+<h2>1. Price per hour, 8 vCPU / 16 GB (lower is cheaper)</h2>
+<div class="card" role="img" aria-label="Bar chart of dollars per hour per option, values listed in the rows below">
+  <div class="row"><div class="lab">GCE Spot c3-standard-8 <span class="tag">S</span></div><div class="track"><div class="fill" style="width:7%"></div><span class="val" style="left:calc(7% + 8px)">$0.094</span></div></div>
+  <div class="row"><div class="lab">EC2 Spot c7i.2xlarge <span class="tag">S</span></div><div class="track"><div class="range" style="left:9%;width:3.5%"></div><span class="val" style="left:calc(13% + 8px)">$0.12 to 0.17</span></div></div>
+  <div class="row"><div class="lab">Fargate Spot (est.) <span class="tag">I</span></div><div class="track"><div class="fill alt" style="width:9%"></div><span class="val" style="left:calc(9% + 8px)">~$0.12</span></div></div>
+  <div class="row"><div class="lab">Daytona 4 vCPU / 8 GB <span class="tag">I</span></div><div class="track"><div class="fill" style="width:25%"></div><span class="val" style="left:calc(25% + 8px)">$0.33 (cap per sandbox)</span></div></div>
+  <div class="row"><div class="lab">EC2 on-demand <span class="tag">S</span></div><div class="track"><div class="fill alt" style="width:27%"></div><span class="val" style="left:calc(27% + 8px)">$0.357</span></div></div>
+  <div class="row"><div class="lab">Fargate on-demand <span class="tag">S+I</span></div><div class="track"><div class="fill alt" style="width:30%"></div><span class="val" style="left:calc(30% + 8px)">$0.395</span></div></div>
+  <div class="row"><div class="lab">GCE on-demand (8/32) <span class="tag">S</span></div><div class="track"><div class="fill alt" style="width:30.5%"></div><span class="val" style="left:calc(30.5% + 8px)">$0.403</span></div></div>
+  <div class="row"><div class="lab">Cloud Run job <span class="tag">I</span></div><div class="track"><div class="fill" style="width:48%"></div><span class="val" style="left:calc(48% + 8px)">$0.634</span></div></div>
+  <div class="row"><div class="lab">Daytona 8 vCPU / 16 GB <span class="tag">I</span></div><div class="track"><div class="fill" style="width:50%"></div><span class="val" style="left:calc(50% + 8px)">$0.66 (needs raised limit)</span></div></div>
+  <div class="row"><div class="lab">GitHub Actions 8-core <span class="tag">S</span></div><div class="track"><div class="fill" style="width:100%"></div><span class="val" style="left:8px;color:#fff">$1.32</span></div></div>
+  <div class="row"><div class="lab">Claude cloud session <span class="tag">D</span></div><div class="track"><span class="val" style="left:0">$0 for the VM; uses plan limits; Claude only</span></div></div>
+  <p class="mute">Dark bars = options that could be used as-is; light bars = on-demand or estimated. GCE 16 GB shape is not priced here (<b>?</b>).</p>
+</div>
+
+<h2>2. The comparison</h2>
+<div class="card scroll"><table>
+<thead><tr><th>Option</th><th>Startup</th><th>Max parallel</th><th>Auth reuse</th><th>File sync</th><th>Teardown</th></tr></thead>
+<tbody>
+<tr><td><b>GCE Spot</b></td><td>boot of custom image <b>?</b> (I: 20 to 60 s)</td><td>vCPU quota <b>?</b></td><td>Secret Manager → env, per-VM service account</td><td>image with pnpm store + <code>git clone</code></td><td>self-delete, timer, label janitor</td></tr>
+<tr><td>EC2 Spot</td><td><b>?</b></td><td>vCPU quota <b>?</b></td><td>Secrets Manager</td><td>same</td><td>terminate on exit, tag janitor</td></tr>
+<tr><td>Daytona</td><td>~0.09 s claimed; 1.25 s stop→start (S)</td><td>tier <b>?</b></td><td>env at create</td><td>snapshots, volumes, clone</td><td>auto-stop 15 min; auto-delete off by default; ephemeral; labels (S)</td></tr>
+<tr><td>Cloud Run job</td><td><b>?</b></td><td><b>?</b></td><td>Secret Manager mounts</td><td>image + clone</td><td>ends with task; max 7 days</td></tr>
+<tr><td>Fargate / Batch</td><td><b>?</b> (I: 30 to 90 s)</td><td>queue limits <b>?</b></td><td>Secrets Manager</td><td>image + clone</td><td>job ends</td></tr>
+<tr><td>GitHub Actions</td><td>queue <b>?</b></td><td>plan <b>?</b></td><td>repo secrets</td><td>checkout + cache</td><td>job ends</td></tr>
+<tr><td>Claude cloud session</td><td>on demand, no figure (D)</td><td>shares plan limits (D)</td><td>automatic, your subscription (D)</td><td>GitHub clone; 16 GB RAM, 30 GB disk (D)</td><td>reclaimed after inactivity (D)</td></tr>
+</tbody></table></div>
+
+<h2>3. Logging in once</h2>
+<div class="card scroll"><table>
+<thead><tr><th>CLI</th><th>Headless credential</th><th>Many machines?</th><th>Terms</th></tr></thead>
+<tbody>
+<tr><td>Claude Code</td><td><code>CLAUDE_CODE_OAUTH_TOKEN</code> from <code>claude setup-token</code>, one year, model requests only (D). Or <code>ANTHROPIC_API_KEY</code>, <code>apiKeyHelper</code>, Vertex AI</td><td>Yes</td><td><span class="warn">Token: grey</span>. OAuth is for "ordinary use"; Agent SDK developers should use API keys (D). API key or Vertex: allowed (D)</td></tr>
+<tr><td>Grok</td><td><code>XAI_API_KEY</code>, or <code>grok login --device-auth</code> (S)</td><td>Yes (key)</td><td>Billing of a key vs SuperGrok: <b>?</b></td></tr>
+<tr><td>Gemini</td><td><code>GEMINI_API_KEY</code> or Vertex service account (S)</td><td>Yes</td><td>Consumer Google login reported discontinued; third-party use of it is a violation (S)</td></tr>
+<tr><td>Cursor</td><td><code>CURSOR_API_KEY</code> (S)</td><td>Yes</td><td>Not found; never <code>--force</code> (IDX rule)</td></tr>
+<tr><td>Antigravity</td><td>none</td><td><span class="bad">No</span></td><td>Terminal only, stays on the Mac</td></tr>
+</tbody></table></div>
+<p class="mute">Rule: secrets only in GCP Secret Manager, one service account per VM, egress allow-list, GitHub token can push a branch and nothing else. Agents never sign in; Rahul runs <code>setup-token</code> once.</p>
+
+<h2>4. Cost guard layers</h2>
+<div class="card scroll"><table>
+<thead><tr><th>Layer</th><th>Default</th><th>Held by</th></tr></thead>
+<tbody>
+<tr><td>Per job, time</td><td>90 min</td><td>VM shutdown timer, janitor</td></tr>
+<tr><td>Per job, money</td><td>$3 (VM + metered model spend)</td><td><code>--max-budget-usd</code> (D) + IDX ledger</td></tr>
+<tr><td>Per day</td><td>$25, reserved before start</td><td>Mac refuses or queues with the reason</td></tr>
+<tr><td>Parallel</td><td>8</td><td>Mac, and a GCP vCPU quota set to match (holds with the Mac off)</td></tr>
+<tr><td>Orphans</td><td>every 10 min</td><td>Janitor deletes <code>project=idx</code> past its expiry</td></tr>
+<tr><td>Budget alert</td><td>50 / 90 / 100 %</td><td>GCP (alerts only)</td></tr>
+</tbody></table></div>
+
+<h2>5. Build plan (agent hours, expected)</h2>
+<div class="card" role="img" aria-label="Bars for build steps, expected agent hours">
+  <div class="row"><div class="lab">0 Probes</div><div class="track"><div class="fill alt" style="width:4%"></div><span class="val" style="left:calc(4% + 8px)">1 h · Rahul 25 min</span></div></div>
+  <div class="row"><div class="lab">1 Fire-and-forget jobs</div><div class="track"><div class="range" style="left:16%;width:8%"></div><span class="val" style="left:calc(25% + 8px)">4 to 6 h · Rahul 20 min</span></div></div>
+  <div class="row"><div class="lab">2 Pool view + chat mirror</div><div class="track"><div class="range" style="left:20%;width:8%"></div><span class="val" style="left:calc(29% + 8px)">5 to 7 h · Rahul 20 min</span></div></div>
+  <div class="row"><div class="lab">3 Real remote chats + Daytona</div><div class="track"><div class="range" style="left:28%;width:12%"></div><span class="val" style="left:calc(41% + 8px)">7 to 10 h · Rahul 30 min</span></div></div>
+  <p class="mute">Total 17 to 24 agent hours, about 95 minutes of Rahul. Step 3 waits on IDX-701 B2 (multi-host pairing). Bars are on a 0 to 25 h scale.</p>
+</div>
+
+<h2>6. Unknowns and the cheap probe</h2>
+<div class="card scroll"><table>
+<thead><tr><th>#</th><th>Unknown</th><th>Probe</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>U1</td><td>Does the full gate pass on Linux 8 vCPU, how fast?</td><td>One spot VM runs the repo's gate</td><td>~$0.05</td></tr>
+<tr><td>U2</td><td>Real boot time of the custom image</td><td>Create and delete 5 VMs, time each</td><td>~$0.05</td></tr>
+<tr><td>U3</td><td>Daytona real limits, startup, tiers (site blocked here)</td><td>Allow the domain, one 4/8 sandbox from a snapshot</td><td>&lt;$0.10</td></tr>
+<tr><td>U4</td><td>May one subscription token serve 10 to 15 parallel agents?</td><td>Ask Anthropic; two VMs run one prompt at once</td><td>$0</td></tr>
+<tr><td>U5, U6</td><td>Grok and Cursor key billing and headless ACP</td><td>One tiny prompt each, read the bill</td><td>cents</td></tr>
+<tr><td>U7</td><td>Gemini API-key path still worth it?</td><td>Read current auth/terms pages, one prompt</td><td>cents</td></tr>
+<tr><td>U8</td><td>What drives <code>fseventsd</code> at 100 %?</td><td>60 s <code>fs_usage</code>, count by process (read-only)</td><td>$0</td></tr>
+<tr><td>U9</td><td>GCE max-run-duration + delete on spot</td><td>5 min VM, confirm it vanishes</td><td>~$0.01</td></tr>
+<tr><td>U10</td><td>Spot vCPU quota and raise time</td><td>Console; request 96</td><td>$0</td></tr>
+<tr><td>U11 to U14</td><td>GH runner RAM/limits, Vertex model access, cloud-session CPU, plan eligibility for self-hosted environments</td><td>Read pages / one prompt</td><td>cents</td></tr>
+</tbody></table></div>
+
+<p class="mute">Sources are listed in <code>plan.md</code> §10. Not readable from the research session (hosts not allowed): www.daytona.io, aws.amazon.com, docs.x.ai, geminicli.com, cursor.com, so those figures are tagged S.</p>
+</main>
+</body>
+</html>
