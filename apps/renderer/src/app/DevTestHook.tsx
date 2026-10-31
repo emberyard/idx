@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useBgAgentsView } from '../bgagents/state';
 import { productName } from '../lib/productName';
 import { useActions, useIdxStore } from '../store/context';
 import { useTerminalRegistry } from '../terminal';
@@ -15,7 +16,7 @@ export function DevTestHook() {
   useEffect(() => {
     if (!productName().endsWith(' Dev')) return undefined;
     const w = window as { __idxTest?: unknown; __idxTerm?: unknown };
-    w.__idxTest = { getState: store.getState, setState: store.setState, actions, prefs: usePrefs };
+    w.__idxTest = { getState: store.getState, setState: store.setState, actions, prefs: usePrefs, bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) } };
     w.__idxTerm = { inspect: (id: string) => terminals.inspect(id), fit: (id: string) => terminals.fitAndSync(id), redraw: (id: string) => terminals.redraw(id), redrawVisible: () => terminals.redrawVisible() };
     return () => { delete w.__idxTest; delete w.__idxTerm; };
   }, [store, actions, terminals]);

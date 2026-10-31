@@ -1,6 +1,7 @@
 {
   "new": [
-    "The context popover and Details can show what changed since the last turn: tokens, a skill or file, and a memory line. A compaction summary is kept and is not added to the chat."
+    "The context popover and Details can show what changed since the last turn: tokens, a skill or file, and a memory line. A compaction summary is kept and is not added to the chat.",
+    "Details shows Layers for the open project: memory links, loaded memory files, git subjects and hand-off packs, each with its source, date and age. Two claims that disagree are marked, and a row older than 14 days is stale. Confluence stays Not connected."
   ],
-  "switches": ["Context changes"]
+  "switches": ["Context changes", "Context layers"]
 }

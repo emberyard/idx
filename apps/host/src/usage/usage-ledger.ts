@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNT_KIND_INFO, DATA_PERMISSIONS, USAGE_LEDGER, USAGE_PAGE, type AccountKindId } from '@idx/protocol/config';
-import { attributeShares, localDay, type UsageDailyRow, type UsageEaters, type UsageStatus } from '@idx/protocol/observability';
+import { attributeShares, localDay, type UsageCostBar, type UsageDailyRow, type UsageEaters, type UsageStatus } from '@idx/protocol/observability';
 import type { HostSettings, Part } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import type { UsageSamples } from './usage-samples.js';
@@ -84,6 +84,31 @@ export class UsageLedger {
       dayUsd: sum('day = ?', day),
       monthUsd: sum('day >= ? AND day <= ?', `${monthPrefix}01`, `${monthPrefix}31`),
       chatUsd: sessionId ? sum('session_id = ?', sessionId) : null,
+    };
+  }
+
+  /**
+   * IDX-626: this chat and the local day, from CLI-reported cost only (`cost_source = 'cli'`).
+   * A null dollar means nothing was reported. Rows marked estimated are counted as unpriced and never added into a dollar.
+   */
+  costBar(sessionId: string): UsageCostBar {
+    const day = localDay(this.d.now());
+    const row = (where: string, arg: string): { usd: number | null; turns: number; unpriced: number; tokens: number | null } => {
+      const r = this.d.db.prepare(`SELECT
+        SUM(CASE WHEN cost_source = 'cli' THEN cost_usd END) AS usd,
+        COUNT(*) AS turns,
+        SUM(CASE WHEN cost_source != 'cli' THEN 1 ELSE 0 END) AS unpriced,
+        CASE WHEN COUNT(in_total) + COUNT(out) = 0 THEN NULL ELSE COALESCE(SUM(in_total), 0) + COALESCE(SUM(out), 0) END AS tokens
+        FROM usage_events WHERE kind = 'turn' AND ${where}`).get(arg) as { usd: number | null; turns: number; unpriced: number | null; tokens: number | null };
+      return { usd: typeof r.usd === 'number' ? r.usd : null, turns: r.turns, unpriced: r.unpriced ?? 0, tokens: typeof r.tokens === 'number' ? r.tokens : null };
+    };
+    const chat = row('session_id = ?', sessionId);
+    const today = row('day = ?', day);
+    return {
+      chatUsd: chat.usd, dayUsd: today.usd,
+      chatTurns: chat.turns, dayTurns: today.turns,
+      chatUnpriced: chat.unpriced, dayUnpriced: today.unpriced,
+      chatTokens: chat.tokens, dayTokens: today.tokens,
     };
   }
 

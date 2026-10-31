@@ -1632,7 +1632,24 @@ export const PANEL_MENU = {
   maximize: 'Maximize panel',
   restore: 'Restore panel',
   close: 'Close panel',
+  /**
+   * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
+   * the panel (the menu after the tabs). The same action is also this submenu row, so the menu bar can reach it; it is not a
+   * second button, and not a second row inside the panel.
+   */
+  viewMenu: 'Right Panel',
+  popOutMenu: 'Pop out panel',
+  popOutCommand: 'panel-pop-out',
+  nothingToPopOut: 'Nothing to pop out in this panel',
+  tabs: [
+    { tab: 'files', shortcut: 'panel.files' },
+    { tab: 'browser', shortcut: 'panel.browser' },
+    { tab: 'diff', shortcut: 'panel.diff' },
+    { tab: 'terminal', shortcut: 'panel.terminal' },
+    { tab: 'details', shortcut: 'panel.details' },
+  ] as const,
 } as const;
+export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
 
 /**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
@@ -3399,15 +3416,22 @@ export const BACKGROUND_WORK = {
 export const STUCK_JOBS = {
   /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
   capMinutes: 30,
+  /**
+   * IDX-758: minutes the job's own process (or its process group, when it leads one) must also sit at or under `cpuQuietPct`
+   * before silence counts as "Possibly stuck". The Settings minutes replace this the same way they replace `capMinutes`.
+   */
+  cpuQuietMin: 30,
+  /** Processor use at or under this percent counts as idle ("~0"). A job above it is still working and stays quiet. */
+  cpuQuietPct: 1,
   limits: { min: 1, max: 1440 },
   copy: {
     label: (age: string): string => `Possibly stuck \u00b7 ${age}`,
-    reasonIdle: (age: string): string => `No new output for ${age}.`,
+    reasonIdle: (age: string): string => `No new output for ${age}, and it is using almost no processor time.`,
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
     settingLabel: 'Flag silent background jobs after (minutes)',
-    settingHelp: 'A background job with no new output for this long is marked "Possibly stuck". Nothing is stopped for you.',
+    settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -5825,6 +5849,12 @@ export const SHORTCUTS = [
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
   { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
+  { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
+  { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Diff', scope: 'app', menu: 'view', menuLabel: 'Diff', command: 'panel-diff' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-details' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
@@ -6008,6 +6038,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
+  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
   'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
@@ -10238,6 +10269,42 @@ export const CHAT_FORK = {
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
+/**
+ * Ticket 757 slice 3: Details ▸ Layers. One read-only list for the open project. Dates and the stale limit live here.
+ * Confluence has no reader. Ticket status is not fetched from here (Sync check does that, and only when asked).
+ */
+export const CONTEXT_INTEL = {
+  labId: 'chats.context-intel',
+  /** A row with a date older than this is stale. */
+  staleDays: 14,
+  staleAfterMs: 14 * DAY_MS,
+  /** Rows kept after the join (newest dated first, then undated). */
+  maxRows: 40,
+  /** Loaded memory files whose dates we stat. */
+  maxFiles: 20,
+  sources: ['memory', 'file', 'git', 'handoff'] as const,
+  copy: {
+    title: 'Layers',
+    open: 'Layers',
+    close: 'Back to item',
+    tip: 'Dated evidence for this project: memory links, loaded memory files, git subjects and hand-off packs. Read only. Nothing is fetched.',
+    empty: 'Nothing dated in this project yet.',
+    loading: 'Reading layers…',
+    failed: 'Could not read the layers.',
+    off: 'Context layers is off',
+    confluence: 'Confluence',
+    notConnected: 'Not connected',
+    jira: 'Ticket status is not read in this list. Sync check reads it in Settings, and only when you press Check now.',
+    noDate: 'No date',
+    stale: 'Stale',
+    conflict: 'Conflicts',
+    newest: 'Newest',
+    sources: { memory: 'Memory', file: 'Memory file', git: 'Git', handoff: 'Hand-off' } as Record<string, string>,
+    date: (ms: number) => new Date(ms).toISOString().slice(0, 10),
+  },
+} as const;
+export type ContextLayerSource = (typeof CONTEXT_INTEL.sources)[number];
+
 /** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
 export const SUGGEST = {
   windowDays: 14,
@@ -10381,6 +10448,32 @@ export const USAGE_STRIP = {
  * `ephemeral_1h_input_tokens`. The lifetime is therefore NEVER assumed: it is read from that split on the chat's own turns, and with
  * no split the countdown is left out.
  */
+/**
+ * IDX-626: the chat-header cost bar (Labs, off). Dollars come only from the usage ledger's CLI-reported rows
+ * (`cost_source = 'cli'`). A missing figure is "Not reported", never $0. An API-equivalent figure is labelled an estimate;
+ * the price source is the CLI's own number, named here. IDX never prices a turn from a table.
+ */
+export const COST_BAR = {
+  labId: 'usage.cost-bar',
+  /** How often the header re-reads the ledger while the switch is on. */
+  tickMs: 15_000,
+  /**
+   * Where a shown dollar comes from. Claude's `total_cost_usd` is Anthropic's API list-price equivalent for that turn
+   * (a delta), not a charge on a subscription. Other CLIs contribute only when they report a cost the ledger stored as `cli`.
+   */
+  priceSource: 'The CLI’s own per-turn cost (Claude: total_cost_usd, an API list-price equivalent). This app does not price tokens.',
+  copy: {
+    title: 'Cost',
+    chat: 'This chat',
+    today: 'Today',
+    turns: 'Turns',
+    notReported: 'Not reported',
+    unpriced: (n: number) => (n === 1 ? '1 turn reported no cost' : `${n} turns reported no cost`),
+    estimate: 'API-equivalent estimate',
+    aria: (chat: string, day: string) => `Cost. This chat ${chat}. Today ${day}.`,
+  },
+} as const;
+
 export const CACHE_WARM = {
   docsUrl: 'https://platform.claude.com/docs/en/build-with-claude/prompt-caching',
   docsReadOn: '2026-10-31',
@@ -10822,6 +10915,13 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-626: read-only over the usage ledger. Ships Off.
+      id: 'usage.cost-bar', name: 'Cost bar',
+      what: 'In a chat’s header, shows what that chat and today cost from the usage ledger, and how many turns reported no cost. A dollar appears only when a CLI reported one, and it is labelled an API-equivalent estimate. Off hides the bar; the ledger is unchanged.',
+      writes: 'Nothing. It reads the usage ledger this app already keeps.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'usage.bar', name: 'Usage bar',
       what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
       writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',
@@ -10938,6 +11038,14 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
+      id: 'agents.background', // = BG_AGENTS.labId (config-bg-agents.ts; config.ts stays import-free, release.mjs loads it raw; a test ties the two)
+      name: 'Background agents',
+      what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can open one in a terminal or stop it (after a question).',
+      writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, and its stop command when you confirm a Stop. It never starts an agent and writes no file.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'projects.found-folders', name: 'Found folders',
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
@@ -10974,6 +11082,13 @@ export const LABS = {
       id: 'chats.context-review', name: 'Review compaction and hand-off',
       what: 'When Context changes is also on, a card above Send asks you to approve, edit or dismiss a new compaction summary or a hand-off pack before the next message. It flags a path that is not in the project folder, a ticket key whose newest memory line is newer than the summary, and a decision dated after the compaction. Nothing is sent until you send it yourself.',
       writes: 'A note you type stays in this window until you quit. Nothing is sent to a CLI and nothing in your folders is changed. The CLI has already applied its own compaction; the note is for you and the next fork.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // Ticket 757 slice 3: read-only join. It runs git log only when Details ▸ Layers is opened.
+      id: 'chats.context-intel', name: 'Context layers',
+      what: 'Details ▸ Layers lists dated evidence for the open project: memory-record links, memory files the CLI loaded, git subjects and hand-off packs linked on the chat. Each row shows its source, date and age. Two rows on the same ticket or path whose claims differ are marked as a conflict; a row older than 14 days is stale. Confluence stays "Not connected".',
+      writes: 'Nothing. It reads the memory record, file dates and local git history. It does not call Confluence, Jira or GitHub.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {

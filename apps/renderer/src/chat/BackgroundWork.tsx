@@ -22,11 +22,13 @@ const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot
  * ticket 399: the last lines of a running shell job's output, asked of the host every `tailPollMs` while its row is on screen (the host finds
  * and reads the file; nothing is read here). Sub-agents have no output file (their Details view is their output). Empty until there is some.
  */
-function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; changedAt: number | undefined } {
+function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; changedAt: number | undefined; cpu: { pct: number; quietMs: number } | null } {
   const actions = useActions();
   const [lines, setLines] = useState<string[]>([]);
   // ticket 687: when this window last saw the output change (first sight counts), for "Possibly stuck".
   const [changedAt, setChangedAt] = useState<number | undefined>(undefined);
+  // ticket 758: the host's sample from the same read (null until the poll has seen this job's pid).
+  const [cpu, setCpu] = useState<{ pct: number; quietMs: number } | null>(null);
   const seen = useRef<string[] | null>(null);
   const running = task.status === 'running';
   const failed = task.status === 'failed';
@@ -35,8 +37,10 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
     if (!(running || failed) || !shell) return undefined;
     let alive = true;
     const pull = (): void => {
-      void actions.jobTail(sessionId, task.taskId).then((l) => {
+      void actions.jobTail(sessionId, task.taskId).then((r) => {
         if (!alive) return;
+        const l = r.lines;
+        setCpu(r.cpu);
         const same = seen.current !== null && seen.current.length === l.length && seen.current.every((x, i) => x === l[i]);
         if (!same) { seen.current = l; setLines(l); setChangedAt(Date.now()); }
       });
@@ -47,7 +51,7 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
     const t = window.setInterval(pull, BACKGROUND_JOBS.tailPollMs);
     return () => { alive = false; window.clearInterval(t); };
   }, [actions, sessionId, task.taskId, running, failed, shell]);
-  return { lines, changedAt };
+  return { lines, changedAt, cpu };
 }
 
 function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
@@ -58,9 +62,9 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const Icon = jobIcon(task);
   const title = jobTitle(task, messages);
   const file = outputFileOf(task, messages);
-  const { lines: tail, changedAt } = useJobTail(sessionId, task);
+  const { lines: tail, changedAt, cpu } = useJobTail(sessionId, task);
   const capPref = usePrefs((p) => p.stuckJobMinutes);
-  const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref));
+  const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref), cpu);
   // The job's own output when the host can read it; else the SDK's one reported line.
   const shownLines = tail.length > 0 ? tail : task.summary ? [task.summary] : [];
   const progress = parseProgress(shownLines);
@@ -75,7 +79,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   return (
-    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">

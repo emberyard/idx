@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
@@ -17,6 +17,7 @@ import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
 import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
+import { BgAgentsResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
@@ -30,6 +31,7 @@ import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggest
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
+import { ContextLayers, ContextLayersParams } from './context-layers.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -361,6 +363,13 @@ export const methods = {
    * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
    */
   'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  /**
+   * IDX-236: Background agents, behind Settings ▸ Labs. `bgAgents.list` runs the Claude CLI's own list command and answers what it reports, each agent matched to a project
+   * by its folder; Off answers `enabled: false` and runs nothing. `bgAgents.stop` re-reads the list, stops the agent only if the CLI still lists it as running, and answers the new list.
+   * Nothing here starts an agent or writes a file.
+   */
+  'bgAgents.list': { params: z.object({}), result: BgAgentsResult },
+  'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
   // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
   'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },
@@ -563,6 +572,8 @@ export const methods = {
   /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
   'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
   'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },
+  /** Ticket 757 slice 3: Details ▸ Layers. Read only. Refused while Labs ▸ Context layers is off. */
+  'context.layers': { params: ContextLayersParams, result: ContextLayers },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),
@@ -589,7 +600,12 @@ export const methods = {
    */
   'session.jobTail': {
     params: z.object({ id: Id, taskId: Id }),
-    result: z.object({ lines: z.array(z.string()), reason: z.enum(['no_file', 'refused', 'unreadable']).optional() }),
+    result: z.object({
+      lines: z.array(z.string()),
+      reason: z.enum(['no_file', 'refused', 'unreadable']).optional(),
+      /** IDX-758: latest processor sample for this job's pid (and its process group when it leads one). Absent until the poll has seen it. */
+      cpu: z.object({ pct: z.number().nonnegative(), quietMs: z.number().int().nonnegative() }).optional(),
+    }),
   },
   /**
    * Maps to the driver contract's `PermissionAnswer`. `message`: a deny's reason (Claude reads it). `answers`:
@@ -837,6 +853,8 @@ export const methods = {
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
   /** IDX-747 P5: dollars the CLIs reported for metered accounts today and this month (and for one chat). Turns with no reported cost add nothing, never 0 by guess. */
   'usage.spend': { params: z.object({ sessionId: z.string().optional() }), result: z.object({ dayUsd: z.number(), monthUsd: z.number(), chatUsd: z.number().nullable() }) },
+  /** IDX-626: this chat and today from the ledger. Dollars are CLI-reported only; null means not reported. */
+  'usage.costBar': { params: z.object({ sessionId: z.string().min(1) }), result: UsageCostBar },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {

@@ -92,6 +92,26 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     finish('upload started');
     return;
   }
+  // IDX-758: `!cpu` starts two detached jobs: one that burns a core, one that only waits. No output, so silence is the same; processor use is not.
+  if (/^!cpu\b/.test(prompt)) {
+    const spinFile = join(cwd, 'cpu-spin.mjs');
+    const sleepFile = join(cwd, 'cpu-sleep.mjs');
+    writeFileSync(spinFile, 'for (;;) {}\n');
+    writeFileSync(sleepFile, 'setInterval(() => {}, 60000);\n');
+    const start = (file, logName) => {
+      const fd = openSync(join(cwd, logName), 'a');
+      const child = spawn(process.execPath, [file], { cwd, detached: true, stdio: ['ignore', fd, fd] });
+      child.unref();
+      return child.pid;
+    };
+    const spinPid = start(spinFile, 'cpu-spin.log');
+    const sleepPid = start(sleepFile, 'cpu-sleep.log');
+    toolCall(`toolu_spin${++n}`, { command: `cd ${cwd} && nohup node cpu-spin.mjs > cpu-spin.log 2>&1 & echo $!`, description: 'Spin the processor' }, `${spinPid}`);
+    toolCall(`toolu_sleep${n}`, { command: `cd ${cwd} && nohup node cpu-sleep.mjs > cpu-sleep.log 2>&1 & echo $!`, description: 'Wait quietly' }, `${sleepPid}`);
+    log({ event: 'cpu', spinPid, sleepPid });
+    finish('cpu jobs started');
+    return;
+  }
   // IDX-735: `!devserver`: a dev server the chat started (a real node http server in the project folder, still the chat's child).
   if (/^!devserver\b/.test(prompt)) {
     const toolId = `toolu_dev${++n}${randomUUID().slice(0, 6)}`;

@@ -425,7 +425,9 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             {BROWSER_LOAD.labels[tag]}
           </span>
         ) : null}
-        <div className="relative flex min-w-0 flex-1 basis-16">
+        {/* ticket 760: the slot shrinks (min-w-0, width auto so it can). Clip it: the input's intrinsic width
+            otherwise paints over the next button once the bar is at the panel minimum (Annotate, ships On). */}
+        <div className="relative flex min-w-0 flex-1 basis-16 overflow-hidden">
           <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-7 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
             onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
             onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />

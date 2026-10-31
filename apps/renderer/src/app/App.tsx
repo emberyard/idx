@@ -48,6 +48,7 @@ import { FirstRunSetup } from '../setup/FirstRunSetup';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { CloseManyDialog } from '../openNow/closeMany';
 import { OpenNowDialog } from '../openNow/OpenNowDialog';
+import { BgAgentsDialog } from '../bgagents/BgAgentsDialog';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
@@ -240,6 +241,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <CompareDialogHost />
       <ProjectTrustDialog />
       <OpenNowDialog />
+      <BgAgentsDialog />
       <CloseManyDialog />
       <PermissionsWatcher />
       <FirstRunSetup />
