@@ -1406,7 +1406,7 @@ export class SessionService {
   }
 
   /** IDX-399: the last lines of a running background job's output (the host finds and reads the file; see BackgroundJobs.tail). */
-  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
     this.get(id);
     return this.jobs.tail(id, taskId);
   }

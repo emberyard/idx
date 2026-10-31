@@ -587,7 +587,12 @@ export const methods = {
    */
   'session.jobTail': {
     params: z.object({ id: Id, taskId: Id }),
-    result: z.object({ lines: z.array(z.string()), reason: z.enum(['no_file', 'refused', 'unreadable']).optional() }),
+    result: z.object({
+      lines: z.array(z.string()),
+      reason: z.enum(['no_file', 'refused', 'unreadable']).optional(),
+      /** IDX-758: latest processor sample for this job's pid (and its process group when it leads one). Absent until the poll has seen it. */
+      cpu: z.object({ pct: z.number().nonnegative(), quietMs: z.number().int().nonnegative() }).optional(),
+    }),
   },
   /**
    * Maps to the driver contract's `PermissionAnswer`. `message`: a deny's reason (Claude reads it). `answers`:

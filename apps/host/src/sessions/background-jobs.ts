@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
-import { detectDetached, plainCommand, selfMatchingPgrep, tailLines } from '@idx/protocol/jobs';
+import { detectDetached, jobCpuPercent, nextCpuQuiet, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 
 type TaskPart = Extract<Part, { type: 'task' }>;
@@ -38,6 +38,8 @@ export interface BackgroundJobsDeps {
   /** Seams for tests: process checks, the process list, file reads, signals and the clock. */
   alive?: ((pid: number) => boolean) | undefined;
   ps?: (() => Promise<ProcRow[]>) | undefined;
+  /** IDX-758: one `ps` of pid, process group and %cpu for the poll. Absent = the real `ps`. */
+  psCpu?: (() => Promise<JobCpuRow[]>) | undefined;
   readTail?: ((path: string, bytes: number) => string | null) | undefined;
   realpath?: ((path: string) => string) | undefined;
   kill?: ((pid: number) => void) | undefined;
@@ -66,6 +68,10 @@ export function parsePs(text: string): ProcRow[] {
 
 const realPs = (): Promise<ProcRow[]> => new Promise((done) => {
   execFile('/bin/ps', ['-axo', 'pid=,etime=,args='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parsePs(stdout)));
+});
+/** IDX-758: one process list for every watched job. `%cpu` is the system's own recent average, not a new timer. */
+const realPsCpu = (): Promise<JobCpuRow[]> => new Promise((done) => {
+  execFile('/bin/ps', ['-axo', 'pid=,pgid=,pcpu='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parseJobCpu(stdout)));
 });
 const realAlive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
@@ -115,6 +121,9 @@ export class BackgroundJobs {
   private readonly sdkRunning = new Map<string, string>();
   private timer: unknown = null;
   private ticking = false;
+  /** IDX-758: latest processor sample per task id, taken on the liveness poll. */
+  private readonly cpu = new Map<string, { pct: number; quietSince: number | null }>();
+  private sampling = false;
 
   constructor(private readonly d: BackgroundJobsDeps) {}
 
@@ -214,7 +223,7 @@ export class BackgroundJobs {
     this.timer = (this.d.setInterval ?? ((fn: () => void, ms: number) => { const t = setInterval(fn, ms); t.unref?.(); return t; }))(() => this.tick(), BACKGROUND_JOBS.pollMs);
   }
 
-  /** One liveness pass over every watched detached job (tests call it directly). */
+  /** One liveness pass over every watched detached job (tests call it directly). The processor sample is the same pass, not a second timer. */
   tick(): void {
     if (this.ticking) return;
     this.ticking = true;
@@ -225,14 +234,41 @@ export class BackgroundJobs {
         this.d.changed?.();
         const m = this.d.getMessage(w.messageId);
         const t = m?.parts.find((p): p is TaskPart => p.type === 'task');
+        if (t) this.cpu.delete(t.taskId);
         if (!m || !t || t.status !== 'running') continue;
         const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
         this.d.put(w.sessionId, { ...m, parts: [part] });
         this.ended(w.sessionId, part, w.messageId);
       }
+      void this.sampleCpu();
     } finally {
       this.ticking = false;
       if (this.watched.size === 0 && this.timer !== null) { (this.d.clearInterval ?? ((t: unknown) => clearInterval(t as ReturnType<typeof setInterval>)))(this.timer); this.timer = null; }
+    }
+  }
+
+  /** IDX-758: one `ps` for every job this poll still watches. A missing pid is left without a sample (silence alone does not flag it). */
+  private async sampleCpu(): Promise<void> {
+    if (this.sampling || this.watched.size === 0) return;
+    this.sampling = true;
+    try {
+      const rows = await (this.d.psCpu ?? realPsCpu)();
+      const now = this.d.now();
+      const live = new Set<string>();
+      for (const w of this.watched.values()) {
+        const task = this.taskOf(w.messageId);
+        if (!task) continue;
+        const pct = jobCpuPercent(w.pid, rows);
+        if (pct === null) continue;
+        live.add(task.taskId);
+        const prev = this.cpu.get(task.taskId);
+        this.cpu.set(task.taskId, { pct, quietSince: nextCpuQuiet(prev?.quietSince, pct, now) });
+      }
+      for (const id of this.cpu.keys()) if (!live.has(id)) this.cpu.delete(id);
+    } catch (err) {
+      this.d.log(`job cpu sample: ${String(err)}`);
+    } finally {
+      this.sampling = false;
     }
   }
 
@@ -289,19 +325,28 @@ export class BackgroundJobs {
    * IDX-399: the last lines of a job's output. The file is the one the job itself names (the SDK's output file, the tool result's
    * "Output is being written to", or a detached job's log) and is read only in the chat's folder or a scratch folder.
    */
-  tail(sessionId: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+  tail(sessionId: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
+    const cpu = this.cpuOf(taskId);
     const task = this.findTask(sessionId, taskId);
     const file = task ? this.fileOf(sessionId, task) : undefined;
-    if (!file) return { lines: [], reason: 'no_file' };
+    if (!file) return { lines: [], reason: 'no_file', ...cpu };
     const folder = this.d.folder(sessionId);
-    if (!folder) return { lines: [], reason: 'refused' };
+    if (!folder) return { lines: [], reason: 'refused', ...cpu };
     let real: string;
-    try { real = (this.d.realpath ?? realpathSync)(file); } catch { return { lines: [], reason: 'unreadable' }; }
+    try { real = (this.d.realpath ?? realpathSync)(file); } catch { return { lines: [], reason: 'unreadable', ...cpu }; }
     const zone = zoneOf(real, { cwd: folder, home: this.home });
-    if (zone !== 'project' && zone !== 'scratch' && zone !== 'cli-scratch') return { lines: [], reason: 'refused' };
+    if (zone !== 'project' && zone !== 'scratch' && zone !== 'cli-scratch') return { lines: [], reason: 'refused', ...cpu };
     const text = (this.d.readTail ?? realReadTail)(real, BACKGROUND_JOBS.tailBytes);
-    if (text === null) return { lines: [], reason: 'unreadable' };
-    return { lines: tailLines(text) };
+    if (text === null) return { lines: [], reason: 'unreadable', ...cpu };
+    return { lines: tailLines(text), ...cpu };
+  }
+
+  /** IDX-758: the latest sample for this job, if the poll has seen its pid. `quietMs` is 0 while it is using the processor. */
+  private cpuOf(taskId: string): { cpu?: { pct: number; quietMs: number } } {
+    const s = this.cpu.get(taskId);
+    if (!s) return {};
+    const quietMs = s.quietSince === null ? 0 : Math.max(0, Math.floor(this.d.now() - s.quietSince));
+    return { cpu: { pct: s.pct, quietMs } };
   }
 
   private findTask(sessionId: string, taskId: string): TaskPart | undefined {

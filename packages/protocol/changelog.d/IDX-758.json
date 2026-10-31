@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "A silent background job is marked Possibly stuck only when it has also used almost no processor time. A job that is still working stays quiet."
+  ]
+}
