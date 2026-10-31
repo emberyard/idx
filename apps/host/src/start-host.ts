@@ -55,6 +55,8 @@ import type { LaunchEnv } from './accounts/account-env.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
+import { SupervisorService } from './supervisor/supervisor-service.js';
+import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { MacPresence } from './phone/mac-presence.js';
@@ -74,7 +76,7 @@ import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, LESSONS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, LESSONS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -521,7 +523,32 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, lessons, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  // ticket 506: the Supervisor (rules only, read-only). `phone` is created below; the timer only fires after start-up, so the lazy reference is safe.
+  const supervisor = new SupervisorService({
+    now, log,
+    allowed: () => labs.allows(SUPERVISOR.labId),
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
+    messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    settings: () => {
+      const st = settings.get();
+      const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;
+      return { off: st.supervisorOff ?? [], limits: st.supervisorLimits ?? {}, budgetUsd: chatUsd > 0 ? chatUsd : null };
+    },
+    names: (id) => {
+      try {
+        const s = sessions.get(id);
+        if (s.archived || s.kind === 'shell') return null;
+        const p = projects.get(s.projectId);
+        return { project: p.quick ? PHONE_REMOTE.push.copy.noProject : p.name, chat: s.title || DEFAULT_SESSION_TITLE };
+      } catch { return null; }
+    },
+    time: (id) => {
+      try { if (!time.enabled()) return null; const t = time.session(id); return { agentMs: t.agent, waitMs: t.wait }; } catch { return null; }
+    },
+    raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
+  });
+  supervisor.start();
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, lessons, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
@@ -676,6 +703,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       keepAwake.stop();
       smokeScheduler.stop();
       usageMonitor.stop();
+      supervisor.stop();
       projectCards.dispose();
       foundFolders.dispose();
       memory.dispose();

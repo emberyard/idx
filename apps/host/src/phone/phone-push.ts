@@ -219,6 +219,11 @@ export class PhonePush {
     }
   }
 
+  /** ticket 506: the Supervisor flagged a working chat; one phone alert per chat per cooldown, like every other kind. */
+  supervisorFlag(sessionId: string): void {
+    this.alert('supervisor', sessionId);
+  }
+
   private alert(kind: PhoneAlertKind, sessionId: string): void {
     const key = `${sessionId}:${kind}`;
     const t = this.deps.now();

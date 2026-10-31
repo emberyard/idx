@@ -7,6 +7,7 @@ import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observab
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
 import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/format';
+import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { openReport } from '../obs/obs';
@@ -18,6 +19,7 @@ import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButto
 import { Card, Row, Section } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { RunningNow } from './RunningNow';
+import { SupervisorCard } from './SupervisorCard';
 import { HistoryCards } from './DiagnosticsHistory';
 import { autoLabel, limitWhy, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -100,6 +102,7 @@ export function Diagnostics() {
               </Card>
             </Section>
             <Section title="Running now"><RunningNow /></Section>
+            <Section title={SUPERVISOR.copy.section}><SupervisorCard /></Section>
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
             <Section title={REAL_SMOKE.copy.section}><RealCliCheck /></Section>
             <Section title="Account usage"><AccountUsage /></Section>

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
+import { SupervisorList } from '../supervisor.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
@@ -836,6 +837,8 @@ export const methods = {
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */
   'time.summary': { params: TimeSummaryParams, result: TimeSummary },
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
+  /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
+  'supervisor.list': { params: Empty, result: SupervisorList },
   'time.session': { params: z.object({ sessionId: Id }), result: TimeSessionTotals },
   /** IDX-732: desktop main's presence sample: seconds since the last keyboard / pointer input, screen locked, Mac asleep, an IDX window in front. */
   'time.presence': {

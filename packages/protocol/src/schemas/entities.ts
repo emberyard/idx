@@ -423,7 +423,7 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean() });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean() });
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
@@ -1200,6 +1200,10 @@ export const HostSettings = z.object({
   }).optional(),
   /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
   trackerBaseUrl: z.string().max(300).optional(),
+  /** ticket 506: supervisor rule ids the person turned off (absent = every rule on). */
+  supervisorOff: z.array(z.enum(['stuck', 'failing', 'loop', 'budget'])).max(8).optional(),
+  /** ticket 506: thresholds the person changed (whole numbers inside each rule's range; absent = the default). */
+  supervisorLimits: z.partialRecord(z.enum(['stuck', 'failing', 'loop', 'budget']), z.number().int().min(0).max(100_000)).optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */

@@ -6,6 +6,7 @@ import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
+import { SupervisorFlag } from '../supervisor.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -75,6 +76,8 @@ export const events = {
   'safety.changed': SafetyPrefsSnapshot,
   /** IDX-708: a Labs switch moved (any window); every window takes the new answer at once, no restart. */
   'labs.changed': LabsSnapshot,
+  /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
+  'supervisor.flag': SupervisorFlag,
   /** IDX-460: a chat's memory record changed (rebuilt after a turn, or edited); the open "What IDX knows" view reads it again. */
   'context.changed': ContextChanged,
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */

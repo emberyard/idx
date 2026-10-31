@@ -25,6 +25,7 @@ import { WindowsTip } from './WindowsTip';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
 import { ObserverEngine } from './ObserverEngine';
+import { SupervisorEngine } from './SupervisorEngine';
 import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
@@ -110,6 +111,7 @@ export function Sidebar() {
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
         {showFilter ? <TurnFilter /> : <TurnReminders />}
         <ObserverEngine />
+        <SupervisorEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         <NeedsYouRail />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
