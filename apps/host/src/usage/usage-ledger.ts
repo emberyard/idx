@@ -23,7 +23,8 @@ export interface LedgerDeps {
   log: (msg: string, err?: unknown) => void;
 }
 
-const TICKET_KEY = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/;
+/** A Jira-style ticket key in a chat title (`Fix IDX-496 ledger` = IDX-496); the time ledger reads the same rule. */
+export const TICKET_KEY = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/;
 
 /**
  * IDX-496 usage ledger: one append-only row per turn, plus feature events (open, switch, terminal, search) for frecency

@@ -551,4 +551,36 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN labels TEXT;
   `,
+  // v33 (IDX-732): the time ledger. One row per span of your focus, an agent working, a wait on you, review time, or a gap IDX could not
+  // measure (idle / locked / asleep / closed / off), so a hole is a row with a reason, never zero. Ids and times only, no content; no foreign
+  // keys (a span outlives the chat and project it names, like `usage_events`). `end_ts` NULL = still open; `hb_ts` is its last heartbeat, so a
+  // crash closes it there on the next start (`closed_by_restart` = 1). `time_state` holds the host's own heartbeat (start of an "IDX closed" gap).
+  // Additive: two new tables, nothing existing is touched.
+  `
+  CREATE TABLE time_spans (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('focus', 'agent', 'wait', 'review', 'gap')),
+    start_ts INTEGER NOT NULL,
+    end_ts INTEGER,
+    hb_ts INTEGER,
+    day TEXT NOT NULL,
+    project_id TEXT,
+    session_id TEXT,
+    cli TEXT,
+    ticket_key TEXT,
+    window_id TEXT,
+    basis TEXT NOT NULL DEFAULT 'exact' CHECK (basis IN ('exact', 'output', 'derived')),
+    cause TEXT,
+    end_cause TEXT,
+    closed_by_restart INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  CREATE INDEX time_spans_start ON time_spans(start_ts);
+  CREATE INDEX time_spans_session ON time_spans(session_id) WHERE session_id IS NOT NULL;
+  CREATE INDEX time_spans_open ON time_spans(kind) WHERE end_ts IS NULL;
+  CREATE TABLE time_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    heartbeat_ts INTEGER
+  );
+  INSERT INTO time_state (id, heartbeat_ts) VALUES (1, NULL);
+  `,
 ];
