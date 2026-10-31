@@ -12,6 +12,8 @@ import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@id
 export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
 import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams } from '@idx/protocol/schemas';
+export type { ContextEntry, ContextRecord };
 import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
@@ -213,6 +215,12 @@ export interface RpcMap {
   'session.recap': { params: { id: string }; result: ChatRecap };
   'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
   'session.mergedPrs': { params: Empty; result: MergedChat[] };
+  /** ticket 460: the chat memory record: read a chat or a project roll-up, add / edit / pin / delete a line, rebuild now. */
+  'context.read': { params: ContextReadParams; result: ContextRecord };
+  'context.append': { params: ContextAppendParams; result: ContextEntry };
+  'context.update': { params: ContextUpdateParams; result: ContextEntry };
+  'context.remove': { params: { entryId: string }; result: { ok: true } };
+  'context.refresh': { params: { chatId: string }; result: ContextRecord };
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 716: chats each CLI saved for this folder outside the app (cached by the host; `refresh` reads the stores again). */
@@ -441,6 +449,7 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;
 }
