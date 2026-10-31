@@ -135,6 +135,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
     ],
     new: [
+      'Settings > Labs > Sync check (Limited): a list in Diagnostics of where git, your chats, Jira and the docs have drifted apart: merged work with no ticket key, a chat with a ticket key and changes but no pull request, a merged ticket Jira still shows as not Done (only when Jira is connected), and app code changed with no docs. Each line opens the chat, pull request or ticket. It only reads; nothing is changed in git or Jira.',
       'Settings > Labs > Frecency (Off): the projects and chats you open most come first in the command bar and the New chat project row.',
       'Settings > Labs > Frecency (Off): IDX remembers how often and how lately you open each project, chat, file and web page, on this Mac only, and puts your habits first in the command bar, Go to project and the New chat project row. A better typed match still wins. Off changes nothing; Forget clears the list.',
       'Layered defaults (Settings > Labs > Layered defaults, Off): Settings > Working rules lists every built-in instruction and template (the working rules, the hand-off message to a fresh chat, the rules header) with where its text comes from: built-in, yours, or one project. Edit it for every project or just one, see what changed from the default, and reset it. Stored in IDX\'s own settings; nothing is written into your project folders.',
@@ -197,7 +198,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
       'In Bypass, kill -0 (only checks that a process is still there) and stopping the process id written in a file are allowed. A held command shows the held line first, with the reason beside it, and counts it as held.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration', 'Frecency', 'Layered defaults', 'Usage timeline', 'First-run setup', 'Follow mode', 'Health panel and chat timeline'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat', 'Phone: new screens', 'Phone usage', 'Orchestration', 'Frecency', 'Layered defaults', 'Usage timeline', 'First-run setup', 'Follow mode', 'Health panel and chat timeline', 'Sync check'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

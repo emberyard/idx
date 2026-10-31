@@ -29,9 +29,10 @@ function fakeJira(opts: { status?: number; body?: unknown; throws?: Error } = {}
     if (init.headers.Authorization !== AUTH) return { status: 401, json: async () => ({}) };
     if (!url.startsWith(`${SITE}/rest/api/3/issue/`)) throw new Error(`fake Jira: unexpected url ${url}`);
     if (opts.throws) throw opts.throws;
-    const m = /^https:\/\/team\.example\.net\/rest\/api\/3\/issue\/([A-Z][A-Z0-9_]+-[0-9]+)\?fields=summary,description$/.exec(url);
+    const m = /^https:\/\/team\.example\.net\/rest\/api\/3\/issue\/([A-Z][A-Z0-9_]+-[0-9]+)\?fields=(?:summary,description|status)$/.exec(url);
     if (!m) throw new Error(`fake Jira: bad issue url ${url}`);
-    return { status: opts.status ?? 200, json: async () => opts.body ?? { key: m[1], fields: { summary: 'Fix the login', description: ADF } } };
+    const statusOnly = url.endsWith('fields=status');
+    return { status: opts.status ?? 200, json: async () => opts.body ?? (statusOnly ? { key: m[1], fields: { status: { name: 'In Review', statusCategory: { key: 'indeterminate' } } } } : { key: m[1], fields: { summary: 'Fix the login', description: ADF } }) };
   };
   return { fetch, seen };
 }
@@ -81,6 +82,23 @@ describe('Jira (IDX-726)', () => {
     expect(blobs).toHaveLength(1);
     expect(blobs[0]!.ciphertext.toString('utf8')).not.toContain(TOKEN);
     expect(secrets.read(JSON.parse(stored).ref)).toBe(TOKEN);
+  });
+
+  it('IDX-520: issueStatus is the same read-only GET with fields=status, trusts the status category not the name, and honours the switch', async () => {
+    const jira = fakeJira();
+    const { svc, labs } = make({ jira });
+    await svc.save({ site: SITE, email: 'me@example.com', token: TOKEN });
+    expect(await svc.issueStatus('IDX-5')).toEqual({ key: 'IDX-5', status: 'In Review', done: false, url: `${SITE}/browse/IDX-5` });
+    expect(jira.seen.at(-1)).toBe(`${SITE}/rest/api/3/issue/IDX-5?fields=status`);
+    const done = make({ jira: fakeJira({ body: { fields: { status: { name: 'Shipped (custom)', statusCategory: { key: 'done' } } } } }) });
+    await done.svc.save({ site: SITE, email: 'me@example.com', token: TOKEN });
+    expect(await done.svc.issueStatus('IDX-5')).toMatchObject({ status: 'Shipped (custom)', done: true });
+    const odd = make({ jira: fakeJira({ body: { fields: {} } }) });
+    await odd.svc.save({ site: SITE, email: 'me@example.com', token: TOKEN });
+    await expect(odd.svc.issueStatus('IDX-5')).rejects.toThrow(JIRA_LINKS.copy.reasons.other);
+    await expect(svc.issueStatus('idx-5')).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+    labs.set({ id: JIRA_LINKS.labId, state: 'off' });
+    await expect(svc.issueStatus('IDX-5')).rejects.toThrow(JIRA_LINKS.copy.reasons.off);
   });
 
   it('refuses a non-https site, a bad email and a missing token', async () => {

@@ -10812,6 +10812,13 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-520: SYNC_CHECK.labId. Read-only; it runs only when the Diagnostics list is asked, never at start.
+      id: 'diagnostics.sync-check', name: 'Sync check',
+      what: 'A list in Settings > Diagnostics of drift between git, your chats, Jira and the docs: merged work with no ticket key, a chat with changes and no pull request, a merged ticket Jira still shows as open, and code changed with no docs. Each line opens the chat, pull request or ticket.',
+      writes: 'Nothing. It reads each project\'s git history of the last 14 days and your chats, and, only if Jira is connected, the status of the ticket keys it finds (read-only requests to your Jira site). It never changes git, a pull request or a ticket. Limited = only the chosen projects.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
       // IDX-746 P6: the phone app's new Chat screen. A display and answer change on the phone; it writes nothing on the Mac.
       id: PHONE_CHAT_LAB_ID, name: 'Phone chat v2',
       what: 'The iPhone app\'s new Chat screen: tool steps as cards, read-only diffs, a risk level on every approval (low and medium answer with one tap, high needs a press and hold), the approval pinned above the message box, a sheet for model and mode, and Stop / Continue. Off is the current screen.',
