@@ -53,10 +53,11 @@ import { ProjectCardService } from './projects/project-cards-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
+import { ContextLedger } from './context/context-ledger.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -296,6 +297,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
   const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
+  // IDX-460: the chat memory record ("What IDX knows"), behind Labs ▸ Chat memory record. Its own store handle (read-only use).
+  const memoryStore = new SessionStore(db);
+  const memory = new ContextLedger({
+    db, now, log,
+    getSession: (id) => memoryStore.getSession(id),
+    messages: (id, first, last) => memoryStore.messagesForLabels(id, first, last),
+    permissions: (id) => memoryStore.permissionsOf(id),
+    folder: (pid) => { try { return projects.get(pid).path; } catch { return undefined; } },
+    allowed: (pid) => labs.allows(CHAT_MEMORY.labId, { projectId: pid }),
+    changed: (sessionId, projectId) => deps.broadcast('context.changed', { sessionId, projectId }),
+  });
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
@@ -345,7 +357,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     log,
   });
   const sessions = new SessionService({
-    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, memory, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -375,7 +387,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, projectCards, keepAwake, snooze, memory, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -521,6 +533,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       closed = true;
       keepAwake.stop();
       projectCards.dispose();
+      memory.dispose();
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);

@@ -15,6 +15,7 @@ import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safe
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -426,6 +427,16 @@ export const methods = {
   'session.suggest': { params: SuggestParams, result: z.array(ChatSuggestion) },
   /** IDX-705 O4: chats that merged their own pull request (`gh pr merge` that did not fail). */
   'session.mergedPrs': { params: z.object({}), result: z.array(MergedChat) },
+  /** IDX-460 A1: the chat memory record of one chat, or a project's roll-up (IDX-625 interface `context.read`). Read only. */
+  'context.read': { params: ContextReadParams, result: ContextRecord },
+  /** IDX-460: a line the person (or a later feature) adds to a chat's record (IDX-625 interface `context.append`). Marked `user`. */
+  'context.append': { params: ContextAppendParams, result: ContextEntry },
+  /** IDX-460 A2: edit a line's text (marked "edited by you", never overwritten by IDX again) or pin / unpin it. */
+  'context.update': { params: ContextUpdateParams, result: ContextEntry },
+  /** IDX-460 A2: delete a line. An observed line stays deleted: IDX does not bring it back from the chat. */
+  'context.remove': { params: z.object({ entryId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
+  /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
+  'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),

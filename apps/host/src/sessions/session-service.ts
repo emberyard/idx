@@ -80,6 +80,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
+  readonly memory?: { schedule(sessionId: string): void } | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -2519,6 +2521,7 @@ export class SessionService {
           if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
+          try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
         }
       }),
       on('messageRemoved', (r) => {

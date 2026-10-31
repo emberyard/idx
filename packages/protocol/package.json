@@ -32,6 +32,7 @@
     "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" },
     "./jobs": { "@idx/source": "./src/jobs.ts", "types": "./dist/jobs.d.ts", "default": "./dist/jobs.js" },
     "./labs": { "@idx/source": "./src/labs.ts", "types": "./dist/labs.d.ts", "default": "./dist/labs.js" },
+    "./checklist": { "@idx/source": "./src/checklist.ts", "types": "./dist/checklist.d.ts", "default": "./dist/checklist.js" },
     "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }
   },
   "scripts": {

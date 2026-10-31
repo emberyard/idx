@@ -551,4 +551,30 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN labels TEXT;
   `,
+  // v33 (IDX-460): the chat memory record ("What IDX knows"). One row per line: what it says, its source (a message, tool call, approval
+  // or label, with the message to jump to) and when that was written. `key` makes a rebuild idempotent (one row per fact per chat).
+  // `origin` observed / user / edited: an edited or deleted (`deleted` = 1, a tombstone) line is never rewritten or brought back by IDX.
+  // Additive: one new table. No foreign key (rows of a chat that is gone are harmless and are read only through a live chat).
+  `
+  CREATE TABLE context_entries (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    detail TEXT,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    source_message_id TEXT,
+    source_role TEXT,
+    source_ts INTEGER NOT NULL,
+    origin TEXT NOT NULL CHECK (origin IN ('observed','user','edited')),
+    pinned INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    written_at INTEGER NOT NULL,
+    UNIQUE (session_id, key)
+  );
+  CREATE INDEX context_entries_project ON context_entries(project_id, deleted);
+  `,
 ];

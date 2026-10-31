@@ -48,6 +48,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > General: switches for the chat recap (with its idle minutes) and for the New chat suggestions, both on, each with Reset.',
       'Settings > Labs > Auto-park old chats (Off): folds chats idle for 7 days, or that merged their own pull request, into the parked row on their own. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back, and Undo is one click. Before you first turn it on, it shows what it would park.',
       'Settings > Labs > Reopen cost hint (Off): on the recap of a big chat idle for over an hour, says how much the CLI would re-read to continue and puts Fresh with hand-off first. A CLI that does not report its size says so.',
+      'Settings > Labs > Chat memory record (Limited to the projects you pick): after each turn IDX writes down what the chat is about: your goal, approvals you gave, open items, files touched, notable commands and how they ended, tickets and pull requests, and where it stands. Details > What IDX knows shows it per chat or for the whole project; every line says where it came from and opens that message. Pin, edit or delete any line; your edits stay. Rules only, no AI, nothing leaves the Mac.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
@@ -56,7 +57,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chat memory record'],
   },
   {
     version: '0.1.56', date: '2026-10-31',

@@ -8603,6 +8603,104 @@ export const RECAP = {
 export const resolveRecapMinutes = (n: number | null | undefined): number =>
   typeof n === 'number' && Number.isInteger(n) && n >= RECAP.limits.min && n <= RECAP.limits.max ? n : RECAP.idleMinutes;
 
+/**
+ * IDX-460 A1/A2: the chat memory record ("What IDX knows"). An IDX-owned record per chat (and a project roll-up) built ONLY from what
+ * the host already stores: messages, tool calls and results, approvals answered, the IDX-702 labels. No model call, no network.
+ * Every entry names its source (a message, a tool call, an approval or a label) and when it was seen; a line with no source does not
+ * exist. Written after a turn ends, off the send path; a write that fails is logged and dropped, never breaks a chat. Behind Labs.
+ */
+export const CHAT_MEMORY = {
+  labId: 'chats.memory-record',
+  /** Entry kinds, in the order the view groups them. */
+  kinds: ['goal', 'decision', 'open', 'file', 'command', 'link', 'state'] as const,
+  /** Who wrote an entry: IDX from the chat (`observed`), the person (`user`), or IDX first and the person edited it (`edited`). */
+  origins: ['observed', 'user', 'edited'] as const,
+  /** What an entry points at. `label` = an IDX-702 label (git branch); `user` = typed by the person. */
+  sourceKinds: ['message', 'tool', 'permission', 'label', 'user'] as const,
+  /** Wait after a turn ends before the record is rebuilt (one write per burst of turns). */
+  debounceMs: 1500,
+  /** Messages read per rebuild: the first ones (goal) and the newest ones (everything else). A bound, so a huge chat costs the same. */
+  firstMessages: 40,
+  scanMessages: 600,
+  /** Longest quoted text kept per entry (verbatim, cut at a code point). */
+  textMaxChars: 600,
+  /** The last reply quoted in "Last state". */
+  stateChars: 400,
+  /** Caps per kind (newest kept). */
+  max: { goal: 2, decision: 20, open: 20, file: 60, command: 12, link: 10, state: 1 } as Record<string, number>,
+  /** A user message that is only an acknowledgement is not a goal. */
+  trivialAsk: /^\s*(ok(ay)?|k|yes|yep|no|nope|y|n|thanks?|thank you|thx|ty|go( on| ahead)?|continue|sure|done|next|lgtm|cool|great|nice|perfect)[\s.!]*$/i,
+  /** Commands worth remembering with their outcome (git writes, PRs, tests, builds, installs). */
+  notableCommand: /\b(git\s+(commit|push|merge|rebase|tag|checkout\s+-b|switch\s+-c)|gh\s+(pr|release|issue)\s+\w+|(pnpm|npm|yarn|bun)\s+(run\s+)?(test|build|typecheck|lint|install|i|live:\S+)|vitest|jest|pytest|cargo\s+(test|build)|go\s+(test|build)|make\b|tsc\b)/,
+  /** Tools whose approval is the person's decision (a plan accepted). Other approvals are decisions on that tool call. */
+  planTools: ['ExitPlanMode'] as readonly string[],
+  /** The project roll-up: chats read (newest activity first) and entries kept per kind. */
+  rollupChats: 30,
+  rollupMax: { goal: 30, decision: 30, open: 40, file: 80, command: 20, link: 20, state: 10 } as Record<string, number>,
+  /** Limits on what a person (or a later feature, A3) may append. */
+  appendMaxChars: 2_000,
+  /** Longest one-line quote of a command or tool call. */
+  lineChars: 300,
+  copy: {
+    title: `What ${PRODUCT_NAME} knows`,
+    open: `What ${PRODUCT_NAME} knows`,
+    close: 'Back to item',
+    tip: `What ${PRODUCT_NAME} recorded from this chat, each line with where it came from. Rules only, no AI. Pin, edit or delete any line.`,
+    scopeChat: 'This chat',
+    scopeProject: 'Project',
+    kinds: { goal: 'Goals', decision: 'Decisions', open: 'Open items', file: 'Files touched', command: 'Commands', link: 'Tickets and PRs', state: 'Last state' } as Record<string, string>,
+    empty: `Nothing recorded yet. ${PRODUCT_NAME} writes this after a turn ends.`,
+    emptyProject: 'Nothing recorded in this project yet.',
+    loading: 'Reading what IDX knows…',
+    failed: 'Could not read it.',
+    refresh: 'Read the chat again',
+    source: {
+      message: 'From a message',
+      user: 'From your message',
+      reply: 'From a reply',
+      tool: 'From a tool call',
+      permission: 'From an approval',
+      label: 'From git',
+      typed: 'Added by you',
+    } as Record<string, string>,
+    showSource: 'Show in chat',
+    sourceGone: 'Its message is no longer in this chat.',
+    edited: 'edited by you',
+    added: 'added by you',
+    pin: 'Pin',
+    unpin: 'Unpin',
+    edit: 'Edit',
+    remove: 'Delete',
+    save: 'Save',
+    cancel: 'Cancel',
+    removed: 'Deleted. It will not come back from this chat.',
+    saveFailed: 'Could not save that change. Nothing changed.',
+    fromChat: (title: string) => `In “${title}”`,
+    decisionAllowed: (what: string) => `Allowed: ${what}`,
+    decisionAlways: (what: string) => `Always allowed: ${what}`,
+    decisionDenied: (what: string) => `Denied: ${what}`,
+    planAccepted: 'Plan accepted',
+    planRejected: 'Plan rejected',
+    openTask: (status: string) => (status === 'in_progress' ? 'In progress' : status === 'blocked' ? 'Blocked' : 'To do'),
+    openRunning: (what: string) => `Still running: ${what}`,
+    openQuestion: (what: string) => `Waiting for your answer: ${what}`,
+    openApproval: (what: string) => `Waiting for your approval: ${what}`,
+    openError: (what: string) => `Last error: ${what}`,
+    openLimit: (what: string) => `Limit reached: ${what}`,
+    commandOk: 'ok',
+    commandFailed: 'failed',
+    commandNoResult: 'no result',
+    stateLine: (status: string, cli: string, model: string | undefined) => [status, cli, model].filter(Boolean).join(' · '),
+    ticket: (k: string) => `Ticket ${k}`,
+    pr: (url: string) => `Pull request ${url}`,
+    branch: (b: string) => `Branch ${b}`,
+    fileLine: (path: string, add: number, del: number) => `${path} +${add} −${del}`,
+  },
+} as const;
+export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
+export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
+export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
+
 /** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
 export const SUGGEST = {
   windowDays: 14,
@@ -9020,6 +9118,12 @@ export const LABS = {
       what: 'On the recap of a big chat that has been idle for over an hour, says how much the CLI would re-read to continue, and makes "Fresh with hand-off" the main button.',
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.memory-record', name: 'Chat memory record',
+      what: 'After each turn, records what the chat is about: your goal, decisions you approved, open items, files touched, notable commands, tickets and PRs, and where it stands. Every line quotes its source and links to it. Details ▸ What IDX knows shows it, per chat and per project; pin, edit or delete any line. Rules only, no AI.',
+      writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
+      since: '0.1.57', ships: 'limited', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

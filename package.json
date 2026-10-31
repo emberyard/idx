@@ -75,6 +75,7 @@
     "live:bgjobs": "node --no-warnings scripts/live/bgjobs-check.mjs",
     "live:titles": "node scripts/live/chat-titles-test.mjs",
     "live:labels": "node --no-warnings scripts/live/chat-labels-check.mjs",
+    "live:memory": "node --no-warnings scripts/live/memory-check.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
     "live:latency": "node --no-warnings scripts/live/send-latency-check.mjs",
