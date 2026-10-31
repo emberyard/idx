@@ -5,13 +5,14 @@ import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
@@ -21,7 +22,7 @@ import { Snooze, SnoozeSetParams } from './snooze.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -506,6 +507,8 @@ export const methods = {
    * IDX-624 S2: a phone's alerts. From a phone the gateway sets `deviceId` to the calling phone's own (PHONE_REMOTE.deviceScoped) and
    * `origin` to the page's checked Origin (the VAPID subject); Settings ▸ Phone calls get / set / test with the device it shows.
    */
+  /** IDX-747 P6: the phone's Usage glance (read-only; `enabled: false` while Labs ▸ Phone usage is Off). */
+  'phone.usage': { params: Empty, result: PhoneUsage },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),
@@ -525,7 +528,7 @@ export const methods = {
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
   'session.recap': { params: ById, result: ChatRecap },
   /** IDX-674 P0: the chat's latest finished answer (spoken-length summary, files changed, diff id); null = no answer yet or a turn is running. */
-  'session.result': { params: ById, result: ChatResult.nullable() },
+  'session.result': { params: ChatResultParams, result: ChatResult.nullable() },
   /** IDX-674 P0: what finished while you were away: the latest answer of each live chat that finished since `since`, newest first. */
   'session.results': { params: ChatResultsParams, result: z.array(ChatResult) },
   /** IDX-705 O2: up to 3 recent chats that look like the same work as the New chat text (ticket, branch, then words). */
@@ -694,6 +697,11 @@ export const methods = {
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-729 (Labs ▸ Orchestration): child chats under a main chat. `board` is read-only; `delegate` starts or queues one child (or asks first); `stop` ends one child; `collect` returns the stored result. */
+  'orchestration.board': { params: z.object({ mainId: Id }), result: OrchBoard },
+  'orchestration.delegate': { params: OrchDelegateParams, result: OrchDelegateResult },
+  'orchestration.stop': { params: z.object({ childId: Id }), result: Ok },
+  'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },

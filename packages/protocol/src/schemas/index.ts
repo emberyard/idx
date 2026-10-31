@@ -11,6 +11,7 @@ export * from './compare.js';
 export * from './labs.js';
 export * from './snooze.js';
 export * from './annotation.js';
+export * from './orchestration.js';
 export * from './lessons.js';
 export * from './outside.js';
 export * from './recap.js';

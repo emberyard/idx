@@ -18,7 +18,7 @@ function toAnnotation(r: Row): Annotation {
 }
 
 /**
- * IDX-516: comments left on pages of the Browser panel (Labs ▸ Annotate). One row per comment in `page_annotations` (migration v42), grouped
+ * IDX-516: comments left on pages of the Browser panel (Labs ▸ Annotate). One row per comment in `page_annotations` (migration v43), grouped
  * by `annotationPageKey(url)`. Only the IDX database is written. Reading and resolving keep working with the switch Off (nothing is hidden or
  * deleted by a switch); only adding is refused.
  */
