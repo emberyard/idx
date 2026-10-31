@@ -116,6 +116,7 @@
     "live:chatdogfood": "node --no-warnings scripts/live/chat-dogfood.mjs",
     "live:activitysort": "node --no-warnings scripts/live/activity-sort-check.mjs",
     "live:rollup": "node --no-warnings scripts/live/rollup-check.mjs",
+    "live:lessons": "node --no-warnings scripts/live/lessons-check.mjs",
     "live:snooze": "node --no-warnings scripts/live/snooze-check.mjs",
     "live:frecency": "node --no-warnings scripts/live/frecency-check.mjs",
     "live:simpler": "node --no-warnings scripts/live/simpler-check.mjs",
