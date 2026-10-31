@@ -10780,6 +10780,13 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-237: reads only what the CLI's task events and the Workflow call already carry; nothing is written outside the IDX database.
+      id: 'chats.workflow-rows', name: 'Workflow rows',
+      what: 'When a Claude chat runs a multi-agent Workflow, shows it as one collapsed row (name, declared phases, tokens and steps so far, link to its transcripts folder). Anything Claude Code does not report is shown as "Not reported", never guessed.',
+      writes: 'Nothing new. The row reads the chat\'s stored task rows; "Open transcripts folder" only reveals a folder in Finder.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-747 P6: read-only on the Mac; the phone gets a new screen and one more alert kind, so it is a Labs feature (Off).
       id: 'phone.usage', name: 'Phone usage',
       what: 'On a paired phone, adds a Usage screen (each account\'s plan windows as the CLI last reported them, with "Unknown" where nothing was reported) and an alert when a chat hits a usage limit.',
@@ -11163,5 +11170,40 @@ export const LESSONS = {
     cancel: 'Cancel',
     close: 'Close',
     noProject: 'No project',
+  },
+} as const;
+
+/**
+ * IDX-237 (Labs `chats.workflow-rows`, ships Off): a Claude `Workflow` run as one row. Every field is read from what Claude Code reports
+ * (SDK 0.3.314 types, no live capture yet): `task_started.workflow_name` / `run_id`, the Workflow call's `meta.phases` literal, the
+ * call's result (`runId`, `transcriptDir`, `scriptPath`), and the task's aggregate usage. NOT reported by any event: which phase is
+ * running, per-agent progress (agents inside a workflow have no task id), per-workflow cost, per-agent transcript file names. Those
+ * read "Not reported", never a guess.
+ */
+export const WORKFLOW_ROWS = {
+  labId: 'chats.workflow-rows',
+  /** The SDK's task_type for an in-process Workflow run. */
+  taskType: 'local_workflow',
+  maxPhases: 20,
+  /** Clock tick while a run is going / when none is (elapsed time only). */
+  clockTickMs: 1000,
+  idleTickMs: 60_000,
+  titleMaxChars: 80,
+  detailMaxChars: 200,
+  copy: {
+    section: 'Workflows',
+    unknown: 'Not reported by Claude Code',
+    state: { running: 'Running', completed: 'Done', failed: 'Failed', stopped: 'Stopped' } as Readonly<Record<string, string>>,
+    unnamed: 'Workflow',
+    phases: (n: number) => `${n} phase${n === 1 ? '' : 's'} declared`,
+    noPhases: 'Phases: not declared',
+    currentPhase: 'Current phase',
+    agents: 'Agents',
+    cost: 'Cost so far',
+    tokens: (n: string) => `${n} tokens`,
+    steps: (n: number) => `${n} step${n === 1 ? '' : 's'}`,
+    transcripts: 'Open transcripts folder',
+    transcriptsUnknown: 'Transcripts folder: not reported',
+    expand: (name: string) => `Show details of ${name}`,
   },
 } as const;

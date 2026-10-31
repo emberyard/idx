@@ -627,6 +627,20 @@ Policy (IDX-706 roadmap §2): a feature that writes outside the IDX database (fo
 
 Status on 31 Oct 2026 (IDX-728 adds `chats.limit-card`, Limit card, ships On): `chats.auto-park` (Auto-park old chats) and `chats.reopen-cost` (Reopen cost hint) from IDX-705, and `projects.found-folders` (Found folders, Limited = the most recent N folders) from IDX-725; `chats.started-elsewhere` (IDX-716, Limited); `chats.memory-record` (Chat memory record, IDX-460, Limited); `files.turn-snapshots` (Turn snapshots, IDX-625, Limited); `chats.limit-card` (Limit card, IDX-728, On); `integrations.jira-pr` (Jira and PR beside the chat, IDX-726 / IDX-627, Limited); `chats.close-helpers` (Close helper pages with their chat, IDX-598, Off); `nav.frecency` (Frecency, IDX-539, Off). `chats.follow-mode` (Follow mode, IDX-400, renderer only: `chat/follow.ts`; while a turn works the running work block and its newest step open by default and older passing steps fold; a wheel, touch, scroll key or click in the transcript freezes it until the turn ends; the person's own fold clicks and failed steps always win; checked by `pnpm live:status` section 6). `look.new` (IDX-670 New look; it writes nothing, it is a switch so the old look stays one click away). Snooze (IDX-698) landed before this registry without a switch: it writes only to the IDX database (`chat_snoozes`) and acts only on the person's own pick, which the policy puts under "no flag needed" (decision for Rahul if he wants it switchable). A row can add a line under its switch and a confirm before it is first turned on: `apps/renderer/src/settings/labExtras.tsx` (`LAB_EXTRAS[id]`: `Detail`, `confirmFirst`, `Confirm`).
 
+## Workflow rows (IDX-237)
+
+Settings ▸ Labs ▸ Workflow rows (`chats.workflow-rows`, ships Off). A Claude `Workflow` run shows as one collapsed row under the thread (`chat/WorkflowRows.tsx`, words and limits `WORKFLOW_ROWS` in config.ts). Everything is read from what Claude Code reports, per the SDK 0.3.314 types (no live capture yet; replace the fixtures in `packages/adapter-claude/test/workflow.test.ts` with one when it exists):
+
+| Field | Source | Reported? |
+|---|---|---|
+| Name, run id | `task_started.workflow_name` / `run_id`, the call's `name` or `meta.name`, the result's `workflowName` / `runId` | yes |
+| Phases | the Workflow call's `meta.phases` literal (titles and details only, `parseWorkflowPhases`) | declared only |
+| Tokens, steps, time | the task's `usage` on `task_progress` / `task_notification` | yes (left out when absent, never 0) |
+| Transcripts folder, script path | the result's `transcriptDir` / `scriptPath` (Reveal in Finder; the host reads nothing) | yes |
+| Current phase, per-agent progress, per-agent transcript, cost | no event carries them (agents inside a workflow have no task id) | shown as "Not reported by Claude Code" |
+
+The facts ride on `TaskPart.workflow` (optional, no migration; an older build ignores it). A new field must come from a real event, never a guess. Live: `live:gaps` section 237 (not yet run on a Mac).
+
 ## Close many at once and Open now (IDX-598)
 
 | Part | How |
