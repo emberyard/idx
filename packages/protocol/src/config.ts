@@ -754,6 +754,48 @@ export const PHONE_REMOTE = {
   publicFiles: ['/icon.png', '/manifest.webmanifest', '/sw.js'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
   pairBodyMaxBytes: 4096,
+  /**
+   * IDX-674 P1: the native iPhone app (`apps/mobile`, Expo). It pairs with the same one-time code (scanned from the same QR),
+   * gets its device token in the pairing reply's body instead of a cookie, keeps it in the iOS Keychain (this device only,
+   * never iCloud) and sends it as `Authorization: Bearer <token>` on the socket. The host keeps only the SHA-256, as for the
+   * web app. A token is never read from a URL. Versions verified live 31 Oct 2026 (npm registry): expo 58.0.21, react-native 0.88.1.
+   */
+  native: {
+    /** `client` in the POST /api/pair body that asks for the token in the reply (no cookie). */
+    pairClient: 'native',
+    /** The only accepted Authorization shape: `Bearer` + the token's hex (tokenBytes × 2 characters). */
+    bearerPattern: /^Bearer ([0-9a-fA-F]{64})$/,
+    /** Keychain entry names (expo-secure-store keys: letters, digits, `.`, `-`, `_`). */
+    secureKeys: { hosts: 'idx.hosts.v1' },
+    /** Paired Macs the app remembers (one today; a remote host later is a second entry). */
+    maxHosts: 4,
+    /** The app's own words (shared ideas use PHONE_REMOTE.app, GLOSSARY and PERMISSION_MODES). */
+    copy: {
+      pairTitle: 'Pair with your Mac',
+      pairIntro: 'On your Mac, open Settings > Phone and tap Show pairing code. Then scan the code here.',
+      scan: 'Scan the code',
+      scanHelp: 'Point the camera at the code on your Mac.',
+      cameraDenied: 'The camera is off for this app. Type the address and code instead, or allow the camera in iPhone Settings.',
+      typeInstead: 'Type the address and code',
+      addressLabel: 'Address shown on your Mac',
+      addressPlaceholder: 'https://your-mac.tail-net.ts.net',
+      notAPairingCode: 'That is not a pairing code from your Mac.',
+      badAddress: 'Type the address shown on your Mac, starting with https:// (or http:// on home Wi-Fi).',
+      pair: 'Pair',
+      pairing: 'Pairing…',
+      cancel: 'Cancel',
+      inbox: 'Inbox',
+      results: 'Results',
+      newChat: 'New chat',
+      recent: 'Recent',
+      /** IDX-737: the one fold for chats put away (snoozed on the Mac today); its rows use `SNOOZE.copy` for when they come back. */
+      putAway: (n: number): string => `${n} put away`,
+      project: 'Project',
+      noResults: 'No finished answers yet.',
+      summaryMissing: 'Open the chat to read the answer.',
+      lastSeen: (when: string): string => `Mac unreachable since ${when}`,
+    },
+  },
   /** HTTP status for a request whose Host or Origin is not this Mac (DNS rebinding): 421 Misdirected Request. */
   misdirected: 421,
   /** WebSocket close code when the phone's device was removed while the socket opened. */

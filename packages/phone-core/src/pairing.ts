@@ -1,0 +1,66 @@
+import { PHONE_REMOTE } from '@idx/protocol/config';
+
+export interface PairTarget {
+  /** The Mac's gateway origin, e.g. `https://studio.tail1234.ts.net` (the socket is `<origin>/ws`). */
+  origin: string;
+  code: string;
+}
+
+const CODE = new RegExp(`^[${PHONE_REMOTE.pairing.alphabet}]{${PHONE_REMOTE.pairing.codeLength}}$`);
+
+/** A typed code: upper case, spaces and dashes dropped (the same rule as the host's `normalizeCode`). */
+export function normalizeTypedCode(raw: string): string {
+  return raw.toUpperCase().replace(/[\s-]/g, '');
+}
+
+/** Only http(s), no user info, no path beyond `/pair`. Returns the origin, or null. */
+export function originOf(address: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(address.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (u.username || u.password || !u.hostname) return null;
+  return `${u.protocol}//${u.host}`;
+}
+
+/**
+ * IDX-674: the QR in Settings ▸ Phone is `<origin>/pair#<code>` (the code rides in the fragment, never in a request). The
+ * native app reads the origin and the code from it; anything else is not a pairing code from this Mac.
+ */
+export function parsePairingUrl(scanned: string): PairTarget | null {
+  const hash = scanned.indexOf('#');
+  if (hash < 0) return null;
+  const origin = originOf(scanned.slice(0, hash));
+  if (!origin) return null;
+  let path: string;
+  try { path = new URL(scanned.slice(0, hash)).pathname; } catch { return null; }
+  if (path !== '/pair') return null;
+  let code: string;
+  try { code = normalizeTypedCode(decodeURIComponent(scanned.slice(hash + 1))); } catch { return null; }
+  return CODE.test(code) ? { origin, code } : null;
+}
+
+/** Typed by hand: an address and a code. */
+export function pairTargetFromTyped(address: string, rawCode: string): PairTarget | null {
+  const origin = originOf(/^https?:\/\//i.test(address.trim()) ? address : `https://${address.trim()}`);
+  const code = normalizeTypedCode(rawCode);
+  return origin && CODE.test(code) ? { origin, code } : null;
+}
+
+export const socketUrlOf = (origin: string): string => `${origin.replace(/^http/, 'ws')}/ws`;
+
+export type PairError = 'wrong' | 'expired' | 'limited' | 'full' | 'failed';
+
+/** The pairing reply, by status and body (the same statuses the web pairing page reads). */
+export function pairOutcome(status: number, body: unknown): { ok: true; token: string; deviceId: string } | { ok: false; error: PairError } {
+  const H = PHONE_REMOTE.http;
+  if (status === H.ok && typeof body === 'object' && body !== null) {
+    const b = body as { token?: unknown; deviceId?: unknown };
+    if (typeof b.token === 'string' && /^[0-9a-f]{64}$/.test(b.token) && typeof b.deviceId === 'string') return { ok: true, token: b.token, deviceId: b.deviceId };
+  }
+  const error: PairError = status === H.tooMany ? 'limited' : status === H.gone ? 'expired' : status === H.conflict ? 'full' : status === H.forbidden ? 'wrong' : 'failed';
+  return { ok: false, error };
+}
