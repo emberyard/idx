@@ -38,6 +38,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
     ],
     new: [
+      'Scheduled work: when a Claude chat has jobs waiting (/loop, CronCreate, ScheduleWakeup), a small list under the chat shows when each runs next and its prompt, with Cancel (asks Claude to cancel it).',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
       'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
@@ -53,9 +54,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Releasing a version is one checked command instead of a hand-edited list of steps.',
     ],
     fixed: [
+      'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Scheduled work'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, LIMIT_CARD, ROLLBACK, SIMPLER_LAB_ID, type LabFeature } from '@idx/protocol/config';
+import { LABS, LIMIT_CARD, ROLLBACK, SCHEDULED_WORK, SIMPLER_LAB_ID, type LabFeature } from '@idx/protocol/config';
 import { labAllows, labCap } from '@idx/protocol/labs';
 import type { LabsSnapshot } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
@@ -36,7 +36,8 @@ describe('LABS registry (IDX-708)', () => {
       expect(f.since).toMatch(/^\d+\.\d+\.\d+$/);
       // IDX-737: the one exception is Simpler IDX, a layout wave that ships On with its way back (Off brings every old control back).
       // IDX-728: Limit card ships On by the ticket's own words (it only reacts to a limit and every action is a press).
-      if (!f.retired && f.id !== SIMPLER_LAB_ID && f.id !== LIMIT_CARD.labId) expect(['off', 'limited']).toContain(f.ships);
+      // IDX-235: Scheduled work ships On by the ticket's own words (a read-only list; Cancel is a click).
+      if (!f.retired && f.id !== SIMPLER_LAB_ID && f.id !== LIMIT_CARD.labId && f.id !== SCHEDULED_WORK.labId) expect(['off', 'limited']).toContain(f.ships);
       expect(f.id.startsWith('test.')).toBe(false);
     }
   });

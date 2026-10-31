@@ -1,0 +1,59 @@
+import { SCHEDULED_WORK } from '#config';
+import { scheduledJobs, type ScheduledJob } from '@idx/protocol/scheduled';
+import { CalendarClock } from 'lucide-react';
+import { useMemo } from 'react';
+import { compactTime } from '../lib/format';
+import { useNow } from '../lib/useNow';
+import { useClient, useIdx } from '../store/context';
+import { useLab } from '../store/labs';
+import { EMPTY_MESSAGES } from '../store/store';
+import { Button } from '../ui';
+
+const C = SCHEDULED_WORK.copy;
+
+/** IDX-235: the pure row text, so a test reads it without a DOM. */
+export function jobLine(j: ScheduledJob, now: number): string {
+  const kind = j.kind === 'wakeup' ? C.wakeup : j.recurring ? C.repeats : C.once;
+  const when = j.nextAt === null ? C.nextUnknown : C.next(compactTime(j.nextAt, now));
+  return `${kind} · ${when}`;
+}
+
+/**
+ * IDX-235: the jobs this chat's CLI is waiting to run (/loop, CronCreate, ScheduleWakeup): when each fires next, its prompt, and Cancel,
+ * which sends the CLI's own cancel as a message (the person's click; nothing else changes). Read from the chat's own tool calls; shown
+ * only while the CLI runs (a stopped CLI lost its jobs). Settings ▸ Labs ▸ Scheduled work.
+ */
+export function ScheduledWork({ sessionId }: { sessionId: string }) {
+  const on = useLab(SCHEDULED_WORK.labId).state !== 'off';
+  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const live = useIdx((s) => s.live[sessionId] === true);
+  const client = useClient();
+  const now = useNow(60_000);
+  const jobs = useMemo(() => (on && live ? scheduledJobs(messages, now) : []), [on, live, messages, now]);
+  if (jobs.length === 0) return null;
+  const shown = jobs.slice(0, SCHEDULED_WORK.maxRows);
+  const cancel = (j: ScheduledJob): void => {
+    void client.call('session.send', { sessionId, text: C.cancelMessage(j.kind === 'cron' ? j.jobId : null), attachments: [] }).catch(() => undefined);
+  };
+  return (
+    <section data-testid="scheduled-work" aria-label={C.title} className="min-w-0 rounded-md border border-border/60 text-xs">
+      <h3 className="flex items-center gap-2 px-2 pt-1.5 font-medium text-muted-foreground">
+        <CalendarClock aria-hidden className="size-icon-sm shrink-0" />
+        <span>{C.title}</span>
+        <span className="font-normal tabular-nums">{C.count(jobs.length)}</span>
+      </h3>
+      <ul>
+        {shown.map((j) => (
+          <li key={j.key} data-scheduled-job className="flex min-w-0 items-center gap-2 px-2 py-1">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-muted-foreground">{jobLine(j, now)}</p>
+              <p className="truncate" title={j.prompt}>{j.prompt.slice(0, SCHEDULED_WORK.promptChars)}</p>
+            </div>
+            <Button size="xs" variant="ghost" title={C.cancelHint} onClick={() => cancel(j)}>{C.cancel}</Button>
+          </li>
+        ))}
+      </ul>
+      {jobs.length > shown.length ? <p className="px-2 pb-1.5 text-muted-foreground">{C.more(jobs.length - shown.length)}</p> : null}
+    </section>
+  );
+}

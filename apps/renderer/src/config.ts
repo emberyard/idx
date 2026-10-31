@@ -50,7 +50,7 @@ export const TERMINAL_PARITY_UI = {
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
-export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK } from '@idx/protocol/config';
+export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK, SCHEDULED_WORK } from '@idx/protocol/config';
 export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';
 export { HOOK_BLOCK } from '@idx/protocol/config';
 export { LIMIT_REACHED, LIMIT_CARD, STOPPED_ASK, START_OVER, TERMINAL_DRAFT, NEW_CHAT_TERMINAL_LINK } from '@idx/protocol/config';
