@@ -19,7 +19,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -1333,6 +1333,23 @@ export class SessionService {
     if (this.stopRequested.has(id) && this.store.getSession(id)?.status === 'working') {
       this.stopRequested.delete(id);
       this.noteStopped(id, m.ts - 1);
+    }
+  }
+
+  /**
+   * IDX-401: the CLI's predicted next messages become chips above the message box. Only a CLI whose stream offers suggestions
+   * (`NEXT_STEPS.clis`), only while Labs ▸ Next-step chips is on for the chat's project, at most `maxChips`, each trimmed and
+   * unique, none longer than `maxChars`. Never stored, never sent. Fault-isolated: a failure is logged and dropped.
+   */
+  private noteSuggestions(sessionId: string, list: readonly string[]): void {
+    try {
+      const row = this.store.getSession(sessionId);
+      if (!row || !NEXT_STEPS.clis.includes(row.kind)) return;
+      if (!this.deps.labs?.allows(NEXT_STEPS.labId, { projectId: row.projectId })) return;
+      const clean = [...new Set(list.map((t) => t.trim()).filter((t) => t !== '' && t.length <= NEXT_STEPS.maxChars))].slice(0, NEXT_STEPS.maxChips);
+      if (clean.length > 0) this.emit(sessionId, { type: 'next_steps', suggestions: clean });
+    } catch (e) {
+      this.deps.log(`next-step chips: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -2804,6 +2821,8 @@ export class SessionService {
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
+      // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
+      on('suggestions', (list) => { this.noteSuggestions(sessionId, list); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
       on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),
       on('account', (info) => { this.deps.accountSignals?.account(this.get(sessionId).profileId, info); }),

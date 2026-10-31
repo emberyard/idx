@@ -36,6 +36,8 @@ export interface ClaudeDriverConfig {
   macAutomationAllowed?: (() => boolean) | undefined;
   /** IDX-342: read when a chat's CLI starts; true = running sub-agents get a model-written progress line. */
   agentProgressSummaries?: (() => boolean) | undefined;
+  /** IDX-401: read when a chat's CLI starts; true = the CLI predicts a next message after each turn (one extra, cached model call). */
+  promptSuggestions?: (() => boolean) | undefined;
   /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
   bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined;
   /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
@@ -492,6 +494,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
       bypassPolicy: this.#cfg.bypassPolicy,
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
+      ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
       midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
     }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
@@ -580,6 +583,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'assistantError': this.events.emit('failure', { message: `Claude reported ${ev.code}`, code: ev.code }); break;
         case 'result': this.#onResult(ev.result); break;
         case 'replay': this.#onReplay(ev.uuid); break;
+        case 'suggestion': this.events.emit('suggestions', [ev.text]); break;
         case 'commands': this.#commands = ev.commands; this.events.emit('commands', this.#commandInfos(ev.commands)); break;
         default: break;
       }

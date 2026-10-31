@@ -103,7 +103,7 @@ export interface StartHostOptions {
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
   secretsSelfProvide?: (() => Promise<SecretsProvision>) | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
-  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths }) => DriverRegistry) | undefined;
+  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
@@ -381,7 +381,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths }) : options.drivers;
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });

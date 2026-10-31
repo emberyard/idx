@@ -2751,6 +2751,30 @@ export const resolveAboutChars = (raw: number | null | undefined): number =>
  * It reads only what the CLI already reported (the changed-files report, tool results, task events); a part with nothing to say is left out,
  * and nothing is guessed or asked of a model. The thresholds are Settings ▸ General ▸ End-of-turn summary, each with Reset.
  */
+/**
+ * IDX-401 / IDX-241: next-step chips. A CLI's own "predicted next message" (Claude SDK `prompt_suggestion`, needs the
+ * `promptSuggestions` option) shown above the message box after a turn. Only a CLI whose stream offers suggestions gets
+ * chips (`clis`); Gemini, Grok, Cursor and Antigravity report none, so they show nothing. Labs `chats.next-step-chips`, Off.
+ */
+export const NEXT_STEPS = {
+  labId: 'chats.next-step-chips',
+  /** CLIs whose stream carries suggestions. A new CLI that does adds its id here and maps the event in its driver. */
+  clis: ['claude'] as readonly string[],
+  /** Most chips shown at once. */
+  maxChips: 3,
+  /** A suggestion longer than this is dropped: a prediction that long is not a next message, and a chip stays short. */
+  maxChars: 280,
+  copy: {
+    label: 'Next step',
+    group: 'Suggested next messages',
+    /** Hover text of a chip. */
+    chipTitle: (text: string): string => `${text}\n\nClick to put this in the message box. Nothing is sent.`,
+    tabHint: 'Tab',
+    tabTitle: 'Press Tab in the empty message box to use the first one',
+    dismiss: 'Hide suggestions',
+  },
+} as const;
+
 export const END_OF_TURN = {
   /** A turn gets the card when it ran at least this many seconds OR took at least this many tool steps (and has something to show). */
   minSeconds: 120,
@@ -5380,6 +5404,7 @@ export const SHORTCUTS = [
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
   { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
+  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (Settings > Labs > Next-step chips; never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
@@ -5480,7 +5505,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
-  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
+  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
@@ -9977,6 +10002,13 @@ export const LABS = {
       writes: 'Nothing. It reads the size the CLI reported; a CLI that reports none says so.',
       // IDX-737: a read-only display needs no switch; with Simpler IDX the line is part of the recap. The row stays so a stored state still resolves.
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
+    },
+    {
+      // IDX-401 / IDX-241: asks the Claude CLI for one extra (cached) model call after each turn, so it is a Labs feature.
+      id: NEXT_STEPS.labId, name: 'Next-step chips',
+      what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
+      writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-728: ships On (the person asked for it); every action on the card is a press, nothing runs by itself.

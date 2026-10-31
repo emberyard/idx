@@ -568,9 +568,13 @@ A finished turn that ran at least `END_OF_TURN.minDurationMs` (2 min) or took at
 | Files changed, +/- | **not in the card (IDX-577)**: the changed-files card just above lists each file once (and the work row's count reads the same report); the summary only adds what that card cannot | - |
 | Failed, then passed on a retry / failed and not retried | tool results with an error, same rule as the work row ("fixed" = the same tool on the same command or file passed later; a call you stopped, a denied permission, a hook block and a call that never ran are not failures) | all CLIs (normalised tool steps) |
 | Still running | the SDK's task events for this turn's tool calls (`status: running`) | Claude only; Grok maps no worker events yet |
-| What is next | **not built**: Claude's SDK `prompt_suggestion` needs the `promptSuggestions` option, which makes the CLI run an extra model call after each turn, and no other CLI reports suggestions | none |
+| What is next | **not in the card**: it is the Next-step chips above the message box (below), behind Labs | Claude only |
 
 Unit tests with turns shaped like Claude, Gemini, Grok and Cursor: `chat/turnSummary.test.tsx`.
+
+## Next-step chips (IDX-401, IDX-241)
+
+Behind Settings ▸ Labs ▸ Next-step chips (`chats.next-step-chips`, ships Off, Limited = chosen projects). Claude's SDK sends one `prompt_suggestion` after each turn's `result`, but only when the query was started with `promptSuggestions: true`; that makes the CLI run one extra model call that reuses the chat's prompt cache. So the option is read at chat start (`ClaudeDriverConfig.promptSuggestions`, wired in `main.ts` from `labs.state(...) !== 'off'`); a chat started with the switch Off asks for none, and turning it On applies to chats started afterwards. The mapper emits `suggestion`, the driver the `suggestions` event, `SessionService.noteSuggestions` re-checks the switch for the chat's project at that moment (so Off hides chips at once), keeps only a CLI in `NEXT_STEPS.clis`, at most `maxChips`, unique, none over `maxChars`, and broadcasts a transient `next_steps` session event (never stored; an empty list clears). The window keeps `nextSteps[sessionId]`; a status of `working` clears it. `composer/NextStepChips.tsx` shows the chips above the box only for an idle chat with an empty box; a click puts the text in the box and focuses it, Tab in the empty box does the same for the first (`composer.acceptNextStep`), and nothing ever sends. Gemini, Grok, Cursor and Antigravity report no suggestions, so they show nothing; a new CLI that does adds its id to `NEXT_STEPS.clis` and a driver `suggestions` event. Words and limits: `NEXT_STEPS`. Tests: `adapter-claude/test/next-steps.test.ts` (the fake CLI withholds a suggestion unless `initialize` asked), `apps/host/test/next-steps.test.ts`, `composer/NextStepChips.test.tsx`; live: `live:gaps` section 401 (not run in CI).
 
 ## What the CLI loaded (IDX-239)
 

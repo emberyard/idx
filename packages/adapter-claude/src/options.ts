@@ -87,6 +87,8 @@ export interface BuildOptionsInput {
   bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
   agentProgressSummaries?: boolean | undefined;
+  /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
+  promptSuggestions?: boolean | undefined;
 }
 
 /** True when a Bash command scripts other Mac apps (osascript and friends). */
@@ -203,6 +205,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     canUseTool: i.canUseTool,
     ...(i.onElicitation ? { onElicitation: i.onElicitation } : {}),
     ...(i.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: i.agentProgressSummaries }),
+    ...(i.promptSuggestions === true ? { promptSuggestions: true } : {}),
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.

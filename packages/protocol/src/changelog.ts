@@ -44,6 +44,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
       'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Next-step chips (Settings > Labs > Next-step chips, Off): after a Claude turn, the CLI\'s guess at your next message shows above the box. Tab puts it in the box, or click it; nothing is ever sent for you. Other CLIs show nothing because they offer no suggestions.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
@@ -65,7 +66,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

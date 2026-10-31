@@ -446,7 +446,9 @@ export type SessionEvent =
   /** ticket 62: transient (retrying, compacting); `none` clears it. */
   | { sessionId: string; type: 'activity'; activity: Activity }
   /** ticket 404: tokens the CLI has reported so far for the running turn (absent key = not reported). */
-  | { sessionId: string; type: 'turn_usage'; usage: LiveUsage };
+  | { sessionId: string; type: 'turn_usage'; usage: LiveUsage }
+  /** ticket 401: the CLI's predicted next messages (Labs: Next-step chips); empty clears. */
+  | { sessionId: string; type: 'next_steps'; suggestions: string[] };
 
 export interface EventMap {
   'session.event': SessionEvent;

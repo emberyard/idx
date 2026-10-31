@@ -68,12 +68,16 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       const liveUsage = ev.status !== 'working' && s.liveUsage[ev.sessionId] ? { liveUsage: withoutKey(s.liveUsage, ev.sessionId) } : {};
       // The stop reason travels with the status (the composer shows it): keep it live, not only after a reload.
       const lastError = ev.status === 'error' ? (ev.error ?? sess?.lastError) : undefined;
-      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status, lastError } }, ...activity, ...liveUsage } : { ...activity, ...liveUsage };
+      // A new turn makes the last turn's suggestions stale.
+      const nextSteps = ev.status === 'working' && s.nextSteps[ev.sessionId] ? { nextSteps: withoutKey(s.nextSteps, ev.sessionId) } : {};
+      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status, lastError } }, ...activity, ...liveUsage, ...nextSteps } : { ...activity, ...liveUsage, ...nextSteps };
     }
     case 'activity':
       return { activity: ev.activity.kind === 'none' ? withoutKey(s.activity, ev.sessionId) : { ...s.activity, [ev.sessionId]: ev.activity } };
     case 'turn_usage':
       return { liveUsage: { ...s.liveUsage, [ev.sessionId]: ev.usage } };
+    case 'next_steps':
+      return { nextSteps: ev.suggestions.length === 0 ? withoutKey(s.nextSteps, ev.sessionId) : { ...s.nextSteps, [ev.sessionId]: ev.suggestions } };
     case 'session':
       return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
     case 'message_removed': {
@@ -96,7 +100,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, liveUsage: next.liveUsage, seenMidTurn: next.seenMidTurn };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, liveUsage: next.liveUsage, nextSteps: next.nextSteps, seenMidTurn: next.seenMidTurn };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({
