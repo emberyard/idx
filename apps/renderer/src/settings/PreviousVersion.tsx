@@ -12,7 +12,7 @@ import { Row } from './parts';
 type Ready = Extract<RollbackInfo, { state: 'ready' }>;
 
 /**
- * IDX-708 Settings ▸ About ▸ Install previous version. Main reads the updater's feed and the data folder; the confirm
+ * ticket 708 Settings ▸ About ▸ Install previous version. Main reads the updater's feed and the data folder; the confirm
  * (severity danger, Cancel focused) says whether the backup is put back and lists what is lost (from the host:
  * chats started since that backup, chats written to since). Words: `ROLLBACK.copy`.
  */

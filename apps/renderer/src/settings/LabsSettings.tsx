@@ -9,7 +9,7 @@ import { Check, EmptyState, Tabs } from '../ui';
 import { Card } from './parts';
 
 /**
- * IDX-708 Settings ▸ Labs: one row per registered feature with its Off / Limited / On switch, what it writes and since
+ * ticket 708 Settings ▸ Labs: one row per registered feature with its Off / Limited / On switch, what it writes and since
  * which version. The host owns the answer; a flip reaches every window at once (`labs.changed`) and never deletes the
  * feature's data. Words: `LABS.copy`.
  */

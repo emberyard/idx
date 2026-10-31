@@ -210,7 +210,7 @@ export interface IdxPreload {
     getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): () => void;
   };
-  /** IDX-708: Settings ▸ About ▸ Install previous version (main reads the feed and the data folder). */
+  /** ticket 708: Settings ▸ About ▸ Install previous version (main reads the feed and the data folder). */
   rollback: {
     info(): Promise<RollbackInfo>;
     install(version: string): Promise<RollbackResult>;

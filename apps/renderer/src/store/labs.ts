@@ -7,7 +7,7 @@ import type { HostClient } from '../host/rpc';
 import { toast } from '../ui/Toast';
 
 /**
- * IDX-708: Settings ▸ Labs, the renderer's side. The host owns the switches (settings table) and broadcasts `labs.changed`
+ * ticket 708: Settings ▸ Labs, the renderer's side. The host owns the switches (settings table) and broadcasts `labs.changed`
  * to every window, so a flip in one window reaches all of them at once, with no restart. Until the host answers, or when
  * it cannot be reached, every feature reads Off (the safe answer).
  *

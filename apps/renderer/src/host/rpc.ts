@@ -232,7 +232,7 @@ export interface RpcMap {
   'safety.get': { params: Empty; result: SafetyPrefsSnapshot };
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
-  /** IDX-708: Settings ▸ Labs and the rollback kit. */
+  /** ticket 708: Settings ▸ Labs and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };

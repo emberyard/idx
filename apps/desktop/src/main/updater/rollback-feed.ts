@@ -61,7 +61,7 @@ export async function findPreviousRelease(feed: FeedRef, current: string, fetchT
     const name = yml.files.find((f) => re.test(f) && /arm64/.test(f)) ?? yml.files.find((f) => re.test(f));
     return name ? new URL(name, base).toString() : null;
   };
-  return { version: prev.version, tag: prev.tag, date: (yml.releaseDate ?? prev.updated)?.slice(0, 10) ?? null, downloadBase: base, zipUrl: pick(/\.zip$/), dmgUrl: pick(/\.dmg$/) };
+  return { version: prev.version, tag: prev.tag, date: (yml.releaseDate ?? prev.updated)?.split("T")[0] ?? null, downloadBase: base, zipUrl: pick(/\.zip$/), dmgUrl: pick(/\.dmg$/) };
 }
 
 /** The backup a target can open: the newest usable one with the target's schema (normally the one taken right before the migration). */
