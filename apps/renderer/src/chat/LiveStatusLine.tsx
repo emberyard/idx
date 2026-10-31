@@ -14,8 +14,8 @@ import type { TimelineItem } from './timeline';
 
 /**
  * ticket 347: the one live status line at the bottom of the thread. Present exactly while the chat's own state says something is going
- * on (see `liveStatus`), gone the moment it is not. The clock and the "last output" age tick once a second; the words a screen reader
- * hears change only when the step does (a polite status, never the clock). Detail level Summary drops the step's arguments; the dot
+ * on (see `liveStatus`), gone the moment it is not. ticket 755: the chat's duration is the header clock, so this line does not repeat it.
+ * "Last output" age still ticks once a second. The words a screen reader hears change only when the step does. Detail level Summary drops the step's arguments; the dot
  * pulses only while the agent has said something lately (steady when it has been quiet, and always steady with reduced motion).
  */
 function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
@@ -26,7 +26,7 @@ function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput 
   // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
-  const text = liveStatusText(s, level, now);
+  const text = liveStatusText(s, level, now, false);
   const spoken = liveStatusText(s, level, now, false);
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="flex min-h-control-sm min-w-0 items-center gap-2 text-xs text-muted-foreground">

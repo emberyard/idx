@@ -48,7 +48,7 @@ const PERMS = ['trust', 'approvals', 'permissions', 'approvalcard'];
 export const ROWS = [
   // ---- no live effect ----
   { id: 'tests-and-docs', suites: 'none', note: 'unit tests, docs, changelog prose, licence, CI workflows, bench and release scripts',
-    globs: ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/*.md', 'docs/**', 'LICENSE', '.github/**', 'scripts/bench/**', 'scripts/release/**', 'scripts/release-notes.ts',
+    globs: ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/*.md', 'docs/**', 'LICENSE', '.github/**', 'scripts/bench/**', 'scripts/report-kit/**', 'scripts/release/**', 'scripts/release-notes.ts',
       'scripts/release-gate-status.sh', 'scripts/check-harness-versions.mjs', 'scripts/post-install-check.sh', 'scripts/unregister-built-apps.sh',
       'scripts/live/select-suites.mjs', 'scripts/live/suite-map.mjs', '.gitignore', '.nvmrc', '.editorconfig'] },
   { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts', 'packages/protocol/changelog.d/**'], note: 'changelog text and per-PR fragments feed What\'s new' },
