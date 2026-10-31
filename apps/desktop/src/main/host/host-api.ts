@@ -209,6 +209,11 @@ export class HostConnection implements HostApi {
     return () => { this.keepAwakeListeners.delete(cb); };
   }
 
+  /** IDX-732: desktop main's presence sample for the time ledger (idle time, lock, sleep, an IDX window in front). */
+  async timePresence(p: { idleMs: number; locked: boolean; asleep: boolean; appFocused: boolean }): Promise<void> {
+    await this.call('time.presence', p);
+  }
+
   /** IDX-699: asks the host once (after connecting). */
   async keepAwakeNow(): Promise<KeepAwakeWork | null> {
     const parsed = KeepAwakeWorkSchema.safeParse(await this.call('power.keepAwake', {}));

@@ -1,7 +1,7 @@
 import { measuredDuration, measuredTitle } from '@idx/protocol/measured';
 import { useEffect, useState } from 'react';
-import { MODELS, TURN_ACTUALS } from '#config';
-import type { ChatMeasured, Message } from '../host/rpc';
+import { MODELS, TIME_LEDGER, TURN_ACTUALS } from '#config';
+import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { useMetered } from './usage';
@@ -27,17 +27,27 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const metered = useMetered(sessionId); // ticket 693 / ticket 147: a dollar figure only for an account billed per token
   const [m, setM] = useState<ChatMeasured | null>(null);
+  const [time, setTime] = useState<TimeSessionTotals | null>(null);
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
     let live = true;
     client.call('session.measured', { sessionId }).then((r) => { if (live) setM(r); }, () => undefined);
     return () => { live = false; };
   }, [client, sessionId, turnKey]);
+  // ticket 732: one quiet line from the time ledger in the hover text, read when the pointer arrives (never on a timer).
+  const readTime = () => { client.call('time.session', { sessionId }).then(setTime, () => undefined); };
   if (!m || m.turns === 0) return null;
   const cli = kind !== undefined && Object.hasOwn(MODELS.providerLabel, kind) ? MODELS.providerLabel[kind as keyof typeof MODELS.providerLabel] : undefined;
   return (
-    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={measuredTitle(m, cli, { metered })}>
+    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={[measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n')} onPointerEnter={readTime} onFocus={readTime}>
       {TURN_ACTUALS.measured.chip(measuredDuration(m.ms))}
     </span>
   );
+}
+
+/** ticket 732: "Time ledger: you 42m · agent 1h 10m · waited on you 18m" (null until read; nothing recorded says so). */
+export function timeLine(t: TimeSessionTotals | null): string | null {
+  if (!t) return null;
+  if (t.focus + t.agent + t.wait === 0) return TIME_LEDGER.copy.headerNone;
+  return TIME_LEDGER.copy.headerLine(measuredDuration(t.focus), measuredDuration(t.agent), measuredDuration(t.wait));
 }
