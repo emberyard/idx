@@ -33,7 +33,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.58', date: '2026-10-31',
-    headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.'],
+    headlines: ['A new chat whose CLI hangs or fails to start now shows the could-not-start screen after one wait, not two.', 'Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.'],
     new: [
       'Put away a chat from its menu, the chat header or the command bar: until it replies, 1 hour, this evening, tomorrow morning, or a time you pick. It folds into one quiet "N put away" row under its project, with Bring back. A chat that needs you is always listed.',
       'Chats you parked with Done with this, and come-back reminders still in the future, are moved into Put away once. Nothing is deleted.',
@@ -55,6 +55,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The clock in the sidebar and Settings > Time are gone: open Where did my time go from Settings > About > Diagnostics or the command bar.',
     ],
     switches: ['Simpler IDX'],
+    fixed: [
+      'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
+      'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
+    ],
   },
   {
     version: '0.1.57', date: '2026-10-31',
