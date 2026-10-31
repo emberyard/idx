@@ -890,7 +890,7 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
-    // IDX-746: read-only, so the phone can tell whether the Mac turned the v2 shell on (Settings ▸ Labs ▸ Phone app v2). `labs.set` stays Mac-only.
+    // ticket 746: read-only. The phone reads whether Phone chat v2 and Phone app v2 are on. `labs.set` stays Mac-only.
     'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
@@ -10119,6 +10119,48 @@ export interface LabFeature {
   readonly retired?: true;
 }
 
+/** IDX-746 P6: the Labs id of the phone's Chat v2 screen (shared by the LABS row and PHONE_CHAT_V2). */
+export const PHONE_CHAT_LAB_ID = 'phone.chat-v2';
+
+/**
+ * IDX-746 P6 (phone Chat v2, lab screen 5): tool cards, read-only diffs, approvals with a risk level, a pinned approval above the
+ * composer, a sheet for the high-risk ones (press and hold), the model/mode sheet, Stop / Continue and a voice placeholder.
+ * Risk comes from the Mac's judge (`Permission.risk.level`): safe = low, caution = medium, serious = high. Low and medium answer
+ * with one tap; high needs a press and hold. No level here ever offers "always allow" (it stays on the Mac).
+ */
+export const PHONE_CHAT_V2 = {
+  /** How a judge level reads on the phone. A request with no level reads as medium: one tap, no pill claiming it is low. */
+  riskOf: { safe: 'low', caution: 'medium', serious: 'high' } as const,
+  /** Press and hold to allow a high-risk request, in ms (a tap or a short press does nothing). */
+  holdMs: 1200,
+  /** A diff shows at most this many lines before "Show N more"; a tool output tail shows the last lines. */
+  diffMaxLines: 40,
+  outputMaxLines: 12,
+  /** Tools whose input is a file change (read-only diff on the phone). */
+  editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
+  copy: {
+    labelLow: 'Low risk', labelMedium: 'Medium risk', labelHigh: 'High risk', labelQuestion: 'Question',
+    allowOnce: 'Allow once', deny: 'Deny', holdToAllow: 'Hold to allow', holding: 'Keep holding…',
+    holdHint: 'Press and hold to allow. A quick tap does nothing.',
+    highNote: 'High risk always asks. It never offers "always allow".',
+    more: (n: number): string => `${n} more waiting`,
+    showMore: (n: number): string => `Show ${n} more lines`,
+    showLess: 'Show less',
+    noOutput: 'No output.',
+    running: 'Running',
+    failed: 'Failed',
+    done: 'Done',
+    settings: 'Chat settings', close: 'Done', model: 'Model', modeHeading: 'Mode',
+    modelNote: 'Shown as the Mac reports it. Change the model on your Mac.',
+    modelUnknown: 'Chosen by the CLI',
+    bypassNote: 'Bypass asks once per project. Auto and Don\'t ask stay on the Mac.',
+    stop: 'Stop', continue: 'Continue', continueText: 'Continue',
+    voice: 'Voice', voiceSoon: 'Voice input is not available yet.',
+    settingsFailed: 'Could not change that. Nothing changed.',
+    working: (s: string): string => `working · ${s}`,
+  },
+} as const;
+
 /** IDX-737: the Labs id of Simpler IDX (shared by the LABS row and the SIMPLER table). */
 export const SIMPLER_LAB_ID = 'ui.simpler';
 
@@ -10270,6 +10312,13 @@ export const LABS = {
       what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
       writes: 'Only the IDX database and this Mac\'s settings: parked chats and come-back reminders are copied into Put away once. The old values are kept, so Off shows everything as before.',
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-746 P6: the phone app's new Chat screen. A display and answer change on the phone; it writes nothing on the Mac.
+      id: PHONE_CHAT_LAB_ID, name: 'Phone chat v2',
+      what: 'The iPhone app\'s new Chat screen: tool steps as cards, read-only diffs, a risk level on every approval (low and medium answer with one tap, high needs a press and hold), the approval pinned above the message box, a sheet for model and mode, and Stop / Continue. Off is the current screen.',
+      writes: 'Nothing new. Answers and mode changes use the same calls the phone already makes; "always allow" is never offered on the phone.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.

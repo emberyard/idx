@@ -635,6 +635,10 @@ Read-only. Labs `integrations.jira-pr` ("Jira and PR beside the chat", ships Lim
 | Tests | `apps/host/test/links-service.test.ts` (fake Jira and fake gh that reject wrong shapes), `packages/protocol/test/jira-links.test.ts`, `TicketStart.test.tsx`, `JiraCard.test.tsx`, `LinkChips.test.tsx`, `store/actions.test.ts`. Live: `scripts/live/live-lock.sh jira pnpm live:jira` (fixture Jira on loopback, fake `gh` on PATH). |
 | Not built | Writing to Jira or GitHub, Jira OAuth, searching tickets, a PR for a branch other than the chat folder's current one. |
 
+## Phone Chat v2 (IDX-746 P6, Labs `phone.chat-v2`, ships Off)
+
+The native app's Chat screen v2 (`apps/mobile/src/screens/ChatV2.tsx`, parts in `apps/mobile/src/chat/`, pure helpers in `packages/phone-core/src/chatv2.ts`, words and numbers in `PHONE_CHAT_V2`). The phone reads the switch with the read-only `labs.get` (on the phone allow-list; `labs.set` never) in `loadHome`; Off, Limited to other projects, an old Mac or a failed read all mean the unchanged screen (`ChatV1` in `Chat.tsx`). Risk is the Mac's judge: safe = Low, caution = Medium, serious = High, no level = Medium (one tap, never called Low). Low and Medium: the oldest waiting request is pinned above the message box, Allow once / Deny. High: a pinned stand-in opens a sheet with Deny and Hold to allow (`PHONE_CHAT_V2.holdMs`, a short press does nothing, VoiceOver gets a named action). No level offers "always allow" (it stays on the Mac). The model is shown as the Mac reports it (`session.setModel` is not a phone call); mode uses `session.setMode` and the same Bypass confirmation as the web phone app. Tests: `apps/mobile/test/chatv2.test.tsx`, `packages/phone-core/test/chatv2.test.ts`. No live harness drives the native app yet (the simulator smoke covers pairing only).
+
 ## Found folders (IDX-725, IDX-706 phase 2)
 
 "Which folders have I worked in that IDX does not know?" Rules only, read-only, behind Settings ▸ Labs ▸ Found folders (ships Off; Limited = show the N most recent). Words and numbers: `FOUND_FOLDERS` in `packages/protocol/src/config-found-folders.ts`.
