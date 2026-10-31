@@ -110,7 +110,7 @@ try {
     // Diagnostics row
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
     await sleep(500);
-    await until('Diagnostics page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Diagnostics/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-testid=last-rate-event]')`); }, 10000);
+    await until('Diagnostics page', async () => { await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`); return M.eval(`!!document.querySelector('[data-testid=last-rate-event]')`); }, 10000);
     const d = await q('[data-testid=last-rate-event]');
     check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /^Last rate-limit event: allowed · five_hour · 10% · resets /.test(d ?? ''), d);
   });
@@ -186,7 +186,7 @@ try {
       check('370: a chat opened after launch (resumed history): no strip, no red chip', (await stripGone()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
       await sleep(500);
-      await until('Diagnostics page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Diagnostics/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-testid=limit-why]')`); }, 10000);
+      await until('Diagnostics page', async () => { await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`); return M.eval(`!!document.querySelector('[data-testid=limit-why]')`); }, 10000);
       check('370: Diagnostics has the "why" line (none shown: "No limit is shown")', /No limit is shown/.test((await q('[data-testid=limit-why]')) ?? ''), await q('[data-testid=limit-why]'));
     });
     // Control: the same verdict reported AFTER the reply is a genuine standing rejection and must still show (the fix must not hide real limits).

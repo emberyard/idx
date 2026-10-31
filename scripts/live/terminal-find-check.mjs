@@ -192,7 +192,7 @@ try {
   check('Copy on select is off by default: a drag-selection copies nothing', (await W.eval('window.__clip.length')) === 0, await W.eval('window.__clip'));
   await W.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'general' })`);
   // IDX-638: Copy on select is one switch (role=switch), off by default.
-  await until('settings', () => W.eval(`!!document.querySelector('[role=switch][aria-label="Copy on select"]')`), 8000);
+  await until('settings', async () => { await W.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`); return W.eval(`!!document.querySelector('[role=switch][aria-label="Copy on select"]')`); }, 8000); // Simpler IDX: the row sits under Advanced
   check('Copy on select: the switch reads off by default', await W.eval(`document.querySelector('[role=switch][aria-label="Copy on select"]').checked === false`));
   await W.eval(`document.querySelector('[role=switch][aria-label="Copy on select"]').click()`);
   await sleep(300);
