@@ -8266,6 +8266,11 @@ export const DISPLAY = {
   steps: ['compact', 'default', 'comfortable', 'large', 'xlarge'] as readonly Exclude<DisplaySizeId, 'auto'>[],
   /** Auto: the first row whose `minWidth` (unzoomed window width, px) the window reaches. */
   auto: [{ minWidth: 3200, size: 'xlarge' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
+  /**
+   * IDX-670: Auto while Settings ▸ Labs ▸ New look is on. The bundled Inter at 14 px reads bigger than the system font at 13.5, so a
+   * 4K window (3840 at 1x, anything from 3200 px) starts at Large instead of Extra large (plan: "Display size Large default at 3840@1x").
+   */
+  autoNewLook: [{ minWidth: 3200, size: 'large' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
   autoFallback: 'default' as Exclude<DisplaySizeId, 'auto'>,
   hysteresis: 80,
   /** Hard limits for any factor handed to the window (a bad stored value can never make the app unusable). */
@@ -9095,6 +9100,13 @@ export const LABS = {
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
       since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
     },
+    {
+      // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.
+      id: 'look.new', name: 'New look',
+      what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',
+      writes: 'Nothing. It changes only how windows draw. Limited = only windows showing one of the chosen projects.',
+      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -9118,6 +9130,22 @@ export const LABS = {
     keepsData: 'Turning it Off keeps what it made.',
   },
 } as const;
+
+/**
+ * IDX-670 New look (B revised), phase P0: the switch and its scaffolding. The tokens live in `@idx/tokens` (`look.ts`); the renderer
+ * puts `data-look="v2"` (and `data-tone="balanced"` for the Balanced theme) on each window's root while the switch allows it there.
+ * Later phases switch whole components with `useNewLook()` / `<ByLook>` (apps/renderer/src/look/look.tsx).
+ */
+export const NEW_LOOK = {
+  labId: 'look.new',
+  /** The fourth colour scheme, offered only while the new look is on (Settings ▸ Appearance). */
+  balancedLabel: 'Balanced',
+  balancedHint: 'Between Light and Dark: a soft warm charcoal. New look only; with the new look Off it shows as Dark.',
+  /** The planned phases, in order (Port plan, lab-v2). A component switch names its phase so the old path can be deleted with it. */
+  phases: ['p0-tokens', 'pa-sidebar', 'pb-approval', 'pc-type', 'pd-shell', 'pe-panel'] as const,
+  fontsNotice: 'Fonts: Inter 4.1 and JetBrains Mono 2.304, SIL Open Font License 1.1, bundled with the app.',
+} as const;
+export type NewLookPhase = (typeof NEW_LOOK.phases)[number];
 
 /**
  * IDX-708 rollback kit: Settings ▸ About ▸ Install previous version. Reads the same public feed the updater uses

@@ -19,6 +19,9 @@
 //   glass     a translucent surface holding controls (a header, toolbar, composer) with text of other content showing through it
 //   notitle   text truncated with an ellipsis and no title / label to read the rest
 // Results (counts per screen and size, first examples) go to outDir. Exit 0 only when every audit is clean.
+// IDX-670: `IDX_LIVE_LAYOUT_SHOTS=1` also saves one 1440x900 picture per screen (`screen-<name>.png`), so two builds can be compared
+// pixel by pixel (the New look switch Off must change nothing). `IDX_LIVE_LAYOUT_LOOK=on` turns Settings ▸ Labs ▸ New look On over the
+// host first (no restart) and checks the root attribute, the bundled fonts in use and that no font came from the network.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +36,9 @@ const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
 const SIZES = [[360, 640], [520, 760], [600, 700], [700, 500], [855, 700], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
 const LONG = 'Averyveryverylongprojectnamewithoutanyspacesatall'.repeat(4);
+const SHOTS = process.env.IDX_LIVE_LAYOUT_SHOTS === '1';
+const LOOK_ON = process.env.IDX_LIVE_LAYOUT_LOOK === 'on';
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 
 /** Audits one window now; returns { counts, examples }. */
@@ -110,6 +116,21 @@ try {
   await sleep(1500);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await sleep(500);
+  // IDX-670: the root carries data-look only while Settings ▸ Labs ▸ New look allows it; with the switch at its default (Off) it never does.
+  check('New look Off by default: no data-look on the root', await M.eval(`document.documentElement.dataset.look === undefined`));
+  if (LOOK_ON) {
+    await host.call('labs.set', { id: 'look.new', state: 'on' });
+    await until('new look on, no restart', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 10000).catch(() => undefined);
+    check('New look On: data-look="v2" without a restart', await M.eval(`document.documentElement.dataset.look === 'v2'`));
+    await M.eval(`document.fonts.ready.then(() => true)`);
+    const f = await M.eval(`(async () => { await document.fonts.load('14px "Inter Bundled"'); await document.fonts.load('13px "JetBrains Mono Bundled"'); await document.fonts.ready;
+      const res = performance.getEntriesByType('resource').filter((e) => /\\.(woff2?|ttf|otf)(\\?|$)/.test(e.name)).map((e) => e.name);
+      return { body: getComputedStyle(document.body).fontFamily, sans: document.fonts.check('14px "Inter Bundled"'), mono: document.fonts.check('13px "JetBrains Mono Bundled"'),
+        loaded: [...document.fonts].filter((x) => x.status === 'loaded').map((x) => x.family), fontUrls: res, remote: res.filter((u) => /^https?:/.test(u) && !/^https?:\\/\\/(127\\.0\\.0\\.1|localhost)[:/]/.test(u)) }; })()`);
+    check('New look On: body text is the bundled Inter', /Inter Bundled/.test(f.body) && f.sans && f.loaded.some((x) => /Inter Bundled/.test(x)), f);
+    check('New look On: the bundled JetBrains Mono loads', f.mono && f.loaded.some((x) => /JetBrains Mono Bundled/.test(x)), f);
+    check('New look On: no font from the network', f.remote.length === 0, f);
+  }
   const setSize = async (id, [w, h]) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(650); };
   const click = (C, re) => C.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab], a')].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.title || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
   await setSize(first.id, [1440, 900]);
@@ -134,6 +155,7 @@ try {
   const sweep = async (screen, sizes = SIZES) => {
     for (const s of sizes) { await setSize(first.id, s); record(screen, `${s[0]}x${s[1]}`, await audit(M)); }
     await setSize(first.id, [1440, 900]);
+    if (SHOTS) { await sleep(300); await M.shot(join(OUT, `screen-${slug(screen)}.png`)); }
   };
   const splitters = async (screen) => {
     const n = await M.eval(`document.querySelectorAll('[role=separator][aria-orientation]').length`);

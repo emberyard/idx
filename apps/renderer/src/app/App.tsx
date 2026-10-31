@@ -61,6 +61,7 @@ import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFil
 import { DevTestHook } from './DevTestHook';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 import { useDisplaySize } from '../display/useDisplaySize';
+import { LookRoot } from '../look/look';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
@@ -309,6 +310,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <DevTestHook />
+        <LookRoot />
         <AutoParkEngine />
         <WindowDrop />
         <TerminalCopyKeys />

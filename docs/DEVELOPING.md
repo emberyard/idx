@@ -531,7 +531,20 @@ Policy (IDX-706 roadmap §2): a feature that writes outside the IDX database (fo
 | Storage | One row per switch in the host `settings` table, key `lab:<id>`, JSON `{ state, projects, cap }`; no migration (an older build opens the file unchanged and ignores the rows). Broadcast `labs.changed` to every window. |
 | Tests | Unit tests pass their own registry (`startHost({ labsFeatures })`, `new LabsService({ features })`); the hidden live check uses `LAB_TEST_FIXTURE` (`IDX_TEST_LABS=1`), which no shipped registry contains. |
 
-Status on 31 Oct 2026: two rows, both from IDX-705 and both shipping Off: `chats.auto-park` (Auto-park old chats) and `chats.reopen-cost` (Reopen cost hint). Snooze (IDX-698) landed before this registry without a switch: it writes only to the IDX database (`chat_snoozes`) and acts only on the person's own pick, which the policy puts under "no flag needed" (decision for Rahul if he wants it switchable). A row can add a line under its switch and a confirm before it is first turned on: `apps/renderer/src/settings/labExtras.tsx` (`LAB_EXTRAS[id]`: `Detail`, `confirmFirst`, `Confirm`).
+Status on 31 Oct 2026: two rows, both from IDX-705 and both shipping Off: `chats.auto-park` (Auto-park old chats) and `chats.reopen-cost` (Reopen cost hint). Since then: `chats.started-elsewhere` (IDX-716, Limited) and `look.new` (IDX-670 New look, Off; it writes nothing, it is a switch so the old look stays one click away). Snooze (IDX-698) landed before this registry without a switch: it writes only to the IDX database (`chat_snoozes`) and acts only on the person's own pick, which the policy puts under "no flag needed" (decision for Rahul if he wants it switchable). A row can add a line under its switch and a confirm before it is first turned on: `apps/renderer/src/settings/labExtras.tsx` (`LAB_EXTRAS[id]`: `Detail`, `confirmFirst`, `Confirm`).
+
+## New look (IDX-670)
+
+The new look (B revised, lab-v2) lands phase by phase behind Settings ▸ Labs ▸ New look (`look.new`, ships Off; Limited = windows whose project in front is ticked). P0 is the switch and the scaffolding; nothing changes on screen while it is Off.
+
+| Part | Where |
+|---|---|
+| Tokens | `packages/tokens/src/look.ts`: `colorsV2` (Light, Dark, Balanced; same role names as `colors`), `textV2`, `sizeV2`, `radiusV2`, `fontV2`. Working is blue at hue 230, hairlines 8% (light 10%: 8% measures 1.19:1, under the border minimum). `css.ts` writes them under `:root[data-look="v2"]` only (the snapshot diff of P0 is additions only). Tests: `test/look.test.ts` runs the whole contrast engine on all three themes, no purple, status distance, ladder. |
+| Root attributes | `apps/renderer/src/look/look.tsx` `LookRoot` (one per window, in `App`): `data-look="v2"` while the switch allows it, `data-tone="balanced"` for the Balanced scheme (Settings ▸ Appearance shows it only with the new look; Off draws it as Dark). A flip arrives over `labs.changed`: no restart. |
+| Component switch | `useNewLook()`, `newLookOn()`, `<ByLook phase="pa-sidebar" next={…}>old</ByLook>`, `byLook(on, old, next)`; phases in `NEW_LOOK.phases`. Delete the old branch with its phase. |
+| Fonts | Inter 4.1 and JetBrains Mono 2.304 (SIL OFL 1.1, checked against both repos' licence files and latest releases on 31 Oct 2026) in `apps/renderer/src/assets/fonts/` with `LICENSE.txt`; `@font-face` in `styles.css` under private names (`Inter Bundled`, `JetBrains Mono Bundled`). Local files only (CSP `default-src 'self'`, tested); not loaded while the switch is Off. Listed in Third-party notices (`NOTICES_VENDORED`). Code ligatures off. |
+| Display size | Auto with the new look: Large from 3200 px (`DISPLAY.autoNewLook`), Comfortable from 2400. |
+| Live | `IDX_LIVE_LAYOUT_SHOTS=1 pnpm live:layout <out>` saves one 1440x900 picture per screen for a before/after diff; `IDX_LIVE_LAYOUT_LOOK=on` flips the switch over the host first and checks the attribute, both fonts loaded and no font from the network. |
 
 ## Chat recap, New chat suggestions, auto-park (IDX-705)
 

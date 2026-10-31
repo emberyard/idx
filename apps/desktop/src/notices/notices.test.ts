@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { collectNotices, licenseOf, normaliseRepository, portableNotices, resolvePackageDir, serialiseNotices, type NoticesFile } from './collect';
-import { NOTICES_EXTRA, NOTICES_ROOTS } from './roots';
+import { NOTICES_EXTRA, NOTICES_ROOTS, NOTICES_VENDORED } from './roots';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const committed = JSON.parse(readFileSync(join(desktop, 'src/notices/third-party-notices.json'), 'utf8')) as NoticesFile;
@@ -18,8 +18,16 @@ describe('third-party notices (IDX-33)', () => {
     }
   });
   it('matches the installed production tree (run `pnpm build` or `pnpm --filter @idx/desktop notices` after a dependency change)', () => {
-    const fresh = collectNotices({ roots: NOTICES_ROOTS.map((r) => join(desktop, r)), extra: [...NOTICES_EXTRA] });
+    const fresh = collectNotices({ roots: NOTICES_ROOTS.map((r) => join(desktop, r)), extra: [...NOTICES_EXTRA], vendored: NOTICES_VENDORED.map((v) => ({ ...v, dir: join(desktop, v.dir) })) });
     expect(serialiseNotices(portableNotices(fresh))).toBe(serialiseNotices(portableNotices(committed)));
+  });
+  it('IDX-670: lists the bundled New look fonts with their SIL OFL 1.1 text verbatim', () => {
+    for (const name of ['Inter (font)', 'JetBrains Mono (font)']) {
+      const e = committed.packages.find((p) => p.name === name);
+      expect(e, name).toBeDefined();
+      expect(e!.license).toBe('OFL-1.1');
+      expect(e!.licenseText).toContain('SIL OPEN FONT LICENSE Version 1.1');
+    }
   });
   it('ships the macOS arm64 native packages and no other platform\'s', () => {
     const platforms = committed.packages.filter((p) => p.platform).map((p) => `${p.name} ${p.platform}`);

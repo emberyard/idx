@@ -2,3 +2,11 @@
 export const NOTICES_ROOTS = ['.', '../renderer'] as const;
 /** Ships as the runtime but is a dev dependency of the desktop app. */
 export const NOTICES_EXTRA = ['electron'] as const;
+/**
+ * IDX-670: files that ship inside the renderer bundle but are not npm packages (the New look fonts). Each folder holds the
+ * licence text next to the files; the entry is listed with that text verbatim (SIL OFL 1.1 asks for it to travel with the fonts).
+ */
+export const NOTICES_VENDORED = [
+  { name: 'Inter (font)', version: '4.1', license: 'OFL-1.1', repository: 'https://github.com/rsms/inter', dir: '../renderer/src/assets/fonts/inter' },
+  { name: 'JetBrains Mono (font)', version: '2.304', license: 'OFL-1.1', repository: 'https://github.com/JetBrains/JetBrainsMono', dir: '../renderer/src/assets/fonts/jetbrains-mono' },
+] as const;

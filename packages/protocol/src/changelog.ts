@@ -53,6 +53,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
+      'Settings > Labs > New look (Off): the first step of the new look. New colours (blue for working, finer lines and a Balanced theme between Light and Dark), the Inter and JetBrains Mono fonts that now ship inside the app, and Display size Large on a 4K window. It flips at once, without a restart; Off keeps the look you have today.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
@@ -61,7 +62,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere', 'New look'],
   },
   {
     version: '0.1.56', date: '2026-10-31',
