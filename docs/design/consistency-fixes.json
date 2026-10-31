@@ -1,0 +1,92 @@
+[
+  {
+    "title": "One clock for a chat",
+    "items": [
+      "Header, Worked for, and Working for use IDX wall time",
+      "Live line does not repeat that duration",
+      "Rows show steps, not a second duration"
+    ],
+    "files": [
+      "packages/protocol/src/measured.ts",
+      "apps/renderer/src/chat/WorkRow.tsx",
+      "apps/renderer/src/chat/MeasuredChip.tsx",
+      "apps/renderer/src/chat/LiveStatusLine.tsx"
+    ],
+    "estMinutes": 90
+  },
+  {
+    "title": "One background-work count and name",
+    "items": [
+      "Sidebar, list, and live line say Background work and the same N running",
+      "Do not list a worker both in the transcript card and in Background work",
+      "Stopped jobs leave the running list"
+    ],
+    "files": [
+      "apps/renderer/src/subagents/SubagentTree.tsx",
+      "apps/renderer/src/subagents/rows.ts",
+      "apps/renderer/src/chat/jobs.ts",
+      "apps/renderer/src/chat/liveStatus.ts",
+      "packages/protocol/src/config.ts"
+    ],
+    "estMinutes": 120
+  },
+  {
+    "title": "One Needs you signal",
+    "items": [
+      "Drop Needs your OK, Approve pill, and the duplicated Waiting for your answer",
+      "Keep the header word and one sidebar count"
+    ],
+    "files": [
+      "packages/protocol/src/config.ts",
+      "apps/renderer/src/home/HomePage.tsx",
+      "apps/renderer/src/chat/LiveStatusLine.tsx"
+    ],
+    "estMinutes": 60
+  },
+  {
+    "title": "One usage surface",
+    "items": [
+      "Percent only in the sidebar footer; composer hint and toolbar chip go",
+      "Usage page is the detail, Estimated once per window",
+      "Fix reset copy (in in, repeated date). Leave the 93 vs 96 math to IDX-754"
+    ],
+    "files": [
+      "apps/renderer/src/settings/UsagePage.tsx",
+      "apps/renderer/src/accounts/UsageWarning.tsx"
+    ],
+    "estMinutes": 45
+  },
+  {
+    "title": "One mode word",
+    "items": [
+      "Bypass chip only on the composer",
+      "Autonomous copy says Bypass",
+      "Ask first, Accept edits, Bypass everywhere else"
+    ],
+    "files": [
+      "apps/renderer/src/shell/TabModeMark.tsx",
+      "apps/renderer/src/settings/AutonomousOffer.tsx",
+      "packages/protocol/src/config.ts"
+    ],
+    "estMinutes": 45
+  },
+  {
+    "title": "Sidebar casing and section names",
+    "items": [
+      "Sentence case for Needs you, Chats, Other projects",
+      "Space the Projects count",
+      "Home Working section follows host status"
+    ],
+    "files": [
+      "apps/renderer/src/shell",
+      "apps/renderer/src/home/homeSections.ts"
+    ],
+    "estMinutes": 40
+  },
+  {
+    "title": "Phone pair only when none are paired",
+    "items": ["Hide Pair a phone and the QR actions while Audit phone is listed"],
+    "files": ["apps/renderer/src/settings/PhoneSettings.tsx"],
+    "estMinutes": 20
+  }
+]
