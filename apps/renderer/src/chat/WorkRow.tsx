@@ -51,7 +51,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // dollar figure reads like a bill), unless the token line under answers (which already says it) is on: one place per fact.
   const footerOn = usePrefs((p) => p.showTurnUsage);
   const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
-  const exp = item.live ? undefined : item.expected;
+  const exp = item.expected;
   // ticket 246: the closed row says what is inside: "Worked for 1m 34s · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 661: in a turn the agent narrates, each row is one run of steps between its sentences and times only that run.
   const head = item.live
@@ -72,9 +72,10 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
           {exp ? (
-            <span data-expected={exp.over ? 'over' : 'within'} title={TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
-              className={exp.over ? 'text-warning-foreground' : undefined}>
-              {` \u00b7 ${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
+            // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
+            <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} title={exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
+              className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-warning-foreground/40 text-warning-foreground' : 'border-border')}>
+              {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
             </span>
           ) : null}
         </span>

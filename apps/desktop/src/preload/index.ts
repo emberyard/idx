@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, RecoveryResult, RecoveryRun, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
+  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -118,6 +118,7 @@ const bridge: IdxBridge = {
     captureFull: (tabId) => invoke<string | null>(IPC.browserCaptureFull, tabId),
     snapshot: (tabId) => invoke<BrowserSnapshot | null>(IPC.browserSnapshot, tabId),
     devServers: (projectId) => invoke<DevServer[]>(IPC.browserDevServers, projectId),
+    stopDevServer: (projectId, pid) => invoke<StopDevServerResult>(IPC.browserStopDevServer, projectId, pid),
     clearRecent: (projectId) => invoke<void>(IPC.browserClearRecent, projectId),
     reports: (projectId) => invoke<BrowserReport[]>(IPC.browserReports, projectId),
     onReports: (cb) => subscribe<{ projectId: string; reports: BrowserReport[] }>(IPC.browserReportsChanged, cb),

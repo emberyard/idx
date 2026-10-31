@@ -583,7 +583,59 @@ export const migrations: readonly string[] = [
   );
   INSERT INTO time_state (id, heartbeat_ts) VALUES (1, NULL);
   `,
-  // v34 (IDX-460): the chat memory record ("What IDX knows"). One row per line: what it says, its source (a message, tool call, approval
+  // v34 (IDX-732 P5): history the Diagnostics cards keep across restarts. `job_history` = one row per background job IDX saw start (ids, kind, times, outcome;
+  // never the command text); `release_events` = versions this Mac ran and each update step (found / downloaded / restart asked / failed). Additive: two new tables.
+  `
+  CREATE TABLE job_history (
+    id TEXT PRIMARY KEY,
+    session_id TEXT,
+    project_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('sdk', 'detached')),
+    task_type TEXT,
+    start_ts INTEGER NOT NULL,
+    end_ts INTEGER,
+    outcome TEXT,
+    stuck TEXT,
+    closed_by_restart INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  CREATE INDEX job_history_start ON job_history(start_ts);
+  CREATE TABLE release_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('started', 'installed', 'found', 'ready', 'restart', 'failed')),
+    version TEXT NOT NULL,
+    from_version TEXT,
+    detail TEXT
+  );
+  CREATE INDEX release_events_ts ON release_events(ts);
+  `,
+  // v35 (IDX-739): a message sent while the agent worked and then received by it carries `delivered = 1` (the chat's "Delivered" chip survives a
+  // reload). Additive: one nullable column; NULL = not a mid-run message (or not known).
+  `
+  ALTER TABLE messages ADD COLUMN delivered INTEGER;
+  `,
+  // v36 (IDX-725): Found folders (Labs). `found_folders` caches what the last pass saw (path, kind, the worktree's main repo, the card facts as JSON, the CLIs that touched it
+  // and a cheap signature of the folder so an unchanged one is not read again). `found_ignores` holds the folders (or whole parents) the person chose to hide.
+  // Additive: two new tables, nothing existing is touched; a pass never writes anywhere else.
+  `
+  CREATE TABLE found_folders (
+    path TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('repo', 'worktree', 'folder')),
+    main_path TEXT,
+    branch TEXT,
+    facts TEXT,
+    sig TEXT,
+    clis TEXT NOT NULL DEFAULT '[]',
+    read_at INTEGER,
+    seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE found_ignores (
+    path TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('folder', 'parent')),
+    created_at INTEGER NOT NULL
+  );
+  `,
+  // v37 (IDX-460): the chat memory record ("What IDX knows"). One row per line: what it says, its source (a message, tool call, approval
   // or label, with the message to jump to) and when that was written. `key` makes a rebuild idempotent (one row per fact per chat).
   // `origin` observed / user / edited: an edited or deleted (`deleted` = 1, a tombstone) line is never rewritten or brought back by IDX.
   // Additive: one new table. No foreign key (rows of a chat that is gone are harmless and are read only through a live chat).
@@ -609,7 +661,7 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX context_entries_project ON context_entries(project_id, deleted);
   `,
-  // v35 (IDX-460 A3): Fork to another CLI. One row per fork: the new chat and the chat it was handed off from. Additive: one new table.
+  // v38 (IDX-460 A3): Fork to another CLI. One row per fork: the new chat and the chat it was handed off from. Additive: one new table.
   // No foreign keys (a link to a chat that is gone is skipped when read).
   `
   CREATE TABLE chat_forks (

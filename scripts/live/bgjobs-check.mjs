@@ -15,6 +15,7 @@
 //   D  a detached job (`nohup node upload.mjs > upload.log 2>&1 & echo $!`, no SDK task at all): listed in Background work, its log tailed,
 //      the "Started with &" note on hover; when its process is gone it reads "Background job ended … Exit code not reported", quiet mark.
 //   E  Stop on a detached job ends its process (SIGTERM to that pid) after the inline confirm.
+//   F  IDX-732 P5: the job history (time.insights + the Settings > Diagnostics "Background jobs" card) holds all five jobs with their outcomes.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -183,6 +184,19 @@ try {
     const after = (await host.call('session.messages', { id: e.id, limit: 200 })).messages.find((m) => m.id === job.id)?.parts[0];
     check('E: the job reads stopped by you', after?.status === 'stopped' && after?.error === 'Stopped by you', after);
     check('E: the row is gone', (await until('row gone', async () => (await row(t.taskId)) === null, 5000).catch(() => false)) === true);
+  });
+
+  await section('F', async () => {
+    const dayStart = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
+    const ins = await host.call('time.insights', { from: dayStart - 86_400_000, to: dayStart + 2 * 86_400_000 });
+    const by = (kind, outcome) => ins.jobs.filter((j) => j.kind === kind && j.outcome === outcome);
+    check('F: the history holds both SDK jobs that completed (A, C), the failed one (B), the detached one that ended (D) and the stopped one (E)', by('sdk', 'completed').length >= 2 && by('sdk', 'failed').length >= 1 && by('detached', 'ended').length >= 1 && by('detached', 'stopped').length >= 1, ins.jobs.map((j) => [j.kind, j.outcome]));
+    check('F: every job ended carries start, end and its chat, and none is a sub-agent', ins.jobs.every((j) => j.end !== null && j.end >= j.start && j.sessionId && j.taskType !== 'local_agent'), ins.jobs);
+    await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
+    const card = await until('jobs card', () => M.eval(`document.querySelectorAll('[data-diag=jobs] [data-job]').length`), 15000).catch(() => 0);
+    check('F: Settings > Diagnostics > Background jobs lists them (newest first)', card >= 5, card);
+    const text = await M.eval(`document.querySelector('[data-diag=jobs]')?.innerText ?? ''`);
+    check('F: outcomes read in plain words', /Completed/.test(text) && /Failed/.test(text) && /Stopped/.test(text) && /Ended/.test(text), text.slice(0, 400));
   });
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
