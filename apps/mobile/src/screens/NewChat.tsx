@@ -13,7 +13,7 @@ const N = PHONE_REMOTE.native.copy;
 export const NATIVE_START_MODES = PHONE_REMOTE.modes.filter((m) => m !== 'bypass');
 
 /** New chat: project, agent, mode, first message. Nothing is made until Start. */
-export function NewChatScreen({ conn }: { conn: Connection }) {
+export function NewChatScreen({ conn, projectId: initialProject }: { conn: Connection; projectId?: string | undefined }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -22,7 +22,7 @@ export function NewChatScreen({ conn }: { conn: Connection }) {
   const safety = useApp((x) => x.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(initialProject ?? null);
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState('');

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, SkeletonList, Switch, toast } from '../ui';
+import { LayeredDefaults } from './LayeredDefaults';
 import { Card, Row } from './parts';
 
 type Override = { on?: boolean | undefined; text?: string | undefined };
@@ -81,6 +82,7 @@ export function WorkingRules() {
         </div>
         <div><Button variant="outline" size="sm" onClick={() => setConfirmAll(true)}>{C.resetAll}</Button></div>
       </AsyncBoundary>
+      <LayeredDefaults projectId={scope === USER ? undefined : scope} />
       <Dialog open={confirmAll} onOpenChange={setConfirmAll} title={C.resetAll} description={C.resetAllConfirm}>
         <div className="flex justify-end gap-2 p-4">
           <Button variant="ghost" onClick={() => setConfirmAll(false)}>Cancel</Button>

@@ -1,4 +1,5 @@
 import { DAY_MS, RENDERER } from '#config';
+import { FRECENCY } from '@idx/protocol/config-frecency';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
@@ -28,9 +29,14 @@ export interface PaletteItem {
   marks?: ReadonlyArray<readonly [number, number]>;
   /** ticket 712: the chat a Chats row opens: its CLI mark follows the label (left out for the default CLI, like the sidebar). */
   sessionId?: string;
+  /** ticket 539: the row's frecency score (Labs ▸ Frecency On); absent = no habit known, the usual order. */
+  frecency?: number;
 }
 const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, Archive: 5 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
+
+/** ticket 539: what a habit adds to a typed match (small and capped: a better match still wins). */
+export const frecencyBoost = (score: number | undefined): number => (score && score > 0 ? Math.min(FRECENCY.rank.maxBoost, FRECENCY.rank.perDoubling * Math.log2(1 + score)) : 0);
 
 /**
  * Ranks ⌘K rows. With no query, rows come group by group (running first, then newest); `groupCaps` (ticket 76) bounds
@@ -40,7 +46,7 @@ const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
     const sorted = [...items]
-      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.running) - Number(a.running) || b.recency - a.recency);
+      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
     if (!groupCaps) return sorted.slice(0, limit);
     const seen = new Map<PaletteItem['group'], number>();
     return sorted.filter((i) => {
@@ -52,7 +58,7 @@ export function rankPalette(items: readonly PaletteItem[], query: string, now: n
   return items
     .map((i) => ({ i, s: fuzzyScore(query, `${i.label} ${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`) }))
     .filter((x): x is { i: PaletteItem; s: number } => x.s !== null)
-    .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + (x.i.pinned ? 3 : 0) + recencyBoost(x.i.recency, now) }))
+    .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + (x.i.pinned ? 3 : 0) + recencyBoost(x.i.recency, now) + frecencyBoost(x.i.frecency) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.i);

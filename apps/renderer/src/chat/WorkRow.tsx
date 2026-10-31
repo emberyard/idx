@@ -15,6 +15,7 @@ import { TurnFooter } from './TurnFooter';
 import { thinkingLabel, workCounts } from './workSummary';
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
+import { followWorkDefault, useFollow } from './follow';
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -41,7 +42,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
 
 export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
   const empty = item.entries.length === 0;
-  const fold = useFold(item.id, useFoldDefault('work'), { disabled: empty });
+  const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work')), { disabled: empty });
   const level = useDetailLevelInForce();
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');

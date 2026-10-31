@@ -29,7 +29,7 @@ function setup() {
       openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(), clearRecent: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
-      setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []), selectionOf: vi.fn(async () => 'picked'), still: vi.fn(async () => null),
+      setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []), selectionOf: vi.fn(async () => 'picked'), still: vi.fn(async () => null), annotate: vi.fn(async () => ({ alive: true, pick: null })),
     },
     views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
     browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
@@ -231,11 +231,17 @@ describe('registerIpc', () => {
     expect(await call(IPC.browserCapture, ev(), 't1')).toBe('/data/screenshots/page.png');
     expect(d.captureTab).toHaveBeenCalledWith('t1');
     expect(await call(IPC.browserSelection, ev(), 't1')).toBe('picked'); // IDX-559
+    expect(await call(IPC.browserAnnotate, ev(), 't1', 'take')).toEqual({ alive: true, pick: null }); // IDX-516
+    expect(d.browser.annotate).toHaveBeenCalledWith('t1', 'take');
+    expect(() => call(IPC.browserAnnotate, ev(), 't1', 'eval')).toThrow(/invalid arguments/);
+    expect(() => call(IPC.browserAnnotateShot, ev(), 't1', { x: 0, y: 0, w: -1, h: 5, vw: 10 })).toThrow(/invalid arguments/);
+    expect(await call(IPC.browserAnnotateShot, ev(), 't1', { x: 0, y: 0, w: 5, h: 5, vw: 10 })).toBeNull(); // no annotateShot dep in this wiring
     expect(await call(IPC.browserSnapshot, ev(), 't1')).toBeNull(); // IDX-556
     expect(d.browser.still).toHaveBeenCalledWith('t1');
     (d.browserViewWindow as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
     await expect(call(IPC.browserCapture, ev(), 't2')).rejects.toThrow(/not in this window/);
     await expect(call(IPC.browserSelection, ev(), 't2')).rejects.toThrow(/not in this window/);
+    await expect(call(IPC.browserAnnotate, ev(), 't2', 'start')).rejects.toThrow(/not in this window/);
     await expect(call(IPC.browserSnapshot, ev(), 't2')).rejects.toThrow(/not in this window/);
     expect(() => call(IPC.openRuntimeLicences, ev('https://evil.dev/'))).toThrow(/untrusted/);
     // IDX-34: Reset saved keys… goes through main (it alone holds the provider token); untrusted pages cannot.

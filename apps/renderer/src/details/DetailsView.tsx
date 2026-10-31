@@ -1,11 +1,12 @@
-import { CHAT_MEMORY, CLI_LOADED, DETAILS, SUBAGENT_BOARD, keysFor, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
+import { CHAT_MEMORY, CLI_LOADED, DETAILS, HEALTH, SUBAGENT_BOARD, keysFor, shortcutInfo } from '#config';
+import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { ProjectRootContext } from '../chat/ToolStep';
 import { Entry } from '../chat/WorkRow';
+import { TimelineView } from './TimelineView';
 import { copyText } from '../lib/clipboard';
 import { basename } from '../lib/fileUrl';
 import { cn } from '../lib/cn';
@@ -173,6 +174,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const memoryOn = memoryLab.allows({ projectId });
   const [memoryFor, setMemoryFor] = useState<string | null>(null);
   const showMemory = memoryOn && chat !== null && memoryFor === chat && !showLoaded;
+  // ticket 521: the chat's timeline replaces the body the same way, behind Labs ▸ Health panel and chat timeline.
+  const timelineOn = useLab(HEALTH.labId).allows({ projectId });
+  const [timelineFor, setTimelineFor] = useState<string | null>(null);
+  const showTimeline = timelineOn && chat !== null && timelineFor === chat && !showLoaded && !showMemory;
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
   const runningId = running?.call.id ?? null;
@@ -237,7 +242,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
         ) : null}
         <Tooltip label={CLI_LOADED.title}>
           <Button size="xs" variant="ghost-muted" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle"
-            className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => { setMemoryFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
+            className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => { setMemoryFor(null); setTimelineFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
         </Tooltip>
         <Tooltip label={SUBAGENT_BOARD.copy.hint}>
           <Button size="xs" variant="ghost-muted" aria-label={SUBAGENT_BOARD.copy.open} aria-pressed={board} data-testid="subagent-board-toggle"
@@ -246,7 +251,13 @@ export function DetailsView({ projectId }: { projectId: string }) {
         {memoryOn ? (
           <Tooltip label={CHAT_MEMORY.copy.tip}>
             <Button size="xs" variant="ghost-muted" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle"
-              className={cn(showMemory && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
+              className={cn(showMemory && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setTimelineFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
+          </Tooltip>
+        ) : null}
+        {timelineOn ? (
+          <Tooltip label={HEALTH.copy.timelineTip}>
+            <Button size="xs" variant="ghost-muted" aria-label={HEALTH.copy.timelineOpen} aria-pressed={showTimeline} data-testid="timeline-toggle"
+              className={cn(showTimeline && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setMemoryFor(null); setTimelineFor(showTimeline ? null : chat); }}><History />{showTimeline ? HEALTH.copy.timelineClose : HEALTH.copy.timelineOpen}</Button>
           </Tooltip>
         ) : null}
         {hasAgents ? (
@@ -278,6 +289,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
                 {board ? <SubagentBoard />
                   : showLoaded ? <CliLoadedView sessionId={chat} />
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
+                  : showTimeline ? <TimelineView sessionId={chat} />
                   : !active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
                   : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}

@@ -762,4 +762,38 @@ export const migrations: readonly string[] = [
   CREATE INDEX orch_children_main ON orch_children(main_id, created_at);
   CREATE INDEX orch_children_session ON orch_children(session_id);
   `,
+  // v43 (IDX-539): frecency (Labs ▸ Frecency, ships Off). One row per thing opened (kind: project / chat / file / url; key: its id, path or
+  // page address without query). `score` was true at `last_ts` and halves every FRECENCY.halfLifeDays; `hits` is the plain count. No foreign
+  // keys (a row outlives the chat it names; a missing one is skipped when read). Additive: one new table, an older build ignores it.
+  // Renumbered from v42 so it stays after orch_children.
+  `
+  CREATE TABLE frecency (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    score REAL NOT NULL,
+    hits INTEGER NOT NULL,
+    first_ts INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    PRIMARY KEY (kind, key)
+  ) WITHOUT ROWID;
+  CREATE INDEX frecency_kind_last ON frecency(kind, last_ts);
+  `,
+  // v44 (IDX-516): comments left on pages of the Browser panel (Labs > Annotate). Additive: one new table, no foreign keys (a comment outlives its project's row until the project is removed by the host).
+  // Renumbered from v43 so it stays after frecency.
+  `
+  CREATE TABLE page_annotations (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    page_key TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('ask','comment','change')),
+    note TEXT NOT NULL,
+    target TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open','resolved')),
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX page_annotations_page ON page_annotations(project_id, page_key, created_at);
+  `,
 ];
