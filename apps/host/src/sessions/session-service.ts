@@ -71,6 +71,7 @@ import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
+import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
@@ -146,7 +147,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -2975,6 +2976,17 @@ export class SessionService {
     try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
     this.emit(sessionId, { type: 'permission', permission: { ...this.withRisk(permission), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
+    // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
+    try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /** IDX-742: the visible note after IDX answered a question or plan while the person was away. */
+  noteAway(sessionId: string, permissionId: string, what: string): void {
+    const message: Message = {
+      id: `${AWAY_ANSWER.noticePrefix}${permissionId}`, sessionId, role: 'system', ts: this.deps.now(),
+      parts: [{ type: 'notice', kind: 'info', title: AWAY_ANSWER.copy.note(what), detail: AWAY_ANSWER.copy.noteReason, awayChoice: { chose: what } }],
+    };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   /** IDX-585: the judge's verdict for a request, never a failure for the card. */

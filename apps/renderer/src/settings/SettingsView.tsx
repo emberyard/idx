@@ -21,6 +21,7 @@ import { ApprovalRows } from './ApprovalSettings';
 import { BypassHeldList } from './BypassHeldList';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PermissionsCenter } from './Permissions';
+import { AutonomousOffer } from './AutonomousOffer';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { FilesChanged } from './OtherFiles';
 import { Accounts } from './Accounts';
@@ -330,6 +331,7 @@ function Permissions() {
   return (
     <>
       <Card>
+        <AutonomousOffer />
         <TrustLevelRow />
         <ModeMemory />
         <DefaultMode />

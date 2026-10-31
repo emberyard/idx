@@ -9827,6 +9827,13 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
     },
     {
+      // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
+      id: 'approvals.away-answer', name: 'Answer for me when away',
+      what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
+      writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
+      since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'projects.found-folders', name: 'Found folders',
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',

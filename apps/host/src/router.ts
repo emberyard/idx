@@ -64,6 +64,8 @@ export interface HostServices {
   time?: TimeLedger | undefined;
   /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
   presence?: MacPresence | undefined;
+  /** IDX-742: the same presence report, for "Answer for me when away". */
+  onPresence?: ((p: { idleMs: number; locked: boolean; asleep: boolean; appFocused?: boolean | undefined }) => void) | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
@@ -155,7 +157,7 @@ export function registerCoreHandlers(
   });
   server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
-  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); return ok; });
+  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
   server.handle('time.export', (p) => {
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');

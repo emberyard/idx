@@ -1,4 +1,5 @@
 import { TRUST_LEVEL_IDS, TRUST_LEVELS, type TrustLevelId } from '#config';
+import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { ShieldAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -24,19 +25,35 @@ function LevelTabs({ label, value, onChange }: { label: string; value: TrustLeve
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
 }
 
-/** Settings ▸ Trust & permissions ▸ Trust level: new chats everywhere that have no level of their own. */
+/** ticket 742: Autonomous is Bypass plus the held list, chosen by that name; the tabs show it between Balanced and Bypass. */
+type GlobalChoice = TrustLevelId | 'autonomous';
+
+/** Settings ▸ Trust & permissions ▸ New chats start in: new chats everywhere that have no level of their own. */
 export function TrustLevelRow() {
+  const client = useClient();
   const prefs = usePrefs();
   const [confirming, setConfirming] = useState(false);
+  const settings = useAsync(() => client.call('settings.get', {}), [client]);
   const level = globalTrust();
-  const choose = (l: TrustLevelId) => {
+  const autonomous = level === 'full' && settings.data?.autonomousStart === true;
+  const value: GlobalChoice | null = autonomous ? 'autonomous' : level;
+  const mark = (on: boolean) => { void client.call('settings.set', { autonomousStart: on }).then(settings.retry, () => {}); };
+  const choose = (l: GlobalChoice) => {
+    if (l === 'autonomous') { setGlobalTrust('full'); mark(true); return; }
     if (l === 'full' && !prefs.alwaysBypassIntroduced && !prefs.alwaysBypass) { setConfirming(true); return; }
     setGlobalTrust(l);
+    if (settings.data?.autonomousStart === true) mark(false);
   };
+  const items = [
+    ...TRUST_LEVEL_IDS.filter((id) => id !== 'full').map((id) => ({ value: id as GlobalChoice | 'custom', label: TRUST_LEVELS[id].label })),
+    { value: 'autonomous' as const, label: AWAY_ANSWER.copy.autonomousLabel },
+    { value: 'full' as const, label: TRUST_LEVELS.full.label, icon: ShieldAlert, danger: true },
+    ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : []),
+  ];
   return (
-    <Row label="Trust level" description={trustLine(level)}>
-      <LevelTabs label="Trust level" value={level} onChange={choose} />
-      <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setGlobalTrust('full'); }} />
+    <Row label="New chats start in" description={autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level)}>
+      <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} />
+      <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setGlobalTrust('full'); mark(false); }} />
     </Row>
   );
 }
