@@ -1,4 +1,4 @@
-import { CHAT_IDENTITY } from '#config';
+import { CHAT_IDENTITY, CHAT_LABELS, chatDidLine } from '#config';
 import type { Message, Session } from '../host/rpc';
 
 /*
@@ -82,4 +82,21 @@ export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messa
  */
 export function aboutPlacement(session: Pick<Session, 'titleSource' | 'pinned'>): 'title' | 'beneath' {
   return session.pinned || session.titleSource === 'user' || session.titleSource === 'cli' ? 'beneath' : 'title';
+}
+
+/**
+ * ticket 702: the labels part of the row's second line: the "did" line ("7 files · +210 −40 · PR number") and the ticket when line 1 does not already name it.
+ * '' when the host has read nothing for this chat. `shownTitle` is the text on line 1.
+ */
+export function labelsMeta(session: Pick<Session, 'labels'>, shownTitle: string): string {
+  const l = session.labels;
+  if (!l) return '';
+  const ticket = l.ticket && !shownTitle.toUpperCase().includes(l.ticket) ? l.ticket : '';
+  return [ticket, chatDidLine(l)].filter(Boolean).join(CHAT_LABELS.copy.sep);
+}
+
+/** ticket 702: an automatic title's line 1 (the about line) carries the ticket too, like the title the host prefixed. */
+export function withLabelTicket(session: Pick<Session, 'labels' | 'titleSource'>, line: string): string {
+  const t = session.labels?.ticket;
+  return t && session.titleSource === 'auto-local' && line && !line.toUpperCase().includes(t) ? `${t}${CHAT_LABELS.titleJoiner}${line}` : line;
 }

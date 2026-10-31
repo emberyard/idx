@@ -1,4 +1,4 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, splitLabelFilters, labelsMatch, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -239,17 +239,20 @@ export function CommandPalette() {
   const client = useClient();
   const [hits, setHits] = useState<SessionSearchHit[]>([]);
   // ticket 700: `in:project` / `cli:grok` narrow the message search; the other groups rank on the words alone.
-  const parsed = useMemo(() => parseSearchQuery(query), [query]);
-  const rankQuery = parsed.text || query;
+  // ticket 702: `label:` / `ticket:` narrow the Chats to those whose rule-read labels match (ticket, branch, area, CLI, PR); they replace the message search.
+  const lf = useMemo(() => splitLabelFilters(query), [query]);
+  const labelFiltering = lf.labels.length + lf.tickets.length > 0;
+  const parsed = useMemo(() => parseSearchQuery(lf.text), [lf.text]);
+  const rankQuery = parsed.text || (labelFiltering ? '' : query);
   useEffect(() => {
     const q = query.trim();
-    if (!open || q.length < SEARCH.minQueryChars) { setHits([]); return; }
+    if (!open || labelFiltering || q.length < SEARCH.minQueryChars) { setHits([]); return; }
     let live = true;
     const timer = setTimeout(() => {
       client.call('session.search', { query: q }).then((h) => { if (live) setHits(h ?? []); }, () => { if (live) setHits([]); });
     }, SEARCH.debounceMs);
     return () => { live = false; clearTimeout(timer); };
-  }, [client, open, query]);
+  }, [client, open, query, labelFiltering]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
   const [indexNote, setIndexNote] = useState<string | null>(null);
   useEffect(() => {
@@ -307,7 +310,9 @@ export function CommandPalette() {
     hint: `${e.where} · ${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
     run: () => void archiveOps.restore([e], { open: true }),
   })) : []), [archive, query, archiveOps]);
-  const ranked = useMemo(() => [...items, ...terminalItems, ...archivedItems], [items, terminalItems, archivedItems]);
+  const ranked = useMemo(() => (labelFiltering
+    ? items.filter((i) => i.group === 'Chats' && labelsMatch(sessions[i.id.slice('session:'.length)]?.labels, lf))
+    : [...items, ...terminalItems, ...archivedItems]), [items, terminalItems, archivedItems, labelFiltering, lf, sessions]);
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
   const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
   const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;

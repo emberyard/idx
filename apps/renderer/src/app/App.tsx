@@ -1,3 +1,4 @@
+import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { useEffect, useRef, useState } from 'react';
@@ -308,6 +309,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <DevTestHook />
+        <AutoParkEngine />
         <WindowDrop />
         <TerminalCopyKeys />
         <TerminalFileLinkHost />

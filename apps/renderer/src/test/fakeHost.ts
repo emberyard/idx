@@ -12,6 +12,8 @@ export interface FakeHost extends HostClient {
 }
 
 const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
+  'session.mergedPrs': [],
+  'session.suggest': [],
   'project.list': [], 'session.list': [], 'session.messages': { messages: [], pendingPermissions: [] }, 'session.commands': [],
   'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [], 'snooze.list': [],
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },

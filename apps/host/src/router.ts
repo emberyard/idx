@@ -296,6 +296,9 @@ export function registerCoreHandlers(
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
+  server.handle('session.recap', (p) => s.sessions.recap(p.id));
+  server.handle('session.suggest', (p) => s.sessions.suggest(p));
+  server.handle('session.mergedPrs', () => s.sessions.mergedPrs());
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));
   server.handle('session.importTerminal', (p) => s.sessions.importTerminal(p.projectId, p.providerSessionId, p.permissionMode));
   server.handle('session.moveToBackground', async (p) => ({ moved: await s.sessions.moveToBackground(p.id, p.toolUseId) }));

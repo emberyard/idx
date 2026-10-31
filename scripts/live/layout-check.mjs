@@ -96,6 +96,8 @@ try {
     { type: 'tool_result', id: 't1', output: Array.from({ length: 400 }, (_, i) => `line ${i} ` + 'output '.repeat(40)).join('\n'), isError: false },
   ]);
   msg('chat-fuzz', 'turn:files', 'system', [{ type: 'files_changed', diff: true, files: Array.from({ length: 80 }, (_, i) => ({ path: `/Users/x/projects/${'deep/'.repeat(6)}file-${i}.ts`, add: i, del: 80 - i })) }]);
+  // IDX-702: rule-read labels with hostile long values, so the row's did line and the header chips are audited at every size.
+  db.prepare('UPDATE sessions SET labels = ? WHERE id = ?').run(JSON.stringify({ ticket: 'ABCDEFGHIJ-999999', branch: 'feature/' + 'very-long-branch-name-'.repeat(8), areas: ['apps/' + 'x'.repeat(60), 'packages/' + 'y'.repeat(60)], cli: 'claude', pr: 1234567, did: { files: 1234, add: 987654, del: 123456 } }), 'chat-fuzz');
   db.close();
 
   run = await launch(DIR, PORTS);
