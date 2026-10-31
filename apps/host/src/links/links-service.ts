@@ -91,7 +91,7 @@ export class LinksService {
 
   /** One read-only GET. Throws a plain-words error (`JIRA_LINKS.copy.reasons`); the token is in no message. */
   async issue(key: string, projectId?: string | null): Promise<JiraIssue> {
-    if (!isTicketKey(key)) throw invalid(`${key.slice(0, 40)} is not a ticket key (like PROJECT-123)`);
+    if (!isTicketKey(key)) throw invalid(`${key.slice(0, JIRA_LINKS.keyEchoChars)} is not a ticket key (like PROJECT-123)`);
     if (!this.deps.labs.allows(JIRA_LINKS.labId, { projectId: projectId ?? null })) throw this.fail('off');
     const c = this.stored();
     if (!c || !c.ref) throw this.fail('notConnected');
@@ -111,10 +111,11 @@ export class LinksService {
       this.deps.log(`jira.issue ${key}: ${timedOut ? 'timeout' : 'network error'}`);
       throw this.fail(timedOut ? 'timeout' : 'site');
     }
-    if (res.status === 401 || res.status === 403) throw this.fail('auth');
-    if (res.status === 404) throw this.fail('notFound');
-    if (res.status >= 300 && res.status < 400) throw this.fail('redirect');
-    if (res.status < 200 || res.status >= 300) { this.deps.log(`jira.issue ${key}: status ${res.status}`); throw this.fail('other'); }
+    const H = JIRA_LINKS.http;
+    if (res.status === H.unauthorized || res.status === H.forbidden) throw this.fail('auth');
+    if (res.status === H.notFound) throw this.fail('notFound');
+    if (res.status >= H.redirect && res.status < H.badRequest) throw this.fail('redirect');
+    if (res.status < H.ok || res.status >= H.redirect) { this.deps.log(`jira.issue ${key}: status ${res.status}`); throw this.fail('other'); }
     let body: unknown;
     try { body = await res.json(); } catch { throw this.fail('other'); }
     const b = (body ?? {}) as { key?: unknown; fields?: { summary?: unknown; description?: unknown } };
@@ -127,7 +128,7 @@ export class LinksService {
   // ---- A chat's ticket ----------------------------------------------------------------------------------------------
 
   tag(sessionId: string, key: string): ChatTicket {
-    if (!isTicketKey(key)) throw invalid(`${key.slice(0, 40)} is not a ticket key (like PROJECT-123)`);
+    if (!isTicketKey(key)) throw invalid(`${key.slice(0, JIRA_LINKS.keyEchoChars)} is not a ticket key (like PROJECT-123)`);
     const s = this.deps.session(sessionId);
     if (!s) throw invalid(`Unknown chat: ${sessionId}`);
     if (!this.deps.labs.allows(JIRA_LINKS.labId, { projectId: s.projectId })) throw this.fail('off');

@@ -18,6 +18,9 @@ export const JIRA_LINKS = {
   /** `/rest/api/3/issue/{key}` asks for these fields only (read-only GET). */
   fields: 'summary,description',
   fetchTimeoutMs: 10_000,
+  /** HTTP statuses Jira's answer is sorted by, and how much of a mistyped key is echoed back in an error. */
+  http: { ok: 200, redirect: 300, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404 },
+  keyEchoChars: 40,
   /** Characters kept of the title and of the description put in the message box (the rest is cut with a note). */
   maxSummaryChars: 300,
   maxDescriptionChars: 8_000,
