@@ -9123,6 +9123,8 @@ export const RECAP = {
   /** The last reply: at most this many lines and characters, verbatim. */
   replyLines: 2,
   replyChars: 240,
+  /** The card is a few short lines: done, files, decisions, still open, then idle or state if there is room. */
+  maxLines: 5,
   pathsMax: 50,
   /** A ticket key such as IDX-705 (the same shape Jira and Linear use). */
   ticketPattern: /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g,
@@ -9139,6 +9141,11 @@ export const RECAP = {
     started: 'Started',
     lastAsked: 'Last you asked',
     lastReply: 'Last reply',
+    doneLine: 'Done',
+    decisions: 'Decisions',
+    stillOpen: 'Still open',
+    /** A pull request the chat named and did not merge. */
+    prOpen: 'not merged',
     changed: 'Changed',
     state: 'State',
     idle: 'Idle for',

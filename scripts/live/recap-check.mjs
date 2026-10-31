@@ -105,14 +105,14 @@ try {
   const card = await until('recap card', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.labels}"]')?.innerText ?? null`), 20000).catch(() => null);
   check('1 reopening a chat idle 3 h shows the recap card', !!card, card);
   const rows = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-recap-row]')].map((e) => [e.dataset.recapRow, e.querySelector('dd')?.innerText ?? '']))`);
-  check('1 quotes: first ask, last ask, reply first lines, files, ticket, idle', rows.started === 'Build the IDX-702 chat labels' && rows['last-asked'] === 'now add them to the tab strip'
-    && rows['last-reply'] === 'Done: the tab strip shows the label too.' && /^1 file \+3 .1$/.test(rows.changed ?? '') && rows.ticket === 'IDX-702' && rows.idle === '3h', rows);
+  check('1 short lines: done, files, ticket, still open, idle', rows.done === 'Done: the tab strip shows the label too.' && rows.open === 'now add them to the tab strip'
+    && /^1 file \+3 .1/.test(rows.changed ?? '') && rows.decisions === 'IDX-702' && rows.idle === '3h', rows);
   const order = await C.eval(`[...document.querySelectorAll('[data-recap-action]')].map((b) => b.dataset.recapAction)`);
   check('1 Continue is first while the cost hint is Off (Labs default)', JSON.stringify(order) === JSON.stringify(['continue', 'fresh', 'done']) && !(await C.eval(`!!document.querySelector('[data-recap-cost]')`)), order);
   // The merged chat's card names the PR as merged.
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.merged)})`);
-  const prRow = await until('merged recap', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.merged}"] [data-recap-row=pr] dd')?.innerText ?? null`), 15000).catch(() => null);
-  check('1 the merged chat says its PR was merged', prRow === '#12345 · merged', prRow);
+  const prRow = await until('merged recap', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.merged}"] [data-recap-row=decisions] dd')?.innerText ?? null`), 15000).catch(() => null);
+  check('1 the merged chat says its PR was merged', typeof prRow === 'string' && prRow.includes('#12345 · merged'), prRow);
 
   // ---------- 2. cost hint (Labs) and Fresh with hand-off ----------
   // IDX-737: the Reopen cost hint switch is retired; the line is part of the recap with Simpler IDX on (no switch of its own).
