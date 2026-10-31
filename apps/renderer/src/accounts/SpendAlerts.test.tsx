@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SPEND_ALERTS } from '@idx/protocol/config-spend';
-import type { AccountUsage, LabRow } from '../host/rpc';
+import type { LabRow } from '@idx/protocol/schemas';
+import type { AccountUsage } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -37,7 +38,7 @@ describe('spend banner (IDX-747 P5)', () => {
   const metered = makeProfile({ id: 'key', label: 'API key', kind: 'claude-bedrock' });
   const client = (day: number) => createFakeHost({
     'usage.spend': () => ({ dayUsd: day, monthUsd: day, chatUsd: null }),
-    'settings.get': () => ({}),
+    'settings.get': () => ({ sandboxCleanupDays: 0 }),
   });
   it('shows past the default $10 daily line on a metered account and hides for today when dismissed', async () => {
     setLab('on');
