@@ -33,9 +33,15 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.60', date: '2026-11-01',
-    headlines: ['Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.'],
+    headlines: [
+      'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+      'A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.',
+    ],
     improved: [
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+    ],
+    fixed: [
+      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
   },
   {
