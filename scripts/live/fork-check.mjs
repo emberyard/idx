@@ -85,7 +85,7 @@ try {
   check('2 ⌘K offers "Fork to another CLI…"', opt === true);
   await until('dialog', () => C.eval(`!!document.querySelector('[data-fork-to]')`), 8000);
   const accounts = await C.eval(`[...document.querySelectorAll('[data-fork-account]')].map((e) => [e.dataset.forkCli, e.querySelector('input').checked])`);
-  check('2 the dialog lists the accounts and picks another CLI (Grok) by default', JSON.stringify(accounts).includes('["grok",true]'), accounts);
+  check('2 the dialog lists the accounts and picks one of another CLI by default (never Claude for a Claude chat)', accounts.length >= 2 && accounts.filter(([, on]) => on).length === 1 && accounts.find(([, on]) => on)[0] !== 'claude', accounts);
   await C.eval(`document.querySelector('[data-fork-account="${grok.id}"] input').click()`);
   await until('confirm enabled', () => C.eval(`!document.querySelector('[data-fork-confirm]').disabled`), 8000);
   await C.eval(`document.querySelector('[data-fork-confirm]').click()`);
