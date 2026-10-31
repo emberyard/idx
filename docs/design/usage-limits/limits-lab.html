@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDX Limits Lab</title>
+<style>
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --panel2:#eef1f4; --line:#dde2e7; --fg:#1b2127; --muted:#5d6873; --subtle:#8a949e;
+  --ok:#2f8f6b; --okbg:#e3f3ec; --warn:#b7791f; --warnbg:#fbf1df; --crit:#c2412d; --critbg:#fbe7e3;
+  --accent:#2b6cb0; --accentbg:#e4eef9; --track:#e3e7eb; --tick:#1b2127; --est:#6b7c8c;
+  --mac:#e9ecef; --side:#f0f2f4; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#14181c; --panel:#1c2126; --panel2:#232930; --line:#2e353c; --fg:#e4e8ec; --muted:#9aa5af; --subtle:#6f7a84;
+  --ok:#4fb88f; --okbg:#173328; --warn:#e0a84a; --warnbg:#3a2d17; --crit:#ec7a66; --critbg:#3d1f1a;
+  --accent:#6aa7e6; --accentbg:#18293b; --track:#2c333a; --tick:#e4e8ec; --est:#8fa0b0;
+  --mac:#101317; --side:#181c21; --shadow:none;
+}}
+:root[data-theme="dark"]{
+  --bg:#14181c; --panel:#1c2126; --panel2:#232930; --line:#2e353c; --fg:#e4e8ec; --muted:#9aa5af; --subtle:#6f7a84;
+  --ok:#4fb88f; --okbg:#173328; --warn:#e0a84a; --warnbg:#3a2d17; --crit:#ec7a66; --critbg:#3d1f1a;
+  --accent:#6aa7e6; --accentbg:#18293b; --track:#2c333a; --tick:#e4e8ec; --est:#8fa0b0;
+  --mac:#101317; --side:#181c21; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+nav.rail{position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;gap:4px}
+nav.rail b{font-size:13px;margin:0 8px 10px}
+nav.rail a{color:var(--muted);text-decoration:none;padding:6px 8px;border-radius:6px;font-size:13px}
+nav.rail a:hover{background:var(--panel2);color:var(--fg)}
+.themes{margin-top:auto;display:flex;gap:4px;padding:8px}
+.themes button{flex:1;font:inherit;font-size:12px;padding:5px 4px;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:6px;cursor:pointer}
+.themes button[aria-pressed="true"]{color:var(--fg);border-color:var(--accent)}
+main{padding:28px clamp(16px,3vw,56px) 80px;min-width:0}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:18px;margin:44px 0 6px;padding-top:8px}
+h3{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.01em}
+p.lead{color:var(--muted);margin:0 0 16px;max-width:900px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.grid.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,640px),1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
+.vlabel{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--accent);background:var(--accentbg);padding:2px 8px;border-radius:99px;margin-bottom:10px}
+.why{font-size:12px;color:var(--muted);margin-top:12px;border-top:1px dashed var(--line);padding-top:8px}
+.rec{color:var(--ok);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin:8px 0 0}
+.q{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:1px 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.q.m::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.q.e{border-style:dashed;color:var(--est)}
+.q.e::before{content:"≈";font-weight:700}
+.q.n{color:var(--subtle)}
+.q.n::before{content:"–"}
+.q.s::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
+/* meters */
+.bar{position:relative;height:6px;border-radius:99px;background:var(--track);overflow:visible;flex:1;min-width:40px}
+.bar>i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--ok)}
+.bar>i.warn{background:var(--warn)} .bar>i.crit{background:var(--crit)}
+.bar>i.est{background:repeating-linear-gradient(135deg,var(--est) 0 4px,transparent 4px 7px);border:1px solid var(--est)}
+.bar>u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tick);border-radius:1px;opacity:.75}
+.bar.thin{height:4px}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.num{font-variant-numeric:tabular-nums}
+.mute{color:var(--muted)} .sub{color:var(--subtle)} .sm{font-size:12px} .xs{font-size:11px}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cli{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;font-size:10px;font-weight:700;color:#fff;flex:none}
+.cli.claude{background:#c46a43}.cli.gemini{background:#3b77d8}.cli.grok{background:#3d4650}.cli.cursor{background:#2a2f35}
+/* mock app chrome */
+.mac{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--mac)}
+.titlebar{height:38px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--side)}
+.dots{display:flex;gap:6px}.dots i{width:11px;height:11px;border-radius:50%;background:var(--line)}
+.side{width:260px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:330px}
+.side .items{padding:10px;flex:1;display:flex;flex-direction:column;gap:3px}
+.side .items span{height:22px;border-radius:5px;background:var(--panel2);opacity:.7}
+.side .foot{border-top:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+.appbody{display:flex}
+.content{flex:1;padding:14px;display:flex;flex-direction:column;gap:8px}
+.content span{height:12px;border-radius:4px;background:var(--panel2)}
+.tall .side{min-height:700px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--muted);border:1px solid var(--line);background:var(--panel)}
+/* ring */
+.ring{--p:50;--c:var(--ok);width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--track) 0);display:grid;place-items:center;flex:none}
+.ring::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--side)}
+/* usage page */
+.acct{display:grid;gap:10px}
+.acct header{display:flex;align-items:center;gap:8px;min-width:0}
+.acct header b{font-size:15px}
+.win{display:grid;grid-template-columns:110px minmax(0,1fr) 54px;gap:10px;align-items:center}
+.win .meta{grid-column:2/4;font-size:12px;color:var(--muted);margin-top:-6px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi div{background:var(--panel2);border-radius:8px;padding:10px}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600}
+td.r,th.r{text-align:right}
+.hbar{height:8px;border-radius:4px;background:var(--accent);opacity:.8}
+.tabs{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}
+.tabs span{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.tabs span.on{color:var(--fg);background:var(--panel2)}
+/* warnings */
+.banner{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.banner.warn{border-left:3px solid var(--warn);background:var(--warnbg)}
+.banner.hit{border-left:3px dashed var(--warn);background:var(--warnbg)}
+.banner.spend{border-left:3px solid var(--accent);background:var(--accentbg)}
+.btn{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.composer{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px;color:var(--subtle);font-size:13px}
+.field{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.field input,.field select{font:inherit;font-size:13px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);width:100%}
+/* phone */
+.phones{display:flex;gap:28px;flex-wrap:wrap}
+.phone{width:300px;border-radius:38px;border:8px solid #2a2f35;background:var(--bg);overflow:hidden;flex:none}
+.phone .notch{height:26px;display:flex;justify-content:space-between;padding:6px 22px 0;font-size:11px;font-weight:600}
+.phone .pbody{padding:10px 14px 18px;display:flex;flex-direction:column;gap:10px;min-height:520px}
+.lock{background:linear-gradient(160deg,#3a4a5a,#1e2730);color:#fff}
+.lock .clock{font-size:54px;font-weight:300;text-align:center;margin-top:18px}
+.notif{background:rgba(255,255,255,.18);backdrop-filter:blur(10px);border-radius:16px;padding:10px 12px;font-size:12.5px}
+.widget{background:rgba(255,255,255,.14);border-radius:20px;padding:12px;font-size:12px}
+.widget .bar{background:rgba(255,255,255,.25)} .widget .bar>u{background:#fff}
+svg text{fill:var(--muted);font-size:11px}
+.foot-note{margin-top:60px;font-size:12px;color:var(--muted)}
+body{overflow-x:hidden}
+@media (max-width:820px){.wrap{display:block}main{max-width:100vw}.themes{flex:0 0 auto}.themes button{flex:0 0 auto}main{padding:20px 16px 60px}.side{width:110px!important}.tall .side{min-height:760px}.win{grid-template-columns:76px minmax(0,1fr) 40px}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.phone{width:100%;max-width:300px}nav.rail b{width:100%}nav.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.themes{margin:0}.side{width:200px}}
+@media (min-width:2400px){body{font-size:15px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid.wide{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <b>IDX-747 · Limits lab</b>
+  <a href="#key">How to read</a>
+  <a href="#glance">A · Glance</a>
+  <a href="#page">B · Usage page</a>
+  <a href="#warn">C · Warnings</a>
+  <a href="#phone">D · Phone</a>
+  <a href="#data">Data behind it</a>
+  <div class="themes" role="group" aria-label="Theme">
+    <button data-t="system">System</button><button data-t="light">Light</button><button data-t="dark">Dark</button>
+  </div>
+</nav>
+<main>
+<h1>Usage and limits: design lab</h1>
+<p class="lead">Mock data, Sat 31 Oct 2026, 14:20. Six accounts across four CLIs. Each section shows 2 or 3 variants; the recommended one is marked. Nothing here is wired to IDX.</p>
+
+<section id="key" class="card">
+  <h3>How to read every number</h3>
+  <div class="legend" style="margin:0">
+    <span class="q m">Reported 3m ago</span><span>the CLI said it</span>
+    <span class="q s">Reported 2h ago</span><span>old, may have moved</span>
+    <span class="q e">Estimated</span><span>IDX worked it out</span>
+    <span class="q n">Not reported</span><span>the CLI gives nothing; never shown as 0</span>
+    <span class="row" style="gap:6px"><span class="bar" style="width:60px;flex:none"><i style="width:55%"></i><u style="left:40%"></u></span>tick = even pace (where usage would be if spread evenly)</span>
+    <span class="row" style="gap:6px"><span class="bar" style="width:60px;flex:none"><i class="est" style="width:55%"></i></span>hatched = estimated</span>
+  </div>
+</section>
+
+<h2 id="glance">A · Always-visible glance</h2>
+<p class="lead">Today: a sidebar strip with each Claude account's fullest window, a composer chip only at 80%+, and "Not reported by &lt;CLI&gt;" for every other CLI. No refresh, no money, no "which account now?".</p>
+<div class="grid wide" id="glanceGrid"></div>
+
+<h2 id="page">B · Usage page</h2>
+<p class="lead">A real page (sidebar ▸ Usage, or ⌘⇧U), not a Diagnostics card. One block per account with every window, its reset, pace, a projection and, for API accounts, money.</p>
+<div id="pageArea" style="display:grid;gap:18px"></div>
+
+<h2 id="warn">C · Warning moments</h2>
+<p class="lead">Three moments, each said once, in the place you are looking. Calm tones: amber for "soon", never red unless work stopped.</p>
+<div class="grid" id="warnGrid"></div>
+
+<h2 id="phone">D · Phone glance</h2>
+<p class="lead">The phone app already pairs and pushes alerts. Usage there should be one look: am I blocked, when does it free up, which account is fresh.</p>
+<div class="phones" id="phoneArea"></div>
+
+<h2 id="data">Data behind each account</h2>
+<p class="lead">What each mock number would really come from. This is the honesty contract the UI must keep.</p>
+<div class="card" style="overflow-x:auto"><table id="dataTable"></table></div>
+
+<p class="foot-note">IDX-747 · design only · mock data · built 31 Oct 2026. Plan: plan.md in the same folder.</p>
+</main>
+</div>
+
+<script>
+// ---------- mock data ----------
+const NOW = new Date('2026-10-31T14:20:00');
+const H = 3600e3, D = 24*H;
+const A = [
+ {id:'p', cli:'claude', name:'Personal', plan:'Max 20x', kind:'plan', asOf:3, quality:'m',
+  windows:[
+   {id:'5h', label:'5-hour', len:5*H, pct:62, reset:new Date('2026-10-31T16:40:00')},
+   {id:'wk', label:'Weekly', len:7*D, pct:71, reset:new Date('2026-11-05T09:00:00')},
+   {id:'op', label:'Weekly Opus', len:7*D, pct:44, reset:new Date('2026-11-05T09:00:00')},
+  ]},
+ {id:'t', cli:'claude', name:'Company', plan:'Team', kind:'plan', asOf:128, quality:'s',
+  windows:[
+   {id:'5h', label:'5-hour', len:5*H, pct:18, reset:new Date('2026-10-31T15:05:00')},
+   {id:'wk', label:'Weekly', len:7*D, pct:34, reset:new Date('2026-11-03T11:00:00')},
+  ]},
+ {id:'k', cli:'claude', name:'API key', plan:'Pay as you go', kind:'api', asOf:3, quality:'m',
+  credit:200, spentMonth:63.40, spentToday:11.85, perDay:7.9, threshold:{day:15, month:100}},
+ {id:'g', cli:'gemini', name:'Gemini', plan:'AI Pro via Antigravity', kind:'plan', asOf:2, quality:'m', polled:true,
+  windows:[
+   {id:'5h', label:'5-hour', len:5*H, pct:4, reset:new Date('2026-10-31T18:10:00')},
+   {id:'wk', label:'Weekly', len:7*D, pct:9, reset:new Date('2026-11-06T08:00:00')},
+  ]},
+ {id:'x', cli:'grok', name:'SuperGrok', plan:'SuperGrok', kind:'plan', asOf:2, quality:'m', polled:true,
+  windows:[{id:'wk', label:'Weekly credits', len:7*D, pct:30, reset:new Date('2026-11-06T14:22:00')}]},
+ {id:'c', cli:'cursor', name:'Cursor', plan:'Pro', kind:'plan', asOf:null, quality:'n', failed:'Sign in to cursor-agent, then Re-check'},
+];
+const CLI = {claude:'C',gemini:'G',grok:'X',cursor:'Cu'};
+const fmtT = d => d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const fmtDay = d => { const dd=(d-NOW)/D; return dd<1 && d.getDate()===NOW.getDate() ? fmtT(d) : d.toLocaleDateString('en-GB',{weekday:'short'})+' '+fmtT(d); };
+const left = d => { const m=Math.round((d-NOW)/6e4); return m<60? m+'m' : m<1440? Math.floor(m/60)+'h '+(m%60)+'m' : Math.floor(m/1440)+'d '+Math.floor((m%1440)/60)+'h'; };
+const even = w => Math.round(Math.min(100,(w.len-(w.reset-NOW))/w.len*100));
+const tone = p => p>=95?'crit':p>=80?'warn':'';
+const proj = w => { // linear: rate since window start
+  const el = w.len-(w.reset-NOW); const rate = w.pct/el; const tHit = (100-w.pct)/rate; return {hit: tHit < (w.reset-NOW) ? new Date(+NOW+tHit) : null, rate};
+};
+const q = (a) => a.failed?`<span class="q n">Could not check</span>`:a.quality==='m'?`<span class="q m">${a.polled?'Checked':'Reported'} ${a.asOf}m ago</span>`:a.quality==='s'?`<span class="q s">Reported ${Math.round(a.asOf/60)}h ago</span>`:a.quality==='e'?`<span class="q e">Estimated</span>`:`<span class="q n">Not reported</span>`;
+const bar = (pct,ev,cls='',est=false) => `<span class="bar ${cls}"><i class="${est?'est':tone(pct)}" style="width:${Math.min(100,pct)}%"></i>${ev!=null?`<u style="left:${ev}%" title="Even pace ${ev}%"></u>`:''}</span>`;
+const icon = c => `<span class="cli ${c}">${CLI[c]}</span>`;
+const topW = a => a.windows && a.windows.length ? [...a.windows].sort((x,y)=>y.pct-x.pct)[0] : null;
+const headroom = a => a.windows && a.windows.length ? 100-Math.max(...a.windows.filter(w=>w.id!=='op').map(w=>w.pct)) : null;
+const shortLine = a => {
+  if (a.failed) return 'Could not check: '+a.failed;
+  if (a.kind==='plan'){const w=topW(a);return `${w.label} ${w.pct}% · resets ${fmtDay(w.reset)}`;}
+  if (a.kind==='api') return `$${(a.credit-a.spentMonth).toFixed(0)} left · $${a.spentToday.toFixed(2)} today`;
+  if (a.kind==='count') return `${a.countToday} requests today · limit not reported`;
+  if (a.kind==='tokens') return `${(a.tokensToday/1e6).toFixed(1)}M tokens today · limit not reported`;
+  return 'Usage not reported by Cursor';
+};
+
+// ---------- A. glance ----------
+const mac = (inner, foot, top='', bottom='') => `<div class="mac"><div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="sm mute" style="flex:1">idx · ~/emberyard/idx</span>${top}</div>
+ <div class="appbody" style="position:relative"><div class="side"><div class="items">${'<span></span>'.repeat(9)}</div>${foot?`<div class="foot">${foot}</div>`:''}</div><div class="content">${inner||'<span style="width:70%"></span><span style="width:50%"></span><span style="width:62%"></span>'}</div></div>${bottom}</div>`;
+
+// A1: Orca-style thin bar along the window's bottom edge + panel
+const tone2 = p => p>=95?'var(--crit)':p>=80?'var(--warn)':'var(--ok)';
+const thinItem = a => {
+  if (a.failed) return `<span class="row xs" style="flex:none;gap:4px;color:var(--warn)" title="${a.failed}">${icon(a.cli)}⚠ check failed</span>`;
+  if (a.kind==='api') return `<span class="row xs" style="flex:none;gap:4px">${icon(a.cli)}<span class="num">$${Math.round(a.credit-a.spentMonth)}</span><span class="sub">left</span></span>`;
+  const w=topW(a); return `<span class="row xs" style="flex:none;gap:4px" title="${a.name}: ${shortLine(a)}">${icon(a.cli)}<span class="bar thin" style="width:34px;flex:none"><i style="width:${w.pct}%;background:${tone2(w.pct)}"></i></span><span class="num">${w.pct}%</span><span class="sub">${left(w.reset)}</span></span>`;
+};
+const thinBar = `<div class="row" style="gap:14px;height:26px;padding:0 12px;border-top:1px solid var(--line);background:var(--side);overflow:hidden;white-space:nowrap">
+  <span class="xs mute">Used</span>${A.map(thinItem).join('')}<span style="flex:1"></span><span class="xs sub">checked 2m ago</span><span class="xs" title="Re-check all" style="cursor:pointer">↻</span></div>`;
+const panelRow = a => {
+  const head = `<div class="row sm" style="gap:8px">${icon(a.cli)}<b class="trunc">${a.name}</b><span class="xs mute trunc" style="flex:1">${a.plan}</span>${q(a)}<span class="xs" title="Re-check ${a.name}" style="cursor:pointer;color:var(--accent)">↻</span></div>`;
+  let body;
+  if (a.failed) body = `<div class="xs" style="color:var(--warn)">${a.failed}. <a href="#" style="color:var(--accent)">Open Cursor usage page</a></div>`;
+  else if (a.kind==='api') body = `<div class="row xs"><span style="width:84px" class="mute">Credit</span>${bar(a.spentMonth/a.credit*100,null,'thin')}<span class="num" style="width:120px;text-align:right">$${(a.credit-a.spentMonth).toFixed(2)} left <span class="q e" style="padding:0 4px">est.</span></span></div><div class="xs mute">$${a.spentToday.toFixed(2)} today · $${a.spentMonth.toFixed(2)} this month · alert at $${a.threshold.day}/day</div>`;
+  else body = a.windows.map(w=>`<div class="row xs"><span style="width:84px" class="mute trunc">${w.label}</span>${bar(w.pct,even(w),'thin')}<span class="num" style="width:34px;text-align:right">${w.pct}%</span><span class="sub" style="width:70px;text-align:right">${left(w.reset)}</span></div>`).join('');
+  return `<div style="display:grid;gap:5px;padding:9px 0;border-bottom:1px solid var(--line)">${head}${body}</div>`;
+};
+const panel = `<div class="card" style="position:absolute;left:12px;bottom:32px;width:min(430px,calc(100% - 24px));padding:12px 14px;z-index:2;max-height:calc(100% - 40px);overflow:auto">
+  <div class="row" style="margin-bottom:4px"><b style="flex:1">Usage · all CLIs</b><span class="tabs" style="margin:0"><span class="on">Detailed</span><span>Compact</span></span><button class="btn" style="margin-left:6px">↻ Re-check all</button></div>
+  <div class="xs mute" style="margin-bottom:4px">Best now: <b style="color:var(--fg)">Company</b> (82% free in its 5-hour). Personal frees at 16:40.</div>
+  ${A.map(panelRow).join('')}
+  <div class="row xs" style="gap:14px;margin-top:8px"><a href="#" style="color:var(--accent)">Usage page and history ⌘⇧U</a><a href="#" style="color:var(--accent)">Spend alerts</a><span style="flex:1"></span><span class="sub">auto every 5 min</span></div></div>`;
+
+const a2foot = `<div class="row"><b class="sm" style="flex:1">Best now</b><span class="xs sub">Usage ⌘⇧U</span></div>
+ <div class="row sm">${icon('claude')}<span class="trunc" style="flex:1">Company · 82% free in 5-hour</span></div>
+ <div class="row xs mute" style="gap:10px;flex-wrap:wrap">
+  ${A.map(a=>{const h=headroom(a); const c = a.failed?'var(--subtle)': a.kind==='plan'? (h<20?'var(--warn)':'var(--ok)') : 'var(--accent)'; const t=a.failed?'–':a.kind==='plan'?h+'%':'$'+Math.round(a.credit-a.spentMonth); return `<span class="row" style="gap:4px" title="${a.name}: ${shortLine(a)}"><i style="width:7px;height:7px;border-radius:50%;background:${c}"></i>${a.name.split(' ')[0]} <span class="num">${t}</span></span>`}).join('')}
+ </div>`;
+
+const a3foot = A.filter(a=>a.kind==='plan'&&!a.failed).map(a=>{const w5=a.windows[0],wk=a.windows[1];return `<div class="row sm">${icon(a.cli)}<span class="trunc" style="width:64px">${a.name}</span>${bar(w5.pct,even(w5),'thin')}${wk?bar(wk.pct,even(wk),'thin'):'<span class="bar thin" style="opacity:.3"></span>'}</div>`}).join('')
+ + `<div class="row sm">${icon('claude')}<span class="trunc" style="width:64px">API key</span><span class="bar thin"><i style="width:${63.4/2}%;background:var(--accent)"></i></span><span class="xs num mute">$137 left</span></div>
+ <div class="row xs sub" style="justify-content:space-between"><span>first bar · second bar</span><span>Cursor: check failed</span></div>`;
+
+const a4top = `<span class="row" style="gap:10px">${A.filter(a=>a.kind==='plan'&&!a.failed).slice(0,3).map(a=>{const w=topW(a);return `<span class="row xs" style="flex:none;gap:4px" title="${a.name}: ${shortLine(a)}"><span class="ring" style="--p:${w.pct};--c:${tone2(w.pct)}"></span>${a.name} <span class="num">${w.pct}%</span></span>`}).join('')}<span class="pill"><span class="num">$11.85</span> today</span></span>`;
+
+document.getElementById('glanceGrid').innerHTML = `
+ <div class="card" style="grid-column:1/-1"><span class="vlabel">A1 · Thin usage bar + panel (Orca pattern) <span class="rec">recommended</span></span>
+  <div class="grid wide">
+   <div><h3>Closed: one thin line on the window's bottom edge</h3>${mac('','','',thinBar)}</div>
+   <div><h3>Click it: every CLI, every window, re-check</h3><div class="tall">${mac('','','',panel+thinBar)}</div></div>
+  </div>
+  <div class="why">Rahul's pick from Orca, kept and improved: (1) one 26 px line for all six accounts, fullest window each, time to reset; (2) the panel lists every window with the even-pace tick, a per-account ↻ and "Checked / Reported N min ago" per row; (3) "Best now" on top answers which account to use; (4) a failed check says why and how to fix it, never a blank or 0; (5) the API key shows money, not a percent. Lives under the content, so it shows even with the sidebar shut.</div></div>
+ <div class="card"><span class="vlabel">A2 · "Best now" sidebar footer</span>${mac('',a2foot)}
+  <div class="why">Leads with the answer, one dot per account. Good, but its "Best now" line is now folded into A1's panel, so this is the fallback if the bottom bar is turned off.</div></div>
+ <div class="card"><span class="vlabel">A3 · Twin bars per account</span>${mac('',a3foot)}
+  <div class="why">Today's strip, fixed: 5-hour and weekly with the even-pace tick for every CLI that reports. Precise but tall; takes sidebar room.</div></div>
+ <div class="card"><span class="vlabel">A4 · Title-bar rings</span>${mac('','',a4top)}
+  <div class="why">Smallest footprint. Rings hide the reset time, and the title bar fills up with three accounts. Option for people who want the bottom edge clear.</div></div>`;
+
+// ---------- B. usage page ----------
+function acctCard(a, withProj=true){
+  let body='';
+  if (a.failed){
+    body = `<p class="sm mute" style="margin:0">Could not read Cursor's limits: ${a.failed}. <button class="btn">Re-check</button> <a href="#" style="color:var(--accent)">Open Cursor usage page</a></p>`;
+  } else if (a.kind==='plan'){
+    body = a.windows.map(w=>{const ev=even(w),gap=w.pct-ev,p=proj(w);
+      const pace = gap>5?`<span style="color:var(--warn)">${gap} pts ahead of even pace</span>`:gap<-5?`${-gap} pts under even pace`:'on even pace';
+      const pj = p.hit?`<span class="q e">at this pace: limit ${fmtDay(p.hit)}</span>`:`<span class="q e">at this pace: fine until reset</span>`;
+      return `<div class="win"><span class="sm">${w.label}</span>${bar(w.pct,ev)}<span class="num sm" style="text-align:right">${w.pct}%</span>
+       <div class="meta">resets ${fmtDay(w.reset)} (in ${left(w.reset)}) · ${pace} ${withProj?'· '+pj:''}</div></div>`}).join('');
+  } else if (a.kind==='api'){
+    const leftAmt=a.credit-a.spentMonth, days=leftAmt/a.perDay, out=new Date(+NOW+days*D);
+    body = `<div class="kpi"><div><span class="xs mute">Credit left</span><b>$${leftAmt.toFixed(2)}</b><span class="q e">start $200 minus CLI costs</span></div>
+     <div><span class="xs mute">Spent today</span><b>$${a.spentToday.toFixed(2)}</b><span class="q m">from CLI cost</span></div>
+     <div><span class="xs mute">This month</span><b>$${a.spentMonth.toFixed(2)}</b><span class="xs mute">alert at $${a.threshold.month}</span></div>
+     <div><span class="xs mute">Runs out</span><b>${out.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</b><span class="q e">7-day average $${a.perDay}/day</span></div></div>
+     <div class="win"><span class="sm">Credit used</span>${bar(a.spentMonth/a.credit*100,null)}<span class="num sm" style="text-align:right">${Math.round(a.spentMonth/a.credit*100)}%</span></div>`;
+  } else if (a.kind==='count'){
+    body = `<div class="win"><span class="sm">Today</span>${bar(30,null,'',true)}<span class="num sm" style="text-align:right">412</span>
+      <div class="meta">412 requests counted by IDX in IDX chats only. Gemini does not report a limit, so there is no percentage. Terminal chats are not counted.</div></div>`;
+  } else if (a.kind==='tokens'){
+    body = `<div class="kpi"><div><span class="xs mute">Tokens today</span><b>3.1M</b><span class="q m">from Grok per turn</span></div><div><span class="xs mute">API-price equivalent</span><b>≈ $4.20</b><span class="q m">Grok's own figure</span></div><div><span class="xs mute">Plan limit</span><b class="sub">–</b><span class="q n">Not reported</span></div></div>`;
+  } else {
+    body = `<p class="sm mute" style="margin:0">Cursor reports no usage to IDX in chat mode. <a href="#" style="color:var(--accent)">Open Cursor usage page</a></p>`;
+  }
+  return `<div class="card acct"><header>${icon(a.cli)}<b>${a.name}</b><span class="sm mute">${a.plan}</span><span style="flex:1"></span>${q(a)}</header>${body}</div>`;
+}
+
+// burn chart for Personal weekly
+function burnChart(){
+  const W=760,Hh=230,pad=36; const w=A[0].windows[1]; const start=+w.reset-w.len;
+  const nd=(NOW-start)/D; const pts=[[0,0],[0.25,9],[0.5,14],[0.75,15],[1,22],[1.25,34],[1.5,41],[1.75,44],[2,55],[nd,71]];
+  const x=d=>pad+d/7*(W-pad*2), y=p=>Hh-pad-p/100*(Hh-pad*1.6);
+  const line=pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join(' ');
+  const nowD=(NOW-start)/D, rate=71/nowD, hitD=nowD+(29/rate);
+  const days=['Thu','Fri','Sat','Sun','Mon','Tue','Wed','Thu'];
+  return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" style="max-height:340px" role="img" aria-label="Weekly usage curve against even pace">
+   ${[0,25,50,75,100].map(p=>`<line x1="${pad}" x2="${W-pad}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="4" y="${y(p)+4}">${p}%</text>`).join('')}
+   ${days.map((d,i)=>`<text x="${x(i)-10}" y="${Hh-8}">${d}</text>`).join('')}
+   <line x1="${x(0)}" y1="${y(0)}" x2="${x(7)}" y2="${y(100)}" stroke="var(--subtle)" stroke-dasharray="4 4"/>
+   <text x="${x(5.6)}" y="${y(84)-8}">even pace</text>
+   <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+   <line x1="${x(nowD)}" y1="${y(71)}" x2="${x(Math.min(7,hitD))}" y2="${y(100)}" stroke="var(--warn)" stroke-width="2" stroke-dasharray="2 4"/>
+   <circle cx="${x(nowD)}" cy="${y(71)}" r="4" fill="var(--accent)"/>
+   <text x="${x(nowD)+8}" y="${y(71)+14}" style="fill:var(--fg)">now 71%</text>
+   <circle cx="${x(hitD)}" cy="${y(100)}" r="4" fill="var(--warn)"/>
+   <text x="${x(hitD)-60}" y="${y(100)-8}" style="fill:var(--warn)">≈ limit ${new Date(start+hitD*D).toLocaleDateString('en-GB',{weekday:'short'})} ${String(new Date(start+hitD*D).getHours()).padStart(2,'0')}:00</text>
+  </svg>`;
+}
+const eaters = [
+ ['IDX-741 phone alerts','Personal','chat',38,'2h 10m'],
+ ['IDX-733 release (agent team, 6)','Personal','agents',27,'1h 25m'],
+ ['Stenograph rubric run','API key','chat',0,'40m','$21.30'],
+ ['IDX-747 limits lab','Personal','chat',11,'35m'],
+ ['Company: weekly report','Company','chat',9,'20m'],
+];
+const eatTable = `<div style="overflow-x:auto"><table><thead><tr><th>Chat or agent</th><th>Account</th><th class="r">Share of week</th><th></th><th class="r">Time</th><th class="r">Cost</th></tr></thead><tbody>
+ ${eaters.map(e=>`<tr><td class="trunc" style="max-width:280px">${e[0]} <span class="xs sub">${e[2]}</span></td><td class="sm mute">${e[1]}</td><td class="r num">${e[3]?e[3]+'%':'–'}</td><td style="width:30%"><div class="hbar" style="width:${e[3]*2||0}%"></div></td><td class="r num sm">${e[4]}</td><td class="r num sm">${e[5]||'<span class="sub">plan</span>'}</td></tr>`).join('')}
+ </tbody></table></div><p class="xs mute" style="margin:8px 0 0"><span class="q e">Estimated</span> Claude reports the account's percent, not per chat. IDX splits each change in percent across the chats that ran in that gap, weighted by their tokens. Cost on the API key is the CLI's own figure.</p>`;
+
+document.getElementById('pageArea').innerHTML = `
+ <div class="card"><span class="vlabel">B1 · Account cards <span class="rec">recommended base</span></span>
+  <div class="tabs"><span class="on">All accounts</span><span>Today</span><span>This week</span><span>By project</span></div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))">${A.map(a=>acctCard(a)).join('')}</div>
+  <div class="why">Every account gets a card, so a CLI that reports nothing is visible and says so. Each window: bar, even-pace tick, reset, pace gap and a projection that is labelled estimated. Money only on the API key, where it is a real bill.</div></div>
+ <div class="grid wide">
+  <div class="card"><span class="vlabel">B2 · Burn curve (opens from a card)</span>
+   <h3>Personal · weekly window</h3>${burnChart()}
+   <div class="legend"><span>— used (reported points)</span><span>- - even pace</span><span style="color:var(--warn)">··· projection (estimated, from the last 24 h)</span></div>
+   <div class="why">Answers "will I make it to Thursday?" at a glance. Needs IDX to keep a sample every time Claude reports, which it doesn't today (it keeps only the latest).</div></div>
+  <div class="card"><span class="vlabel">B3 · What ate it</span><h3>This week, top chats and agents</h3>${eatTable}
+   <div class="why">Joins the usage ledger (tokens per turn) and the time ledger (time per chat) with the account's percent samples. Lets you see that one agent team took a quarter of the week.</div></div>
+ </div>`;
+
+// ---------- C. warnings ----------
+const opts = [
+ [icon('claude'),'<b>Company</b> · Team','82% free in 5-hour · 66% weekly','Switch this chat','pri'],
+ [icon('claude'),'<b>API key</b> · billed per token','$136.60 left · about $2 for a turn like this','Use for this chat',''],
+ [icon('gemini'),'<b>Gemini</b> · hand over, same project','91% free weekly · short brief, not the whole transcript','Hand over',''],
+];
+document.getElementById('warnGrid').innerHTML = `
+ <div class="card"><span class="vlabel">C1 · Approaching (composer line)</span>
+  <div class="banner warn"><span>◔</span><div style="flex:1"><div class="sm"><b>Personal: 5-hour at 82%</b> <span class="xs mute">(later, 15:10)</span>. At this pace it runs out around 15:55, 45 min before the reset at 16:40.</div>
+   <div class="xs mute" style="margin-top:3px">Company has 82% free. <a href="#" style="color:var(--accent)">Switch</a> · <a href="#" style="color:var(--accent)">Dismiss for this window</a></div></div></div>
+  <div class="composer" style="margin-top:8px">Ask Claude…</div><p class="xs mute" style="margin:8px 0 0"><b>Today:</b> "Personal has used 93% of its weekly limit. Resets in 16 h 45 min." Accurate, but no pace, no run-out time, no way out.</p>
+  <div class="why">Shown once per window at the warn line (default 80%, a setting), and only above chats on that account. Says the time it runs out, not just a percent, and offers the best alternative in the same line.</div></div>
+ <div class="card"><span class="vlabel">C2 · Limit hit, with choices <span class="rec">recommended</span></span>
+  <div class="banner hit"><span>⏸</span><div style="flex:1"><div class="sm"><b>Personal: 5-hour limit reached.</b> Frees up at 16:40 (in 2h 20m).</div></div></div>
+  <div style="display:grid;gap:6px;margin-top:8px">${opts.map(o=>`<div class="opt">${o[0]}<div class="sm trunc">${o[1]}<div class="xs mute">${o[2]}</div></div><button class="btn ${o[4]}">${o[3]}</button></div>`).join('')}
+   <div class="row xs mute" style="gap:10px"><button class="btn">Remind me at 16:40</button><button class="btn">Resume by itself at 16:40</button><span style="flex:1"></span><span>Nothing switches by itself.</span></div></div>
+  <div class="why">Ranked: same CLI on a plan with room first, then a metered key (with an honest cost guess), then another CLI. "Resume by itself" is opt-in per chat; the history stays in this chat.</div></div>
+ <div class="card"><span class="vlabel">C3 · Spend threshold (API accounts)</span>
+  <div class="banner spend"><span>$</span><div style="flex:1"><div class="sm"><b>API key: $15.10 spent today</b>, past your $15 daily alert.</div><div class="xs mute" style="margin-top:3px">Stenograph rubric run: $9.40 of it. <a href="#" style="color:var(--accent)">See what spent it</a> · <a href="#" style="color:var(--accent)">Change alert</a></div></div></div>
+  <h3 style="margin-top:14px">Settings ▸ Usage ▸ Spend alerts</h3>
+  <div class="field"><span class="sm">Alert when one day passes</span><input value="$15"></div>
+  <div class="field"><span class="sm">Alert when the month passes</span><input value="$100"></div>
+  <div class="field"><span class="sm">Ask before a chat on a metered account goes past</span><input value="$5 per chat"></div>
+  <div class="field"><span class="sm">At the month limit</span><select><option>Tell me</option><option>Ask before each turn</option><option>Stop sending</option></select></div>
+  <div class="field" style="border:0"><span class="sm">Warn plan accounts at</span><input value="80%"></div>
+  <div class="why">Shown with Rahul's values. A new user starts with alerts on at $10 a day and $50 a month, because a surprise bill is worse than a notice. Amounts are from the CLI's own cost figure, so they lag by one turn.</div></div>`;
+
+// ---------- D. phone ----------
+const pRow = a => { if(a.kind!=='plan'||a.failed) return `<div class="row" style="font-size:12px">${icon(a.cli)}<span style="flex:1" class="trunc">${a.name}</span><span class="xs" style="opacity:.8">${a.kind==='api'?'$137 left':'check failed'}</span></div>`;
+ const w=topW(a); return `<div class="row" style="font-size:12px">${icon(a.cli)}<span style="width:64px" class="trunc">${a.name}</span>${bar(w.pct,even(w),'thin')}<span class="num xs" style="width:30px;text-align:right">${w.pct}%</span></div>`;};
+document.getElementById('phoneArea').innerHTML = `
+ <div><span class="vlabel">D1 · Lock screen: alert + widget <span class="rec">recommended</span></span>
+  <div class="phone lock"><div class="notch"><span>14:20</span><span>●●●</span></div><div class="pbody">
+   <div class="clock">14:20</div>
+   <div class="notif"><b>IDX · Personal hit its 5-hour limit</b><br>IDX-741 stopped. Frees at 16:40. Tap to switch to Company.</div>
+   <div class="widget"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Usage</b><span class="xs" style="opacity:.7">3m ago</span></div>
+    <div style="display:grid;gap:8px">${A.slice(0,3).map(pRow).join('')}</div></div>
+  </div></div></div>
+ <div><span class="vlabel">D2 · In the phone app: usage tab</span>
+  <div class="phone"><div class="notch"><span>14:20</span><span>●●●</span></div><div class="pbody">
+   <b style="font-size:20px">Usage</b>
+   <div class="card" style="padding:12px"><div class="xs mute">Best now</div><div style="font-size:16px;font-weight:600;margin:2px 0">Company · 82% free</div><div class="xs mute">Personal frees at 16:40</div></div>
+   ${A.map(a=>`<div class="card" style="padding:10px 12px;display:grid;gap:6px"><div class="row sm">${icon(a.cli)}<b style="flex:1" class="trunc">${a.name}</b>${a.kind==='plan'&&!a.failed?'':q(a)}</div>${a.kind==='plan'&&!a.failed?a.windows.slice(0,2).map(w=>`<div class="row xs"><span style="width:48px" class="mute">${w.label}</span>${bar(w.pct,even(w),'thin')}<span class="num" style="width:30px;text-align:right">${w.pct}%</span></div>`).join(''):`<div class="xs mute">${shortLine(a)}</div>`}</div>`).join('')}
+  </div></div></div>`;
+
+// ---------- data table ----------
+document.getElementById('dataTable').innerHTML = `<thead><tr><th>Account</th><th>Numbers shown</th><th>Source</th><th>Quality</th></tr></thead><tbody>
+ <tr><td>${icon('claude')} Personal, Company</td><td>5-hour, weekly, weekly Opus %, reset times</td><td>Claude <code>rate_limit_event</code> during IDX chats (today) + SDK <code>usage_report</code> on Re-check and every 5 min (proposed; experimental SDK call)</td><td><span class="q m">Reported</span> · goes <span class="q s">old</span> when idle</td></tr>
+ <tr><td></td><td>Pace, projection, "what ate it"</td><td>IDX: samples over time + usage ledger tokens</td><td><span class="q e">Estimated</span></td></tr>
+ <tr><td>${icon('claude')} API key</td><td>Spent today and this month</td><td>CLI <code>total_cost_usd</code> per turn, in the usage ledger</td><td><span class="q m">Reported</span> (IDX chats only)</td></tr>
+ <tr><td></td><td>Credit left, runs-out date</td><td>Start balance typed by the user minus spend; an Admin API key would make spend exact across all tools</td><td><span class="q e">Estimated</span></td></tr>
+ <tr><td>${icon('gemini')} Gemini</td><td>5-hour, weekly %</td><td><code>agy -p "/usage" --output-format json</code> (official). Gemini CLI with a Google login stopped serving AI Pro on 18 Jun 2026; API-key Gemini gives tokens only</td><td><span class="q m">Checked</span> once wired · today <span class="q n">Not reported</span></td></tr>
+ <tr><td>${icon('grok')} SuperGrok</td><td>Weekly credits %, reset</td><td>Grok billing call with the CLI sign-in (<code>~/.grok/auth.json</code>), as Orca and CodexBar do (undocumented); weekly pool is shared with Cursor; per-turn tokens + <code>costUsdTicks</code> today</td><td><span class="q m">Checked</span> once wired · read-only, user opts in</td></tr>
+ <tr><td>${icon('cursor')} Cursor</td><td>Cursor models / other models / plan %</td><td>cursor-agent sign-in in the Keychain, as Orca does; ACP gives nothing</td><td>On failure: <span class="q n">Could not check</span> + the fix</td></tr>
+ </tbody>`;
+
+// ---------- theme ----------
+const root=document.documentElement;
+function setTheme(t){ if(t==='system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme',t);
+ document.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t)); try{localStorage.setItem('lab-theme',t)}catch(e){} }
+let t0='system'; try{t0=new URLSearchParams(location.search).get('theme')||localStorage.getItem('lab-theme')||'system'}catch(e){}
+setTheme(t0);
+document.querySelectorAll('.themes button').forEach(b=>b.onclick=()=>setTheme(b.dataset.t));
+</script>
+</body>
+</html>

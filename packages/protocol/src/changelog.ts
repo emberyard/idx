@@ -33,12 +33,19 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.60', date: '2026-11-01',
-    headlines: ['The iPhone app and your Mac now tell each other their versions, so an older Mac is recognised instead of showing a wrong-code error.'],
+    headlines: [
+      'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
+      'A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.',
+    ],
     new: [
       'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
     ],
     improved: [
       'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
+      'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+    ],
+    fixed: [
+      'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
   },
   {
