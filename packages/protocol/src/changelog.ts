@@ -37,6 +37,10 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. None is listed yet.',
       'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
     ],
+    fixed: [
+      'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
+      'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
+    ],
   },
   {
     version: '0.1.56', date: '2026-10-31',
