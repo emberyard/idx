@@ -1,0 +1,72 @@
+import { PHONE_V2, type PhoneRiskWord } from '@idx/protocol/config-phone-v2';
+import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
+import { inboxOf, type CoreState, type Inbox, type NeedsYouRow } from './state.ts';
+
+/** IDX-746: pure logic of the phone v2 shell (no React, no platform). */
+
+export type RiskKind = PhoneRiskWord | 'question' | 'plan' | 'unknown';
+
+/** What a waiting request is, for the chip: the Mac's risk verdict mapped to low / medium / high, or Question / Plan; no verdict = unknown. */
+export function riskKind(p: Permission | undefined): RiskKind {
+  if (!p) return 'unknown';
+  if (p.isQuestion || p.elicitation) return 'question';
+  if (p.tool === 'ExitPlanMode') return 'plan';
+  if (p.held) return 'high';
+  return p.risk ? PHONE_V2.risk[p.risk.level] : 'unknown';
+}
+
+/**
+ * Whether a swipe may allow this request without opening the chat: only a plain tool request that the Mac judged low or medium
+ * and that is not held. Questions, plans, forms, high risk, held (Bypass) and no verdict always open the chat.
+ */
+export function swipeApprovable(p: Permission | undefined): boolean {
+  if (!p || p.resolvedAs || p.held) return false;
+  const k = riskKind(p);
+  return k === 'low' || k === 'medium';
+}
+
+/** The waiting request a chat shows first (oldest unresolved). */
+export const firstPending = (list: readonly Permission[]): Permission | undefined => list.filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts)[0];
+
+export interface InboxV2 {
+  needsYou: NeedsYouRow[];
+  /** Chats working now (never ones that need you). Newest activity first. */
+  running: Array<{ session: Session; project: Project | undefined }>;
+  /** Everything else that moved within `PHONE_V2.doneWindowMs`: finished, stopped with an error, or new reply. Newest first. */
+  done: Array<{ session: Session; project: Project | undefined; unread: boolean; failed: boolean }>;
+  /** More done rows than `doneMax` shows. */
+  doneMore: number;
+  putAway: Inbox['putAway'];
+}
+
+/** The three sections of the v2 Inbox. Same rows as `inboxOf`; they are only split by state. */
+export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max = PHONE_V2.doneMax): InboxV2 {
+  const base = inboxOf(s, Number.MAX_SAFE_INTEGER);
+  const running: InboxV2['running'] = [];
+  const done: InboxV2['done'] = [];
+  for (const r of base.recent) {
+    if (r.session.status === 'working') running.push({ session: r.session, project: r.project });
+    else if (now - r.session.lastEventAt <= PHONE_V2.doneWindowMs) done.push({ ...r, failed: r.session.status === 'error' });
+  }
+  return { needsYou: base.needsYou, running, done: done.slice(0, max), doneMore: Math.max(0, done.length - max), putAway: base.putAway };
+}
+
+export interface ActivityEvent { at: number; sessionId: string; projectId: string; kind: 'needs' | 'done' | 'failed' | 'working'; session: Session | undefined }
+
+/** The Activity feed: what is waiting (attention items) and every chat's last move, newest first. Rules only. */
+export function activityOf(s: Pick<CoreState, 'attention' | 'sessions'>, max = PHONE_V2.activityMax): ActivityEvent[] {
+  const out: ActivityEvent[] = [];
+  const seen = new Set<string>();
+  const kindOf = (a: Attention): ActivityEvent['kind'] => (a.kind === 'error' ? 'failed' : a.kind === 'done' ? 'done' : 'needs');
+  for (const a of s.attention) {
+    const session = s.sessions[a.sessionId];
+    if (!session || session.archived) continue;
+    seen.add(a.sessionId);
+    out.push({ at: a.since, sessionId: a.sessionId, projectId: a.projectId, kind: kindOf(a), session });
+  }
+  for (const x of Object.values(s.sessions)) {
+    if (seen.has(x.id) || x.archived || x.kind === 'shell') continue;
+    out.push({ at: x.lastEventAt, sessionId: x.id, projectId: x.projectId, kind: x.status === 'working' ? 'working' : x.status === 'error' ? 'failed' : 'done', session: x });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, max);
+}
