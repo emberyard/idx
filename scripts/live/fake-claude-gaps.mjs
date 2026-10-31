@@ -131,12 +131,16 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     if (info.status === 'rejected') limitReply = "You've hit your limit · resets 3pm";
   }
   if (prompt.startsWith('!usage:reached')) limitReply = "You've hit your limit · resets 3pm";
+  // IDX-626: `!cache:5m` / `!cache:1h` / `!cache:nosplit` end the turn with cache tokens in the result usage; the first two carry the CLI's
+  // `cache_creation` split (what a real 2.1.295 result has), `nosplit` carries the totals only (no lifetime reported).
+  const cacheKind = /^!cache:(\w+)/.exec(prompt)?.[1];
+  const cacheUsage = cacheKind ? { cache_read_input_tokens: 4000, cache_creation_input_tokens: 200, ...(cacheKind === 'nosplit' ? {} : { cache_creation: { ephemeral_5m_input_tokens: cacheKind === '5m' ? 200 : 0, ephemeral_1h_input_tokens: cacheKind === '1h' ? 200 : 0 } }) } : null;
   const finish = (replyText) => {
     const reply = limitReply ?? replyText;
     const msgId = `msg_${randomUUID()}`;
     writeTurn(uuid, prompt, msgId, reply);
     send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
-    send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
+    send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...(cacheUsage ?? {}) }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
     state('idle');
     log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL });
   };
