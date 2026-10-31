@@ -542,6 +542,8 @@ export const UsagePart = z.object({
    */
   cacheReadTokens: z.number().int().nonnegative().optional(),
   cacheWriteTokens: z.number().int().nonnegative().optional(),
+  /** IDX-626: how long the cache entry this turn wrote lasts, from the CLI's own `cache_creation` split (5m / 1h; the shorter when both were written). Absent = the turn wrote nothing or did not say. */
+  cacheTtl: z.enum(['5m', '1h']).optional(),
   /** IDX-496: thinking / reasoning tokens when the CLI reports them; counted in `outputTokens` or beside it per CLI (see the adapter docs). */
   reasoningTokens: z.number().int().nonnegative().optional(),
   /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */
@@ -651,6 +653,8 @@ export const NoticePart = z.object({
   /** IDX-227 rewind: the other branch (the chat this one was rewound from, or the new chat), so it stays one click away. */
   linkSessionId: z.string().optional(),
   linkLabel: z.string().optional(),
+  /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
+  bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
   postTokens: z.number().int().nonnegative().optional(),
@@ -692,6 +696,8 @@ export const Message = z.object({
   heldBy: z.enum(['cli', 'host']).optional(),
   /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
   queuePosition: z.number().int().min(0).optional(),
+  /** IDX-739: a message sent while the agent worked that the CLI has now received (the chat shows a quiet "Delivered" chip). */
+  delivered: z.boolean().optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
 });
@@ -748,6 +754,8 @@ export const Permission = z.object({
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
   risk: PermissionRisk.optional(),
+  /** IDX-739: the chat is in Bypass and this request is on the held list (why, in plain words). Computed by the host; not stored. */
+  held: z.object({ reason: z.string(), label: z.string(), key: z.string() }).optional(),
 });
 export type Permission = z.infer<typeof Permission>;
 
@@ -1119,8 +1127,12 @@ export const HostSettings = z.object({
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
+  /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
+  dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
+  trackerBaseUrl: z.string().max(300).optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */
@@ -1131,6 +1143,10 @@ export const HostSettings = z.object({
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
+  /** IDX-739: per project, the held kinds (learn keys) the person told Bypass to stop asking for. Never secrets, spending or deletes outside. */
+  approvalBypassAllowed: z.record(z.string().max(300), z.array(z.string().max(200)).max(100)).optional(),
+  /** IDX-739: per project, the learn keys already offered once (never offered again). */
+  approvalBypassOffered: z.record(z.string().max(300), z.array(z.string().max(200)).max(100)).optional(),
   /** IDX-209 Automation guard: agents may script other Mac apps (osascript). Absent = off (new installs). */
   agentsControlMacApps: z.boolean().optional(),
   /** IDX-342: a running sub-agent's chip shows a short model-written progress line (Claude). Absent or true = on; applies to chats started after the change. */

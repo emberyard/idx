@@ -100,6 +100,19 @@ export const TimeDay = z.object({
 });
 export type TimeDay = z.infer<typeof TimeDay>;
 
+/** One ticket on one local day (the worklog suggestion's numbers). `focus` already includes `review`. */
+export const TimeTicketDay = z.object({
+  day: z.string(),
+  ticketKey: z.string(),
+  focus: Ms,
+  review: Ms,
+  agent: Ms,
+  wait: Ms,
+  /** Chats that had any time on this ticket this day. */
+  chats: z.number().int().nonnegative(),
+});
+export type TimeTicketDay = z.infer<typeof TimeTicketDay>;
+
 export const TimeSummary = z.object({
   from: z.number(),
   to: z.number(),
@@ -113,6 +126,8 @@ export const TimeSummary = z.object({
   sessions: z.array(TimeGroupRow),
   clis: z.array(TimeGroupRow),
   tickets: z.array(TimeGroupRow),
+  /** Per ticket and day, newest day first (P3 worklog suggestions). */
+  ticketDays: z.array(TimeTicketDay),
   days: z.array(TimeDay),
 });
 export type TimeSummary = z.infer<typeof TimeSummary>;
@@ -264,6 +279,7 @@ export function summarizeSpans(rows: readonly TimeSpanRow[], o: { from: number; 
       lanes: { you: mergeIntervals(lane.you), agents, waits: mergeIntervals(lane.waits), gaps: dayGaps },
     };
   });
+  const ticketDays = ticketDaysOf(rows, from, to, now);
   return {
     from, to, now, since, enabled: o.enabled, idleLimitMs: o.idleLimitMs ?? TIME_LEDGER.idleLimitMs,
     totals: {
@@ -273,8 +289,228 @@ export function summarizeSpans(rows: readonly TimeSpanRow[], o: { from: number; 
       waits: totals.waits, medianWaitMs: median(waitDurations), restartClosed,
     },
     projects: sortRows(groups.projects), sessions: sortRows(groups.sessions), clis: sortRows(groups.clis), tickets: sortRows(groups.tickets),
+    ticketDays,
     days,
   };
+}
+
+/** Per ticket and local day: your time (with the review part), agent time (summed per chat), waits, and how many chats. Newest day first. */
+export function ticketDaysOf(rows: readonly TimeSpanRow[], from: number, to: number, now: number): TimeTicketDay[] {
+  const out: TimeTicketDay[] = [];
+  for (const { day, start, end } of dayBounds(from, to).reverse()) {
+    const per = new Map<string, { a: Acc; chats: Set<string> }>();
+    for (const r of rows) {
+      if (r.kind === 'gap' || !r.ticketKey) continue;
+      const iv = clip(r, start, end, now);
+      if (!iv) continue;
+      let g = per.get(r.ticketKey);
+      if (!g) { g = { a: acc(), chats: new Set() }; per.set(r.ticketKey, g); }
+      addTo(g.a, r.kind, iv[1] - iv[0]);
+      if (r.sessionId) g.chats.add(r.sessionId);
+    }
+    const day_ = [...per.entries()].map(([ticketKey, g]) => ({ day, ticketKey, focus: g.a.focus, review: g.a.review, agent: g.a.agent, wait: g.a.wait, chats: g.chats.size }));
+    day_.sort((a, b) => (b.focus + b.agent) - (a.focus + a.agent) || a.ticketKey.localeCompare(b.ticketKey));
+    out.push(...day_);
+  }
+  return out;
+}
+
+// ---- P3: worklog suggestions (no Jira client, no token: text to copy and a link) ----
+
+/** "1h 5m" style duration for a worklog, rounded to whole minutes; never "0m" for a real span (a minute is the floor). */
+export function worklogSpent(ms: number): string {
+  const total = Math.max(1, Math.round(ms / TIME_LEDGER.worklog.roundMs));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
+/** The suggestion for one ticket day: what to log and a one-line comment, or null when too little was measured to suggest anything. */
+export function worklogSuggestion(t: TimeTicketDay): { ticketKey: string; day: string; youMs: number; agentMs: number; reviewMs: number; spent: string; comment: string; copyText: string } | null {
+  const W = TIME_LEDGER.worklog;
+  if (t.focus < W.minMs && t.agent < W.minMs) return null;
+  const C = TIME_LEDGER.copy;
+  const spent = worklogSpent(t.focus >= W.minMs ? t.focus : t.agent);
+  const agentText = t.agent >= W.minMs ? worklogSpent(t.agent) : '';
+  const comment = C.worklogComment(t.ticketKey, t.focus >= W.minMs ? worklogSpent(t.focus) : '', agentText, Math.max(1, t.chats));
+  return { ticketKey: t.ticketKey, day: t.day, youMs: t.focus, agentMs: t.agent, reviewMs: t.review, spent, comment, copyText: C.worklogCopyText(t.day, spent, comment) };
+}
+
+/** The ticket page for a key from the saved address: `{key}` is replaced, otherwise the key is appended. Null when no valid http(s) address is saved. */
+export function ticketUrl(base: string | undefined | null, key: string): string | null {
+  const b = (base ?? '').trim();
+  if (!b || !/^[A-Z][A-Z0-9]{1,9}-\d{1,6}$/.test(key)) return null;
+  const url = b.includes(TIME_LEDGER.worklog.keyToken) ? b.split(TIME_LEDGER.worklog.keyToken).join(encodeURIComponent(key)) : `${b}${b.endsWith('/') || b.endsWith('=') ? '' : '/'}${encodeURIComponent(key)}`;
+  try { const u = new URL(url); return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null; } catch { return null; }
+}
+
+/** True when the text is an address `ticketUrl` can use (the Settings field's check). */
+export function validTrackerBase(base: string): boolean {
+  return ticketUrl(base, 'ABC-1') !== null;
+}
+
+// ---- P5: Diagnostics history ----
+
+export const TimeTurn = z.object({
+  id: z.string(),
+  sessionId: z.string().nullable(),
+  projectId: z.string().nullable(),
+  cli: z.string().nullable(),
+  ticketKey: z.string().nullable(),
+  start: z.number(),
+  end: z.number().nullable(),
+  endCause: z.string().nullable(),
+  basis: TimeSpanBasis,
+  /** Ran at least the stuck limit and did not finish normally, or is still going. */
+  stuck: z.boolean(),
+  closedByRestart: z.boolean(),
+});
+export type TimeTurn = z.infer<typeof TimeTurn>;
+
+export const TimeStat = z.object({ n: z.number().int().nonnegative(), median: z.number().nullable(), p90: z.number().nullable() });
+export type TimeStat = z.infer<typeof TimeStat>;
+const WaitWhere = z.enum(['mac', 'phone', 'dismissed', 'auto']);
+export type TimeWaitWhere = z.infer<typeof WaitWhere>;
+
+export const TimeWaits = z.object({
+  total: TimeStat,
+  byWhere: z.record(WaitWhere, TimeStat),
+  byCause: z.record(z.enum(TIME_LEDGER.waitCauses), TimeStat),
+  byDay: z.array(z.object({ day: z.string(), n: z.number().int().nonnegative(), median: z.number().nullable(), p90: z.number().nullable() })),
+  /** Waits open right now and the start of the oldest. */
+  open: z.number().int().nonnegative(),
+  oldestOpenSince: z.number().nullable(),
+});
+export type TimeWaits = z.infer<typeof TimeWaits>;
+
+export const TimeJob = z.object({
+  id: z.string(),
+  sessionId: z.string().nullable(),
+  projectId: z.string().nullable(),
+  kind: z.enum(['sdk', 'detached']),
+  taskType: z.string().nullable(),
+  start: z.number(),
+  end: z.number().nullable(),
+  outcome: z.string().nullable(),
+  stuck: z.enum(['self-match']).nullable(),
+  closedByRestart: z.boolean(),
+});
+export type TimeJob = z.infer<typeof TimeJob>;
+
+export const ReleaseEventKind = z.enum(['started', 'installed', 'found', 'ready', 'restart', 'failed']);
+export type ReleaseEventKind = z.infer<typeof ReleaseEventKind>;
+export const TimeRelease = z.object({
+  id: z.number().int(),
+  ts: z.number(),
+  kind: ReleaseEventKind,
+  version: z.string(),
+  fromVersion: z.string().nullable(),
+  detail: z.string().nullable(),
+  /** ready: found -> downloaded; installed: restart asked -> running on the new version. */
+  tookMs: z.number().nullable(),
+});
+export type TimeRelease = z.infer<typeof TimeRelease>;
+
+export const TimeCoverageDay = z.object({ day: z.string(), start: z.number(), elapsed: z.number(), measured: z.number() });
+export type TimeCoverageDay = z.infer<typeof TimeCoverageDay>;
+
+export const TimeInsights = z.object({
+  now: z.number(),
+  from: z.number(),
+  to: z.number(),
+  enabled: z.boolean(),
+  since: z.number().nullable(),
+  turns: z.array(TimeTurn),
+  waits: TimeWaits,
+  jobs: z.array(TimeJob),
+  releases: z.array(TimeRelease),
+  coverage: z.array(TimeCoverageDay),
+});
+export type TimeInsights = z.infer<typeof TimeInsights>;
+
+/** Nearest-rank percentile of a list (0..1); null when empty. */
+export function percentile(values: readonly number[], q: number): number | null {
+  if (values.length === 0) return null;
+  const v = [...values].sort((a, b) => a - b);
+  return v[Math.min(v.length - 1, Math.max(0, Math.ceil(q * v.length) - 1))]!;
+}
+
+const stat = (values: readonly number[]): TimeStat => ({ n: values.length, median: median(values), p90: percentile(values, TIME_LEDGER.insights.percentile) });
+
+/** Where a finished wait was answered: `phone`, `answered` = on the Mac, `dismissed`, or `auto` (the chat moved on). */
+export function waitWhere(endCause: string | null): TimeWaitWhere {
+  return endCause === 'phone' ? 'phone' : endCause === 'dismissed' ? 'dismissed' : endCause === 'answered' ? 'mac' : 'auto';
+}
+
+/** Response times of the waits that started in [from, to): median / p90 overall, by where answered, by cause, by day; plus the oldest still open. */
+export function waitInsights(rows: readonly TimeSpanRow[], from: number, to: number, now: number): TimeWaits {
+  const waits = rows.filter((r) => r.kind === 'wait' && r.start >= from && r.start < to);
+  const done = waits.filter((r) => r.end !== null);
+  const dur = (r: TimeSpanRow): number => Math.max(0, (r.end ?? now) - r.start);
+  const where: Record<TimeWaitWhere, number[]> = { mac: [], phone: [], dismissed: [], auto: [] };
+  const cause: Record<string, number[]> = { permission: [], question: [], error: [] };
+  const day = new Map<string, number[]>();
+  for (const r of done) {
+    where[waitWhere(r.endCause)].push(dur(r));
+    if (r.cause && r.cause in cause) cause[r.cause]!.push(dur(r));
+    const d = localDay(r.start);
+    if (!day.has(d)) day.set(d, []);
+    day.get(d)!.push(dur(r));
+  }
+  const open = rows.filter((r) => r.kind === 'wait' && r.end === null);
+  return {
+    total: stat(done.map(dur)),
+    byWhere: { mac: stat(where.mac), phone: stat(where.phone), dismissed: stat(where.dismissed), auto: stat(where.auto) },
+    byCause: { permission: stat(cause['permission']!), question: stat(cause['question']!), error: stat(cause['error']!) },
+    byDay: [...day.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([d, v]) => ({ day: d, n: v.length, median: median(v), p90: percentile(v, TIME_LEDGER.insights.percentile) })),
+    open: open.length,
+    oldestOpenSince: open.length ? Math.min(...open.map((r) => r.start)) : null,
+  };
+}
+
+/** The newest agent turns (a span per working stretch), with the possibly-stuck flag. */
+export function turnTimeline(rows: readonly TimeSpanRow[], now: number, limit: number): TimeTurn[] {
+  return rows
+    .filter((r) => r.kind === 'agent')
+    .sort((a, b) => b.start - a.start || a.id.localeCompare(b.id))
+    .slice(0, limit)
+    .map((r) => {
+      const ran = (r.end ?? now) - r.start;
+      const normal = r.end !== null && (r.endCause === 'done' || r.endCause === 'needs_you');
+      return {
+        id: r.id, sessionId: r.sessionId, projectId: r.projectId, cli: r.cli, ticketKey: r.ticketKey, start: r.start, end: r.end, endCause: r.closedByRestart ? 'restart' : r.endCause,
+        basis: r.basis, stuck: ran >= TIME_LEDGER.insights.stuckTurnMs && !normal, closedByRestart: r.closedByRestart,
+      };
+    });
+}
+
+/** Per day: the hours that passed since recording began (up to now) and how many of them IDX could measure. Days before recording are left out. */
+export function coverageOf(s: Pick<TimeSummary, 'days' | 'now' | 'since'>): TimeCoverageDay[] {
+  const out: TimeCoverageDay[] = [];
+  for (const d of s.days) {
+    const lower = Math.max(d.start, s.since ?? Infinity);
+    const upper = Math.min(d.end, s.now);
+    if (upper <= lower) continue;
+    const gaps = d.lanes.gaps.filter((g) => g.cause !== 'before').reduce((n, g) => n + Math.max(0, Math.min(g.e, upper) - Math.max(g.s, lower)), 0);
+    out.push({ day: d.day, start: d.start, elapsed: upper - lower, measured: Math.max(0, upper - lower - gaps) });
+  }
+  return out;
+}
+
+/** Release rows with the download and restart times worked out from the events around them. `events` oldest first. */
+export function releaseRows(events: ReadonlyArray<Omit<TimeRelease, 'tookMs'>>): TimeRelease[] {
+  const found = new Map<string, number>();
+  const restart = new Map<string, number>();
+  const out: TimeRelease[] = [];
+  for (const e of events) {
+    let tookMs: number | null = null;
+    if (e.kind === 'found') found.set(e.version, found.get(e.version) ?? e.ts);
+    else if (e.kind === 'restart') restart.set(e.version, e.ts);
+    else if (e.kind === 'ready') tookMs = found.has(e.version) ? Math.max(0, e.ts - found.get(e.version)!) : null;
+    else if (e.kind === 'installed') tookMs = restart.has(e.version) ? Math.max(0, e.ts - restart.get(e.version)!) : null;
+    out.push({ ...e, tookMs });
+  }
+  return out;
 }
 
 /** One chat's totals over every stored span of it. */

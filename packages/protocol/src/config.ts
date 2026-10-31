@@ -802,6 +802,51 @@ export const PHONE_REMOTE = {
   publicFiles: ['/icon.png', '/manifest.webmanifest', '/sw.js'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
   pairBodyMaxBytes: 4096,
+  /**
+   * IDX-674 P1: the native iPhone app (`apps/mobile`, Expo). It pairs with the same one-time code (scanned from the same QR),
+   * gets its device token in the pairing reply's body instead of a cookie, keeps it in the iOS Keychain (this device only,
+   * never iCloud) and sends it as `Authorization: Bearer <token>` on the socket. The host keeps only the SHA-256, as for the
+   * web app. A token is never read from a URL. Versions verified live 31 Oct 2026 (npm registry): expo 58.0.21, react-native 0.88.1.
+   */
+  native: {
+    /** `client` in the POST /api/pair body that asks for the token in the reply (no cookie). */
+    pairClient: 'native',
+    /** The only accepted Authorization shape: `Bearer` + the token's hex (tokenBytes × 2 characters). */
+    bearerPattern: /^Bearer ([0-9a-fA-F]{64})$/,
+    /** Keychain entry names (expo-secure-store keys: letters, digits, `.`, `-`, `_`). */
+    secureKeys: { hosts: 'idx.hosts.v1' },
+    /** Paired Macs the app remembers (one today; a remote host later is a second entry). */
+    maxHosts: 4,
+    /** The app's own words (shared ideas use PHONE_REMOTE.app, GLOSSARY and PERMISSION_MODES). */
+    copy: {
+      pairTitle: 'Pair with your Mac',
+      pairIntro: 'On your Mac, open Settings > Phone and tap Show pairing code. Then scan the code here.',
+      scan: 'Scan the code',
+      scanHelp: 'Point the camera at the code on your Mac.',
+      cameraDenied: 'The camera is off for this app. Type the address and code instead, or allow the camera in iPhone Settings.',
+      typeInstead: 'Type the address and code',
+      addressLabel: 'Address shown on your Mac',
+      addressPlaceholder: 'https://your-mac.tail-net.ts.net',
+      notAPairingCode: 'That is not a pairing code from your Mac.',
+      badAddress: 'Type the address shown on your Mac, starting with https:// (or http:// on home Wi-Fi).',
+      pair: 'Pair',
+      pairing: 'Pairing…',
+      /** A Mac whose IDX predates the native app refuses its pairing request outright. */
+      pairOutdated: 'Couldn\'t pair. Update IDX on your Mac, then try again.',
+      keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
+      cancel: 'Cancel',
+      inbox: 'Inbox',
+      results: 'Results',
+      newChat: 'New chat',
+      recent: 'Recent',
+      /** IDX-737: the one fold for chats put away (snoozed on the Mac today); its rows use `SNOOZE.copy` for when they come back. */
+      putAway: (n: number): string => `${n} put away`,
+      project: 'Project',
+      noResults: 'No finished answers yet.',
+      summaryMissing: 'Open the chat to read the answer.',
+      lastSeen: (when: string): string => `Mac unreachable since ${when}`,
+    },
+  },
   /** HTTP status for a request whose Host or Origin is not this Mac (DNS rebinding): 421 Misdirected Request. */
   misdirected: 421,
   /** WebSocket close code when the phone's device was removed while the socket opened. */
@@ -825,6 +870,9 @@ export const PHONE_REMOTE = {
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
     // IDX-698: the phone shows snoozed chats and can Wake one (snoozing itself stays on the Mac).
     'snooze.list', 'snooze.wake',
+    // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
+    // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
+    'session.result', 'session.results', 'session.diff',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -901,6 +949,41 @@ export const PHONE_REMOTE = {
       endpoint: 'This is not a push service this Mac sends alerts to.',
     },
   },
+  /**
+   * IDX-674 P0: alerts stay quiet while you are at this Mac (keyboard or pointer input within `idleMs`, screen not locked, Mac awake;
+   * desktop main's presence sample, the same one the time ledger reads). A quiet alert is held, not dropped: when you step away it is
+   * sent then, if it still applies (the chat still waits on you, or the reply is still unread). No presence yet (no desktop app) = not at the Mac.
+   */
+  quiet: {
+    idleMs: 2 * 60_000,
+    /** A presence sample older than this says nothing (the desktop app quit or the Mac slept without saying so). */
+    staleMs: 60_000,
+    /** How often the host looks again without a new sample (idle growing past the limit, a sample going stale). */
+    checkMs: 15_000,
+    /** A held "finished" or "stopped" alert older than this is dropped instead of sent late (the catch-up list still shows it). */
+    holdMs: 6 * 60 * 60_000,
+  },
+  /**
+   * IDX-674 P0: a finished answer as the phone shows it (and the native app will read aloud): a short spoken-length summary taken from the
+   * reply by rules (first sentences, markdown, code and links removed; never a model call), the files the turn changed and its diff.
+   */
+  results: {
+    spoken: {
+      /** At most this many sentences, and the second only when the first is shorter than `shortChars`. */
+      maxSentences: 2,
+      shortChars: 80,
+      maxChars: 240,
+      /** Abbreviations whose dot does not end a sentence (lower case, without the dot). */
+      abbreviations: ['e.g', 'i.e', 'etc', 'vs', 'cf', 'approx', 'no', 'mr', 'mrs', 'ms', 'dr', 'st', 'fig'] as readonly string[],
+    },
+    /** `session.results` (catch-up): at most this many, and without a `since` this far back. */
+    catchupMax: 30,
+    catchupDefaultMs: 24 * 60 * 60_000,
+    /** A result names at most this many files; the count is always the full one. */
+    filesMax: 40,
+    /** The changes view shows this many lines of each file's patch; the rest is on the Mac. */
+    diffLinesMax: 200,
+  },
   tailscale: {
     /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
     cliPaths: ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale'],
@@ -940,7 +1023,10 @@ export const PHONE_REMOTE = {
     pairTitle: 'Pair a phone',
     pairButton: 'Show pairing code',
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
-    pairScan: 'Scan with the iPhone camera, or open the address and type the code. Then use Share > Add to Home Screen.',
+    pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
+    /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
+    pairViaTailscale: 'Show QR code (Tailscale)',
+    pairViaLan: 'Show QR code (home Wi-Fi)',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
     logFromPhone: 'from phone',
@@ -1045,6 +1131,21 @@ export const PHONE_REMOTE = {
     alertsReset: 'Reset to default',
     /** When the page comes back (the phone woke up), the socket must answer a ping this fast, or it is replaced. */
     resumePingMs: 2500,
+    /** IDX-674 P0: the result card, the changes view and the catch-up list. */
+    result: 'Result',
+    noSummary: 'Finished without a written answer.',
+    seeChanges: 'See changes',
+    changesTitle: 'Changes',
+    changesReadOnly: 'Read only. Undo and revert are on your Mac.',
+    noChanges: 'No changes to show for this answer.',
+    changesUnavailable: 'The changes for this answer are not kept any more.',
+    moreOnMac: (n: number): string => `${n} more line${n === 1 ? '' : 's'}. See the rest on your Mac.`,
+    binaryFile: 'Binary file: not shown.',
+    tooLargeFile: 'Too large to show here.',
+    catchUp: 'While you were away',
+    catchUpClear: 'Clear',
+    catchUpFailed: 'Stopped with an error',
+    filesCount: (n: number): string => `${n} file${n === 1 ? '' : 's'}`,
     /** One line per tool step: the verb, then the file, command or query. Unknown tools show their own name. */
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
@@ -1422,6 +1523,8 @@ export const CHAT_ACTIONS = {
   pin: { label: 'Pin chat', on: ['header', 'sidebar', 'palette'] },
   unpin: { label: 'Unpin chat', on: ['header', 'sidebar', 'palette'] },
   fork: { label: 'Fork chat', shortcut: 'session.fork', on: ALL_SURFACES },
+  /** IDX-460 A3: hand the chat to another CLI (new chat draft with a hand-off pack). Behind Labs ▸ Chat memory record. */
+  forkTo: { label: 'Fork to another CLI\u2026', on: ['header', 'sidebar', 'palette'] },
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   stop: { label: 'Stop chat', command: 'chat-stop', on: ALL_SURFACES },
@@ -1455,6 +1558,7 @@ export const CHAT_ACTIONS = {
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
+    forkToCliOnly: 'Nothing to hand off yet',
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
     turnRunning: 'Wait for the current turn',
@@ -1473,7 +1577,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  * separator above it, a shield in the danger colour and `aria-describedby` on this line. Chat actions read these in `buildChatActions`.
  */
 export const MENU_DANGER = {
-  bypass: 'Nothing asks first, and what runs cannot be taken back. Switch mode to stop',
+  bypass: 'Asks only before publishing, spending, force-pushing main or deleting outside the project. What runs cannot be taken back',
   archive: 'Leaves the sidebar. Undo: Archive page, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
@@ -1581,7 +1685,7 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
   { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
   { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Bypasses all permission checks', dangerous: true },
+  { id: 'bypass', label: 'Bypass', description: 'Runs everything; still asks before publishing, spending, force-pushing main or deleting outside the project', dangerous: true },
 ];
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
@@ -1928,6 +2032,8 @@ export const TURN_ACTUALS = {
     /** "Worked for 1m 4s · 5 steps · expected about 8m" */
     note: (expected: string) => `expected ${expected}`,
     over: 'over',
+    /** IDX-739: hover text of the chip while the turn still runs. */
+    titleLive: (expected: string) => `The agent expects ${expected}. ${PRODUCT_NAME} measures the actual time when the turn ends.`,
     title: (expected: string, actual: string, over: boolean) =>
       `The agent expected ${expected}; ${PRODUCT_NAME} measured ${actual}${over ? ', more than 25% over' : ''}. Both from this turn: the expectation from the reply, the time from ${PRODUCT_NAME}'s own clock.`,
     /** Over when the actual is more than this share above the expectation's upper end. */
@@ -3095,6 +3201,14 @@ export const TERMINAL = {
     /** Renderer rebuilds after a context loss (not manual ones): more than `maxAutoRebuilds` within `autoRebuildWindowMs` leaves the terminal on the DOM renderer. */
     maxAutoRebuilds: 2,
     autoRebuildWindowMs: 60_000,
+    /**
+     * IDX-733: Redraw terminal makes the program repaint by sizing the PTY one column narrower and back. The two sizes must reach
+     * the program one after the other: a Node TUI (Claude Code, Gemini) reads the size when its SIGWINCH handler runs and repaints
+     * only if it changed, so a narrow-and-back that lands in one host tick (busy host) repaints nothing (measured with node-pty:
+     * 0 of 5 back-to-back, 5 of 5 with a 5 ms gap). The width comes back after the host confirms the narrow size AND the program
+     * writes something, or after this long when it stays quiet (a shell at its prompt).
+     */
+    nudgeMaxMs: 1_000,
     copy: {
       label: 'Redraw terminal',
       button: 'Redraw',
@@ -4002,7 +4116,61 @@ export const ABOUT = {
 export const HARNESS_VERIFIED = {
   claudeCode: { min: '2.1.283', max: '2.1.296' },
   agy: '1.4.2',
+  /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
+  grok: '1.0.70',
+  cursor: '2026.10.22-27dcf5f',
 } as const;
+
+/**
+ * IDX-709: the daily real-CLI check. One tiny prompt per installed CLI, in a throwaway git repo, on the logins already on this Mac.
+ * It never opens a login flow (a signed-out CLI is recorded as signed out). It costs a few cents of the person's own plans per run, so
+ * it is Off until switched on (Settings > Diagnostics). `pnpm smoke:real` runs the same code by hand.
+ */
+export const REAL_SMOKE = {
+  prompt: 'Reply with the word ok and nothing else',
+  /** The CLIs checked, in order: the login-shell command name, its prompt flags, and the extra env or flags its headless run needs. */
+  clis: [
+    { id: 'claude', bin: 'claude', label: 'Claude Code', args: ['-p'] },
+    // gemini blocks an untrusted folder in headless mode; its env switch trusts this run only and writes nothing (IDX-625 capture, 31 Oct 2026).
+    { id: 'gemini', bin: 'gemini', label: 'Gemini CLI', args: ['-p'], env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } },
+    { id: 'grok', bin: 'grok', label: 'Grok', args: ['-p'] },
+    // cursor-agent blocks an untrusted folder without --trust, which writes a small marker for the folder (removed after the run).
+    { id: 'cursor', bin: 'cursor-agent', label: 'Cursor CLI', args: ['-p', '--trust'] },
+    { id: 'agy', bin: 'agy', label: 'Antigravity CLI', args: ['-p'] },
+  ] as const,
+  timeoutMs: 90_000,
+  /** After a timeout kill, wait this long for the process to close before moving on; the git set-up steps get this long each. */
+  killGraceMs: 500,
+  gitTimeoutMs: 20_000,
+  /** How much of a CLI's reply or error is kept. */
+  detailChars: 160,
+  signedOutDetail: `Not signed in (${PRODUCT_NAME} never signs in for you)`,
+  /** The version probe is quick; a CLI that cannot print its version in this time is recorded as failed. */
+  versionTimeoutMs: 15_000,
+  /** Runs kept for Diagnostics (newest first). */
+  keepRuns: 14,
+  /** Scheduler: look again this often; run when the last run is older than `dailyMs`. First look is this long after the host starts. */
+  checkEveryMs: 60 * 60 * 1000,
+  firstCheckDelayMs: 5 * 60 * 1000,
+  dailyMs: 24 * 60 * 60 * 1000,
+  /** Where the results live under the data folder. */
+  fileName: 'real-cli-smoke.json',
+  tempPrefix: 'idx-real-smoke-',
+  /** Output of a CLI that is not signed in (tested on the combined output, case-insensitive). Never matched on a passing reply. */
+  signedOut: ['not logged in', 'not signed in', 'please sign in', 'please log in', 'run /login', 'login required', 'authentication required', 'unauthenticated', 'accounts.google.com/o/oauth2', 'no api key', 'not authenticated', 'sign in to continue', 'log in to continue'] as readonly string[],
+  copy: {
+    section: 'Real CLI check',
+    switchLabel: 'Daily real-CLI check',
+    switchOn: `On: once a day ${PRODUCT_NAME} sends one tiny prompt to each CLI you have installed and records whether it still answers. It uses your existing logins and a few cents of your own plans.`,
+    switchOff: 'Off. Turn it on to learn early when a CLI update breaks something.',
+    none: 'No check has run yet.',
+    lastRun: (when: string): string => `Last check ${when}`,
+    pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
+    checkHarness: 'Newer than checked: check the harness',
+    handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
+  },
+} as const;
+export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
 
 /**
  * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
@@ -4130,7 +4298,9 @@ export const GEMINI_CLI = {
     plan: { modeId: 'plan' },
     auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
     'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
-    bypass: { modeId: 'yolo' },
+    // IDX-739: Bypass runs Gemini in its default mode and IDX answers every ask itself (all allowed except the Bypass held list),
+    // so publishing, spending and deletes outside the project still reach the person. yolo would skip IDX entirely.
+    bypass: { modeId: 'default' },
   } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
   /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
   probeDirName: 'gemini-probe',
@@ -4280,7 +4450,7 @@ export const GROK_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
     plan: 'Grok plans without executing tools',
     auto: "Grok's own auto mode: Grok decides which calls need you",
-    bypass: `Grok's always-approve: skips all permission checks`,
+    bypass: `Done by ${PRODUCT_NAME}: approves every Grok request except publishing, spending, force-push to main and deletes outside the project`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -4425,7 +4595,8 @@ export const CURSOR_CLI = {
     // `cursor-agent --auto-review acp` parses (exit 0 on EOF; an unknown root flag exits 1). A launch flag, like Plan on 2026.01.23.
     auto: { approve: 'none', args: ['--auto-review'] },
     'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
-    bypass: { approve: 'all' },
+    // IDX-739: every request reaches IDX, which allows all but the Bypass held list.
+    bypass: { approve: 'none' },
   } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
   /** IDX-470: what each mode means for Cursor (Ask, Accept edits and Bypass are done by IDX, not by Cursor). */
   modeCopy: {
@@ -4433,19 +4604,19 @@ export const CURSOR_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
     plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
     auto: "Cursor's Smart Auto: its classifier runs safe calls and asks for the rest (set when the chat starts)",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request`,
+    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request except publishing, spending, force-push to main and deletes outside the project`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
 /** IDX-470: the chat agents whose mode lines can differ. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity';
 
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
   ask: "Gemini's default mode: asks before each tool",
   'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
   plan: "Gemini's plan mode: read-only",
-  bypass: "Gemini's yolo: every tool runs without asking",
+  bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -4453,9 +4624,35 @@ export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId,
   'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
 };
 
+/**
+ * IDX-734: Antigravity (`agy`) terminal chats. `agy --help` 1.4.12: `--mode` takes accept-edits, auto, plan; Ask first is agy's own default
+ * (no flag); Skip permissions is `--dangerously-skip-permissions` ("Auto-approve all tool permission requests without prompting").
+ * agy has no deny-unless-allowed mode. A mode is a launch flag, so a change on a running chat applies the next time agy starts or resumes.
+ */
+export const AGY_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  ask: "agy's default: asks before each tool",
+  'accept-edits': "agy's accept-edits: file edits run without asking; the rest ask",
+  plan: "agy's plan mode: plans first, no changes",
+  auto: "agy's auto mode (Preview): agy decides which calls need you",
+  bypass: "agy's skip-permissions: every tool runs without asking",
+};
+export const AGY_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  'dont-ask': 'agy has no deny-unless-allowed mode (its modes are default, accept-edits, auto, plan and skip-permissions).',
+};
+/** IDX-734: the modes an Antigravity chat offers (all but Don't ask). */
+export function agyPermissionModes(): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => AGY_UNAVAILABLE_MODES[id] === undefined);
+}
+export const AGY_MODES = {
+  /** Said under the Mode menu of an Antigravity chat: the flag is read when agy starts. */
+  appliesNext: 'A mode change applies the next time Antigravity starts or resumes. The running terminal keeps its current mode.',
+  /** Auto is a Preview feature of agy; its row says so next to the caution tag. */
+  autoTag: 'Preview',
+} as const;
+
 /** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
 export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
-  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : undefined;
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
 }
 
@@ -4466,8 +4663,8 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
-  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${MODELS.providerLabel[agent]} did not report this mode.` }));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
 /** Home pre-flight labels for each detected sign-in state. */
@@ -4941,6 +5138,13 @@ export const BROWSER_LOAD = {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
     running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
     lastFile: 'Last opened file', recent: 'Recent',
+    /** IDX-735: Stop on a dev server row, asked first; only that exact process tree is stopped, by pid. */
+    stop: 'Stop', stopAria: (hp: string) => `Stop the server at ${hp}`,
+    stopQuestion: (hp: string) => `Stop the server at ${hp}?`,
+    stopFailed: (hp: string) => `Could not stop the server at ${hp}. It may have ended already.`,
+    startedBy: (title: string) => `Started by chat "${title}"`,
+    startedByGone: 'Started by a chat that is no longer here',
+    leaked: 'Left running', leakedHelp: 'The chat that started this server has ended, but the server is still running.',
     /** IDX-638: empties this project's Recent list (and the last opened file it remembers). */
     clearRecent: 'Clear recent',
     /** IDX-631: a Recent row that was a search shows its search text, never the search address. */
@@ -6106,6 +6310,30 @@ export const DRAFT_STASH = {
 } as const;
 
 /**
+ * IDX-735: a compaction is ONE quiet row in the chat: "Context compacted · 75.8k→13.3k tokens", expandable. The /compact
+ * command the person typed and the hook lines the CLI prints around it fold into it instead of showing as separate blocks.
+ */
+export const COMPACT_ROW = {
+  title: 'Context compacted',
+  /** What the row opens to. */
+  detail: {
+    manual: 'You ran /compact.',
+    auto: 'Claude Code compacted the conversation by itself because it was getting full.',
+    before: (tokens: string) => `Before: ${tokens} tokens`,
+    after: (tokens: string) => `After: ${tokens} tokens`,
+    hooks: (names: string) => `Hooks that ran after it: ${names}`,
+  },
+  /** The CLI's own title for an automatic compaction (rows already stored say so in their title). */
+  autoTitle: /automatically/i,
+  /** The command the person typed. */
+  command: /^\/compact(\s|$)/,
+  /** The hook event Claude Code runs after a compaction. */
+  hookEvent: /^SessionStart:compact\b/,
+  /** How far back (in rows) the typed /compact is looked for behind the hook lines. */
+  lookBack: 4,
+} as const;
+
+/**
  * IDX-222: quiet work blocks. A tool step's header says what it did in one line; the full script, failed-call text and
  * hook output open on click. All wording and limits here.
  */
@@ -6539,6 +6767,48 @@ export const CLI_MARK = {
   fallbackDefault: 'claude' as AgentChoice,
   /** IDX-712: the chat header drops its mark below this row width (the title keeps its room; the composer's CLI chip still names it). */
   headerHideBelow: 420,
+} as const;
+
+/**
+ * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
+ * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
+ * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
+ */
+export const SUBAGENT_BOARD = {
+  /** Most often the lines and times of a running sub-agent redraw; a change of state (running to done or failed) is not held back. */
+  refreshMs: 60_000,
+  /** A burst of messages is read once, this long after the last one (the transcript is not rebuilt on every streamed word). */
+  settleMs: 1500,
+  /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
+  recentMs: 600_000,
+  /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
+  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  /** Rows a chat's tree shows before "and n more" (the board has them all). */
+  treeMaxRows: 6,
+  lastLineMaxChars: 120,
+  copy: {
+    title: 'Sub-agents',
+    open: 'Sub-agents',
+    close: 'Back to items',
+    command: 'Show sub-agents and background jobs',
+    hint: 'Sub-agents and background jobs of the chats open in this window. Read-only; it refreshes about once a minute.',
+    none: 'Nothing is running in the chats open in this window.',
+    noneHint: 'Sub-agents and background jobs show here while they run, and for a while after.',
+    notReported: (cli: string): string => `${cli} does not report sub-agents, so none can be shown.`,
+    notReportedShort: 'not reported',
+    scopeNote: 'Only chats opened in this window are listed.',
+    running: (n: number): string => `${n} running`,
+    treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
+    treeToggle: 'Show sub-agents',
+    treeToggleHide: 'Hide sub-agents',
+    more: (n: number): string => `and ${n} more`,
+    states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
+    kinds: { agent: 'Sub-agent', job: 'Background job' } as const,
+    openChat: 'Open chat',
+    openAgent: 'Open',
+    fresh: (age: string): string => `updated ${age} ago`,
+  },
 } as const;
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
@@ -7442,7 +7712,7 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
 }>> = {
   careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
   balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+  full: { label: GLOSSARY.bypass, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**
@@ -8439,7 +8709,7 @@ export const CLI_SWITCH = {
   modes: {
     claude: PERMISSION_MODE_IDS as readonly PermissionModeId[],
     gemini: geminiPermissionModes(undefined),
-    antigravity: ['ask'] as readonly PermissionModeId[],
+    antigravity: agyPermissionModes(),
     grok: grokPermissionModes(),
     // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); Smart Auto (IDX-711) only once the build reports its modes; Don't ask is not real.
     cursor: cursorPermissionModes(undefined),
@@ -8632,6 +8902,19 @@ export const WORKING_RULES = {
       ].join('\n'),
     },
     {
+      // IDX-739: the shape of a reply (short, result first). Question ordering stays with 'answer-every-question'; time and cost lines with 'expected-vs-actual'.
+      id: 'short-answer-first',
+      title: 'Short and answer-first',
+      summary: 'Result in the first lines, no recap, tables over prose, at most 3 questions each with your default.',
+      defaultOn: true,
+      text: [
+        'Lead with the result or the decision in the first lines, then only the evidence that changes a decision.',
+        '- No recap, no restating the request, no warm-up or closing summary.',
+        '- Prefer a table or a short list to prose. Bold at most 3 key points.',
+        '- Ask at most 3 questions, each with your default, and recommend one option.',
+      ].join('\n'),
+    },
+    {
       id: 'bounded-waits',
       title: 'Bounded waits',
       summary: 'Wait on a PID or a capped background run; never pgrep -f your own command line.',
@@ -8645,6 +8928,59 @@ export const WORKING_RULES = {
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
+
+/**
+ * IDX-739 mid-run guarantee. A message sent while the agent works is never lost: the chat shows a "Delivered" chip once the CLI has it, and
+ * (Claude) when the turn ends with that message read after the agent's last reply text and no reply text since, IDX asks the agent once to
+ * answer it. Rules only: no model call, no regex on the message. At most one such ask per turn.
+ */
+export const MID_RUN = {
+  /** The chip on a message that was waiting and is now with the agent. */
+  deliveredChip: 'Delivered',
+  deliveredTitle: 'Sent while the agent was working; the agent has now received it.',
+  /** Longest quote of the person's message put into the ask. */
+  quoteMaxChars: 240,
+  /** How many of the newest messages the host looks through to find the one it just handed to an agent. */
+  recentScan: 50,
+  /** The reason handed back to the agent by the turn-end hook. */
+  reask: (quotes: readonly string[]): string =>
+    `Answer the message the user sent while you were working, which you have not replied to yet:\n${quotes.map((q) => `> ${q}`).join('\n')}`,
+  /** The quiet note in the chat (one line). */
+  note: (n: number): string => (n === 1 ? 'Asked the agent to answer your message sent mid-run.' : `Asked the agent to answer your ${n} messages sent mid-run.`),
+} as const;
+
+/**
+ * IDX-739 wait guard (Claude, PreToolUse on Bash). A command that waits without a cap is held back with a one-line reason and a capped
+ * form to use instead. 28 Oct 2026: a `pgrep -f` loop matched itself and ran for 7 hours.
+ */
+const WAIT_GUARD_MAX_SLEEP_SECONDS = 90;
+export const WAIT_GUARD = {
+  /** A foreground `sleep` above this many seconds is held back. */
+  maxSleepSeconds: WAIT_GUARD_MAX_SLEEP_SECONDS,
+  /** Words in a loop that count as a cap (a deadline, a counter, a timeout, an exit). */
+  capPattern: /\bbreak\b|\bexit\b|\breturn\b|\bSECONDS\b|\bdeadline\b|\btimeout\b|\bmax[_a-z]*\b|\bcap\b|\blimit\b|-(?:lt|le|gt|ge)\s|\(\(|\bdate\s+\+%s|\bseq\b|\bfor\s+\w+\s+in\b/i,
+  reasons: {
+    sleep: (seconds: number): string => `IDX: sleep ${seconds} s holds this turn for more than ${WAIT_GUARD_MAX_SLEEP_SECONDS} s.`,
+    loop: 'IDX: this wait loop has no cap, so it can run forever.',
+    pgrep: 'IDX: pgrep -f here can match this very command line, so the wait never ends.',
+  },
+  suggest: {
+    sleep: 'Run it in the background (run_in_background) and check every 60 s, or poll with a cap: for i in $(seq 1 20); do <check> && break; sleep 30; done',
+    loop: 'Add a deadline: end=$((SECONDS+1200)); until <check> || [ $SECONDS -ge $end ]; do sleep 30; done',
+    pgrep: 'Wait on the PID you started: while kill -0 <pid> 2>/dev/null && [ $SECONDS -lt 1200 ]; do sleep 30; done',
+  },
+} as const;
+
+/**
+ * IDX-739 long reply: a finished reply over `foldAfterLines` lines shows its opening block (up to the first heading or the end of the first
+ * table) and folds the rest under one line. Display only: the text is never cut, rewritten or dropped, and Copy answer keeps all of it.
+ */
+export const LONG_REPLY = {
+  foldAfterLines: 40,
+  /** A rest shorter than this is not worth a fold. */
+  minRestLines: 8,
+  label: (n: number): string => `Rest of reply \u00b7 ${n} ${n === 1 ? 'line' : 'lines'}`,
+} as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // IDX-705 chat friction: "what was this chat? reuse it or start fresh?". Rules only, quotes only, no model call, $0.
@@ -8718,6 +9054,154 @@ export const RECAP = {
 } as const;
 export const resolveRecapMinutes = (n: number | null | undefined): number =>
   typeof n === 'number' && Number.isInteger(n) && n >= RECAP.limits.min && n <= RECAP.limits.max ? n : RECAP.idleMinutes;
+
+/**
+ * IDX-460 A1/A2: the chat memory record ("What IDX knows"). An IDX-owned record per chat (and a project roll-up) built ONLY from what
+ * the host already stores: messages, tool calls and results, approvals answered, the IDX-702 labels. No model call, no network.
+ * Every entry names its source (a message, a tool call, an approval or a label) and when it was seen; a line with no source does not
+ * exist. Written after a turn ends, off the send path; a write that fails is logged and dropped, never breaks a chat. Behind Labs.
+ */
+export const CHAT_MEMORY = {
+  labId: 'chats.memory-record',
+  /** Entry kinds, in the order the view groups them. */
+  kinds: ['goal', 'decision', 'open', 'file', 'command', 'link', 'state'] as const,
+  /** Who wrote an entry: IDX from the chat (`observed`), the person (`user`), or IDX first and the person edited it (`edited`). */
+  origins: ['observed', 'user', 'edited'] as const,
+  /** What an entry points at. `label` = an IDX-702 label (git branch); `user` = typed by the person. */
+  sourceKinds: ['message', 'tool', 'permission', 'label', 'user'] as const,
+  /** Wait after a turn ends before the record is rebuilt (one write per burst of turns). */
+  debounceMs: 1500,
+  /** Messages read per rebuild: the first ones (goal) and the newest ones (everything else). A bound, so a huge chat costs the same. */
+  firstMessages: 40,
+  scanMessages: 600,
+  /** Longest quoted text kept per entry (verbatim, cut at a code point). */
+  textMaxChars: 600,
+  /** The last reply quoted in "Last state". */
+  stateChars: 400,
+  /** Caps per kind (newest kept). */
+  max: { goal: 2, decision: 20, open: 20, file: 60, command: 12, link: 10, state: 1 } as Record<string, number>,
+  /** A user message that is only an acknowledgement is not a goal. */
+  trivialAsk: /^\s*(ok(ay)?|k|yes|yep|no|nope|y|n|thanks?|thank you|thx|ty|go( on| ahead)?|continue|sure|done|next|lgtm|cool|great|nice|perfect)[\s.!]*$/i,
+  /** Commands worth remembering with their outcome (git writes, PRs, tests, builds, installs). */
+  notableCommand: /\b(git\s+(commit|push|merge|rebase|tag|checkout\s+-b|switch\s+-c)|gh\s+(pr|release|issue)\s+\w+|(pnpm|npm|yarn|bun)\s+(run\s+)?(test|build|typecheck|lint|install|i|live:\S+)|vitest|jest|pytest|cargo\s+(test|build)|go\s+(test|build)|make\b|tsc\b)/,
+  /** Tools whose approval is the person's decision (a plan accepted). Other approvals are decisions on that tool call. */
+  planTools: ['ExitPlanMode'] as readonly string[],
+  /** The project roll-up: chats read (newest activity first) and entries kept per kind. */
+  rollupChats: 30,
+  rollupMax: { goal: 30, decision: 30, open: 40, file: 80, command: 20, link: 20, state: 10 } as Record<string, number>,
+  /** Limits on what a person (or a later feature, A3) may append. */
+  appendMaxChars: 2_000,
+  /** Longest one-line quote of a command or tool call. */
+  lineChars: 300,
+  copy: {
+    title: `What ${PRODUCT_NAME} knows`,
+    open: `What ${PRODUCT_NAME} knows`,
+    close: 'Back to item',
+    tip: `What ${PRODUCT_NAME} recorded from this chat, each line with where it came from. Rules only, no AI. Pin, edit or delete any line.`,
+    scopeChat: 'This chat',
+    scopeProject: 'Project',
+    kinds: { goal: 'Goals', decision: 'Decisions', open: 'Open items', file: 'Files touched', command: 'Commands', link: 'Tickets and PRs', state: 'Last state' } as Record<string, string>,
+    empty: `Nothing recorded yet. ${PRODUCT_NAME} writes this after a turn ends.`,
+    emptyProject: 'Nothing recorded in this project yet.',
+    loading: 'Reading what IDX knows…',
+    failed: 'Could not read it.',
+    refresh: 'Read the chat again',
+    source: {
+      message: 'From a message',
+      user: 'From your message',
+      reply: 'From a reply',
+      tool: 'From a tool call',
+      permission: 'From an approval',
+      label: 'From git',
+      typed: 'Added by you',
+    } as Record<string, string>,
+    showSource: 'Show in chat',
+    sourceGone: 'Its message is no longer in this chat.',
+    edited: 'edited by you',
+    added: 'added by you',
+    pin: 'Pin',
+    unpin: 'Unpin',
+    edit: 'Edit',
+    remove: 'Delete',
+    save: 'Save',
+    cancel: 'Cancel',
+    removed: 'Deleted. It will not come back from this chat.',
+    saveFailed: 'Could not save that change. Nothing changed.',
+    fromChat: (title: string) => `In “${title}”`,
+    decisionAllowed: (what: string) => `Allowed: ${what}`,
+    decisionAlways: (what: string) => `Always allowed: ${what}`,
+    decisionDenied: (what: string) => `Denied: ${what}`,
+    planAccepted: 'Plan accepted',
+    planRejected: 'Plan rejected',
+    openTask: (status: string) => (status === 'in_progress' ? 'In progress' : status === 'blocked' ? 'Blocked' : 'To do'),
+    openRunning: (what: string) => `Still running: ${what}`,
+    openQuestion: (what: string) => `Waiting for your answer: ${what}`,
+    openApproval: (what: string) => `Waiting for your approval: ${what}`,
+    openError: (what: string) => `Last error: ${what}`,
+    openLimit: (what: string) => `Limit reached: ${what}`,
+    commandOk: 'ok',
+    commandFailed: 'failed',
+    commandNoResult: 'no result',
+    stateLine: (status: string, cli: string, model: string | undefined) => [status, cli, model].filter(Boolean).join(' · '),
+    ticket: (k: string) => `Ticket ${k}`,
+    pr: (url: string) => `Pull request ${url}`,
+    branch: (b: string) => `Branch ${b}`,
+    fileLine: (path: string, add: number, del: number) => `${path} +${add} −${del}`,
+  },
+} as const;
+export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
+
+/**
+ * IDX-460 A3: Fork to another CLI. A size-capped hand-off pack made from the memory record (each line with its source) and the last
+ * turns verbatim, plus where the full transcript is. No model summary (T3's portable hand-off rule: a budgeted selection, not a rewrite).
+ * It opens a NEW chat draft in the same project on the chosen CLI with the pack in the message box; nothing is sent until Enter.
+ * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
+ */
+export const CHAT_FORK = {
+  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  budgetChars: 64_000,
+  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
+  turns: 6,
+  turnChars: 4_000,
+  /** Record lines per kind in the pack (newest first). */
+  perKind: 12,
+  /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
+  stampChars: 16,
+  copy: {
+    action: 'Fork to another CLI\u2026',
+    title: 'Fork to another CLI',
+    intro: 'Opens a new chat in this project on the CLI you pick, with a hand-off message in the box: what IDX recorded (each line with its source), the last turns word for word, and where the full transcript is. Nothing is sent until you press Enter. This chat stays as it is.',
+    account: 'CLI and account',
+    model: 'Model',
+    modelDefault: 'The CLI\u2019s default',
+    modelsLoading: 'Reading models\u2026',
+    claudeNative: 'Claude to Claude uses Fork chat: the new chat gets the whole history, not a hand-off.',
+    useNative: 'Fork chat',
+    confirm: 'Open the new chat',
+    cancel: 'Cancel',
+    noAccounts: 'No other CLI is set up. Add one in Settings \u25B8 Accounts.',
+    failed: 'Could not build the hand-off.',
+    size: (chars: number, budget: number) => `${Math.round(chars / 1000)}k of ${Math.round(budget / 1000)}k characters`,
+    forkedFrom: 'Forked from',
+    forkedTo: 'Forked to',
+    linkParent: (title: string, cli: string) => `Forked from \u201C${title}\u201D (${cli})`,
+    linkChild: (title: string, cli: string) => `Forked to \u201C${title}\u201D (${cli})`,
+    pack: {
+      heading: (cli: string, title: string, id: string) => `Hand-off from a ${cli} chat \u201C${title}\u201D (${PRODUCT_NAME} chat id ${id}). Continue the work here; that chat is kept.`,
+      transcript: (path: string) => `Its full transcript: ${path} (read it for anything not quoted here).`,
+      noTranscript: 'Its full transcript is not in a file this CLI can read; ask me for anything missing.',
+      recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
+      turns: 'Last turns, word for word',
+      omitted: (n: number) => `${n} earlier turn${n === 1 ? '' : 's'} left out to fit; they are in the transcript.`,
+      cut: '[cut to fit]',
+      me: 'Me',
+      reply: 'Reply',
+      next: 'Next:',
+    },
+  },
+} as const;
+export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
+export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
 /** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
 export const SUGGEST = {
@@ -8805,6 +9289,81 @@ const resetOnOff = (key: string) => (v: Readonly<Record<string, unknown>>): stri
 const resetNumber = (key: string, fallback: number) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'number' ? String(v[key]) : `Default (${fallback})`);
 const resetText = (key: string) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'string' && v[key] !== '' ? String(v[key]) : 'Default');
 const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v: Readonly<Record<string, unknown>>): string => labels[String(v[key])] ?? String(v[key]);
+/**
+ * IDX-626: the always-visible usage strip (each account's current window, its reset time and an "even pace" tick) and the
+ * prompt-cache countdown. Only what the CLI or the meters actually report is shown; unknown is "Not reported", never 0.
+ */
+export const USAGE_STRIP = {
+  /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
+  places: ['sidebar', 'topbar', 'off'] as const,
+  default: 'sidebar' as 'sidebar' | 'topbar' | 'off',
+  labels: { sidebar: 'Sidebar footer', topbar: 'Top bar', off: 'Off' } as Readonly<Record<'sidebar' | 'topbar' | 'off', string>>,
+  /**
+   * The length of a window, to place the "even pace" tick (how far through its window you are = where usage would stand if spread
+   * evenly). Claude names the window by id; the 5-hour window and the weekly ones are the lengths in their names. A window not listed
+   * here (extra usage, anything new) gets no tick: its length is not known.
+   */
+  windowMs: { five_hour: 5 * 60 * 60 * 1000, seven_day: 7 * 24 * 60 * 60 * 1000, seven_day_opus: 7 * 24 * 60 * 60 * 1000, seven_day_sonnet: 7 * 24 * 60 * 60 * 1000, seven_day_overage_included: 7 * 24 * 60 * 60 * 1000 } as Readonly<Record<string, number>>,
+  /** Percentage points ahead of the even pace before the popover says "ahead of even pace" (and behind, "under"). */
+  paceTolerancePoints: 5,
+  /** The strip shows this many windows per account (the fullest first); the popover lists all. */
+  stripWindowsPerAccount: 2,
+  /** The strip itself shows this many accounts; the popover lists all. */
+  stripAccounts: 3,
+  /** Re-draw interval for the clock-driven parts. */
+  tickMs: 30 * 1000,
+  copy: {
+    settingLabel: 'Usage strip',
+    settingHelp: 'Each account’s current usage window, when it resets and where an even pace would be. Only what the CLI reports.',
+    place: 'Show the usage strip in',
+    reset: 'Reset',
+    title: 'Usage',
+    notReported: 'Not reported',
+    notReportedBy: (cli: string) => `Not reported by ${cli}`,
+    nothingYet: 'Usage not reported yet',
+    nothingYetHelp: 'Claude reports plan usage while it works. Send a message and it appears here.',
+    pace: 'Even pace',
+    paceTick: (pct: number) => `Even pace: ${pct}% of the window has passed`,
+    ahead: (points: number) => `${points} points ahead of an even pace`,
+    behind: (points: number) => `${points} points under an even pace`,
+    onPace: 'On an even pace',
+    noPace: 'Window length not known, so no even-pace mark',
+    used: (pct: number) => `${pct}% used`,
+    resets: 'Resets',
+    asOf: (time: string) => `As last reported at ${time}`,
+    asOfNote: 'Reported by the CLI while it works, so this is not live.',
+    stripAria: (label: string, text: string) => `${label}: ${text}`,
+    popoverTitle: 'Usage by account',
+  },
+} as const;
+
+/**
+ * IDX-626: the prompt-cache countdown ("cache warm ~12m" / "cache cold") after a turn of a Claude chat.
+ * Anthropic's prompt-caching docs (https://platform.claude.com/docs/en/build-with-claude/prompt-caching, read 31 Oct 2026): the cache
+ * lives 5 minutes by default, 1 hour when the request asks for it; "the cache is refreshed for no additional cost each time the cached
+ * content is used"; the lifetime is measured from the start of the request that writes or reads it; the response `usage` carries
+ * `cache_read_input_tokens`, `cache_creation_input_tokens` and a per-lifetime split `cache_creation.ephemeral_5m_input_tokens` /
+ * `ephemeral_1h_input_tokens`. The lifetime is therefore NEVER assumed: it is read from that split on the chat's own turns, and with
+ * no split the countdown is left out.
+ */
+export const CACHE_WARM = {
+  docsUrl: 'https://platform.claude.com/docs/en/build-with-claude/prompt-caching',
+  docsReadOn: '2026-10-31',
+  ttlMs: { '5m': 5 * 60 * 1000, '1h': 60 * 60 * 1000 } as Readonly<Record<'5m' | '1h', number>>,
+  ttlNames: { '5m': '5 minutes', '1h': '1 hour' } as Readonly<Record<'5m' | '1h', string>>,
+  /** How many of a chat's newest usage reports are searched for the lifetime split (a turn that only read the cache has none). */
+  lookback: 8,
+  /** The countdown shows at least this many whole minutes; under it, "under a minute". */
+  tickMs: 15 * 1000,
+  copy: {
+    warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
+    cold: 'cache cold',
+    title: 'Prompt cache',
+    warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last turn.`,
+    coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,
+  },
+} as const;
+
 export const SETTINGS_RESET = {
   /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
   sections: {
@@ -8835,6 +9394,7 @@ export const SETTINGS_RESET = {
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
+      { keys: ['usageStrip'], label: USAGE_STRIP.copy.settingLabel, show: resetLabel('usageStrip', USAGE_STRIP.labels) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
       { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
@@ -8882,7 +9442,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'keepAwake', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,
@@ -9138,11 +9698,23 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      id: 'projects.found-folders', name: 'Found folders',
+      what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
+      writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
+      since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+    },
+    {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
       since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.memory-record', name: 'Chat memory record',
+      what: 'After each turn, records what the chat is about: your goal, decisions you approved, open items, files touched, notable commands, tickets and PRs, and where it stands. Every line quotes its source and links to it. Details ▸ What IDX knows shows it, per chat and per project; pin, edit or delete any line. Rules only, no AI.',
+      writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
+      since: '0.1.57', ships: 'limited', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

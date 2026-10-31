@@ -5,8 +5,9 @@ import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { localDay } from '@idx/protocol/observability';
 import type { Attention, HostSettings, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
-import { sessionTotals, spansToCsv, summarizeSpans, type TimeSessionTotals, type TimeSpanRow, type TimeStatus, type TimeSummary } from '@idx/protocol/time-ledger';
+import { coverageOf, sessionTotals, spansToCsv, summarizeSpans, turnTimeline, waitInsights, type TimeInsights, type TimeSessionTotals, type TimeSpanRow, type TimeStatus, type TimeSummary } from '@idx/protocol/time-ledger';
 import type { Db } from '../db/database.js';
+import type { DiagHistory } from './history.js';
 import { SpanMachine, type ChatFacts, type OpenSpan, type Presence } from './span-machine.js';
 
 export interface TimeLedgerDeps {
@@ -21,6 +22,8 @@ export interface TimeLedgerDeps {
   statuses?: (() => Array<{ id: string; status: SessionStatus }>) | undefined;
   /** The attention list now (re-opened after a restart or a resume). */
   attention?: (() => Attention[]) | undefined;
+  /** IDX-732 P5: job and release history (the Diagnostics cards); optional so older wiring and tests compile. */
+  history?: DiagHistory | undefined;
   exportDir: () => string;
   log: (msg: string, err?: unknown) => void;
   /** Tests: no timers. */
@@ -128,6 +131,27 @@ export class TimeLedger {
     return summarizeSpans(rows, { from, to, now: this.d.now(), since, enabled: this.enabled() });
   }
 
+  /** IDX-732 P5: everything the Diagnostics history cards show for [from, to): turns, needs-you response times, jobs, releases, share of each day measured. */
+  insights(from: number, to: number): TimeInsights {
+    const now = this.d.now();
+    const rows = (this.d.db.prepare('SELECT * FROM time_spans WHERE start_ts < ? AND (end_ts IS NULL OR end_ts > ?) ORDER BY start_ts, id').all(to, from) as SpanDbRow[]).map(toRow);
+    const open = (this.d.db.prepare('SELECT * FROM time_spans WHERE end_ts IS NULL AND kind = ?').all('wait') as SpanDbRow[]).map(toRow);
+    const summary = this.summary(from, to);
+    return {
+      now, from, to, enabled: this.enabled(), since: summary.since,
+      turns: turnTimeline(rows, now, TIME_LEDGER.insights.turnRows),
+      waits: waitInsights([...rows.filter((r) => r.kind === 'wait' && r.end !== null), ...open], from, to, now),
+      jobs: this.d.history?.jobs(TIME_LEDGER.insights.jobRows) ?? [],
+      releases: this.d.history?.releases(TIME_LEDGER.insights.releaseRows) ?? [],
+      coverage: coverageOf(summary),
+    };
+  }
+
+  /** IDX-732 P5: desktop main reports a release or update step (the host stamps the time). */
+  releaseEvent(kind: 'started' | 'found' | 'ready' | 'restart' | 'failed', version: string, detail?: string): void {
+    this.d.history?.release(kind, version, detail, this.d.now());
+  }
+
   session(sessionId: string): TimeSessionTotals {
     const rows = (this.d.db.prepare('SELECT * FROM time_spans WHERE session_id = ?').all(sessionId) as SpanDbRow[]).map(toRow);
     return sessionTotals(rows, this.d.now());
@@ -136,6 +160,7 @@ export class TimeLedger {
   /** Deletes every span (recording stays as the switch has it); what is true now starts again as fresh spans. */
   reset(): number {
     const n = this.d.db.prepare('DELETE FROM time_spans').run().changes;
+    this.d.history?.reset();
     const now = this.d.now();
     this.machine.forget(now);
     if (this.enabled()) this.feedAttention(now);

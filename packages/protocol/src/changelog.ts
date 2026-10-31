@@ -30,6 +30,40 @@ export interface ChangelogEntry {
 export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
+    version: '0.1.58', date: '2026-10-31',
+    headlines: ['Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project.', 'Chat memory record (Settings > Labs): IDX can write down what each chat is about, kept on this Mac, for the projects you pick.'],
+    fixed: [
+      'Bypass used to run everything except a secret leaving the Mac. Now publishing, deploys, spending, force-pushing main, deleting outside the project, admin rights, killing processes by name, changing safeguards or shell start-up files and running downloaded scripts wait for you, and the card says why. Everything else keeps running without a card. After you allow the same kind 3 times in a project, it offers once to stop asking there (never for spending, secrets or deletes outside the project). The list is in Settings > Trust & permissions.',
+      'Bypass now also asks before deleting a path it cannot work out (for example rm -rf $X/) and before running a script that curl or wget just downloaded in the same command.',
+      'When a new chat\'s CLI hangs or fails to start, the "could not start" screen now appears after one wait instead of two, and Retry always works.',
+      'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
+    ],
+    new: [
+      'For a second machine: the IDX engine can now run on its own on a Linux computer, with no app window, reachable only from that computer or your Tailscale network. Saved keys use the system keyring there, or a clearly marked owner-only key file. Connecting the app to it comes next.',
+      'Sub-agents are easier to follow. A chat that started sub-agents or background jobs gets a small closed fold under its row in the chats list ("3 sub-agents · 1 running"); open it to see each one\'s name, what it was asked, its CLI, state, time and last line. Details has a new Sub-agents board for every chat open in the window, also in ⌘K as "Show sub-agents and background jobs". It only opens when you ask, refreshes about once a minute, and a CLI that does not report sub-agents says so.',
+      'Phone: a finished answer ends with a short result card: its first sentence or two (taken from the answer, never rewritten), the files it changed, and See changes, a read-only view of the diff. Home lists what finished while you were away, with Clear.',
+      'Phone alerts stay quiet while you are using this Mac. If a chat still waits on you when you step away (2 minutes without keyboard or pointer, or the screen locked), the alert arrives then.',
+      'With Chat memory record on, a chat\'s menu and ⌘K have Fork to another CLI…: pick the CLI, account and model, and a new chat opens in the same project with a hand-off message in the box: what IDX recorded (each line with its source), the last turns word for word and where the full transcript is. Nothing is sent until you press Enter. The two chats link to each other in Details > What IDX knows. Claude to Claude still uses Fork chat, which keeps the whole history.',
+      'A usage strip at the bottom of the sidebar shows, for each account, how full its current usage window is, when it resets, and a small mark where you would be if you spread your use evenly over the window. Click it for every window of every account; a CLI that does not report usage says "Not reported". Settings > General > Usage strip moves it to the top bar or turns it off.',
+      'On a Claude chat, a quiet "cache warm ~12m" after each answer counts down how long Claude still has the chat saved (so the next message is faster and cheaper), then says "cache cold". It uses the saved-time Claude reports for that chat and stays hidden when it does not report one.',
+      'Settings > Labs > Chat memory record (Limited to the projects you pick): after each turn IDX writes down what the chat is about: your goal, approvals you gave, open items, files touched, notable commands and how they ended, tickets and pull requests, and where it stands. Details > What IDX knows shows it per chat or for the whole project; every line says where it came from and opens that message. Pin, edit or delete any line; your edits stay. Rules only, no AI, nothing leaves the Mac.',
+      'Settings > Labs > Found folders (Off): lists folders you worked in but never added, from your home folder (to 4 levels, or the folders you choose) and from what each CLI remembers, as a Found folders tab on the Projects page. Each shows what it is, its last activity and which CLIs used it; a repo\'s worktrees are grouped under it and copies of the same repo are flagged. Add as project, Ignore or Show in Finder; nothing is added or changed on disk by itself. It scans only when you ask and then slowly, a little at a time.',
+      'A message you send while an agent works now shows a small "Delivered" chip once the agent has it, and it stays after a reload. With Claude Code, if the turn ends and it never replied to that message, IDX asks it once to answer, with a quiet note in the chat.',
+      'New working rule "Short and answer-first" (on by default; edit or reset it in Settings > Working rules): result in the first lines, no recap, tables over prose, at most three questions each with a default.',
+      'Where did my time go also suggests a worklog for each ticket and day: your time and the agents\' time side by side, a one-line comment, and Copy and Open ticket buttons. Nothing is posted anywhere and no Jira sign-in is needed. The first time you open a ticket it asks where your tickets live.',
+      'Settings > Diagnostics has five new history cards: the last agent turns (long unfinished ones marked Possibly stuck), background jobs that stay listed after a restart, how fast you answer chats that need you (median and slowest 10%, on the Mac or the phone), releases and updates, and how much of each day IDX could measure.',
+      'Settings > Diagnostics > Real CLI check: a daily test (Off until you switch it on) that sends one tiny prompt to each CLI you have installed, on your existing logins, and shows whether it still answers and whether it is newer than the version IDX was checked with. You can also run it yourself with pnpm smoke:real.',
+      'Antigravity chats now have a Mode menu: Ask first, Accept edits, Auto (Preview), Plan and Bypass (agy\'s skip-permissions). Pick it before you start. On a running chat a change applies the next time Antigravity starts or resumes.',
+      'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',
+      'Your Mac is ready for the coming iPhone app: it pairs by scanning the same code as the web phone app and keeps its key in the iPhone Keychain. Removing a phone in Settings > Phone stops it at once, as before.',
+    ],
+    improved: [
+      'Claude Code can no longer hang a turn on a wait with no end: a pause over 90 seconds, a wait loop with no cap, or a process check that matches itself is held back, with the reason and a capped form to use instead.',
+      'The agent\'s "Expected: ..." line now shows as a small chip on the Worked line instead of in the reply, and a very long reply shows its first block with the rest folded under "Rest of reply". Nothing is cut or rewritten; Copy answer still copies everything.',
+      'A compaction now shows as one quiet row, "Context compacted · 75.8k→13.3k tokens", that opens to who started it and the hooks that ran after it. The typed /compact and the hook lines no longer show as separate blocks.',
+    ],
+  },
+  {
     version: '0.1.57', date: '2026-10-31',
     headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
@@ -40,7 +74,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
       'Each chat now carries a few facts read from it on your Mac, with no AI and no cost: its ticket, branch, the folders it changed, the CLI and model, any pull request seen, and a line such as "7 files · +210 −40 · PR #123". They show as small chips in the chat header and on the second line of the chat row (Settings > General > Sidebar). In ⌘K, type ticket: or label: and a word to list just the matching chats.',
       'A chat whose title IDX made for you now starts with its ticket, then the title. A name you gave a chat is never touched.',
-      'For a second machine: the IDX engine can now run on its own on a Linux computer, with no app window, reachable only from that computer or your Tailscale network. Saved keys use the system keyring there, or a clearly marked owner-only key file. Connecting the app to it comes next.',
       'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. The first two, Auto-park old chats and Reopen cost hint, come with this version.',
       'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
       'The model menu shows each CLI\'s newest models first and puts older ones under More models, so nothing is lost. A chat on an older model still shows it, marked Older. Turn it off in Settings > General > Latest models first.',
@@ -61,8 +94,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Back after moving between projects could return to the chat you had just left instead of the one before it. Back and Forward now follow the chats you really opened.',
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
+      'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere', 'Found folders', 'Chat memory record'],
   },
   {
     version: '0.1.56', date: '2026-10-31',

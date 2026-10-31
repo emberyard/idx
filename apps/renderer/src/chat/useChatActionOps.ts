@@ -12,6 +12,7 @@ import { useTurnMarks } from '../store/useTurn';
 import { useObserverMarks } from '../store/useObserverMarks';
 import { parkWithUndo, unparkChats } from '../sidebar/park';
 import { useSnoozeOps } from '../store/useSnooze';
+import { useForkTo } from './ForkToCli';
 
 /**
  * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
@@ -32,6 +33,8 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
     return {
       pin: (pinned) => void sa.pinSession(sessionId, pinned),
       fork: () => void sa.forkSession(sessionId),
+      // ticket 460 A3: Fork to another CLI opens its dialog (one per window).
+      forkTo: () => useForkTo.getState().open(sessionId),
       retry: (promptId) => void sa.retryPrompt(sessionId, promptId),
       rewind: () => useRewind.getState().open(sessionId),
       stop: () => void stopChat(sessionId),

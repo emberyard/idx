@@ -32,6 +32,7 @@ import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { ObserverMark } from './ObserverMark';
+import { SubagentTree } from '../subagents/SubagentTree';
 import { useTurn } from '../store/useTurn';
 import { isBlocker } from '../store/turn';
 import { useChatAttention } from '../store/attention';
@@ -217,6 +218,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           </span>
         ) : null}
       </button>
+      {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
+      {slim ? null : <SubagentTree session={session} nested={nested} />}
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
         entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [] })} />
       {handoff.dialog}

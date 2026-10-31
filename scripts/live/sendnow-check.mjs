@@ -14,6 +14,8 @@
 //   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both hand it back.
 //   6. Gemini: the host holds the message (one prompt only reaches the CLI), refuses Send now with the reason, sends it when the turn ends.
 //   7. The window: hint text, ⌃↵ sends now, Enter with a card waiting asks first and sends nothing, a second Enter queues it.
+//   9. IDX-739: a message read mid-run with no reply after it makes the Stop hook ask once (and not when the agent did reply); the wait guard holds an
+//      endless sleep / uncapped loop / self-matching pgrep -f with a reason (also in Bypass); the Delivered chip, the Expected chip and the long-reply fold show.
 //   8. IDX-689: a message waiting behind ONE long shell command (with a background sub-agent): IDX holds nothing, the line names the step and
 //      its time, a status question gets IDX's own answer, Send now appears on the message after 30 s without moving anything, and moves the
 //      step to the background (never killed) so the message is read at once; with only background work left a new message runs at once.
@@ -382,6 +384,87 @@ try {
     const toolEnd = cl(n).find((e) => e.event === 'tool' && e.how === 'finished');
     check('IDX-689 fact: plain Send is read right when the running tool ends, inside that turn', endN?.folded.length === 1 && toolEnd && replayLog(n, 'status?').t - toolEnd.t < 1000 && cl(n).filter((e) => e.event === 'turn').length === 1, { endN, gap: toolEnd && replayLog(n, 'status?').t - toolEnd.t });
     await calm(n);
+  }
+
+  // ---------- 9. IDX-739: the mid-run guarantee, the wait guard and the reply shape (fake CLI plays the CLI's hooks) ----------
+  {
+    const noteTitle = 'Asked the agent to answer your message sent mid-run.';
+    const notes = async (s) => (await messages(s)).messages.filter((m) => m.parts.some((p) => p.type === 'notice' && p.title === noteTitle));
+    // 9a. read mid-run, no reply text after it: the Stop hook asks once
+    const u = await chat();
+    await send(u, '!midrun:3000 step');
+    await until('tool running', () => cl(u).some((e) => e.event === 'turn'));
+    await send(u, 'is the build green?');
+    await turnEnded(u);
+    await calm(u);
+    const stop = cl(u).find((e) => e.event === 'stop');
+    const again = cl(u).find((e) => e.event === 'stop-again');
+    check('IDX-739: IDX registered a Stop hook with the CLI and it ran at the end of the turn', cl(u).some((e) => e.event === 'hooks' && e.events.includes('Stop')) && stop?.hooks === 1, { stop, hooks: cl(u).filter((e) => e.event === 'hooks') });
+    check('IDX-739: message read mid-run, no reply text after it: Stop was blocked once, quoting the message', stop?.blocked === true && /is the build green\?/.test(stop.reason ?? ''), stop);
+    check('IDX-739: the agent answered, and the second Stop was not blocked (never twice in a turn)', again?.blocked === false && cl(u).filter((e) => e.event === 'stop').length === 1 && (await messages(u)).messages.some((m) => m.role === 'assistant' && /^Answering: .*is the build green\?/.test(textOf(m))), { again });
+    check('IDX-739: one quiet note in the chat says IDX asked', (await notes(u)).length === 1, (await notes(u)).length);
+    const mid = (await messages(u)).messages.find((m) => m.role === 'user' && textOf(m) === 'is the build green?');
+    check('IDX-739: the mid-run message is stored as delivered (no longer queued)', mid?.delivered === true && !mid.queued, mid);
+    // 9b. read mid-run, the agent replied after it: nothing is asked
+    const r = await chat();
+    await send(r, '!midreply:3000 step');
+    await until('tool running', () => cl(r).some((e) => e.event === 'turn'));
+    await send(r, 'is it green?');
+    await turnEnded(r);
+    await calm(r);
+    check('IDX-739: reply text after the message: Stop passes, no ask, no note', cl(r).find((e) => e.event === 'stop')?.blocked === false && cl(r).every((e) => e.event !== 'stop-again') && (await notes(r)).length === 0, cl(r).filter((e) => e.event === 'stop'));
+    check('IDX-739: that message is delivered too', (await messages(r)).messages.find((m) => m.role === 'user' && textOf(m) === 'is it green?')?.delivered === true);
+
+    // 9c. the wait guard, in Bypass (hooks still run there)
+    const w = await chat('claude', 'bypass');
+    const waits = [
+      ['sleep 600', true, /sleep 600 s/],
+      ['until curl -sf localhost:9; do sleep 2; done', true, /no cap/],
+      ['until ! pgrep -f build-all; do sleep 5; done', true, /pgrep/],
+      ['end=$((SECONDS+60)); until curl -sf localhost:9 || [ $SECONDS -ge $end ]; do sleep 2; done', false, null],
+      ['sleep 5', false, null],
+    ];
+    let n = 0;
+    for (const [cmd] of waits) { await send(w, `!wait ${cmd}`); n += 1; await turnEnded(w, n); await calm(w); }
+    const pre = cl(w).filter((e) => e.event === 'pretool');
+    check('IDX-739 wait guard: the CLI asked the Bash hook for all five commands', pre.length === 5, pre.map((e) => e.command));
+    for (const [i, [cmd, denied, why]] of waits.entries()) {
+      check(`IDX-739 wait guard: ${denied ? 'held' : 'let through'}: ${cmd.slice(0, 60)}`, pre[i]?.denied === denied && (!why || why.test(pre[i].reason ?? '')) && (!denied || !String(pre[i].reason).includes('\n')), pre[i]);
+    }
+    check('IDX-739 wait guard: a held command is told the reason and a capped form to use', /IDX: .*(seq 1 20|SECONDS|kill -0)/.test(pre[0]?.reason ?? '') && /run_in_background/.test(pre[0]?.reason ?? ''), pre[0]?.reason);
+
+    // 9d. the window: Delivered chip, Expected chip, long reply fold
+    await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: u.id });
+    await openChat(u.id);
+    await until('delivered chip', () => M.eval(`document.querySelectorAll('[data-delivered]').length >= 1`), 8000);
+    check('IDX-739 window: the mid-run message shows a "Delivered" chip', await M.eval(`[...document.querySelectorAll('[data-delivered]')].every((e) => e.textContent === 'Delivered')`));
+    check('IDX-739 window: the quiet "asked the agent" note is in the transcript', await M.eval(`document.body.textContent.includes(${JSON.stringify(noteTitle)})`));
+    await M.shot(join(OUT, 'idx739-delivered.png')).catch(() => null);
+
+    const ex = await chat();
+    await send(ex, '!expected:3000 go');
+    await turnEnded(ex);
+    await calm(ex);
+    await openChat(ex.id);
+    await until('expected chip', () => M.eval(`!!document.querySelector('[data-expected]')`), 8000);
+    const chip = await M.eval(`document.querySelector('[data-expected]')?.textContent ?? null`);
+    check('IDX-739 window: "Expected: …" is a chip on the Worked line', chip === 'expected about 1 minute' || /^expected about 1 minute/.test(chip ?? ''), chip);
+    check('IDX-739 window: the reply no longer shows the line, but keeps the other words', await M.eval(`(() => { const t = [...document.querySelectorAll('[data-interim]')].map((e) => e.textContent).join(' '); return t.includes('Checking the build.') && !t.includes('Expected:'); })()`));
+    check('IDX-739: the stored reply still holds the exact line (display only)', (await messages(ex)).messages.some((m) => m.role === 'assistant' && textOf(m).includes('Expected: about 1 minute.')));
+    await M.shot(join(OUT, 'idx739-expected.png')).catch(() => null);
+
+    const lr = await chat();
+    await send(lr, '!longreply');
+    await turnEnded(lr);
+    await calm(lr);
+    await openChat(lr.id);
+    await until('fold', () => M.eval(`!!document.querySelector('[data-long-reply]')`), 8000);
+    check('IDX-739 window: a long reply shows its first block and folds the rest', await M.eval(`(() => { const f = document.querySelector('[data-long-reply]'); return f?.getAttribute('data-long-reply') === 'folded' && /^Rest of reply · \\d+ lines$/.test(f.textContent ?? '') && document.body.textContent.includes('The build passes.') && !document.body.textContent.includes('fact number 30'); })()`));
+    await M.eval(`document.querySelector('[data-long-reply] button').click()`);
+    await until('fold open', () => M.eval(`document.body.textContent.includes('step number 22')`), 5000);
+    check('IDX-739 window: opening the fold shows the whole rest; nothing was cut', await M.eval(`document.body.textContent.includes('fact number 30') && document.body.textContent.includes('step number 22')`));
+    check('IDX-739: the stored reply is the whole text', (await messages(lr)).messages.some((m) => m.role === 'assistant' && textOf(m).includes('step number 22') && textOf(m).includes('The build passes.')));
+    await M.shot(join(OUT, 'idx739-longreply.png')).catch(() => null);
   }
 
   const shot = await M.shot(join(OUT, 'sendnow-window.png')).catch(() => null);

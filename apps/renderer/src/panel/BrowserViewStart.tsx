@@ -1,7 +1,10 @@
 import { BROWSER, BROWSER_LOAD, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
 import { usePrefs } from '../theme/prefs';
-import { Clock, FileText, Globe, Server } from 'lucide-react';
-import type { DevServer } from '../host/preload';
+import { Clock, FileText, Globe, Server, TriangleAlert } from 'lucide-react';
+import { preload, type DevServer } from '../host/preload';
+import { useState } from 'react';
+import { StopConfirm, useStopConfirm } from '../ui/StopConfirm';
+import { Button } from '../ui/Button';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { pathOfFileUrl } from './addressInfo';
@@ -14,6 +17,44 @@ function useProjectIndex(projectId: string): string | null {
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root]);
   const hit = tree.status === 'ready' ? tree.data?.find((n) => n.kind === 'file' && n.name.toLowerCase() === 'index.html') : undefined;
   return hit && root ? `${root.replace(/\/$/, '')}/${hit.name}` : null;
+}
+
+/**
+ * ticket 735: one running dev server: open it, see which chat started it (and a "Left running" flag once that chat has
+ * ended), and Stop it (asked first; main stops that exact process tree by pid, never by name).
+ */
+function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: string; server: DevServer; rowCls: string; onOpen: (url: string) => void }) {
+  const copy = BROWSER_LOAD.start;
+  const chat = useIdx((st) => (s.chatId ? st.sessions[s.chatId] : undefined));
+  const confirm = useStopConfirm<HTMLButtonElement>();
+  const [failed, setFailed] = useState(false);
+  const hp = hostPort(s.url);
+  const startedBy = s.chatId ? (chat ? copy.startedBy(chat.title) : copy.startedByGone) : null;
+  const stop = async (): Promise<void> => {
+    confirm.close();
+    const r = await preload().browser.stopDevServer(projectId, s.pid);
+    setFailed(!r.ok);
+  };
+  return (
+    <div data-dev-server={s.port} data-leaked={s.leaked ? 'true' : undefined} className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={() => onOpen(s.url)} className={`${rowCls} min-w-0 flex-1`}>
+          <Server aria-hidden className="size-icon shrink-0 text-success-foreground" />
+          <span className="min-w-0 flex-1 truncate font-mono text-xs">{hp}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
+        </button>
+        <Button ref={confirm.trigger} size="xs" variant="ghost-muted" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>
+      </div>
+      {startedBy || s.leaked ? (
+        <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted-foreground">
+          {startedBy ? <span data-dev-server-chat className="min-w-0 truncate">{startedBy}</span> : null}
+          {s.leaked ? <span data-dev-server-leaked title={copy.leakedHelp} className="inline-flex items-center gap-1 text-warning-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span> : null}
+        </p>
+      ) : null}
+      {confirm.asking ? <StopConfirm className="px-2" question={copy.stopQuestion(hp)} onConfirm={() => void stop()} onCancel={confirm.close} /> : null}
+      {failed ? <p role="status" data-dev-server-error className="px-2 text-xs text-error-foreground">{copy.stopFailed(hp)}</p> : null}
+    </div>
+  );
 }
 
 /**
@@ -55,11 +96,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
           {servers.length === 0 ? (
             <p className="px-2 text-sm text-muted-foreground">{copy.noServer}</p>
           ) : servers.map((s) => (
-            <button key={s.port} type="button" onClick={() => onOpen(s.url)} className={rowCls}>
-              <Server aria-hidden className="size-icon shrink-0 text-success-foreground" />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">{hostPort(s.url)}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
-            </button>
+            <DevServerRow key={s.port} projectId={projectId} server={s} rowCls={rowCls} onOpen={onOpen} />
           ))}
         </section>
         {web.length > 0 ? (

@@ -19,6 +19,9 @@ export const WindowPatchSchema = z.strictObject({
   projectIds: z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional(),
   activeProjectId: ProjectId.nullable().optional(),
   layout: PanelLayout.optional(),
+  // IDX-731: window-state sequence numbers (see WindowState / WindowPatch)
+  rev: z.number().int().nonnegative().optional(),
+  seenSeq: z.number().int().nonnegative().optional(),
 });
 
 /** Renderer panel rect in CSS px (fractional allowed); clampViewRect re-clips it. */
@@ -106,6 +109,7 @@ export const IPC_ARGS = {
   [IPC.browserSetTabPanel]: z.tuple([TabId, PanelRectSchema.nullable()]),
   [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
   [IPC.browserDevServers]: z.tuple([ProjectId]),
+  [IPC.browserStopDevServer]: z.tuple([ProjectId, z.number().int().positive()]),
   [IPC.browserClearRecent]: z.tuple([ProjectId]),
   [IPC.browserReports]: z.tuple([ProjectId]),
   [IPC.browserRemoveReport]: z.tuple([ProjectId, z.string().min(1).max(IPC_LIMITS.pathChars)]),

@@ -1,4 +1,5 @@
-import { AGENT_ACTIVITY, CHAT_LINKS, INTERRUPT } from '#config';
+import { AGENT_ACTIVITY, CHAT_LINKS, COMPACT_ROW, INTERRUPT } from '#config';
+import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation } from '@idx/protocol/measured';
@@ -31,7 +32,7 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
@@ -48,7 +49,7 @@ export type TimelineItem =
   | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[]; /** ticket 313: identical consecutive hook-block notices folded into this one (how many). */ repeat?: number };
 
 /** ticket 693: what the agent said it expected (its words) and the turn's time on the app's clock. */
-export interface TurnExpected { label: string; actualMs: number; over: boolean }
+export interface TurnExpected { label: string; actualMs: number; over: boolean; /** ticket 739: the turn still runs; there is no measured time to set against it yet. */ live?: true }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -241,6 +242,11 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
       const exp = turnMs !== null ? parseExpectation(said) : null;
       if (exp && turnMs !== null) end.expected = { label: exp.label, actualMs: turnMs, over: overExpectation(exp, turnMs) };
     }
+  } else {
+    // ticket 739: the "Expected: …" line is hidden from the reply, so the running row already shows it as a chip (no measured time yet).
+    const run = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live);
+    const exp = run ? parseExpectation(parts.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n')) : null;
+    if (run && exp) run.expected = { label: exp.label, actualMs: 0, over: false, live: true };
   }
   return items;
 }
@@ -291,6 +297,7 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     images,
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
+    ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
   };
 }
 
@@ -456,6 +463,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
     if ('synced' in grp) out.push(grp.synced);
     else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names, summaryLimits));
   });
+  foldCompactions(out);
   foldHookNotices(out);
   foldRepeatedBlocks(out);
   dropRepeatedStops(out);
@@ -492,6 +500,48 @@ function markRepeatedModels(out: TimelineItem[]): void {
     }
     out[idx] = quiet;
   });
+}
+
+/**
+ * ticket 735: a compaction is ONE quiet row. The typed `/compact` and the SessionStart hook lines the CLI prints around it
+ * fold into the row's expandable detail; "Context compacted · N→M tokens" is all that shows. A failed compaction stays loud.
+ */
+const compactCache = new WeakMap<NoticePart, { key: string; item: TimelineItem }>();
+function foldCompactions(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]!;
+    if (it.kind !== 'notice' || it.part.kind !== 'compact' || it.part.tone === 'error' || it.group) continue;
+    const drop: number[] = [];
+    const hooks: NoticePart[] = [];
+    let j = i - 1;
+    while (j >= 0) {
+      const h = items[j]!;
+      if (h.kind === 'notice' && h.part.kind === 'hook' && COMPACT_ROW.hookEvent.test(h.part.detail ?? '')) { hooks.unshift(h.part); drop.push(j); j--; } else break;
+    }
+    // The typed /compact sits just before the hook lines (a message sent meanwhile may sit between).
+    let manual = false;
+    for (let k = j, n = 0; k >= 0 && n < COMPACT_ROW.lookBack; k--, n++) {
+      const c = items[k]!;
+      if (c.kind === 'user' && COMPACT_ROW.command.test(c.text.trim())) { manual = true; drop.push(k); break; }
+      if (c.kind !== 'user') break;
+    }
+    const auto = !manual && COMPACT_ROW.autoTitle.test(it.part.title);
+    const names = hooks.map((h) => h.title.replace(/^#{1,6}\s+/, '').trim()).filter(Boolean);
+    const d = COMPACT_ROW.detail;
+    const lines = [
+      manual ? d.manual : auto ? d.auto : '',
+      ...(it.part.preTokens !== undefined ? [d.before(formatTokens(it.part.preTokens))] : []),
+      ...(it.part.postTokens !== undefined ? [d.after(formatTokens(it.part.postTokens))] : []),
+      ...(names.length ? [d.hooks([...new Set(names)].join(', '))] : []),
+    ].filter(Boolean);
+    const key = `${lines.join('\n')}|${it.part.preTokens}|${it.part.postTokens}`;
+    const hit = compactCache.get(it.part);
+    const item: TimelineItem = hit && hit.key === key ? hit.item
+      : { kind: 'notice', id: it.id, part: { ...it.part, title: COMPACT_ROW.title, ...(lines.length ? { detail: lines.join('\n') } : {}) } };
+    compactCache.set(it.part, { key, item });
+    items[i] = item;
+    for (const k of drop.sort((a, b) => b - a)) { items.splice(k, 1); i--; }
+  }
 }
 
 /**
