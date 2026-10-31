@@ -10,6 +10,7 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
+import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
@@ -31,7 +32,7 @@ import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
-import { adoptFromMain } from '../store/adoptEcho';
+import { acceptWindowPush, adoptFromMain } from '../store/adoptEcho';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
 import { useNeedsYouSurfaces } from './useNeedsYouSurfaces';
@@ -47,7 +48,7 @@ import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
-import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
+import { StartedElsewhere } from '../shell/StartedElsewhere';
 import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
 import { RecoveryScreen } from '../startfailure/RecoveryScreen';
@@ -101,6 +102,7 @@ function useDesktopSignals() {
     });
     // Main moved a project in/out of this window (drag, "Move to window") or restored it.
     const offWindow = preload().onWindowState((w) => {
+      if (!acceptWindowPush(w)) return; // ticket 731: an older state arriving late (see store/adoptEcho.ts)
       adoptFromMain(() => store.setState(adoptWindowState(store.getState(), w)));
       for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
     });
@@ -215,12 +217,13 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
-      <ImportFromTerminal />
+      <StartedElsewhere />
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
       <StopChatDialogs />
       <SnoozePicker />
+      <ForkToCli />
       <CloseProjectDialog />
       <YantraPickerHost />
       <ProjectTrustDialog />

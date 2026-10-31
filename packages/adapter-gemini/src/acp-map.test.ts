@@ -37,7 +37,7 @@ describe('ACP → IDX mapping', () => {
 
   it('maps every IDX mode to a gemini mode, never a more permissive one', () => {
     expect(ACP_MODE.plan.modeId).toBe('plan')
-    expect(ACP_MODE.bypass.modeId).toBe('yolo')
+    expect(ACP_MODE.bypass.modeId).toBe('default') // IDX-739: IDX answers every ask (held list), never yolo
     expect(ACP_MODE.auto).toMatchObject({ modeId: 'autoEdit' })
     expect(ACP_MODE['dont-ask']).toMatchObject({ modeId: 'default' })
   })

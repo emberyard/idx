@@ -1,7 +1,8 @@
 import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
+import { FOUND_FOLDERS } from '@idx/protocol/config-found-folders';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { FlaskConical, FolderPlus, Pin, PinOff } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectRowMenu } from '../browse/RowMenus';
 import { ChatBrowserList, ListHeader, shortPath, statusText, useListKeys } from '../browse/Browser';
 import type { OpenMode } from '../store/actions';
@@ -15,6 +16,8 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
+import { useLab } from '../store/labs';
+import { FoundFoldersPanel } from './FoundFolders';
 import { browseProjects, type BrowserSort, homeRecents, isListedProject, isQuickChat, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import type { ProjectsTab } from '../store/store';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
@@ -201,13 +204,13 @@ function RecentChats() {
   );
 }
 
-function Tab({ id, current, count, children }: { id: ProjectsTab; current: ProjectsTab; count: number; children: ReactNode }) {
+function Tab({ id, current, count, children }: { id: ProjectsTab; current: ProjectsTab; count: number | null; children: ReactNode }) {
   const store = useIdxStore();
   const on = id === current;
   return (
     <button type="button" role="tab" aria-selected={on} data-projects-tab={id} onClick={() => store.setState({ projectsTab: id })}
       className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-sm transition-quick', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-      {children}<span className="tabular-nums text-subtle-foreground">{count}</span>
+      {children}{count === null ? null : <span className="tabular-nums text-subtle-foreground">{count}</span>}
     </button>
   );
 }
@@ -227,6 +230,16 @@ export function ProjectsPage() {
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive]);
+  // ticket 725: the Found folders tab exists only while its Labs switch is not Off; its count is read from the host's cache (no scan is started for a count).
+  const foundOn = useLab(FOUND_FOLDERS.labId).state !== 'off';
+  const [foundCount, setFoundCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!foundOn) { setFoundCount(null); return; }
+    let live = true;
+    void client.call('found.list', {}).then((r) => { if (live) setFoundCount(r.folders.length); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [client, foundOn]);
+  const shownTab: ProjectsTab = tab === 'found' && !foundOn ? 'projects' : tab;
   const root = useRef<HTMLElement>(null);
   const width = useElementWidth(root);
   const wide = width !== null && width >= RENDERER.projects.recentChatsMinWidth;
@@ -246,12 +259,13 @@ export function ProjectsPage() {
         <YantraHomeButton />
       </header>
       <div role="tablist" aria-label="Projects page" className="flex items-center gap-1">
-        <Tab id="projects" current={tab} count={total}>{PROJECTS_PAGE.tabs.projects}</Tab>
-        <Tab id="noProject" current={tab} count={noProject}>{PROJECTS_PAGE.tabs.noProject}</Tab>
+        <Tab id="projects" current={shownTab} count={total}>{PROJECTS_PAGE.tabs.projects}</Tab>
+        <Tab id="noProject" current={shownTab} count={noProject}>{PROJECTS_PAGE.tabs.noProject}</Tab>
+        {foundOn ? <Tab id="found" current={shownTab} count={foundCount}>{FOUND_FOLDERS.copy.tab}</Tab> : null}
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
         <div role="tabpanel" className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
-          {tab === 'projects' ? <ProjectsTable /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
+          {shownTab === 'projects' ? <ProjectsTable /> : shownTab === 'found' ? <FoundFoldersPanel onCount={setFoundCount} /> : <ChatBrowserList key="none" projectId={null} onDone={() => undefined} />}
         </div>
         {wide ? <RecentChats /> : null}
       </div>

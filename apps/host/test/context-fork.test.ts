@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { CHAT_FORK } from '@idx/protocol/config';
+import { ForkPack, type Message } from '@idx/protocol/schemas';
+import { ContextLedger } from '../src/context/context-ledger.js';
+import { buildForkPack, turnsOf } from '../src/context/fork-pack.js';
+import { SessionStore } from '../src/sessions/session-store.js';
+import { makeSessionEnv, type SessionEnv } from './session-env.js';
+
+/** IDX-460 A3: the hand-off pack (quotes + sources + last turns + transcript path, capped) and parent <-> fork links. */
+
+let env: SessionEnv | undefined;
+afterEach(() => { env?.cleanup(); env = undefined; });
+
+function setup(allowed: () => boolean = () => true) {
+  const e = makeSessionEnv({ autoReply: true, gemini: true });
+  env = e;
+  const store = new SessionStore(e.deps.db);
+  const ledger = new ContextLedger({
+    db: e.deps.db, now: e.deps.now, log: () => undefined,
+    getSession: (id) => store.getSession(id), messages: (id, f, l) => store.messagesForLabels(id, f, l), permissions: (id) => store.permissionsOf(id),
+    folder: () => e.root, allowed, changed: () => undefined,
+  });
+  return { e, ledger };
+}
+
+let seq = 0;
+const m = (role: Message['role'], text: string): Message => ({ id: `m${++seq}`, sessionId: 's', role, parts: [{ type: 'text', text }], ts: seq });
+
+describe('IDX-460 A3 fork pack', () => {
+  it('turns pair each ask with the replies after it (main thread only)', () => {
+    const t = turnsOf([m('assistant', 'hi'), m('user', 'a1'), m('assistant', 'r1'), m('assistant', 'r1b'), { ...m('assistant', 'sub'), parentToolUseId: 'x' }, m('user', 'a2')]);
+    expect(t).toEqual([{ ask: 'a1', replies: ['r1', 'r1b'] }, { ask: 'a2', replies: [] }]);
+  });
+
+  it('a real chat: record lines with their source, last turns verbatim, the transcript path; nothing invented', async () => {
+    const { e, ledger } = setup();
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(s.id, { text: 'Build the IDX-460 hand-off' });
+    await e.sessions.send(s.id, { text: 'then open the PR' });
+    const pack = ledger.pack(s.id, '/home/.claude/projects/x/s.jsonl');
+    expect(ForkPack.safeParse(pack).success).toBe(true);
+    expect(pack.text).toContain(CHAT_FORK.copy.pack.heading('Claude', e.sessions.get(s.id).title, s.id));
+    expect(pack.text).toContain(CHAT_FORK.copy.pack.transcript('/home/.claude/projects/x/s.jsonl'));
+    expect(pack.text).toContain('- Build the IDX-460 hand-off [from your message,');
+    expect(pack.text).toContain('Ticket IDX-460 [from your message,');
+    expect(pack.text).toContain(`${CHAT_FORK.copy.pack.me}: then open the PR\n${CHAT_FORK.copy.pack.reply}: echo: then open the PR`);
+    expect(pack).toMatchObject({ turns: 2, omittedTurns: 0, transcriptPath: '/home/.claude/projects/x/s.jsonl' });
+    expect(pack.chars).toBeLessThanOrEqual(pack.budget);
+    expect(pack.text.endsWith(CHAT_FORK.copy.pack.next)).toBe(true);
+  });
+
+  it('respects the budget: older turns are left out and said so; a long turn is cut, never the heading', () => {
+    const msgs: Message[] = [];
+    for (let i = 0; i < 10; i++) { msgs.push(m('user', `ask ${i} ${'x'.repeat(300)}`)); msgs.push(m('assistant', `reply ${i}`)); }
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: msgs, transcriptPath: null, budget: 1_200 });
+    expect(p.chars).toBeLessThanOrEqual(1_200);
+    expect(p.turns).toBeGreaterThan(0);
+    expect(p.turns + p.omittedTurns).toBe(10);
+    expect(p.text).toContain(CHAT_FORK.copy.pack.omitted(p.omittedTurns));
+    expect(p.text).toContain('ask 9 ');
+    expect(p.text).not.toContain('ask 0 ');
+    expect(p.text).toContain(CHAT_FORK.copy.pack.noTranscript);
+  });
+
+  it('links parent and fork both ways; the link lines survive rebuilds; Labs Off refuses a pack', async () => {
+    let on = true;
+    const { e, ledger } = setup(() => on);
+    const parent = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(parent.id, { text: 'Parent work' });
+    const child = await e.sessions.create({ projectId: e.projectId, kind: 'gemini' });
+    ledger.linkFork(parent.id, child.id);
+    expect(ledger.forks(child.id).parent?.sessionId).toBe(parent.id);
+    expect(ledger.forks(parent.id).children.map((c) => [c.sessionId, c.kind])).toEqual([[child.id, 'gemini']]);
+    ledger.rebuild(parent.id); ledger.rebuild(child.id);
+    expect(ledger.read({ chatId: parent.id }).entries.some((x) => x.kind === 'link' && x.text.startsWith('Forked to') && x.origin === 'user')).toBe(true);
+    expect(ledger.read({ chatId: child.id }).entries.some((x) => x.kind === 'link' && x.text.startsWith('Forked from'))).toBe(true);
+    expect(() => ledger.linkFork(parent.id, parent.id)).toThrow();
+    on = false;
+    expect(() => ledger.pack(parent.id, null)).toThrow(/off/);
+  });
+});

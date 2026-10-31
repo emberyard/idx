@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Part } from '../src/schemas/index.js';
 import { TURN_ACTUALS } from '../src/config.js';
-import { chatMeasure, measuredContext, measuredTitle, measureFigures, overExpectation, parseExpectation, sumMeasures, turnMeasure } from '../src/measured.js';
+import { chatMeasure, measuredContext, measuredTitle, measureFigures, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
 
 const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({ type: 'usage', inputTokens: 1000, outputTokens: 12_400, durationMs: 833_000, costUsd: 0, totalCostUsd: 0, totalTokens: 0, ...o });
 const sys = (...parts: Part[]) => ({ role: 'system', parts });
@@ -69,5 +69,23 @@ describe('IDX-693 the agent\'s expectation, read from its reply', () => {
     const e = parseExpectation('Expected: 2-4 minutes')!;
     expect(overExpectation(e, 300_000)).toBe(false);
     expect(overExpectation(e, 300_001)).toBe(true);
+  });
+});
+
+describe('IDX-739 the Expected line is display-only', () => {
+  it('drops only the line parseExpectation reads, keeping every other word and line', () => {
+    expect(withoutExpectation('Checking.\nExpected: about 8 minutes\nStarting.')).toBe('Checking.\nStarting.');
+    expect(withoutExpectation('Expected: 3-4 min')).toBe('');
+    expect(withoutExpectation('**Expected this turn:** 3\u20134 min\n\nThen the work.')).toBe('Then the work.');
+    expect(withoutExpectation('Para one.\n\nExpected: 2m\n\nPara two.')).toBe('Para one.\n\nPara two.');
+  });
+  it('leaves text without a readable expectation exactly as written', () => {
+    for (const t of ['I expected 3 files', 'Expected: soon', 'nothing here', '']) expect(withoutExpectation(t)).toBe(t);
+    expect(withoutExpectation('Expected: 1m\nExpected: 9m')).toBe('Expected: 9m');
+  });
+  it('agrees with parseExpectation on which line it is', () => {
+    const t = 'a\nExpected: soon\nExpected: 5 min\nb';
+    expect(parseExpectation(t)?.label).toBe('5 min');
+    expect(withoutExpectation(t)).toBe('a\nExpected: soon\nb');
   });
 });

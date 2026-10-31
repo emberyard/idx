@@ -62,6 +62,14 @@ List every question and request in the user's last message.
 - If one cannot be answered, say so and what would settle it.
 - Never drop a question silently; re-surface open questions.
 
+## Short and answer-first
+
+<!-- id: short-answer-first; default: on -->
+Lead with the result or the decision in the first lines, then only the evidence that changes a decision.
+- No recap, no restating the request, no warm-up or closing summary.
+- Prefer a table or a short list to prose. Bold at most 3 key points.
+- Ask at most 3 questions, each with your default, and recommend one option.
+
 ## Bounded waits
 
 <!-- id: bounded-waits; default: on -->
