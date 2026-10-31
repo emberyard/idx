@@ -31,12 +31,17 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.57', date: '2026-10-31',
-    headlines: ['Settings > Labs: new features arrive behind one switch each, and Off works at once.', 'Settings > About > Install previous version: go back one release, with your data backup put back first if needed.'],
+    headlines: ['The model menu now shows each CLI\'s newest models first, with older ones under More models.', 'Settings > Labs switches for new features, and Settings > About > Install previous version to go back one release.'],
     new: [
       'Projects page: each project now says what it is (the README heading and first sentence, or a manifest description), its stack, git remote and branch, and whether it is Active, Quiet (14 days) or Dormant (90 days). A folder with uncommitted changes, unpushed commits or no remote is marked "Unsaved work". A Dormant folder with nothing unsaved gets a quiet "Suggest archive" that only hides it in the app. Hover a project in the sidebar for the same card.',
       'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
       'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. None is listed yet.',
       'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
+      'The model menu shows each CLI\'s newest models first and puts older ones under More models, so nothing is lost. A chat on an older model still shows it, marked Older. Turn it off in Settings > General > Latest models first.',
+      'Cursor chats can use Auto: Cursor\'s Smart Auto, where Cursor itself runs safe steps and asks you about the rest. Antigravity\'s Auto mode is passed through too.',
+    ],
+    improved: [
+      'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
     ],
   },
   {

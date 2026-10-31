@@ -109,6 +109,9 @@ describe('launch', () => {
   it('root flags go before acp; Plan is --mode plan; resume is --resume <chat id>; --force is never used', () => {
     expect(launchArgs('ask', undefined)).toEqual(['acp'])
     expect(launchArgs('plan', undefined)).toEqual(['--mode', 'plan', 'acp'])
+    // IDX-711: Smart Auto is a root flag before `acp` (cursor-agent 2026.10.22 --help; `--auto-review acp` parses)
+    expect(launchArgs('auto', undefined)).toEqual(['--auto-review', 'acp'])
+    expect(autoApproves('auto', 'execute')).toBe(false) // Cursor's classifier decides; IDX answers nothing on its own
     expect(launchArgs('bypass', '11111111-2222-3333-4444-555555555555')).toEqual(['--resume', '11111111-2222-3333-4444-555555555555', 'acp'])
     for (const m of ['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass'] as const) expect(launchArgs(m, undefined)).not.toContain('--force')
   })

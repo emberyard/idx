@@ -1701,6 +1701,52 @@ export const MODELS = {
 } as const;
 
 /**
+ * IDX-710: the "Latest first" model menu. The rows always come from the CLI's own list; this table only orders and groups them.
+ * Rule (no model id written anywhere): an id's FAMILY is the id without its version numbers and without the variant words below
+ * (effort, fast, thinking, preview...). Only the newest version of each family can sit under Latest; every older version, and
+ * every family a CLI's table does not name, goes one level down under "More models", never hidden. A chat already on an older
+ * model shows that row in the main list too, tagged Older.
+ * `families`: empty = every family's newest row (short lists: Claude, Gemini, Grok). Cursor lists about 25 families, so its table
+ * names the ones Cursor itself features (cursor.com/docs/models, read 31 Oct 2026: Composer, Grok, Opus, Fable, GPT-5.6 Sol and
+ * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku). Family words, not ids.
+ * TODO(IDX-509): no layered (remotely updatable) defaults exist yet, so this table ships with the app. When IDX-509 lands, move
+ * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
+ */
+export const MODEL_MENU = {
+  verifiedOn: '2026-10-31',
+  /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
+  variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
+  families: {
+    claude: [] as readonly string[],
+    gemini: [] as readonly string[],
+    grok: [] as readonly string[],
+    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
+  },
+  /** At most this many rows under Latest (the rest of the newest rows go to More). */
+  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10 },
+  copy: {
+    latest: 'Latest',
+    more: (n: number): string => `More models (${n})`,
+    moreHint: 'Older versions and other models this CLI lists',
+    olderTag: 'Older',
+  },
+  setting: {
+    label: 'Latest models first',
+    description: 'The model menu lists each CLI\'s newest models first and puts older ones under More models. Off: one flat list.',
+    reset: 'Reset to On',
+  },
+} as const;
+
+/**
+ * IDX-711: one risk word per mode, the same for every CLI. Bypass keeps the danger style (red, confirm once per project); Auto lets the
+ * CLI approve calls on its own judgement, so its row carries a caution tag.
+ */
+export const MODE_RISK = {
+  cautionTag: 'Caution',
+  caution: ['auto'] as readonly PermissionModeId[],
+} as const;
+
+/**
  * IDX-505: every per-CLI sentence about sending a message while a turn runs, from ONE table keyed by CLI. The CLI's name always comes
  * from `MODELS.providerLabel`, never typed into a sentence, so a Grok chat cannot say "Gemini" (a unit test fails if any string for one
  * CLI names another). How each CLI takes a message mid-turn:
@@ -4031,7 +4077,9 @@ export const GROK_CLI = {
    * IDX-468: the chat's mode as `grok --permission-mode` values when the chat continues in a terminal (`grok --help`, 1.0.67:
    * default, acceptEdits, auto, dontAsk, bypassPermissions, plan). Ask = Grok's own default, so no flag.
    */
-  terminalModes: { ask: [], 'accept-edits': ['--permission-mode', 'acceptEdits'], plan: ['--permission-mode', 'plan'], auto: ['--permission-mode', 'auto'], 'dont-ask': [], bypass: ['--permission-mode', 'bypassPermissions'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
+  terminalModes: { ask: [], 'accept-edits': ['--permission-mode', 'acceptEdits'], plan: ['--permission-mode', 'plan'], auto: ['--permission-mode', 'auto'], /* IDX-711: `grok --help` 1.0.70 lists dontAsk */ 'dont-ask': ['--permission-mode', 'dontAsk'], bypass: ['--permission-mode', 'bypassPermissions'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
+  /** IDX-711: modes a Grok CHAT cannot use, shown dimmed with this reason (the terminal has `--permission-mode dontAsk`; its ACP form is not known). */
+  unavailableModes: { 'dont-ask': "Grok has Don't ask only in its terminal (`--permission-mode dontAsk`); the chat view cannot set it yet." } as Readonly<Partial<Record<PermissionModeId, string>>>,
   /** IDX-470: mode lines that differ from Claude's (Grok's Auto is Grok's own mode, not Claude's classifier). Facts: docs/adapters/grok.md "Permission modes". */
   modeCopy: {
     ask: 'Asks before risky tool calls',
@@ -4061,18 +4109,24 @@ export function grokPermissionModes(): PermissionModeId[] {
  * IDX-562: the IDX permission modes a Cursor chat offers. Cursor reports its OWN mode ids (agent / plan / ask), not IDX's, so the
  * Gemini filter hid Bypass and Accept edits. Ask, Accept edits and Bypass are IDX answering Cursor's permission requests (no CLI
  * support needed); Plan is Cursor's own mode and is offered when Cursor reports `plan` or reports no modes (2026.01.23: launch flag).
- * Auto and Don't ask have no Cursor equivalent: `cursorUnavailableModes()` lists them for a dimmed row with the reason.
+ * IDX-711: Auto is Cursor's Smart Auto (`--auto-review`, launch flag). Don't ask has no Cursor equivalent: `cursorUnavailableModes()`
+ * lists it for a dimmed row with the reason.
  */
 export function cursorPermissionModes(reported: readonly string[] | undefined): PermissionModeId[] {
   return PERMISSION_MODE_IDS.filter((id) => {
     const m = CURSOR_CLI.modes[id];
     if (m.detail !== undefined) return false;
+    // IDX-711: `--auto-review` is in the 2026.10.22 build, the one that reports its own modes (agent / plan / ask); 2026.01.23 reports none.
+    if (id === 'auto') return cursorHasSmartAuto(reported);
     return id !== 'plan' || reported === undefined || reported.length === 0 || reported.includes('plan');
   });
 }
-/** IDX-562: modes Cursor cannot do, each with the reason shown on its dimmed menu row. */
-export function cursorUnavailableModes(): Array<{ id: PermissionModeId; reason: string }> {
-  return PERMISSION_MODE_IDS.flatMap((id) => { const d = CURSOR_CLI.modes[id].detail; return d === undefined ? [] : [{ id, reason: d }]; });
+/** IDX-711: a Cursor build new enough for Smart Auto: it reports its own `agent` mode (2026.10.22 does; 2026.01.23 reports no modes). */
+export const cursorHasSmartAuto = (reported: readonly string[] | undefined): boolean => reported?.includes('agent') === true;
+/** IDX-562: modes Cursor cannot do, each with the reason shown on its dimmed menu row. IDX-711: Auto too when the build is too old for Smart Auto. */
+export function cursorUnavailableModes(reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
+  const own = PERMISSION_MODE_IDS.flatMap((id) => { const d = CURSOR_CLI.modes[id].detail; return d === undefined ? [] : [{ id, reason: d }]; });
+  return cursorHasSmartAuto(reported) ? own : [{ id: 'auto', reason: CURSOR_CLI.copy.autoNeedsNewBuild }, ...own];
 }
 
 /**
@@ -4160,6 +4214,9 @@ export const CURSOR_CLI = {
     modeKept: (mode: string): string => `Cursor kept its ${mode} mode; IDX could not switch it.`,
     modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
+    /** IDX-711: Smart Auto is a launch flag; a running chat takes it the next time its process starts. */
+    autoNeedsNewBuild: 'Smart Auto needs a newer Cursor CLI (build 2026.10.22 has it); update it yourself in a terminal: `cursor-agent update`.',
+    autoNeedsRestart: 'Cursor applies Smart Auto when its process starts; this chat switches the next time it starts (Stop chat, then send).',
   },
   /**
    * IDX mode -> how Cursor runs it. Cursor ACP has no mode switch in 2026.01.23 (its `modes` are the model list), so Ask, Accept
@@ -4170,7 +4227,9 @@ export const CURSOR_CLI = {
     ask: { approve: 'none' },
     'accept-edits': { approve: 'edits' },
     plan: { approve: 'none', args: ['--mode', 'plan'] },
-    auto: { approve: 'none', detail: 'Cursor has no classifier mode; it asks before each change, like Ask.' },
+    // IDX-711: `cursor-agent --help` 2026.10.22: `--auto-review` = Smart Auto, a server classifier runs safe calls and asks for the rest.
+    // `cursor-agent --auto-review acp` parses (exit 0 on EOF; an unknown root flag exits 1). A launch flag, like Plan on 2026.01.23.
+    auto: { approve: 'none', args: ['--auto-review'] },
     'dont-ask': { approve: 'none', detail: 'Cursor has no deny-unless-allowed mode; it asks before each change, like Ask.' },
     bypass: { approve: 'all' },
   } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits' | 'all'; readonly args?: readonly string[]; readonly detail?: string }>>,
@@ -4179,6 +4238,7 @@ export const CURSOR_CLI = {
     ask: 'Asks before each change',
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
     plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
+    auto: "Cursor's Smart Auto: its classifier runs safe calls and asks for the rest (set when the chat starts)",
     bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request`,
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
@@ -4186,10 +4246,34 @@ export const CURSOR_CLI = {
 /** IDX-470: the chat agents whose mode lines can differ. */
 export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
 
-/** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini keeps it; Grok and Cursor override what differs. */
+/** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
+export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  ask: "Gemini's default mode: asks before each tool",
+  'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
+  plan: "Gemini's plan mode: read-only",
+  bypass: "Gemini's yolo: every tool runs without asking",
+};
+/** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
+export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  auto: 'Gemini CLI has no classifier mode (its modes are default, auto_edit, plan and yolo).',
+  'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
+};
+
+/** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
 export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
-  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : undefined;
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
+}
+
+/**
+ * IDX-711: the modes a CLI's chat lacks, each with the reason, so every Mode menu lists all six (a missing one dimmed, never hidden).
+ * `offered` is what the menu can pick (the same list `useAllowedModes` uses); `reported` is the CLI's own mode ids (Cursor's build check). A mode
+ * outside `offered` with no known reason says the CLI did not report it.
+ */
+export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
+  if (agent === 'claude') return [];
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
 /** Home pre-flight labels for each detected sign-in state. */
@@ -8064,7 +8148,7 @@ export const TERMINAL_START = {
    * Cursor TUI flags per IDX mode. Plan is `--mode plan`; Bypass is `--force` (allows commands without approval, unless denied). Nothing
    * else adds a flag: Ask, Accept edits, Auto and Don't ask all start at Cursor's own ask-first default (the nearest safer behaviour).
    */
-  cursorModes: { ask: [], 'accept-edits': [], plan: ['--mode', 'plan'], auto: [], 'dont-ask': [], bypass: ['--force'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
+  cursorModes: { ask: [], 'accept-edits': [], plan: ['--mode', 'plan'], /* IDX-711: Smart Auto */ auto: ['--auto-review'], 'dont-ask': [], bypass: ['--force'] } as Readonly<Record<PermissionModeId, readonly string[]>>,
   /** Where Cursor keeps its chats under its config folder (`~/.cursor` unless `CURSOR_CONFIG_DIR` is set), and where Grok keeps sessions under GROK_CLI.homeDir. */
   cursorHomeDir: '.cursor',
   cursorHomeEnv: 'CURSOR_CONFIG_DIR',
@@ -8139,7 +8223,7 @@ export const CLI_SWITCH = {
     gemini: geminiPermissionModes(undefined),
     antigravity: ['ask'] as readonly PermissionModeId[],
     grok: grokPermissionModes(),
-    // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); its Auto and Don't ask are not real.
+    // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); Smart Auto (IDX-711) only once the build reports its modes; Don't ask is not real.
     cursor: cursorPermissionModes(undefined),
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
   /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
@@ -8379,6 +8463,7 @@ export const SETTINGS_RESET = {
       { keys: ['showProjectTabs'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
       { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
+      { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },
       { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
       { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
       { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
