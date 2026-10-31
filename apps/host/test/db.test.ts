@@ -101,7 +101,8 @@ describe('database', () => {
       expect(db.pragma('user_version', { simple: true })).toBe(25);
       expect(migrate(db)).toBe(migrations.length);
       expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
-      expect(tables(db)).toEqual([...oldTables, 'safety_prefs'].sort());
+      // v29 (IDX-698) adds chat_snoozes and v30 (IDX-700) the search tables (chat_fts and its shadow tables, chat_fts_map, search_state; tested in chat-search-index.test.ts).
+      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes'].sort());
       // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged. v28 (IDX-653) adds last_activity_at (stripped).
       expect(withoutLater(rowsOf(db, oldTables))).toEqual({ ...before,
         projects: (before['projects'] as object[]).map((r) => ({ ...r, deleted_at: null })),
@@ -186,7 +187,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(28); // IDX-653 adds v28 (sessions.last_activity_at); IDX-655 adds v27 (project tombstone, chats kept); IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
+    expect(migrations.length).toBe(30); // IDX-700 adds v30 (chat-text search index, FTS5); IDX-698 adds v29 (chat_snoozes); IDX-653 adds v28 (sessions.last_activity_at); IDX-655 adds v27 (project tombstone, chats kept); IDX-412 adds v26 (safety_prefs); IDX-496 adds v25 (usage_events); ticket 202 adds v21 (chat_options); IDX-422 adds v22 (restart_interrupt); IDX-458 adds v23 (grok kind); IDX-459 adds v24 (cursor kind)
     expect(cols('sessions')).toContain('restart_interrupt'); // IDX-422 (v22)
     expect(cols('profiles')).toContain('note'); // ticket 282 (v20)
     expect(cols('profiles')).toEqual(expect.arrayContaining(['sharing_mode', 'sharing_items'])); // ticket 279 (v19)

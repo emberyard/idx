@@ -38,6 +38,7 @@ import { RulesService } from './rules/rules-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
+import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
 import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
@@ -51,6 +52,7 @@ import { UsageLedger } from './usage/usage-ledger.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
+import { SnoozeService } from './snooze/snooze-service.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
@@ -209,6 +211,19 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let server: RpcServer;
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
+  onRowProblem((p) => {
+    log(`skipped unreadable ${p.table} row ${p.id} (${p.column}): ${p.reason}`);
+    errors.add({ component: 'host.db', kind: 'row', message: `${p.table} ${p.id} (${p.column}): ${p.reason}`, context: { reason: p.table } });
+  });
+  // IDX-550: the host is all-or-degraded, never half. A step after the server is listening that fails is logged, recorded and skipped; 'ready' is always sent after the last one.
+  const phase = <T>(name: string, fn: () => T, fallback: T): T => {
+    try { return fn(); } catch (err) {
+      log(`startup step "${name}" failed; the host carries on without it`, err);
+      errors.add({ component: 'host', kind: 'startup', message: `startup step ${name} failed: ${err instanceof Error ? err.message : String(err)}`, context: { reason: name } });
+      return fallback;
+    }
+  };
   try {
     // IDX-549: apply a requested restore, check the file, and take the backup before a pending migration. Throws DbProblemError
     // when idx.db must not be opened as it is (the desktop shows the Recovery screen); a zero-byte file is never a clean install.
@@ -264,6 +279,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
+  const snoozeStore = new SessionStore(db);
+  const snooze = new SnoozeService({
+    db, now, session: (id) => snoozeStore.getSession(id), markNewReply: (s) => { attention.raise(s, 'done'); },
+    changed: (items) => deps.broadcast('snooze.changed', { items }),
+  });
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
@@ -322,7 +343,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     log,
   });
   const sessions = new SessionService({
-    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, settings, rules, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -352,7 +373,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, keepAwake, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -441,6 +462,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
+    // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
+    sessions.searchIndex().startBackfill();
   } catch (err) {
     await subsystemE.dispose();
     await server.close();
@@ -452,32 +475,33 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-624: listens only if the user turned it on (and only on 127.0.0.1 unless home Wi-Fi is on); a busy port shows in Settings.
   void phone.start();
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
-  backups.start();
+  phase('backups', () => { backups.start(); }, undefined);
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
-  budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
+  phase('resource budget', () => { budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs)); }, undefined);
   // IDX-192: the v0.1.17/18 blank-chat leftovers are archived once (with the usual notice); after that only if the person opts in.
   const emptyOnce = settings.firstTime('empty-chats-v1');
   void sessions.archiveEmptyChats(undefined, { once: emptyOnce }).then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
-  sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
-  sessions.startWorkingWatchdog(); // IDX-561
+  phase('chat lifecycle', () => { sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs); }, undefined);
+  phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
+  phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
-  const orphans = sessions.settleOrphans();
+  const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
   const reaped = Promise.all([reapedGroups, reapOrphans(providerIds, { log: (m) => log(m) })]);
   // IDX-157: only the chats on screen start at launch (at most the live cap); every other chat starts on its first send.
-  const onScreen = visibleSessionIds(windows.list(), views.list()).slice(0, lifecycle.maxLive());
+  const onScreen = phase('visible chats', () => visibleSessionIds(windows.list(), views.list()).slice(0, lifecycle.maxLive()), [] as string[]);
   const eagerResume: Promise<void> = options.eagerResume === 0
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
 
   // IDX-422: chats of the projects that reopen and were WORKING when IDX closed carry on, only when the setting (or the project) is on.
-  const reopenedProjects = new Set(windows.list().flatMap((w) => w.projectIds));
+  const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
   void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects)).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
     (err: unknown) => { log('auto-continue after restart failed', err); });
@@ -497,6 +521,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
+      snooze.stop();
       await phone.close();
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
@@ -505,6 +530,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       await server.close();
       releaseLock(paths.lockfile);
       await backups.stop();
+      sessions.searchIndex().stop();
       db.close();
       recordCleanState(paths.root, migrations.length, now());
     },

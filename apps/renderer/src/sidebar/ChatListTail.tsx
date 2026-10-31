@@ -1,6 +1,6 @@
-import { CHAT_LIST, resolveChatListPerProject } from '#config';
-import { ChevronRight } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { CHAT_LIST, SNOOZE, resolveChatListPerProject } from '#config';
+import { AlarmClock, ChevronRight } from 'lucide-react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
@@ -10,6 +10,8 @@ import { usePrefs } from '../theme/prefs';
 import { ShowAllChats } from './ProjectRow';
 import { useChatOrder } from './useChatOrder';
 import { keepListed } from './listKeep';
+import { wakeWords } from '../lib/snoozeTime';
+import { useSnoozeOps } from '../store/useSnooze';
 
 /** ticket 563: the list number in effect (Settings ▸ General ▸ Sidebar chats, else the CHAT_LIST default). */
 export function chatListLimits(): { cap: number } {
@@ -31,6 +33,7 @@ export function useProjectChatList(projectId: string, chats: readonly Session[],
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const { cap } = useChatListLimits();
   const parked = usePrefs((p) => p.parked);
+  const snoozed = useIdx((s) => s.snoozes);
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
   const fallback = usePrefs((p) => p.chatOrder);
@@ -38,8 +41,8 @@ export function useProjectChatList(projectId: string, chats: readonly Session[],
   // ticket 617: newest-created first; a chat listed from past the cap stays listed (listKeep); parked chats fold into one row. `now` is unused on purpose.
   const sections = useMemo(() => {
     const facts = { sessions, attention, permissions, pendingArchive };
-    return chatSections(chats, facts, activeSession, { cap, extra, parked, keep: keepListed(projectId, chats, facts, activeSession), sort });
-  }, [chats, sessions, attention, permissions, pendingArchive, activeSession, cap, extra, parked, projectId, sort]);
+    return chatSections(chats, facts, activeSession, { cap, extra, parked, snoozed, keep: keepListed(projectId, chats, facts, activeSession), sort });
+  }, [chats, sessions, attention, permissions, pendingArchive, activeSession, cap, extra, parked, snoozed, projectId, sort]);
   void now;
   const order = useChatOrder(projectId, sections, sort);
   return { sections, order, cap, extra, setExtra, olderOpen, setOlderOpen };
@@ -49,13 +52,31 @@ export function useProjectChatList(projectId: string, chats: readonly Session[],
  * ticket 563 / ticket 617: what follows a project's listed chats: "See N more" (the next page), the "N parked chats" fold (chats you marked Done with
  * this; never archived, click to list them) and "View all N chats" (the chat browser) while anything is still not listed. Every chat has a row or one of these.
  */
-export function ChatListTail<T>({ projectId, listed, total, moreCount, older, extra, setExtra, olderOpen, setOlderOpen, cap, nested = false, renderRow }: {
+/** ticket 698: a snoozed chat's line in the fold: when it comes back, and Wake now. */
+function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
+  const z = useIdx((s) => s.snoozes[sessionId]);
+  const ops = useSnoozeOps();
+  if (!z) return null;
+  return (
+    <div data-snooze-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-2xs text-sidebar-subtle-foreground', pad)}>
+      <span className="min-w-0 flex-1 truncate">{wakeWords(z.wakeAt, Date.now())}</span>
+      <button type="button" data-snooze-wake={sessionId} onClick={() => ops.wake(sessionId)}
+        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{SNOOZE.copy.wakeNow}</button>
+    </div>
+  );
+}
+
+export function ChatListTail<T>({ projectId, listed, total, moreCount, older, extra, setExtra, olderOpen, setOlderOpen, cap, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id }: {
   projectId: string | null; /** rows listed above (pinned + recent). */ listed: number; total: number; moreCount: number; /** ticket 617: the parked chats, newest-created first. */ older: readonly T[];
   extra: number; setExtra(n: number): void; olderOpen: boolean; setOlderOpen(v: boolean): void; cap: number; nested?: boolean; renderRow(x: T): ReactNode;
+  /** ticket 698: the snoozed chats, one quiet "N snoozed" row (click to list them, each with Wake now). `snoozedId` reads a chat id off an item. */
+  snoozed?: readonly T[]; snoozedId?(x: T): string;
 }) {
   const C = CHAT_LIST.copy;
   const olderShown = olderOpen ? older.slice(0, cap) : [];
   const pad = nested ? 'pl-8.5' : 'pl-2.5';
+  const [snoozedOpen, setSnoozedOpen] = useState(false);
+  const snoozedShown = snoozedOpen ? snoozed : [];
   return (
     <>
       {moreCount > 0 ? (
@@ -74,7 +95,18 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
           {olderShown.map((x) => renderRow(x))}
         </>
       ) : null}
-      {total > listed + olderShown.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} /> : null}
+      {snoozed.length > 0 ? (
+        <>
+          <button type="button" data-snoozed-chats={projectId ?? 'quick'} aria-expanded={snoozedOpen} title={SNOOZE.copy.rowHint} onClick={() => setSnoozedOpen(!snoozedOpen)}
+            className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', pad)}>
+            <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} />
+            <AlarmClock aria-hidden className="size-icon-status" />
+            {SNOOZE.copy.row(snoozed.length)}
+          </button>
+          {snoozedShown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={nested ? 'pl-12' : 'pl-8'} /></Fragment>)}
+        </>
+      ) : null}
+      {total > listed + olderShown.length + snoozed.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} /> : null}
     </>
   );
 }

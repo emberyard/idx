@@ -1,4 +1,4 @@
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, Session, Snooze, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -7,6 +7,7 @@ import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 import { DEFAULT_NAV, type NavState } from './nav';
 import type { ColumnsState } from './columns';
 import type { OutgoingMap } from './outgoing';
+import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
 export interface History { hasMore: boolean; loadingOlder: boolean }
@@ -80,6 +81,8 @@ export interface IdxState {
   boot: Load;
   windowProjectIds: string[];
   activeProjectId: string | null;
+  /** ticket 697: the chats and projects this window opened, in order, for Back / Forward (⌘[ / ⌘]). Persisted with the layout. */
+  chatHistory: ChatHistory;
   /** Polish A: closed tabs and popped-out views, newest last (⌘⇧T). Per window, per run; never persisted. */
   closedTabs: ClosedEntry[];
   projects: Record<string, Project>;
@@ -102,6 +105,8 @@ export interface IdxState {
   /** ticket 404: tokens the CLI has reported so far for a working chat's turn. Never persisted; gone when the chat stops working. */
   liveUsage: Record<string, LiveUsage>;
   attention: AttentionItem[];
+  /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
+  snoozes: Record<string, Snooze>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -218,6 +223,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     boot: IDLE,
     windowProjectIds: [],
     activeProjectId: null,
+    chatHistory: EMPTY_CHAT_HISTORY,
     closedTabs: [],
     projects: {},
     sessions: {},
@@ -232,6 +238,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     activity: {},
     liveUsage: {},
     attention: [],
+    snoozes: {},
     profiles: [],
     models: [],
     modelsAccount: null,

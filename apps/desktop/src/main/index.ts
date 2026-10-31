@@ -702,23 +702,18 @@ async function main(): Promise<void> {
   // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
   app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); else windows.openNew([]); });
 
-  const hostStartFailed = async (): Promise<'retry' | 'quit'> => {
+  const firstReadyMs = FLAVOR === 'dev' && Number(process.env[C.ENV_HOST_FIRST_READY_MS]) > 0 ? Number(process.env[C.ENV_HOST_FIRST_READY_MS]) : C.HOST_FIRST_READY_TIMEOUT_MS;
+  const hostStartFailed = async (ready: Promise<unknown>): Promise<'retry' | 'quit' | 'ready'> => {
     const output = hostSpawner.tail();
-    const { response } = await dialog.showMessageBox({
-      type: 'error',
-      title: PRODUCT_NAME,
-      message: `${PRODUCT_NAME} could not start its background service.`,
-      detail: output.length > 0 ? `Last output:\n${output.join('\n')}` : 'The service produced no output. See logs/host.log in the data folder.',
-      buttons: ['Retry', 'Quit'],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    return response === 0 ? 'retry' : 'quit';
+    // IDX-550: the same Recovery screen as a damaged database (reason, last output, Retry, Open data folder, Copy details, Quit), not a bare dialog.
+    const answer = await Promise.race([recovery.askHostSilent(output, firstReadyMs), ready.then(() => 'ready' as const)]);
+    if (answer === 'ready') recovery.dismissHostSilent();
+    return answer;
   };
 
   const started = await startApp({
     supervisor,
-    firstReadyTimeoutMs: C.HOST_FIRST_READY_TIMEOUT_MS,
+    firstReadyTimeoutMs: firstReadyMs,
     hostStartFailed,
     fatal: { next: () => supervisor.fatalNext(), handle: () => recovery.decision() },
     host,

@@ -8,7 +8,7 @@ import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
-import type { HostClient, Message, Project, SessionEvent } from '../host/rpc';
+import type { HostClient, Message, Project, SessionEvent, Snooze } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
@@ -217,6 +217,9 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
   }
 }
 
+/** ticket 698: the host's snooze list by chat id. */
+const snoozeMap = (items: readonly Snooze[]): Record<string, Snooze> => Object.fromEntries(items.map((x) => [x.sessionId, x]));
+
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
   foldMemory.sweep();
@@ -232,6 +235,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       if (ev.type === 'message_returned') void takeReturned(client, store, ev.sessionId);
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
+    client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
       if (project.archived && !get().projects[project.id]?.archived && closesOnArchive(get(), project.id)) {
@@ -282,11 +286,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
   try {
-    const [projects, windows, attention, rawProfiles] = await Promise.all([
+    const [projects, windows, attention, rawProfiles, snoozes] = await Promise.all([
       client.call('project.list', {}),
       client.call('window.list', {}),
       client.call('attention.list', {}),
       client.call('profile.list', {}),
+      // ticket 698: a host from before snoozes answers with an error: nothing is snoozed then.
+      client.call('snooze.list', {}).catch(() => [] as Snooze[]),
     ]);
     await safety.ready;
     const profiles = sortProfiles(rawProfiles);
@@ -300,6 +306,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     set({
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,
+      snoozes: snoozeMap(snoozes),
       profiles,
       windowProjectIds,
       activeProjectId,
@@ -308,6 +315,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
       ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
+      ...(me?.layout?.chatHistory ? { chatHistory: me.layout.chatHistory } : {}),
       dedicatedProjectId: me?.layout?.dedicatedProjectId ?? null,
       openByWindow: Object.fromEntries(windows.filter((w) => w.kind !== 'view').map((w) => [w.id, [...w.projectIds]])),
       // ticket 69: terminal tabs of projects still known (an archived/removed project's tabs are not resurrected).
@@ -351,12 +359,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
 export async function refresh(client: HostClient, store: IdxStore): Promise<void> {
   const { setState: set, getState: get } = store;
   try {
-    const [projects, attention, profiles] = await Promise.all([
+    const [projects, attention, profiles, snoozes] = await Promise.all([
       client.call('project.list', {}),
       client.call('attention.list', {}),
       client.call('profile.list', {}),
+      client.call('snooze.list', {}).catch(() => [] as Snooze[]),
     ]);
-    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, profiles: sortProfiles(profiles) });
+    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), profiles: sortProfiles(profiles) });
     await loadViews(client, store);
     await loadLive(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));

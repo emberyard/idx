@@ -72,6 +72,8 @@ export const ENV_RENDERER_URL = 'IDX_RENDERER_URL';
 export const ENV_HOST_NODE = 'IDX_HOST_NODE';
 /** startApp shows the "host failed to start" dialog after this long without a ready host. */
 export const HOST_FIRST_READY_TIMEOUT_MS = 20_000;
+/** IDX-550: dev builds only: a shorter first-ready wait for live checks of the silent-host screen. */
+export const ENV_HOST_FIRST_READY_MS = 'IDX_HOST_FIRST_READY_MS';
 /** Last host stderr/stdout lines kept for that dialog. */
 export const HOST_OUTPUT_TAIL_LINES = 20;
 /** Dock badge shows "99+" above this. */

@@ -46,6 +46,8 @@ export function makeSessionEnv(opts: {
   rulesSettings?: HostSettings;
   /** IDX-699 */
   workChanged?: () => void;
+  /** IDX-707: the env `!` commands start from; never the developer's real one. */
+  shellBaseEnv?: NodeJS.ProcessEnv;
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -79,6 +81,7 @@ export function makeSessionEnv(opts: {
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
     ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
+    ...(opts.shellBaseEnv ? { shellBaseEnv: opts.shellBaseEnv } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
     ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),

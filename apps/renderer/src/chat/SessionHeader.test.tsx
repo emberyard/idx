@@ -32,7 +32,7 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Fork chat', 'Retry last answer', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat'];
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Snooze', 'Fork chat', 'Retry last answer', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
 const MORE = ['More', 'Snooze Watch alerts', 'Expect this to take or cost', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in']; // first row is Back. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
@@ -136,14 +136,14 @@ describe('SessionHeader', () => {
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem')[0]).toHaveAttribute('data-active');
   });
-  it('ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯ only', async () => {
+  it('ticket 632 (W1): at rest the header holds Back / Forward (ticket 697), the title, Chat | Terminal and ⋯ only', async () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Chat' });
     for (const id of ['chat-width-button', 'phone-connect', 'running-badge', 'context-meter']) expect(within(header).queryByTestId(id)).toBeNull();
     expect(header.querySelector('[data-rules-disclosure]')).toBeNull();
     expect(header.querySelector('[data-turn-tag]')).toBeNull();
     // ticket 632: the title's ⌄ "Chat menu" button is gone; ⋯ is the one way in.
-    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Rename chat: Add farewell', 'More chat actions']);
+    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Back to the previous chat', 'Forward to the next chat', 'Rename chat: Add farewell', 'More chat actions']);
   });
   it('ticket 632 (H3/H6): "Background jobs…" opens the jobs list; the working rules row opens the text that was sent', async () => {
     const done = { type: 'task', taskId: 't1', toolUseId: 'toolu_1', taskType: 'local_bash', description: 'npm test', status: 'completed', background: true, startedAt: 1 };

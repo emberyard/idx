@@ -16,7 +16,7 @@ function setup() {
       retryNow: () => { order.push('retryNow'); },
     },
     firstReadyTimeoutMs: 20_000,
-    hostStartFailed: async () => { order.push('failed'); return 'quit' as const; },
+    hostStartFailed: async (_ready: Promise<unknown>) => { order.push('failed'); return 'quit' as const; },
     host: {
       connect: (ep) => { order.push(`connect:${ep.port}`); },
       onEvent: (ev) => { order.push(`sub:${ev}`); return () => {}; },
@@ -89,6 +89,23 @@ describe('startApp when the host never becomes ready', () => {
     await expect(p).resolves.toBe(true);
     expect(order).toEqual(['ipc', 'menu', 'hint.read', 'early:w1', 'supervisor.start', 'failed', 'retryNow', 'connect:4300', 'sub:attention.changed', 'restore',
       'ready', `send:w1:${IPC.hostChanged}:4300`, 'hint.write:w1', 'attention', 'updater']);
+  });
+});
+
+describe('startApp when the host is slow and comes up while the screen shows (IDX-550)', () => {
+  it('a host that becomes ready under the silent-host screen continues startup and does not restart it', async () => {
+    vi.useFakeTimers();
+    const { d, order } = setup();
+    d.supervisor.start = async () => { order.push('supervisor.start'); return new Promise<never>(() => undefined); };
+    let seen: Promise<unknown> | undefined;
+    d.hostStartFailed = async (ready) => { seen = ready; order.push('failed'); return 'ready'; };
+    d.supervisor.ready = async () => ({ port: 4400, token: 'q' });
+    const p = startApp(d);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(p).resolves.toBe(true);
+    expect(seen).toBeInstanceOf(Promise);
+    expect(order).not.toContain('retryNow');
+    expect(order).toContain('connect:4400');
   });
 });
 
