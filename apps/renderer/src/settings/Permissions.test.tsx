@@ -94,7 +94,7 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     await user.click(box);
     await user.click(box);
     expect(box).not.toBeChecked();
-    release?.();
+    (release as (() => void) | null)?.();
     await waitFor(() => expect(stored).toBe(false));
     expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ agentsControlMacApps: true }, { agentsControlMacApps: false }]);
   });
