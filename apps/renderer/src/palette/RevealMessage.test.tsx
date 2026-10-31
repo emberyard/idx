@@ -24,7 +24,7 @@ it('a ⌘K message hit loads history back to the message, scrolls to it and high
       const older = all.filter((m) => m.ts < before);
       return { messages: older.slice(-(p.limit ?? 60)), pendingPermissions: [] };
     },
-    'session.search': () => [{ sessionId: 's1', projectId: 'p1', messageId: 'm59', role: 'user', ts: 60, snippet: 'message number 59', matchStart: 0, matchLength: 7 }],
+    'session.search': () => [{ sessionId: 's1', projectId: 'p1', messageId: 'm59', role: 'user', ts: 60, snippet: 'message number 59', matchStart: 0, matchLength: 7, matches: [[0, 7]], cli: 'claude' }],
   });
   const { user, store } = renderWithIdx(<><CommandPalette /><Transcript sessionId="s1" /></>, { client, state: {
     paletteOpen: true, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },

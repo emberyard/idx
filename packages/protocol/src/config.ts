@@ -5392,7 +5392,72 @@ export const SEARCH = {
   revealHighlightMs: 2000,
   /** Opening a hit loads at most this many older history pages to reach it. */
   revealMaxPages: 50,
+  /**
+   * IDX-700: the search index (SQLite FTS5 in the host database, never leaves the Mac). It holds user and assistant TEXT only
+   * (never tool output), for every chat including archived ones, filled once in the background and then by database triggers.
+   */
+  index: {
+    /** Messages indexed per step; each step is one short transaction, then the host answers other calls. */
+    chunkRows: 300,
+    /** Pause between steps, so the host's RPC and the UI never wait on the backfill. */
+    chunkPauseMs: 20,
+    /** The backfill starts this long after the host is up (start-up work goes first). */
+    startDelayMs: 2500,
+    /** Words around the match in a hit's snippet (FTS5 snippet()). */
+    snippetTokens: 12,
+    /** A query must come back under this on 50,000 messages (a test asserts it). */
+    queryBudgetMs: 100,
+    /** Settings and ⌘K re-read the status this often while the index is being built. */
+    statusPollMs: 1000,
+    /** A chunk that failed (database busy) is tried again after this long. */
+    retryPauseMs: 1000,
+    /** Prefix filters in ⌘K: `in:<project name>` and `cli:<claude|gemini|grok|cursor>`. */
+    filters: { project: 'in', cli: 'cli' },
+  },
+  copy: {
+    settingLabel: 'Index chat text for search',
+    settingHint: 'Lets ⌘K find anything said in any chat, in any CLI, in milliseconds. Your words and the replies are indexed (not tool output); the index stays in IDX\u2019s database on this Mac.',
+    rebuild: 'Rebuild index',
+    rebuilding: 'Rebuilding\u2026',
+    off: 'Off. ⌘K scans chats slowly and may miss older ones.',
+    ready: (n: number) => `Ready. ${n.toLocaleString('en-US')} messages indexed.`,
+    building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
+    paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
+    filterHint: 'Tip: in:project and cli:grok narrow the search.',
+    noTerm: 'Add a word to search for.',
+  },
 } as const;
+
+export interface ParsedQuery {
+  /** The words to find. */
+  text: string;
+  /** `in:<project name>` filters (all must match). */
+  projects: string[];
+  /** `cli:<kind>` filters (any may match). */
+  clis: string[];
+}
+
+/** Splits `in:name` / `cli:kind` prefixes (quotes allowed: `in:"my project"`) from the words. */
+export function parseSearchQuery(raw: string): ParsedQuery {
+  const projects: string[] = [];
+  const clis: string[] = [];
+  const f = SEARCH.index.filters;
+  const re = new RegExp(`(?:^|\\s)(${f.project}|${f.cli}):("[^"]*"|\\S*)`, 'gi');
+  const text = raw.replace(re, (_m, key: string, value: string) => {
+    const v = value.replace(/^"|"$/g, '').trim();
+    if (v) (key.toLowerCase() === f.project ? projects : clis).push(v.toLowerCase());
+    return ' ';
+  }).replace(/\s+/g, ' ').trim();
+  return { text, projects, clis };
+}
+
+/** FTS5 MATCH text: every word quoted (so operators typed by the user are just words), the last one a prefix. */
+export function matchExpression(text: string): string | null {
+  const words = text.match(/[\p{L}\p{N}_]+/gu);
+  if (!words || words.length === 0) return null;
+  return words.map((w, i) => `"${w}"${i === words.length - 1 ? '*' : ''}`).join(' ');
+}
+
 
 /** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
 export const HISTORY = {

@@ -24,6 +24,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released)
+    version: '0.1.56', date: '2026-10-31',
+    headlines: ['⌘K now searches everything said in every chat and every CLI, ranked, with the match highlighted.'],
+    new: [
+      'Search everything said, from ⌘K. Type a few words: results come from every chat in every CLI, archived ones too, best match first, with the match highlighted and the chat, project, CLI and date beside it. Enter opens the chat at that message and marks it for a moment.',
+      'Narrow a search by typing in:project or cli:grok before or after your words.',
+      'Settings > Data: "Index chat text for search" (on by default) and Rebuild index. The index lives only on this Mac, holds what you and the agent wrote (not tool output), and is built quietly in the background the first time.',
+    ],
+  },
+  {
     version: '0.1.55', date: '2026-10-28',
     headlines: ['Agents no longer narrate the time and cost of the last reply, and are told never to claim a number, result or "done" they did not see.'],
     improved: [

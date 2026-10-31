@@ -180,6 +180,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:scatter` | terminal/TUI size and visibility |
 | `live:titles` | short chat names, CLI title upgrade, rename always wins |
 | `live:archive` | archive, toast, Archive page, restore in place |
+| `live:search` | IDX-700 ⌘K search over all chat text: the host's background backfill, every CLI + archived chats, tool output never indexed, `in:` / `cli:` filters, kept current by triggers, highlighted snippet with CLI / chat / age, Enter opens the chat at the message and highlights it, Settings > Data switch + Rebuild index (pictures to outDir) |
 | `live:shortcuts` | shortcuts guide and adaptive hints (IDX-602 Relentless default: learned is soft, no once-per-session limit, 60 s cooldown, the same key hinted again after the cooldown; mouse project switches; mute and undo in Settings). IDX-607: includes a 62 s deliberate wait for the cooldown |
 | `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
 | `live:trust` | Careful / Balanced / Bypass; IDX asks before it changes a CLI's own trust file (nothing outside its data folder changes until you allow it), backup, list, Undo; the question sits inline above the message box and covers nothing at 1440 and 3840 with the Browser panel open (IDX-643) |
@@ -498,6 +499,18 @@ and edits the text first.
 - **Startup check:** `preflightDatabase` (`apps/host/src/db/safety.ts`) runs before `openDatabase`: applies a restore asked for in Settings (`db-restore-request.json`), then opens the file read-only and runs `integrity_check` (`quick_check` above 128 MB). Found: zero-byte, missing after a clean start (`db-marker.json`), not SQLite, damaged, newer schema than the build, much smaller than at the last clean start, not writable, locked. The host then exits with code 78, prints one `db-problem` line and writes `db-problem.json`; the supervisor does not restart it blindly. A zero-byte file is never a clean install.
 - **Recovery screen** (`apps/renderer/src/startfailure/RecoveryScreen.tsx`, built on the shared `StartFailureView` of IDX-531 with its own words from `DB_RECOVERY`, state in `apps/desktop/src/main/recovery.ts`): Restore latest backup, Choose a backup, Start fresh, Open it anyway (warnings only), Retry (only where it can help), Open data folder, Copy details, Quit. Exits are file moves in the data folder (`recovery-files.ts`, no SQLite in the desktop): the file in the way is kept as `idx.db.broken-<time>` or `idx.db.replaced-<time>` together with its `-wal`/`-shm`, never deleted. Wording: `DB_RECOVERY` in `packages/protocol/src/config-db-safety.ts`.
 - **Testing rule:** fault injection runs on COPIES in a scratch data dir (`apps/host/test/db-safety.test.ts`, `startup-exit.test.ts`); never point a test or live run at the real data folder.
+
+## Chat-text search (IDX-700)
+
+⌘K finds anything said in any IDX chat (all CLIs, archived chats too). One SQLite FTS5 index inside `idx.db` (migration v29: `chat_fts`, `chat_fts_map`, `search_state`), so it never leaves the Mac and rides the normal pre-migration and daily backups.
+- **What is indexed:** user and assistant TEXT parts of messages with no `parent_tool_use_id`. Never tool output, tool results, sub-agent rows or shell runs.
+- **Kept current by triggers on `messages`** (insert, update, delete, session cascade), so no write path can forget it. They do nothing while `search_state.enabled = 0`. A new way of writing messages needs no index code.
+- **Backfill:** the migration creates structure only. After the host is up (`SEARCH.index.startDelayMs`), `ChatSearchIndex.startBackfill` fills past messages in chunks of `SEARCH.index.chunkRows` (one short transaction each, `chunkPauseMs` between, so RPC and the UI never wait); `search_state.cursor` / `backfilled` make it resumable and idempotent (rows already in `chat_fts_map` are skipped).
+- **Query:** `session.search` uses the index once it is on and filled (bm25 rank, `snippet()` with every match marked, prefix on the last word). While it is off or still building it falls back to the old LIKE scan on the words alone, and ⌘K says the index is still being built. Prefixes `in:<project name>` and `cli:<kind>` are parsed by `parseSearchQuery` (config.ts) in the renderer and the host.
+- **Settings > Data:** "Index chat text for search" (default on; off empties the index and stops the triggers) and Rebuild index (`search.status`, `search.setEnabled`, `search.rebuild`). All words are `SEARCH.copy`.
+- **Budget:** a query under `SEARCH.index.queryBudgetMs` (100 ms) on 50,000 messages: `apps/host/test/chat-search-index.test.ts` seeds that many rows and asserts it, plus the backfill's event-loop gap.
+- **Not indexed (follow-up):** sessions started outside IDX. `session.terminalChats` only lists the Claude transcripts on disk for importing (it reads no message text), so those chats enter the index once imported into IDX.
+- Live check: `pnpm build && scripts/live/live-lock.sh search pnpm live:search [outDir]`.
 
 ## Where secrets live
 

@@ -16,7 +16,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'rules.get', 'rules.forChat', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
+  'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'search.status', 'search.setEnabled', 'search.rebuild', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'grok.check', 'cursor.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
@@ -73,8 +73,11 @@ describe('rpc contract', () => {
     expect(p.safeParse({ query: ' a ' }).success).toBe(false);
     expect(p.safeParse({ query: 'x'.repeat(201) }).success).toBe(false);
     expect(p.safeParse({ query: 'ok', limit: 101 }).success).toBe(false);
-    const hit = { sessionId: 's', projectId: '11111111-1111-4111-8111-111111111111', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5 };
+    const hit = { sessionId: 's', projectId: '11111111-1111-4111-8111-111111111111', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5, matches: [[3, 5]], cli: 'grok' };
     expect(methods['session.search'].result.parse([hit])).toEqual([hit]);
+    // IDX-700: an older host's hit (no matches, no cli) still parses, with the defaults.
+    const { matches: _m, cli: _c, ...old } = hit;
+    expect(methods['session.search'].result.parse([old])).toEqual([{ ...old, matches: [], cli: 'claude' }]);
     expect(methods['session.search'].result.safeParse([{ ...hit, matchLength: 0 }]).success).toBe(false);
   });
 
