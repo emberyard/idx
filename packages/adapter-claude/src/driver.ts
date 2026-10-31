@@ -16,7 +16,8 @@ import { buildQueryOptions, toSdkMode } from './options.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker } from './turn.js';
 import type { SaveImage } from './sessions.js';
-import { realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
+import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure';
+import { groupSpawner, newStdoutTap, realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeDriverConfig {
   sessionId: string;
@@ -49,6 +50,9 @@ const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : S
 /** IDX-158: stderr kept per CLI, and how much of it a failure shows. */
 const STDERR_TAIL_CHARS = 4000;
 const STDERR_TAIL_SHOWN = 600;
+
+/** IDX-551: nothing came from the CLI within the start wait. */
+class NoOutputError extends Error { name = 'NoOutputError'; }
 
 export class ClaudeDriver implements ClaudeSessionDriver {
   readonly kind = 'claude' as const;
@@ -471,6 +475,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#pendingCheckpoints = [];
     this.#stderrTail = '';
     const input = new AsyncQueue<SDKUserMessage>();
+    const onStderr = (d: string): void => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); };
+    const tap = newStdoutTap(); // IDX-551: what the CLI printed beside the SDK, to say why a start failed
     const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend,
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
@@ -479,13 +485,13 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
-    }), stderr: (d: string) => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); } } });
+    }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
     const live: Live = { q, input };
     this.#live = live;
     this.#state = 'running';
     this.#pump = this.#runPump(live);
     try {
-      const init = await q.initializationResult();
+      const init = await this.#guardNoOutput(q.initializationResult(), tap);
       this.#models = init.models;
       this.#availableStyles = init.available_output_styles ?? [];
       if (init.output_style) this.#chatInfo = { ...this.#chatInfo, outputStyle: init.output_style };
@@ -499,9 +505,20 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       await this.#pump;
       const tail = this.#stderrTail.trim();
       const why = errorMessage(err);
+      // IDX-551: a CLI that never spoke (hung, silent exit, or printed lines the SDK could not use) gets a plain reason and its last lines.
+      const diag = diagnoseStart({ cli: 'Claude', frames: tap.frames, junk: tap.junk, stderr: this.#stderrTail, timedOut: err instanceof NoOutputError, exited: !(err instanceof NoOutputError) && /closed|exited|ended/i.test(why), noOutputMs: startNoOutputMs(process.env) });
+      if (diag) throw this.#startFailure(diag);
       throw this.#startFailure(`Claude failed to start: ${why}${tail && !why.includes('stderr:') ? `. stderr: ${tail.slice(-STDERR_TAIL_SHOWN)}` : ''}`);
     }
     this.#setStatus({ status: 'idle' });
+  }
+
+  /** IDX-551: the start's first answer, or a hung CLI: nothing at all on stdout within the wait stops it (the caller closes the query and kills the process). */
+  #guardNoOutput<T>(p: Promise<T>, tap: { frames: number }): Promise<T> {
+    const ms = startNoOutputMs(process.env);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const guard = new Promise<never>((_, reject) => { timer = setTimeout(() => { if (tap.frames === 0) reject(new NoOutputError()); }, ms); });
+    return Promise.race([p, guard]).finally(() => { clearTimeout(timer); });
   }
 
   async #runPump(live: Live): Promise<void> {

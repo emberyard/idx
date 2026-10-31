@@ -24,6 +24,8 @@ export interface PaletteItem {
   runInColumn?: () => void;
   /** ticket 529: dimmed: it stays in the list, `hint` says why, and choosing it does nothing. */
   disabled?: boolean;
+  /** ticket 700: [start, length] ranges of `label` shown as highlighted matches (a message hit's snippet). */
+  marks?: ReadonlyArray<readonly [number, number]>;
   /** ticket 712: the chat a Chats row opens: its CLI mark follows the label (left out for the default CLI, like the sidebar). */
   sessionId?: string;
 }

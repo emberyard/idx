@@ -109,7 +109,7 @@ it('searches message text across sessions after a pause and opens the matching s
   const { user, client, store } = renderWithIdx(<CommandPalette />, {
     state,
     client: (await import('../test/fakeHost')).createFakeHost({
-      'session.search': ({ query }: { query: string }) => (query === 'backoff' ? [{ sessionId: 's1', projectId: 'p2', messageId: 'm9', role: 'assistant', ts: 5, snippet: '…use exponential backoff here…', matchStart: 17, matchLength: 7 }] : []),
+      'session.search': ({ query }: { query: string }) => (query === 'backoff' ? [{ sessionId: 's1', projectId: 'p2', messageId: 'm9', role: 'assistant', ts: 5, snippet: '…use exponential backoff here…', matchStart: 17, matchLength: 7, matches: [[17, 7]], cli: 'claude' }] : []),
     }),
   });
   const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });

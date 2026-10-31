@@ -35,6 +35,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
+import { HistoryButtons } from './HistoryButtons';
 import { MeasuredChip } from './MeasuredChip';
 import { useTurn } from '../store/useTurn';
 import { useNow } from '../lib/useNow';
@@ -265,6 +266,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
       className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
+      {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
+      {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
       <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}

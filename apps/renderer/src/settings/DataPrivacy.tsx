@@ -8,6 +8,7 @@ import { useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 import { BackupsCard } from './BackupsCard';
+import { SearchIndexCard } from './SearchIndexCard';
 import { YantraDataCard } from '../yantra-import/YantraDataCard';
 
 const C = DATA_REMOVAL.copy;
@@ -24,6 +25,7 @@ export function DataPrivacy() {
         skeleton={<SkeletonList rows={4} />} errorTitle={`Couldn't list ${PRODUCT_NAME} data`}>
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
+      <SearchIndexCard />
       <BackupsCard />
       <YantraDataCard />
       <Card>

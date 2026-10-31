@@ -27,6 +27,7 @@ import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sideb
 import { nextWaiting } from './needsYou';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
+import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
@@ -165,6 +166,8 @@ export interface Actions {
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
   openProjects(): void;
+  /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
+  historyStep(dir: -1 | 1): boolean;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
   setNav(patch: Partial<NavState>): void;
   /** ticket 66: expand or collapse a project in the sidebar. */
@@ -775,6 +778,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     layout: {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer,
       nav: s.nav,
+      ...(s.chatHistory.places.length > 0 ? { chatHistory: s.chatHistory } : {}),
       ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
       activeSessionByProject: activeChats(s),
@@ -907,6 +911,42 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     };
   });
 
+
+  // ticket 697: every chat or project this window comes to is added to its Back / Forward trail. Back / Forward set `navigating`
+  // while they move, so the place they land on is not recorded again (and the trail ahead is not cut).
+  let navigating = false;
+  const unsubHistory = store.subscribe((s, prev) => {
+    if (s.boot.status !== 'ready' || s.windowKind === 'view' || navigating) return;
+    const place = currentPlace(s);
+    if (!place) return;
+    const before = prev.boot.status === 'ready' ? currentPlace(prev) : null;
+    if (before && before.projectId === place.projectId && before.sessionId === place.sessionId) return;
+    const next = recordPlace(s.chatHistory, place);
+    if (next !== s.chatHistory) store.setState({ chatHistory: next });
+  });
+
+  const historyStep = (dir: -1 | 1): boolean => {
+    const s = get();
+    // On a page that is not a chat (Settings, All chats, Projects) Back first returns to the chat you left; Forward goes on from there.
+    const here = s.chatHistory.places[s.chatHistory.index];
+    const target = dir === -1 && currentPlace(s) === null && here && placeIsOpenable(s, here)
+      ? { place: here, index: s.chatHistory.index }
+      : stepTarget(s.chatHistory, dir, (p) => placeIsOpenable(s, p));
+    if (!target) return false;
+    const { place, index } = target;
+    navigating = true;
+    let opened: Promise<void> | null = null;
+    try {
+      if (get().activeProjectId !== place.projectId || get().view !== 'chat') opened = openProject(place.projectId);
+      selectSession(place.projectId, place.sessionId);
+      // Last, on purpose: every state saved with this window while it moves already names the place it is moving TO. Saving the
+      // new trail position first would save the OLD project beside it, and main's echo of that would flip the window back.
+      set((st) => ({ chatHistory: moveTo(st.chatHistory, index) }));
+    } finally { navigating = false; }
+    void opened;
+    return true;
+  };
+
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
   const openProjects = (tab: 'projects' | 'noProject' = 'projects') => {
     if (focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
@@ -997,6 +1037,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     openProject,
+    historyStep,
     setNav: (patch) => set((s) => ({ nav: { ...s.nav, ...patch } })),
     toggleExpanded(projectId, open) {
       set((s) => {
@@ -2023,6 +2064,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       unsubLayout();
       unsubColumns();
       unsubViews();
+      unsubHistory();
     },
   };
   return api;

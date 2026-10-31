@@ -2482,6 +2482,23 @@ export const SIDEBAR_LAYOUT = {
   },
 } as const;
 
+/**
+ * IDX-697: Back / Forward between chats. Per window, the places you opened (a chat, or a project's blank composer) in order; Back and
+ * Forward walk it without adding to it. Never reorders the sidebar. Kept with the window layout so a relaunch has it.
+ */
+export const CHAT_HISTORY = {
+  /** The most places a window remembers; the oldest drop first. */
+  max: 50,
+  /** Two-finger horizontal swipe on the chat area: total sideways distance (px) that counts as a swipe, and how much up/down it may drift. */
+  swipe: { minDeltaX: 140, maxDriftRatio: 0.6, settleMs: 450 },
+  copy: {
+    back: 'Back to the previous chat',
+    forward: 'Forward to the next chat',
+    nothingBack: 'No earlier chat',
+    nothingForward: 'No later chat',
+  },
+} as const;
+
 export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
@@ -4754,6 +4771,9 @@ export const SHORTCUTS = [
   { id: 'project.recent', keys: ['ctrl+tab'], label: 'Next recent project', scope: 'app' },
   { id: 'project.recentBack', keys: ['ctrl+shift+tab'], label: 'Previous recent project', scope: 'app' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
+  // IDX-697: Back / Forward through the chats and projects this window opened (⌘[ / ⌘], the browser and Finder habit). In the Browser panel the same keys stay the page's Back / Forward.
+  { id: 'history.back', keys: ['mod+['], label: CHAT_HISTORY.copy.back, scope: 'app' },
+  { id: 'history.forward', keys: ['mod+]'], label: CHAT_HISTORY.copy.forward, scope: 'app' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
@@ -4886,7 +4906,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -5448,7 +5468,72 @@ export const SEARCH = {
   revealHighlightMs: 2000,
   /** Opening a hit loads at most this many older history pages to reach it. */
   revealMaxPages: 50,
+  /**
+   * IDX-700: the search index (SQLite FTS5 in the host database, never leaves the Mac). It holds user and assistant TEXT only
+   * (never tool output), for every chat including archived ones, filled once in the background and then by database triggers.
+   */
+  index: {
+    /** Messages indexed per step; each step is one short transaction, then the host answers other calls. */
+    chunkRows: 300,
+    /** Pause between steps, so the host's RPC and the UI never wait on the backfill. */
+    chunkPauseMs: 20,
+    /** The backfill starts this long after the host is up (start-up work goes first). */
+    startDelayMs: 2500,
+    /** Words around the match in a hit's snippet (FTS5 snippet()). */
+    snippetTokens: 12,
+    /** A query must come back under this on 50,000 messages (a test asserts it). */
+    queryBudgetMs: 100,
+    /** Settings and ⌘K re-read the status this often while the index is being built. */
+    statusPollMs: 1000,
+    /** A chunk that failed (database busy) is tried again after this long. */
+    retryPauseMs: 1000,
+    /** Prefix filters in ⌘K: `in:<project name>` and `cli:<claude|gemini|grok|cursor>`. */
+    filters: { project: 'in', cli: 'cli' },
+  },
+  copy: {
+    settingLabel: 'Index chat text for search',
+    settingHint: 'Lets ⌘K find anything said in any chat, in any CLI, in milliseconds. Your words and the replies are indexed (not tool output); the index stays in IDX\u2019s database on this Mac.',
+    rebuild: 'Rebuild index',
+    rebuilding: 'Rebuilding\u2026',
+    off: 'Off. ⌘K scans chats slowly and may miss older ones.',
+    ready: (n: number) => `Ready. ${n.toLocaleString('en-US')} messages indexed.`,
+    building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
+    paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
+    filterHint: 'Tip: in:project and cli:grok narrow the search.',
+    noTerm: 'Add a word to search for.',
+  },
 } as const;
+
+export interface ParsedQuery {
+  /** The words to find. */
+  text: string;
+  /** `in:<project name>` filters (all must match). */
+  projects: string[];
+  /** `cli:<kind>` filters (any may match). */
+  clis: string[];
+}
+
+/** Splits `in:name` / `cli:kind` prefixes (quotes allowed: `in:"my project"`) from the words. */
+export function parseSearchQuery(raw: string): ParsedQuery {
+  const projects: string[] = [];
+  const clis: string[] = [];
+  const f = SEARCH.index.filters;
+  const re = new RegExp(`(?:^|\\s)(${f.project}|${f.cli}):("[^"]*"|\\S*)`, 'gi');
+  const text = raw.replace(re, (_m, key: string, value: string) => {
+    const v = value.replace(/^"|"$/g, '').trim();
+    if (v) (key.toLowerCase() === f.project ? projects : clis).push(v.toLowerCase());
+    return ' ';
+  }).replace(/\s+/g, ' ').trim();
+  return { text, projects, clis };
+}
+
+/** FTS5 MATCH text: every word quoted (so operators typed by the user are just words), the last one a prefix. */
+export function matchExpression(text: string): string | null {
+  const words = text.match(/[\p{L}\p{N}_]+/gu);
+  if (!words || words.length === 0) return null;
+  return words.map((w, i) => `"${w}"${i === words.length - 1 ? '*' : ''}`).join(' ');
+}
+
 
 /** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
 export const HISTORY = {

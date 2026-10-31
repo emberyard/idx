@@ -4,6 +4,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
 import { GEMINI_CLI, GEMINI_ERRORS, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
+import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -78,6 +79,8 @@ export class GeminiAcpDriver implements SessionDriver {
   readonly #d: GeminiAcpDeps
   #status: SessionStatus = 'idle'
   #conn: AcpConnection | null = null
+  /** IDX-551: the connection of the start in progress (kept after an exit tears `#conn` down), read to say why the start failed. */
+  #openConn: AcpConnection | null = null
   #acpSessionId: string | undefined
   #providerSessionId: string | undefined
   #cwd = ''
@@ -251,10 +254,13 @@ export class GeminiAcpDriver implements SessionDriver {
     if (this.#conn) await this.stop()
     this.#stopping = false
     try {
+      this.#openConn = null
       await this.#open(opts, loadId)
     } catch (err) {
       const raw = errMsg(err)
-      const { text, cause } = geminiFailureText(raw, err instanceof AcpRequestError ? err.code : undefined)
+      const open = this.#openConn
+      const diag = open ? diagnoseStart({ cli: 'Gemini', frames: open.framesSeen, junk: open.junkLines, stderr: open.stderrTail, timedOut: err instanceof AcpClosedError && err.timedOut, exited: err instanceof AcpClosedError && !err.timedOut, noOutputMs: startNoOutputMs(process.env) }) : null
+      const { text, cause } = diag ? { text: diag, cause: undefined } : geminiFailureText(raw, err instanceof AcpRequestError ? err.code : undefined)
       this.events.emit('failure', { message: text, code: cause ?? (err instanceof AcpClosedError ? 'exited' : undefined) })
       const conn = this.#conn
       this.#teardown()
@@ -285,13 +291,15 @@ export class GeminiAcpDriver implements SessionDriver {
       exit: (x) => this.#onExit(conn, x),
     })
     this.#conn = conn
+    this.#openConn = conn
     const ms = this.#handshakeMs()
+    const first = Math.min(ms, startNoOutputMs(process.env)) // IDX-551: silence on the first answer is a hang
     const init = await conn.request<AcpInitializeResult>('initialize', {
       protocolVersion: GEMINI_CLI.acpProtocolVersion,
       // Writes inside the project come to IDX (fs/write_text_file) so turn snapshots see the old content first.
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: true }, terminal: false },
       clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
-    }, ms)
+    }, first)
     this.#version = init.agentInfo?.version ?? ''
     let setup: AcpSessionSetup
     if (loadId !== undefined) {

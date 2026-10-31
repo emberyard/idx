@@ -2,11 +2,13 @@ import type {
   ArchiveReason, SessionSearchHit,
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
+import { parseColumn } from '../util/tolerant.js';
 import { ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
 import { ACCOUNTS, LISTS, PROMPT_HISTORY } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
+import { ChatSearchIndex } from '../search/chat-search-index.js';
 
 interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
@@ -53,7 +55,7 @@ export interface OutboxEntry {
 }
 interface OutboxRow { id: string; session_id: string; text: string; images: string; delivery: 'queue' | 'now'; held_by: 'cli' | 'host'; state: 'queued' | 'returned'; reason: string | null; created_at: number }
 const outboxEntry = (r: OutboxRow): OutboxEntry => ({
-  id: r.id, sessionId: r.session_id, text: r.text, images: JSON.parse(r.images) as string[], delivery: r.delivery,
+  id: r.id, sessionId: r.session_id, text: r.text, images: parseColumn<string[]>(r.images, [], { table: 'outbox', id: r.id, column: 'images' }), delivery: r.delivery,
   heldBy: r.held_by, state: r.state, ...(r.reason === null ? {} : { reason: r.reason }), createdAt: r.created_at,
 });
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
@@ -131,16 +133,18 @@ const toMessage = (r: MessageRow): Message => ({
 
 function toPermission(r: PermissionRow): Permission {
   return {
-    id: r.id, sessionId: r.session_id, tool: r.tool, input: JSON.parse(r.input) as unknown,
-    ...(r.suggestions === null ? {} : { suggestions: JSON.parse(r.suggestions) as unknown[] }),
+    id: r.id, sessionId: r.session_id, tool: r.tool, input: parseColumn<unknown>(r.input, {}, { table: 'permissions', id: r.id, column: 'input' }),
+    ...(r.suggestions === null ? {} : { suggestions: parseColumn<unknown[]>(r.suggestions, [], { table: 'permissions', id: r.id, column: 'suggestions' }) }),
     ...(r.resolved_as === null ? {} : { resolvedAs: r.resolved_as }),
     ts: r.ts,
-    ...(r.meta === null ? {} : (JSON.parse(r.meta) as PermissionMeta)),
+    ...(r.meta === null ? {} : parseColumn<PermissionMeta>(r.meta, {} as PermissionMeta, { table: 'permissions', id: r.id, column: 'meta' })),
   };
 }
 
 export class SessionStore {
-  constructor(private readonly db: Db) {}
+  /** IDX-700: the full-text index over chat text (its triggers live in the database; this object fills and queries it). */
+  readonly search: ChatSearchIndex;
+  constructor(private readonly db: Db) { this.search = new ChatSearchIndex(db); }
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
@@ -316,14 +320,14 @@ export class SessionStore {
    */
   searchMessages(query: string, opts: { limit: number; radius: number }): SessionSearchHit[] {
     const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id FROM messages m
+    const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id, s.kind FROM messages m
       JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
       WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
         AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
-      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
+      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string; kind: SessionKind }>;
     const needle = query.toLowerCase();
     return rows.flatMap((r) => {
-      for (const part of JSON.parse(r.parts) as Part[]) {
+      for (const part of validParts(r.parts)) { // IDX-550: a message with unreadable parts is skipped, not a failed search
         if (part.type !== 'text') continue;
         const at = part.text.toLowerCase().indexOf(needle);
         if (at < 0) continue;
@@ -331,7 +335,7 @@ export class SessionStore {
         const end = Math.min(part.text.length, at + query.length + opts.radius);
         const lead = start > 0 ? '…' : '';
         const snippet = `${lead}${part.text.slice(start, end)}${end < part.text.length ? '…' : ''}`.replace(/\s/g, ' ');
-        return [{ sessionId: r.session_id, projectId: r.project_id, messageId: r.id, role: r.role, ts: r.ts, snippet, matchStart: lead.length + at - start, matchLength: query.length }];
+        return [{ sessionId: r.session_id, projectId: r.project_id, messageId: r.id, role: r.role, ts: r.ts, snippet, matchStart: lead.length + at - start, matchLength: query.length, matches: [[lead.length + at - start, query.length]], cli: r.kind }];
       }
       return [];
     });
@@ -349,7 +353,7 @@ export class SessionStore {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const r of rows) {
-      const parts = JSON.parse(r.parts) as Part[];
+      const parts = validParts(r.parts);
       // IDX-357: a command run with `!` is history too, as `!command` (the message box brings it back in shell mode).
       const ran = parts.find((p): p is Extract<Part, { type: 'shell' }> => p.type === 'shell');
       const text = ran ? `!${ran.command.trim()}` : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
@@ -400,7 +404,7 @@ export class SessionStore {
   lastUsage(sessionId: string): { ts: number; model?: string; requestedModel?: string; profileId?: string } | undefined {
     const rows = this.db.prepare(`SELECT ts, parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' ORDER BY ts DESC, rowid DESC LIMIT 3`).all(sessionId) as Array<{ ts: number; parts: string }>;
     for (const r of rows) {
-      const u = (JSON.parse(r.parts) as Array<Record<string, unknown>>).find((p) => p.type === 'usage');
+      const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: String(r.ts), column: 'parts' })).find((p) => p.type === 'usage');
       if (!u) continue;
       return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
     }
