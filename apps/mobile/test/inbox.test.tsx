@@ -30,4 +30,14 @@ describe('Inbox screen', () => {
     expect(screen.getByText(PHONE_REMOTE.app.newReply)).toBeTruthy();
     expect(screen.getByTestId('open-new-chat')).toBeTruthy();
   });
+
+  it('IDX-743: says Loading before the first lists, offline when the Mac is away, and No chats yet when it has none', async () => {
+    useApp.setState({ conn: 'connecting', hosts: [], sessions: {}, attention: [], snoozes: [], projects: [], homeLoaded: false });
+    await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
+    expect(screen.getByTestId('inbox-loading')).toHaveTextContent(PHONE_REMOTE.native.copy.loading);
+    useApp.setState({ conn: 'offline' });
+    expect(await screen.findByTestId('inbox-offline')).toHaveTextContent(new RegExp(PHONE_REMOTE.native.copy.offlineTitle));
+    useApp.setState({ conn: 'online', homeLoaded: true });
+    expect(await screen.findByTestId('inbox-empty')).toHaveTextContent(new RegExp(PHONE_REMOTE.native.copy.emptyTitle));
+  });
 });
