@@ -19,6 +19,7 @@ export * from './command-steps.js';
 export * from './config-db-safety.js';
 export * from './config-project-cards.js';
 export * from './config-found-folders.js';
+export * from './config-bg-agents.js';
 export * from './config-try-n-ways.js';
 export * from './config-jira.js';
 export * from './config-sync-check.js';

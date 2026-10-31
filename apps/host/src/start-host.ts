@@ -9,7 +9,7 @@ import {
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
-import { ClaudeCliService } from './claude/cli-service.js';
+import { ClaudeCliService, realRun } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
@@ -64,6 +64,7 @@ import { MacPresence } from './phone/mac-presence.js';
 import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { FoundFoldersService } from './found/found-service.js';
+import { BgAgentsService } from './bgagents/bg-agents-service.js';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { LinksService } from './links/links-service.js';
@@ -438,6 +439,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const layered = new LayeredDefaultsService({ settings, labs });
   rules.headerOf = (pid) => layered.headerFor(pid);
   const foundFolders = new FoundFoldersService({ db, now, log, labs, projects });
+  // IDX-236: Background agents (Labs, ships Off). Runs the CLI's own list command only when a window asks.
+  const bgAgents = new BgAgentsService({ labs, claudePath: () => claudeCli.ensure(), run: realRun, projects, now, log });
   // IDX-539: frecency (Labs, ships Off): records opens and answers scores only while the switch allows it.
   const frecency = new FrecencyService({ db, now, log, allows: (projectId) => labs.allows(FRECENCY.labId, { projectId }), on: () => labs.state(FRECENCY.labId) !== 'off' });
   const keepAwake = new KeepAwakeService({
@@ -569,7 +572,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, frecency, compare, links, memory, keepAwake, snooze, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, keepAwake, snooze, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

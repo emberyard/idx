@@ -17,6 +17,7 @@ import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
 import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
+import { BgAgentsResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
@@ -359,6 +360,13 @@ export const methods = {
    * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
    */
   'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  /**
+   * IDX-236: Background agents, behind Settings ▸ Labs. `bgAgents.list` runs the Claude CLI's own list command and answers what it reports, each agent matched to a project
+   * by its folder; Off answers `enabled: false` and runs nothing. `bgAgents.stop` re-reads the list, stops the agent only if the CLI still lists it as running, and answers the new list.
+   * Nothing here starts an agent or writes a file.
+   */
+  'bgAgents.list': { params: z.object({}), result: BgAgentsResult },
+  'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
   // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
   'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },

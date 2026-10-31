@@ -44,6 +44,7 @@ import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
+import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { LinksService } from './links/links-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
@@ -104,6 +105,8 @@ export interface HostServices {
   /** IDX-520 (optional so older test wiring keeps compiling; startHost always passes it). */
   syncCheck?: SyncCheckService | undefined;
   foundFolders?: FoundFoldersService | undefined;
+  /** IDX-236: background agents (Labs ▸ Background agents). */
+  bgAgents?: BgAgentsService | undefined;
   /** IDX-539: frecency (Labs ▸ Frecency). */
   frecency?: FrecencyService | undefined;
   /** IDX-597 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -370,6 +373,10 @@ export function registerCoreHandlers(
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
+  // IDX-236: Background agents (Labs). Off answers an empty list and runs nothing.
+  const noBg = { enabled: false, state: 'off' as const, agents: [], dropped: 0, claudePath: null, readAt: null };
+  server.handle('bgAgents.list', () => s.bgAgents?.list() ?? noBg);
+  server.handle('bgAgents.stop', (p) => s.bgAgents?.stop(p.id) ?? noBg);
   server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
   server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
   server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
