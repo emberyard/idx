@@ -3,6 +3,7 @@ import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, S
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { FRECENCY } from '../config-frecency.js';
+import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
@@ -864,6 +865,8 @@ export const methods = {
     params: z.object({ idleMs: z.number().int().nonnegative().max(365 * 86_400_000), locked: z.boolean(), asleep: z.boolean(), appFocused: z.boolean().optional() }),
     result: Ok,
   },
+  /** ticket 540: "How I use IDX" for [from, to): feature coverage, rollups, heatmap, hurdles and wins (`on: false` while the Labs switch is Off). */
+  'usage.timeline': { params: UsageTimelineParams, result: UsageTimeline },
   /** IDX-732 P5: the Diagnostics history cards for [from, to): turn timeline, needs-you response times, background jobs, releases and updates, share of each day measured. */
   'time.insights': { params: TimeSummaryParams, result: TimeInsights },
   /** IDX-732 P5: desktop main reports a release or update event (started on a version, update found / downloaded / restart asked / failed). Times are the host's. */

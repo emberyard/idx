@@ -27,6 +27,8 @@ import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { TimeLedger } from './time/time-ledger.js';
+import { UsageTimelineService } from './usage/usage-timeline.js';
+import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
@@ -75,6 +77,8 @@ export interface HostServices {
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
+  /** ticket 540 (optional so older test wiring keeps compiling; startHost always passes it). */
+  usageTimeline?: UsageTimelineService | undefined;
   /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
   presence?: MacPresence | undefined;
   /** IDX-742: the same presence report, for "Answer for me when away". */
@@ -179,7 +183,13 @@ export function registerCoreHandlers(
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
-  server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
+  // ticket 540: a registry event (panel, page, menu, shortcut) is counted only while Labs > Usage timeline is on; other ids (frecency) are as before.
+  server.handle('usage.event', (p) => {
+    if (UsageTimelineService.isRegistered(p.featureId) && !s.labs?.allows(USAGE_TIMELINE.labId)) return ok;
+    s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId });
+    return ok;
+  });
+  server.handle('usage.timeline', (p) => s.usageTimeline?.timeline(p.from, p.to) ?? { on: false, from: p.from, to: p.to, now: Date.now(), recording: false, since: null, coverage: [], heat: [], hours: [], days: [], projects: [], clis: [], surfaces: [], hurdles: [], wins: { count: 0, examples: [] } });
   server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });

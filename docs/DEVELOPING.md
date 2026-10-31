@@ -647,6 +647,19 @@ Status on 31 Oct 2026 (IDX-728 adds `chats.limit-card`, Limit card, ships On): `
 | Ranking | `useFrecencyScores()` is null while Off (lists keep their order). ⌘K (`palette.ts`): no query = running first, then frecency, then recency; with a query a small capped boost (`FRECENCY.rank`) on top of the fuzzy score, so a better typed match still wins. The New chat "In:" row (`newchat/InRow.tsx`) orders by frecency, then last opened. Scores are read when the switch moves, on window focus and when ⌘K opens, never while the pointer is on a list. Files and page addresses are recorded but no list ranks by them yet. |
 | Tests | `apps/host/test/frecency.test.ts` (real migrations: decay, order, gap, Off, Limited, URL privacy, prune), `palette.test.ts`, `pnpm live:frecency`. |
 
+## Usage timeline, "How I use IDX" (ticket 540)
+
+Labs `usage.timeline` ("Usage timeline", ships Off). Read-only over the usage ledger's feature events (`usage_events` rows with a `feature_id`, ticket 496) and the time ledger's spans (`time_spans`, ticket 732); no table, no migration, an older build opens the file unchanged. Words and numbers: `USAGE_TIMELINE` in `packages/protocol/src/config-usage-timeline.ts`; pure counting in `packages/protocol/src/usage-timeline.ts`; host `apps/host/src/usage/usage-timeline.ts` (`usage.timeline`); renderer `settings/HowIUse.tsx` under the Time view.
+
+| Part | How |
+|---|---|
+| Feature registry | `USAGE_TIMELINE.features`: panels, pages and Settings pages by hand, every `SHORTCUTS` row as `shortcut.<id>` and each one with a menu-bar entry as `menu.<id>`, so a new shortcut joins by itself. Ids are stable, never renamed or reused, and match `USAGE_LEDGER.featureIdPattern` (a test checks all of them). |
+| Counting | The window notes a use by name only: `usage/featureEvents.ts` `noteFeature` (panel, Settings page, Projects / Home, palette from `UsageTimelineRecorder`, which watches the store; shortcuts and menu commands where `keys/hints.ts` already recognises them). Only while the switch is on: the renderer skips the call and the host router drops a registry id while Off (ids outside the registry, the frecency ones, are unaffected). Off takes effect at once and keeps what was counted. Counting starts with the switch, nothing before it is guessed. |
+| Coverage | Used = `coverage.usedMin` or more uses in the last `coverage.windowDays`; Rarely = fewer (or only older); Never opened = not once. |
+| Rollups | Worked out per request from the spans (your focus time, agent time) by local hour and day, a weekday x hour heatmap of your own time, by project and CLI, and uses by part of the app. Not stored: they are cheap and the spans stay the one source. |
+| Hurdles and wins | Spans only, no new recording: a turn that ended in an error; a retry (the same chat started again within `hurdles.retryWithinMs`); a stall (`hurdles.stallMs` without finishing normally; a long step and a hang look alike); a wait on you of `hurdles.longWaitMs`. A win is a turn finished in `wins.minMs` to `wins.maxMs` while nothing in that chat waited on you. |
+| Tests | `packages/protocol/test/usage-timeline.test.ts`, `apps/host/test/usage-timeline.test.ts` (including over RPC, Off and On), `apps/renderer/src/settings/HowIUse.test.tsx`. Live: section 9 of `scripts/live/time-check.mjs` (`scripts/live/live-lock.sh time pnpm live:time`). |
+
 ## Jira and PR beside the chat (IDX-726, IDX-627)
 
 Read-only. Labs `integrations.jira-pr` ("Jira and PR beside the chat", ships Limited = chosen projects). Words and numbers: `JIRA_LINKS` in `packages/protocol/src/config-jira.ts`; pure helpers (ADF to text, site check, check roll-up) in `jira-links.ts`.

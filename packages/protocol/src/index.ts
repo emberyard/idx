@@ -24,6 +24,7 @@ export * from './config-jira.js';
 export * from './jira-links.js';
 export * from './config-phone-v2.js';
 export * from './config-time-ledger.js';
+export * from './config-usage-timeline.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).
 export { AttentionKind, ChatOptions, EffortId, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';

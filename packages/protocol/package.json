@@ -28,6 +28,8 @@
     "./config-jira": { "@idx/source": "./src/config-jira.ts", "types": "./dist/config-jira.d.ts", "default": "./dist/config-jira.js" },
     "./jira-links": { "@idx/source": "./src/jira-links.ts", "types": "./dist/jira-links.d.ts", "default": "./dist/jira-links.js" },
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
+    "./config-usage-timeline": { "@idx/source": "./src/config-usage-timeline.ts", "types": "./dist/config-usage-timeline.d.ts", "default": "./dist/config-usage-timeline.js" },
+    "./usage-timeline": { "@idx/source": "./src/usage-timeline.ts", "types": "./dist/usage-timeline.d.ts", "default": "./dist/usage-timeline.js" },
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
     "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
