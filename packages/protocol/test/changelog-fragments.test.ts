@@ -52,6 +52,7 @@ describe('IDX-751 changelog fragments', () => {
     expect(fragmentProblems([{ key: 'IDX-1', fragment: { fixed: ['See IDX-1'] } }]).join()).toMatch(/ticket number/);
     expect(fragmentProblems([{ key: 'IDX-1', fragment: { headline: '  spaced' } }]).join()).toMatch(/stray spaces/);
     expect(fragmentProblems([{ key: 'IDX-1', fragment: { improved: ['Fine.'] } }])).toEqual([]);
+    expect(fragmentProblems([{ key: 'IDX-755-c', fragment: { improved: ['Fine.'] } }])).toEqual([]);
   });
 
   it('the real fragments fold into NEXT and stay plain', () => {

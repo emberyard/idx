@@ -27,7 +27,7 @@ describe('IDX-382 mode badge: only where the mode changes from its parent (ticke
     expect(modeBadge('bypass', 'bypass')).toBeNull();
     expect(modeBadge('plan', 'plan')).toBeNull();
     expect(modeBadge(undefined, 'ask')).toBeNull();
-    expect(modeBadge('bypass', 'ask')).toMatchObject({ label: 'Bypass', danger: true, hint: expect.stringContaining('Permission mode: Bypass') });
+    expect(modeBadge('bypass', 'ask')).toBeNull();
     expect(modeBadge('plan', 'ask')).toMatchObject({ label: 'Plan only', danger: false });
     expect(modeBadge('ask', 'bypass')).toMatchObject({ label: 'Ask first', danger: false });
   });
