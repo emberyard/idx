@@ -85,7 +85,7 @@ export function aboutPlacement(session: Pick<Session, 'titleSource' | 'pinned'>)
 }
 
 /**
- * IDX-702: the labels part of the row's second line: the "did" line ("7 files · +210 −40 · PR #123") and the ticket when line 1 does not already name it.
+ * ticket 702: the labels part of the row's second line: the "did" line ("7 files · +210 −40 · PR number") and the ticket when line 1 does not already name it.
  * '' when the host has read nothing for this chat. `shownTitle` is the text on line 1.
  */
 export function labelsMeta(session: Pick<Session, 'labels'>, shownTitle: string): string {
@@ -95,7 +95,7 @@ export function labelsMeta(session: Pick<Session, 'labels'>, shownTitle: string)
   return [ticket, chatDidLine(l)].filter(Boolean).join(CHAT_LABELS.copy.sep);
 }
 
-/** IDX-702: an automatic title's line 1 (the about line) carries the ticket too, like the title the host prefixed. */
+/** ticket 702: an automatic title's line 1 (the about line) carries the ticket too, like the title the host prefixed. */
 export function withLabelTicket(session: Pick<Session, 'labels' | 'titleSource'>, line: string): string {
   const t = session.labels?.ticket;
   return t && session.titleSource === 'auto-local' && line && !line.toUpperCase().includes(t) ? `${t}${CHAT_LABELS.titleJoiner}${line}` : line;

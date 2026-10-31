@@ -160,7 +160,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
   const beneath = about && placement === 'beneath' ? distinctPreview(title, about) : '';
-  // IDX-702: the "did" line and a ticket line 1 does not name (rules only, read by the host; off with the about line).
+  // ticket 702: the "did" line and a ticket line 1 does not name (rules only, read by the host; off with the about line).
   const labelsText = aboutOn && wide && !slim ? labelsMeta(session, title) : '';
   const meta = [...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
   // ticket 617: the rail and the turn tag mark a chat blocked on you only (approval, question, error); a finished reply keeps its unread dot, working its spinner.

@@ -238,7 +238,7 @@ export function CommandPalette() {
   const client = useClient();
   const [hits, setHits] = useState<SessionSearchHit[]>([]);
   // ticket 700: `in:project` / `cli:grok` narrow the message search; the other groups rank on the words alone.
-  // IDX-702: `label:` / `ticket:` narrow the Chats to those whose rule-read labels match (ticket, branch, area, CLI, PR); they replace the message search.
+  // ticket 702: `label:` / `ticket:` narrow the Chats to those whose rule-read labels match (ticket, branch, area, CLI, PR); they replace the message search.
   const lf = useMemo(() => splitLabelFilters(query), [query]);
   const labelFiltering = lf.labels.length + lf.tickets.length > 0;
   const parsed = useMemo(() => parseSearchQuery(lf.text), [lf.text]);

@@ -8,7 +8,7 @@ import { useIdx } from '../store/context';
 const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : '');
 
 /**
- * IDX-702: small chips for what the host read from this chat by rules: ticket, branch, area, PR. Nothing shows until there is a fact.
+ * ticket 702: small chips for what the host read from this chat by rules: ticket, branch, area, PR. Nothing shows until there is a fact.
  * The "did" line sits in the tooltip of the group. CLI and model are not repeated here (the composer shows both).
  */
 export function LabelChips({ sessionId, className }: { sessionId: string; className?: string | undefined }) {
