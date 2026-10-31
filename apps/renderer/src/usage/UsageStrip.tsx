@@ -14,7 +14,7 @@ import { stripAccounts, type StripAccount, type StripWindow } from './stripModel
 const C = USAGE_STRIP.copy;
 
 /** A window's bar with the "even pace" tick: where usage would stand if spread evenly over the window. */
-function Bar({ w, className }: { w: StripWindow; className?: string }) {
+export function Bar({ w, className }: { w: StripWindow; className?: string }) {
   const p = Math.min(100, w.percent ?? 0);
   return (
     <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}

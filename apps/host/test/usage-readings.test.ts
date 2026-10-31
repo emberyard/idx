@@ -183,3 +183,26 @@ describe('UsageMonitor', () => {
     on.m.stop();
   });
 });
+
+describe('IDX-747 P4: usage.eaters (what used it)', () => {
+  it('lists chats by tokens and cost (NULL stays unknown), splits the weekly rise by tokens, and reports the rest as unassigned', async () => {
+    const { UsageLedger } = await import('../src/usage/usage-ledger.js');
+    const r = rig();
+    const ledger = new UsageLedger({ db: r.db, now: r.now, settings: { get: () => ({}) }, exportDir: () => tmpdir(), log: () => undefined, account: () => ({ kind: 'claude-subscription', metered: false }) as never });
+    const s = (id: string) => ({ id, kind: 'claude', projectId: 'p', profileId: 'a1', title: id });
+    const part = (inp: number, out: number, cost = 0) => ({ type: 'usage', inputTokens: inp, outputTokens: out, costUsd: cost, durationMs: 1000, profileId: 'a1' }) as never;
+    ledger.recordTurn(s('chatA'), 'm1', part(700, 100), T0 + 10 * 60_000);
+    ledger.recordTurn(s('chatB'), 'm2', part(200, 0, 0.5), T0 + 20 * 60_000);
+    const w = (percent: number, at: number) => r.samples.record('a1', [{ id: 'seven_day', percent, resetsAt: T0 + 86_400_000 }], 'chat-event', at);
+    w(10, T0); w(20, T0 + 3_600_000); w(24, T0 + 2 * 3_600_000);
+    const e = ledger.eaters(T0 - 1, r.samples);
+    expect(e.rows.map((x) => x.sessionId)).toEqual(['chatA', 'chatB']);
+    expect(e.rows[0]).toMatchObject({ tokens: 800, costUsd: null, accountId: 'a1' });
+    expect(e.rows[0]!.sharePercent).toBeCloseTo(8);
+    expect(e.rows[1]).toMatchObject({ tokens: 200, costUsd: 0.5 });
+    expect(e.rows[1]!.sharePercent).toBeCloseTo(2);
+    expect(e.unassigned).toEqual([{ accountId: 'a1', percent: 4 }]);
+    expect(ledger.eaters(T0 - 1, undefined).rows.every((x) => x.sharePercent === null)).toBe(true);
+    expect(() => import('@idx/protocol/observability').then((m) => m.UsageEaters.parse(e))).not.toThrow();
+  });
+});
