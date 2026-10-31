@@ -17,6 +17,7 @@ import { useDetails } from '../details/useDetails';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, Portal, StatusGlyph, useFloating } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
+import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
 import { runningWork } from './jobs';
 import { useFootInView } from './footInView';
@@ -91,7 +92,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
           {task.tokens !== undefined ? <><span aria-hidden>·</span><span>{formatTokens(task.tokens)} tokens</span></> : null}
         </span>
         {/* A subagent's summary is its whole report (the card shows it); shells and monitors get their one line, unless it only repeats the title. */}
-        {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' && !task.summary.includes(task.description) ? <span className="truncate text-xs text-muted-foreground" title={task.summary}>{task.summary}</span> : null}
+        {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' && !task.summary.includes(task.description) ? <span className="truncate text-xs text-muted-foreground" title={stripInlineMarkdown(task.summary)}><InlineMarkdown text={task.summary} /></span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {/* ticket 258 (absorbs 200): a sub-agent's row opens the same Details view the chat's chip opens. */}
