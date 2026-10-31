@@ -1,6 +1,6 @@
 {
   "name": "@idx/acp",
-  "version": "0.1.55",
+  "version": "0.1.56",
   "private": true,
   "description": "IDX generic Agent Client Protocol client: newline-delimited JSON-RPC 2.0 over a child's stdio, plus the ACP wire types. Shared by agent adapters (Cursor first; Gemini and Grok can move onto it).",
   "type": "module",
