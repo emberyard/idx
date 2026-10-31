@@ -4684,6 +4684,40 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
  * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
  */
+/**
+ * IDX-238: Gemini over ACP, depth. Labs ▸ "Gemini runs commands through IDX" (`chats.gemini-terminal`, ships Off) makes IDX tell the CLI
+ * it can run commands (`clientCapabilities.terminal`); the CLI then asks IDX to start, read, wait for, kill and release them
+ * (`terminal/*`). A command still running when the turn ends is a background shell and shows in the Background work list.
+ * Shapes follow the ACP schema (`terminal/create|output|wait_for_exit|kill|release`); the 0.65.0 capture holds no terminal exchange yet.
+ */
+export const GEMINI_TERMINAL = {
+  labId: 'chats.gemini-terminal',
+  /** Commands one chat may hold at once (running or finished and not released); more are refused. */
+  maxPerChat: 8,
+  /** Output kept per command when the CLI names no limit, and the most it may ask for (bytes). The oldest output is dropped first. */
+  defaultOutputBytes: 1_048_576,
+  maxOutputBytes: 8_388_608,
+  /** Grace between SIGTERM and SIGKILL when a command is killed or released while it runs (ms). */
+  killGraceMs: 2000,
+  /** Updates the CLI sends with no prompt running (a late reply, a finished background command): the reply they started ends after this much silence (ms). */
+  afterTurnQuietMs: 1500,
+  /** Task type of a background command in the Background work list (the SDK's own name for a shell). */
+  taskType: 'local_bash',
+  /** Characters of the command's last output line kept on its finished row. */
+  summaryChars: 200,
+  /** Shell used when the CLI sends one string (no args) that needs it. */
+  shell: '/bin/sh',
+  /** Message id prefixes: a command's task row, the context reading. */
+  messagePrefix: 'gemini-term:',
+  contextMessageId: 'gemini-context',
+  copy: {
+    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Labs.',
+    tooMany: (n: number) => `Too many commands at once for one chat (limit ${n}).`,
+    notAbsolute: (p: string) => `Not an absolute folder: ${p}`,
+    unknown: (id: string) => `No such terminal: ${id}`,
+  },
+} as const;
+
 export const GEMINI_CLI = {
   /** Built-in sub-agents of Gemini CLI 0.64 (bundle read, not run): a tool title naming one of them gives the Agent chip its name. */
   subagentNames: ['codebase_investigator', 'cli_help', 'generalist'] as readonly string[],
@@ -10780,6 +10814,20 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-237: reads only what the CLI's task events and the Workflow call already carry; nothing is written outside the IDX database.
+      id: 'chats.workflow-rows', name: 'Workflow rows',
+      what: 'When a Claude chat runs a multi-agent Workflow, shows it as one collapsed row (name, declared phases, tokens and steps so far, link to its transcripts folder). Anything Claude Code does not report is shown as "Not reported", never guessed.',
+      writes: 'Nothing new. The row reads the chat\'s stored task rows; "Open transcripts folder" only reveals a folder in Finder.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
+      id: 'chats.gemini-terminal', name: 'Gemini runs commands through IDX',
+      what: 'Gemini chats let IDX run the shell commands Gemini asks for (instead of Gemini running them itself). A command that keeps running after the answer shows under Background work, with its end.',
+      writes: 'Starts processes in the chat\'s folder when Gemini asks (after the usual approval). Keeps their output in memory only; nothing is written to disk. Ends them when the chat stops.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-747 P6: read-only on the Mac; the phone gets a new screen and one more alert kind, so it is a Labs feature (Off).
       id: 'phone.usage', name: 'Phone usage',
       what: 'On a paired phone, adds a Usage screen (each account\'s plan windows as the CLI last reported them, with "Unknown" where nothing was reported) and an alert when a chat hits a usage limit.',
@@ -10908,6 +10956,13 @@ export const LABS = {
       id: 'diagnostics.health', name: 'Health panel and chat timeline',
       what: 'Settings ▸ Diagnostics ▸ Log health lists warnings and errors from the last hour or day, grouped by message with counts, first and last seen and a plain explanation where known; a warning that keeps repeating raises one notice. Details ▸ Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
       writes: `Nothing outside the ${PRODUCT_NAME} data folder: it reads the log files and the chat's stored rows. The log files stay where they are.`,
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-519: several projects in one window as a tile grid. It writes only this window's layout (local storage) and acts on the person's own pick.
+      id: 'windows.project-tiles', name: 'Several projects in one window',
+      what: 'Lay up to six of a window\'s open projects out side by side as tiles, each at Glance, Compact or Full density. Drag a tile header to reorder; one tile is focused and gets the keyboard. The layout is saved per window.',
+      writes: 'Nothing outside this window: the layout is kept in its own local storage. It never opens, closes or moves a project or chat. Limited = only windows showing one of the chosen projects.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
@@ -11163,5 +11218,40 @@ export const LESSONS = {
     cancel: 'Cancel',
     close: 'Close',
     noProject: 'No project',
+  },
+} as const;
+
+/**
+ * IDX-237 (Labs `chats.workflow-rows`, ships Off): a Claude `Workflow` run as one row. Every field is read from what Claude Code reports
+ * (SDK 0.3.314 types, no live capture yet): `task_started.workflow_name` / `run_id`, the Workflow call's `meta.phases` literal, the
+ * call's result (`runId`, `transcriptDir`, `scriptPath`), and the task's aggregate usage. NOT reported by any event: which phase is
+ * running, per-agent progress (agents inside a workflow have no task id), per-workflow cost, per-agent transcript file names. Those
+ * read "Not reported", never a guess.
+ */
+export const WORKFLOW_ROWS = {
+  labId: 'chats.workflow-rows',
+  /** The SDK's task_type for an in-process Workflow run. */
+  taskType: 'local_workflow',
+  maxPhases: 20,
+  /** Clock tick while a run is going / when none is (elapsed time only). */
+  clockTickMs: 1000,
+  idleTickMs: 60_000,
+  titleMaxChars: 80,
+  detailMaxChars: 200,
+  copy: {
+    section: 'Workflows',
+    unknown: 'Not reported by Claude Code',
+    state: { running: 'Running', completed: 'Done', failed: 'Failed', stopped: 'Stopped' } as Readonly<Record<string, string>>,
+    unnamed: 'Workflow',
+    phases: (n: number) => `${n} phase${n === 1 ? '' : 's'} declared`,
+    noPhases: 'Phases: not declared',
+    currentPhase: 'Current phase',
+    agents: 'Agents',
+    cost: 'Cost so far',
+    tokens: (n: string) => `${n} tokens`,
+    steps: (n: number) => `${n} step${n === 1 ? '' : 's'}`,
+    transcripts: 'Open transcripts folder',
+    transcriptsUnknown: 'Transcripts folder: not reported',
+    expand: (name: string) => `Show details of ${name}`,
   },
 } as const;
