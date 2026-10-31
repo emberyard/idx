@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { realSessionFns } from '@idx/adapter-claude';
@@ -7,6 +7,11 @@ import { ProjectService } from '../src/projects/project-service.js';
 import { claudeProjectKey, moveClaudeStore, moveGeminiStore } from '../src/projects/keep-stores.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
+
+// IDX-707: these tests create sandboxes, and every sandbox runs a real `git init` (product behaviour, asserted below). It takes
+// ~60 ms idle but several seconds when the Mac is saturated (a parallel build, other test files), over the 5 s default. A hang here
+// is forever, so a 30 s bound still catches one and ends the false failures.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 // The Agent SDK's own readers (the ones IDX lists, syncs and resumes with).
 const { getSessionInfo, getSessionMessages } = realSessionFns;

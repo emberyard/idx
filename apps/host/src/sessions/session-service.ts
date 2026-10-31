@@ -26,6 +26,7 @@ import type {
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
+import type { SnoozeService } from '../snooze/snooze-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
@@ -69,6 +70,12 @@ export interface SessionServiceDeps extends HostDeps {
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
+  /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
+  readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
+  readonly workChanged?: (() => void) | undefined;
+  /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
+  readonly shellBaseEnv?: NodeJS.ProcessEnv | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
@@ -386,6 +393,7 @@ export class SessionService {
       emit: (sessionId, event) => { this.emit(sessionId, event); },
       now: () => deps.now(),
       log: deps.log,
+      baseEnv: deps.shellBaseEnv,
       enabled: () => deps.settings?.get().shellMode !== false,
       approvalWaiting: (sessionId) => this.store.pendingPermissions(sessionId).some((p) => !(p.isQuestion === true || p.tool === 'AskUserQuestion')),
       folder: (sessionId) => deps.projects.get(this.get(sessionId).projectId).path,
@@ -425,6 +433,8 @@ export class SessionService {
         else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
       },
       log: (msg) => deps.log(msg),
+      changed: () => { deps.workChanged?.(); },
+      isLive: (id) => this.isLive(id),
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -440,6 +450,16 @@ export class SessionService {
     const s = this.store.getSession(id);
     if (!s) throw notFound('session', id);
     return s;
+  }
+
+  /** IDX-699: chats (any CLI, terminal chats too) that are Working now. A chat waiting on the person is not work. */
+  workingCount(): number {
+    return this.store.listSessions({}).filter((x) => x.status === 'working').length;
+  }
+
+  /** IDX-699: background jobs running now (see BackgroundJobs.runningCount). */
+  jobsRunning(): number {
+    return this.jobs.runningCount();
   }
 
   /** IDX-67: chats with a running CLI process. */
@@ -524,6 +544,7 @@ export class SessionService {
     await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
     this.setStatus(id, 'idle');
+    this.deps.snooze?.forget(id);
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
@@ -2076,6 +2097,7 @@ export class SessionService {
     this.stopWakePoll();
     await this.shellRuns.stopSession(); // IDX-357
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
+    await this.snapshots.settled(); // IDX-690: no turn-start `git status` still writing into a project's .git after a stop
   }
 
   // ---- IDX-157: chat process lifecycle ----
@@ -3264,9 +3286,12 @@ export class SessionService {
       });
     }
     this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
+    // IDX-698: a turn that ends with a reply brings back a chat snoozed "Until it replies".
+    if (status === 'done' && before.status !== 'done') this.deps.snooze?.turnEnded(id);
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
+    if (before.status !== status) this.deps.workChanged?.();
     return this.store.getSession(id) ?? session;
   }
 

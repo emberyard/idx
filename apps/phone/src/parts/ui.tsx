@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
+import type { Snooze } from '@idx/protocol/schemas';
+import { SNOOZE } from '@idx/protocol/config';
+import { useConn } from '../app';
 import { usePhone } from '../store';
 
 const A = PHONE_REMOTE.app;
@@ -85,5 +88,36 @@ export function Section({ title, count, children, action }: { title: string; cou
       </div>
       {children}
     </section>
+  );
+}
+
+/** IDX-698: when a snoozed chat comes back, in words ("Until 18:00", "Until Sat 09:00", "Until it replies"). */
+export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now = Date.now()): string {
+  if (z.wakeAt === null) return SNOOZE.copy.untilReply;
+  const d = new Date(z.wakeAt);
+  const sameDay = d.toDateString() === new Date(now).toDateString();
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return SNOOZE.copy.until(sameDay ? time : `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`);
+}
+
+/** IDX-698: one quiet "N snoozed" fold under a list of chats; each row says when it comes back and has Wake. */
+export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{ chat: Session; snooze: Snooze }>; hrefOf(id: string): string }) {
+  const conn = useConn();
+  if (items.length === 0) return null;
+  return (
+    <details className="snoozed" data-testid="snoozed">
+      <summary data-testid="snoozed-row" title={SNOOZE.copy.rowHint}>{SNOOZE.copy.row(items.length)}</summary>
+      <ul className="list">
+        {items.map(({ chat, snooze }) => (
+          <li key={chat.id} className="row row-snoozed" data-testid="snoozed-chat">
+            <a className="row-main" href={hrefFor(chat.id)}>
+              <span className="row-title">{chat.title || GLOSSARY.newChat}</span>
+              <span className="row-sub">{SNOOZE.copy.phoneState} · {snoozeWhen(snooze)}</span>
+            </a>
+            <button type="button" className="btn btn-small" data-testid="snooze-wake" onClick={() => void conn.call('snooze.wake', { sessionId: chat.id }).catch(() => undefined)}>{SNOOZE.copy.phoneWake}</button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

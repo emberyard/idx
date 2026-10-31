@@ -8,7 +8,7 @@ import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc
 import type { EventPayload } from '@idx/protocol/schemas';
 import { FakePty } from '@idx/salvage-pty/testing';
 import { startHost, type RunningHost } from '../src/index.js';
-import { hermeticClis, waitFor } from './helpers.js';
+import { hermeticClis, hermeticWhich, waitFor } from './helpers.js';
 
 let dataDir: string;
 let host: RunningHost | undefined;
@@ -24,7 +24,7 @@ afterEach(async () => {
 
 /** A host started with no driver options and no env flags, as main.ts does (PTYs faked). */
 async function boot(): Promise<RpcClient> {
-  host = await startHost({ dataDir, eagerResume: 0, ...hermeticClis(), log: () => undefined, subsystemE: { spawn: FakePty.spawn, exec: async () => {} } });
+  host = await startHost({ dataDir, eagerResume: 0, ...hermeticClis(), log: () => undefined, subsystemE: { spawn: FakePty.spawn, exec: async () => {}, geminiWhich: hermeticWhich } });
   client = createRpcClient(new WebSocket(host.url));
   await client.ready;
   return client;
@@ -90,6 +90,8 @@ describe('subsystem E through the real host', () => {
     const s = await c.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
     expect(s.kind).toBe('gemini');
     expect(s.lastError ?? '').not.toMatch(/No driver registered/);
+    expect(s.lastError).toBeUndefined();
+    expect(FakePty.spawned).toHaveLength(1); // the agy launch reached the (fake) terminal
   });
 
 });
@@ -156,7 +158,11 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
 
 });
 
-describe('special files (verifier round 3: FIFO hang)', () => {
+// IDX-690: a hang here is forever (a FIFO open blocks until a writer comes), so the bound only has to be finite and well
+// above a busy Mac's latency. It was 1 s, and files.watch alone took longer than that with the CPU saturated (4 suites at once).
+const HANG_MS = 4000;
+
+describe('special files (verifier round 3: FIFO hang)', { timeout: 30_000 }, () => {
   const invalidParams = { code: RpcErrorCode.InvalidParams };
   const pingWithin = async (c: RpcClient, ms: number): Promise<void> => {
     expect(await c.call('host.ping', {}, { timeoutMs: ms })).toMatchObject({ pong: true });
@@ -167,8 +173,8 @@ describe('special files (verifier round 3: FIFO hang)', () => {
     const proj = join(dataDir, 'proj'); mkdirSync(proj); writeFileSync(join(proj, 'a.txt'), 'x');
     execFileSync('mkfifo', [join(proj, 'fifo')]);
     await c.call('project.create', { path: proj });
-    expect(await c.call('files.watch', { root: proj, on: true }, { timeoutMs: 1000 })).toMatchObject({ watching: true });
-    await pingWithin(c, 1000);
+    expect(await c.call('files.watch', { root: proj, on: true }, { timeoutMs: HANG_MS })).toMatchObject({ watching: true });
+    await pingWithin(c, HANG_MS);
     const tree = await c.call('files.tree', { root: proj });
     expect(tree.entries.find((e) => e.name === 'fifo')).toMatchObject({ kind: 'other', size: 0 });
   });
@@ -177,11 +183,13 @@ describe('special files (verifier round 3: FIFO hang)', () => {
     const c = await boot();
     const proj = join(dataDir, 'proj'); mkdirSync(proj);
     await c.call('project.create', { path: proj });
-    expect(await c.call('files.watch', { root: proj, on: true }, { timeoutMs: 1000 })).toMatchObject({ watching: true });
+    expect(await c.call('files.watch', { root: proj, on: true }, { timeoutMs: HANG_MS })).toMatchObject({ watching: true });
     execFileSync('mkfifo', [join(proj, 'late-fifo')]);
     writeFileSync(join(proj, 'after.txt'), 'x');
+    // Gives the watcher time to see the new entries. Not a race: a host that blocks fails the ping below whenever it blocks.
+    // (Waiting for the watcher's files.changed instead was tried for IDX-690: fseventsd on a busy Mac sometimes never delivered it.)
     await new Promise((r) => setTimeout(r, 500));
-    await pingWithin(c, 1000);
+    await pingWithin(c, HANG_MS);
   });
 
   it('files.read on a FIFO, a directory or a NUL-byte path is InvalidParams, not an internal error', async () => {
@@ -189,10 +197,10 @@ describe('special files (verifier round 3: FIFO hang)', () => {
     const proj = join(dataDir, 'proj'); mkdirSync(proj); mkdirSync(join(proj, 'sub'));
     execFileSync('mkfifo', [join(proj, 'fifo')]);
     await c.call('project.create', { path: proj });
-    await expect(c.call('files.read', { root: proj, path: 'fifo' }, { timeoutMs: 1000 })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.read', { root: proj, path: 'fifo' }, { timeoutMs: HANG_MS })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.read', { root: proj, path: 'sub' })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.read', { root: proj, path: 'a\u0000b' })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.tree', { root: proj, dir: 'x\u0000y' })).rejects.toMatchObject(invalidParams);
-    await pingWithin(c, 1000);
+    await pingWithin(c, HANG_MS);
   });
 });

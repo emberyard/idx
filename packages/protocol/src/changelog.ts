@@ -26,7 +26,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT (not yet released)
     version: '0.1.56', date: '2026-10-31',
-    headlines: ['A CLI that hangs or prints something unreadable now says so, with its last lines. One damaged saved window no longer stops the app from starting.'],
+    headlines: ['The Mac no longer goes to sleep on its own while a chat is working or a background job runs. The screen can still turn off.', 'A CLI that hangs or prints something unreadable now says so, with its last lines. One damaged saved window no longer stops the app from starting.'],
+    new: [
+      'Snooze a chat from its menu, the chat header or the command bar: 1 hour, This evening, Tomorrow morning, Until it replies, or Pick a time. It leaves the list and folds into one quiet "N snoozed" row per project, where you can open it or tap Wake now.',
+      'A snoozed chat comes back with the New reply dot at its time, or as soon as it replies. A chat that needs your approval is always shown, snoozed or not. Snoozes survive a restart, and one that came due while the app was closed wakes when it opens.',
+      'Your phone shows snoozed chats in a quiet row too, with when each comes back and a Wake button.',
+      'Keeps the Mac awake while any chat (Claude, Gemini, Grok, Cursor) is working or a background job runs, and lets go a few seconds after the work ends, when you quit, or if the background service stops. A small "Keeping the Mac awake" note in the top bar says when it is holding and why.',
+      'Settings > General > "Keep the Mac awake while chats work": Always, On power adapter only (the default, so a MacBook on battery is never held up) or Never, with Reset. You can still sleep the Mac yourself: the Apple menu > Sleep and closing a MacBook lid still sleep it.',
+    ],
     fixed: [
       'A chat on a CLI that never answered waited 30 seconds and then said "timed out". It now stops after 15 seconds and says which CLI did not answer.',
       'A CLI that printed text IDX could not read, or closed at once without a word, showed a vague error. The failed-start screen now names the cause and shows the CLI\'s last lines, with Retry, Switch to Terminal, Choose another CLI and Copy details.',

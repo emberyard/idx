@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
+import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
 import { createPermissions } from './permissions';
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -46,6 +46,7 @@ import { issueProviderToken, readProviderToken } from './secrets/provider-token'
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { mayQuit } from './quit-guard';
 import { wireSleepWake } from './power/sleep-wake';
+import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -228,6 +229,31 @@ async function main(): Promise<void> {
     hidden: FLAVOR === 'dev' && process.env[C.ENV_HIDE_WINDOWS] === '1',
   });
   const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows'), viewHost: host });
+
+  // IDX-699: the host decides whether work runs (a chat of any CLI Working, a tracked background job); this holds ONE power blocker
+  // while it does (per the Settings choice and the power source), lets go a few seconds after it ends, on quit, and when the host goes.
+  let batteryOverride: boolean | null = null; // live-check hook only
+  const keepAwake = new KeepAwakeController({
+    blocker: powerSaveBlocker,
+    onBattery: () => batteryOverride ?? powerMonitor.isOnBatteryPower(),
+    notify: (note) => { windows.broadcast(IPC.keepAwake, note); },
+    log: createLogger('keep-awake'),
+  });
+  host.onKeepAwake((w) => keepAwake.update(w));
+  host.onDisconnected(() => keepAwake.hostGone());
+  host.onConnected(() => { void host.keepAwakeNow().then((w) => { if (w) keepAwake.update(w); }, () => { /* the event follows */ }); });
+  powerMonitor.on('on-ac', () => keepAwake.powerSourceChanged());
+  powerMonitor.on('on-battery', () => keepAwake.powerSourceChanged());
+  app.on('will-quit', () => { keepAwake.dispose(); });
+  // Live test hook (dev builds only, opt-in by env): what the blocker is doing, read from Electron itself, and a pretend power source.
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_POWER_HOOK] === '1') {
+    (globalThis as { __idxKeepAwake?: unknown }).__idxKeepAwake = {
+      state: () => { const s = keepAwake.snapshot(); return { ...s, started: s.blockerId !== null && powerSaveBlocker.isStarted(s.blockerId) }; },
+      setBattery: (on: boolean | null) => { batteryOverride = on; keepAwake.powerSourceChanged(); },
+      hostGone: () => keepAwake.hostGone(),
+      dispose: () => keepAwake.dispose(),
+    };
+  }
   // IDX-549: the Recovery screen's state (the host refused idx.db); the exits are file moves in the data folder, then the host starts again.
   const recovery = new RecoveryController({
     dataDir: userData, now: Date.now, log: createLogger('recovery'),

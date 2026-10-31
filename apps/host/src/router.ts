@@ -22,6 +22,8 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
+import type { SnoozeService } from './snooze/snooze-service.js';
+import type { KeepAwakeService } from './power/keep-awake-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -50,6 +52,10 @@ export interface HostServices {
   usage?: UsageLedger | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
   safety?: SafetyPrefsService | undefined;
+  /** IDX-698: snoozed chats. */
+  snooze?: SnoozeService | undefined;
+  /** IDX-699 (optional so older test wiring keeps compiling; startHost always passes it). */
+  keepAwake?: KeepAwakeService | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -80,9 +86,16 @@ export function registerCoreHandlers(
   server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
   // IDX-412: the safety prefs. Without the service (old test wiring) the RPC is a Conflict, never a made-up answer.
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
+  // IDX-699: what keeps the Mac awake now; main asks once after it connects, then follows `power.keepAwake`.
+  server.handle('power.keepAwake', () => s.keepAwake?.snapshot() ?? { chats: 0, jobs: 0, mode: 'never' as const });
   server.handle('safety.get', () => safety().get());
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
+  // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
+  const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
+  server.handle('snooze.list', () => snooze().list());
+  server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
+  server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
@@ -344,6 +357,7 @@ export function registerCoreHandlers(
     if (p.geminiPath !== undefined) s.geminiCli.invalidate();
     if (p.grokPath !== undefined) s.grokCli.invalidate();
     if (p.cursorPath !== undefined) s.cursorCli?.invalidate();
+    if (p.keepAwake !== undefined) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
     return next;
   });
   server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));

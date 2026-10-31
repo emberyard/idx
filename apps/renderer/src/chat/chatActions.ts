@@ -1,5 +1,5 @@
-import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -57,6 +57,8 @@ export interface ChatFacts {
   turnCause: string | null;
   /** ticket 617: parked ("Done with this"); absent = not known to this surface. */
   parked?: boolean;
+  /** ticket 698: the chat is snoozed (in the "N snoozed" fold until its time or its reply). */
+  chatSnoozed?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
@@ -89,6 +91,9 @@ export interface ChatActionOps {
   /** ticket 617: Done with this (park) / Bring back to the list. */
   park?(): void;
   unpark?(): void;
+  /** ticket 698: Snooze for a `SNOOZE.presets` id ("Pick a time" opens the dialog) and Wake now. */
+  snoozePreset?(id: SnoozePresetId): void;
+  wakeNow?(): void;
   /** ticket 514: Watch alerts of this chat: snooze for `OBSERVER.snooze[].id`, stop snoozing; say what to expect (minutes or dollars), clear it. */
   snooze?(id: string): void;
   clearSnooze?(): void;
@@ -123,7 +128,7 @@ const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2,
+  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2, snoozeChat: AlarmClock, wakeChat: AlarmClock,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -148,6 +153,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     snoozed: (usePrefs.getState().observerSnooze[sessionId] ?? 0) > Date.now(), expecting: usePrefs.getState().observerExpect[sessionId] !== undefined, reportsCost: measuredCost(messages) !== null,
     flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
     parked: usePrefs.getState().parked[sessionId] !== undefined,
+    chatSnoozed: st.snoozes[sessionId] !== undefined,
   };
 }
 
@@ -189,6 +195,18 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     else {
       const parkReason = f.working ? R.turnRunning : f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
       add('park', park, { disabled: parkReason !== undefined, ...(parkReason ? { reason: parkReason } : {}) });
+    }
+  }
+  // ticket 698: Snooze (1 hour, This evening, Tomorrow morning, Until it replies, Pick a time) / Wake now. A chat that waits on you is listed anyway, so it is not offered.
+  if (ops.snoozePreset && ops.wakeNow) {
+    const { snoozePreset, wakeNow } = ops;
+    if (f.chatSnoozed) add('wakeChat', wakeNow);
+    else {
+      const reason = f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
+      add('snoozeChat', () => snoozePreset(SNOOZE.presets[0].id), {
+        disabled: reason !== undefined, ...(reason ? { reason } : {}),
+        submenu: SNOOZE.presets.map((x) => ({ kind: 'item', id: `snooze-chat-${x.id}`, label: x.label, onSelect: () => snoozePreset(x.id) } satisfies MenuEntry)),
+      });
     }
   }
   // ticket 514: Watch alerts for this chat.

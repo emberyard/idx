@@ -9,7 +9,9 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { KeepAwakeWorkSchema } from './events.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
+import { Snooze, SnoozeSetParams } from './snooze.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -529,6 +531,11 @@ export const methods = {
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
+  'snooze.list': { params: Empty, result: z.array(Snooze) },
+  'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
+  /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
+  'snooze.wake': { params: z.object({ sessionId: Id, quiet: z.boolean().optional() }), result: Ok },
 
   'window.register': {
     params: z.object({
@@ -626,6 +633,8 @@ export const methods = {
     }),
     result: Ok,
   },
+  /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
+  'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
   /** IDX-412: change some of them, key by key; returns the full answer. Other windows get `safety.changed`. */

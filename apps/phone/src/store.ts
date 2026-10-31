@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
-import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
 
 export interface ChatState {
@@ -16,6 +16,8 @@ export interface PhoneState {
   projects: Project[];
   sessions: Record<string, Session>;
   attention: Attention[];
+  /** IDX-698: chats snoozed on the Mac. */
+  snoozes: Snooze[];
   profiles: Profile[];
   chats: Record<string, ChatState>;
   /** IDX-679: the Mac's safety prefs (project defaults, Bypass confirmations), read-only. */
@@ -26,7 +28,7 @@ export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {},
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], profiles: [], chats: {}, safety: NO_SAFETY }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
@@ -132,16 +134,35 @@ export function chatsOf(s: Pick<PhoneState, 'sessions'>, projectId: string): Ses
  * IDX-624 S2: chats with a finished reply nobody has read yet: the host's `done` attention item, the same one the Mac shows as the
  * New reply mark. Opening the chat on the phone (or on the Mac) clears it everywhere.
  */
-export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'>): Set<string> {
+export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partial<Pick<PhoneState, 'snoozes'>>): Set<string> {
   const out = new Set<string>();
+  const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
-    if (a.kind === 'done' && x && !x.archived) out.add(a.sessionId);
+    // IDX-698: a snoozed chat's reply waits for its wake-up (the Mac shows no dot for it either).
+    if (a.kind === 'done' && x && !x.archived && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }
 
 /** The Home Screen badge: chats that need you plus unread replies (one per chat). */
-export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'>): number {
+export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>): number {
   return needsYou(s).length + unreadIds(s).size;
+}
+
+/**
+ * IDX-698: the snoozed chats, split off a list of chats. A chat that needs you is never snoozed here (Needs you always overrides snooze),
+ * the same rule as the Mac. Returns the chats still listed and the snoozed ones (soonest wake first; "until it replies" last).
+ */
+export function splitSnoozed(chats: readonly Session[], s: Pick<PhoneState, 'snoozes' | 'attention'>): { listed: Session[]; snoozed: Array<{ chat: Session; snooze: Snooze }> } {
+  const by = new Map(s.snoozes.map((x) => [x.sessionId, x]));
+  const needs = new Set(s.attention.filter((a) => urgent.has(a.kind)).map((a) => a.sessionId));
+  const listed: Session[] = [];
+  const snoozed: Array<{ chat: Session; snooze: Snooze }> = [];
+  for (const c of chats) {
+    const z = by.get(c.id);
+    if (z && !needs.has(c.id) && c.status !== 'needs_you' && c.status !== 'error') snoozed.push({ chat: c, snooze: z }); else listed.push(c);
+  }
+  snoozed.sort((a, b) => (a.snooze.wakeAt ?? Infinity) - (b.snooze.wakeAt ?? Infinity));
+  return { listed, snoozed };
 }

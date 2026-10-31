@@ -708,11 +708,13 @@ export const PHONE_REMOTE = {
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
+    // IDX-698: the phone shows snoozed chats and can Wake one (snoozing itself stays on the Mac).
+    'snooze.list', 'snooze.wake',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'gemini', 'grok', 'cursor'] as const,
   /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */
@@ -1331,6 +1333,9 @@ export const CHAT_ACTIONS = {
   /** IDX-617: park a chat (out of the lists, into the "N parked" fold; it comes back when it needs you or works) and bring it back. */
   park: { label: 'Done with this', on: ['header', 'sidebar', 'palette'] },
   unpark: { label: 'Bring back to the list', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-698: Snooze a chat (a time, or until it replies) and Wake now. Words and presets: `SNOOZE`. */
+  snoozeChat: { label: 'Snooze', on: ['header', 'sidebar', 'palette'] },
+  wakeChat: { label: 'Wake now', on: ['header', 'sidebar', 'palette'] },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
@@ -1401,13 +1406,14 @@ export const STATUS_HINTS = {
  * Only needs_you may be amber or red. The pure selector is `chatAttention` (apps/renderer/src/store/attention.ts); the one
  * state -> visual map is `ATTENTION_VISUAL` (apps/renderer/src/ui/attentionVisual.ts). Words here.
  */
-export type AttentionStateId = 'needs_you' | 'running' | 'parked' | 'new_reply' | 'quiet';
+export type AttentionStateId = 'needs_you' | 'running' | 'snoozed' | 'parked' | 'new_reply' | 'quiet';
 export type AttentionReasonId = 'approve' | 'answer' | 'error' | 'stuck' | 'failing';
 export const ATTENTION_STATE = {
-  order: ['needs_you', 'running', 'parked', 'new_reply', 'quiet'] as readonly AttentionStateId[],
+  order: ['needs_you', 'running', 'snoozed', 'parked', 'new_reply', 'quiet'] as readonly AttentionStateId[],
   states: {
     needs_you: { word: 'Needs you', loud: true },
     running: { word: 'Working', loud: false },
+    snoozed: { word: 'Snoozed', loud: false },
     parked: { word: 'Parked', loud: false },
     new_reply: { word: 'New reply', loud: false },
     quiet: { word: '', loud: false },
@@ -2186,6 +2192,56 @@ export const PROJECTS_PAGE = {
  * comes back by itself when it needs you or starts working. A chat that works, waits on you, or is in front is always listed, and one listed
  * from past the cap stays for the window's life. Settings ▸ General ▸ Sidebar chats changes `perProject` (blank = the default).
  */
+/**
+ * IDX-698: Snooze a chat. It leaves the normal list and folds into one quiet "N snoozed" row per project; at its time (or when its turn ends
+ * with a reply) it comes back with the New reply dot. Needs you always overrides (a waiting chat is listed at once). Kept in the host database
+ * (migration v29); a time that passed while the app was closed wakes on the next start.
+ */
+export const SNOOZE = {
+  /** In menu order. `in` = that long from now; `clock` = today at that local time (`fallbackMs` from now when it is less than `minLeadMs` away); `tomorrow` = tomorrow at that local time; `reply` = until the turn ends; `pick` = ask for a time. */
+  presets: [
+    { id: 'hour', label: '1 hour', kind: 'in', ms: 3_600_000 },
+    { id: 'evening', label: 'This evening', kind: 'clock', hour: 18, minute: 0, fallbackMs: 7_200_000 },
+    { id: 'morning', label: 'Tomorrow morning', kind: 'tomorrow', hour: 9, minute: 0 },
+    { id: 'reply', label: 'Until it replies', kind: 'reply' },
+    { id: 'pick', label: 'Pick a time\u2026', kind: 'pick' },
+  ] as const,
+  /** A snooze shorter than this from now is refused (a picked time in the past). */
+  minLeadMs: 60_000,
+  /** The host accepts a time this much short of `minLeadMs` (the dialog and the host read the clock a moment apart). */
+  leadSlackMs: 1_000,
+  /** The host checks for due snoozes this often (and once at start). */
+  checkMs: 20_000,
+  /** The most snoozes kept; the host refuses more. */
+  max: 2000,
+  /** The picker's default time offset and the farthest time it accepts (days). */
+  pickDefaultMs: 3_600_000,
+  maxDays: 365,
+  copy: {
+    menu: 'Snooze',
+    row: (n: number) => `${n} snoozed`,
+    rowHint: 'Chats you snoozed. They come back with a New reply dot at their time, or when they reply. A chat that needs you is always listed. Nothing is archived.',
+    wakeNow: 'Wake now',
+    untilReply: 'Until it replies',
+    tomorrow: 'Tomorrow',
+    until: (when: string) => `Until ${when}`,
+    snoozed: (title: string, when: string) => `Snoozed \u201c${title}\u201d \u00b7 ${when}`,
+    woke: (title: string) => `\u201c${title}\u201d is back`,
+    undo: 'Undo',
+    pickTitle: 'Snooze until\u2026',
+    pickLabel: 'Wake at',
+    pickPast: 'Pick a time that has not passed yet.',
+    pickFar: (days: number) => `Pick a time within ${days} days.`,
+    pickConfirm: 'Snooze',
+    cancel: 'Cancel',
+    /** The phone app. */
+    phoneState: 'Snoozed',
+    phoneWake: 'Wake',
+    phoneHint: 'Snoozed on the Mac',
+  },
+} as const;
+export type SnoozePresetId = (typeof SNOOZE.presets)[number]['id'];
+
 export const CHAT_LIST = {
   perProject: 10,
   /** How many more rows one "See more" adds. */
@@ -8284,7 +8340,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,
@@ -8450,3 +8506,39 @@ export const BROWSER_REPORTS = {
     changedCount: (n: number) => `${n} changed on disk`,
   },
 } as const;
+
+/**
+ * IDX-699: keep the Mac awake while work runs. The host decides whether work is running (a chat of any CLI is Working, or a tracked
+ * background job runs) and tells desktop main; main holds ONE Electron `powerSaveBlocker` and drops it when the work ends.
+ * Blocker type, from the `electron.d.ts` of the repo's Electron (44.7.0): `prevent-app-suspension` stops system idle sleep and lets the
+ * display sleep; `prevent-display-sleep` would also keep the screen on and wins over the other, so it is NOT used.
+ * It never stops a manual sleep: Apple menu > Sleep and closing the lid on a MacBook still sleep the Mac (macOS ignores power assertions there).
+ */
+export const KEEP_AWAKE = {
+  /** Settings ▸ General (host setting `keepAwake`): Always / only on the power adapter / Never. */
+  modes: ['always', 'ac', 'never'] as const,
+  defaultMode: 'ac' as 'always' | 'ac' | 'never',
+  blockerType: 'prevent-app-suspension' as const,
+  /** Main lets go this long after the host says all work is idle (a turn goes idle for a moment between steps). */
+  graceMs: 5_000,
+  /** The host re-checks this often, and repeats "still working" at the same pace while work runs. */
+  pollMs: 15_000,
+  /** Main drops the hold when it has heard nothing from the host for this long while holding (a hung or dead host). */
+  leaseMs: 45_000,
+  /** Test hook only: a hold must be released within this long of idle (grace + one tick). */
+  copy: {
+    label: 'Keep the Mac awake while chats work',
+    help: 'While a chat of any CLI is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
+    modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
+    reset: 'Reset',
+    indicatorText: 'Keeping the Mac awake',
+    indicatorTitle: (chats: number, jobs: number): string => {
+      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
+      return `Keeping the Mac awake: ${parts.join(' and ')}. It lets go a few seconds after the work ends. You can still sleep the Mac yourself.`;
+    },
+  },
+} as const;
+export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
+/** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
+export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
