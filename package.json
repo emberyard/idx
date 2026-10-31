@@ -99,6 +99,7 @@
     "live:browseroverlay": "node --no-warnings scripts/live/browser-overlay-check.mjs",
     "live:reports": "node --no-warnings scripts/live/browser-reports-check.mjs",
     "live:browsertabs": "node --no-warnings scripts/live/browser-tabs-check.mjs",
+    "live:closemany": "node --no-warnings scripts/live/closemany-check.mjs",
     "live:folds": "node --no-warnings scripts/live/folds-check.mjs",
     "live:history": "node --no-warnings scripts/live/history-check.mjs",
     "live:newbyfocus": "node --no-warnings scripts/live/new-by-focus-check.mjs",

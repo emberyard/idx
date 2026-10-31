@@ -1,9 +1,10 @@
-import { PUT_AWAY, SNOOZE, type SnoozePresetId } from '#config';
+import { CLOSE_MANY, PUT_AWAY, SNOOZE, type SnoozePresetId } from '#config';
 import { useEffect, useMemo } from 'react';
 import { snoozeWakeAt, wakeWords } from '../lib/snoozeTime';
 import { usePrefs } from '../theme/prefs';
 import { toast } from '../ui';
 import type { HostClient } from '../host/rpc';
+import { closeHelpersFor } from '../openNow/helpers';
 import { useClient, useIdx, useIdxStore } from './context';
 import { useSimpler } from './labs';
 import { sessionLabel } from './selectors';
@@ -42,12 +43,15 @@ export function usePutAwayOps(): PutAwayOps {
       const s = store.getState().sessions[sessionId];
       const previous = store.getState().snoozes[sessionId];
       const when = wakeAt === null ? PUT_AWAY.copy.untilReply : wakeWords(wakeAt, Date.now());
-      void client.call('snooze.set', { sessionId, wakeAt }).then(() => {
+      void client.call('snooze.set', { sessionId, wakeAt }).then(async () => {
+        // ticket 598: pages the app opened for this chat close with it (Labs switch); Undo opens them again.
+        const helpers = await closeHelpersFor(sessionId).catch(() => null);
         toast({
           title: PUT_AWAY.copy.putAway(s ? sessionLabel(s) : '', when),
+          ...(helpers ? { description: CLOSE_MANY.copy.helperClosed(helpers.count) } : {}),
           action: {
             label: PUT_AWAY.copy.undo,
-            onClick: () => { void (previous ? client.call('snooze.set', { sessionId, wakeAt: previous.wakeAt }) : client.call('snooze.wake', { sessionId, quiet: true })).catch(() => undefined); },
+            onClick: () => { helpers?.undo(); void (previous ? client.call('snooze.set', { sessionId, wakeAt: previous.wakeAt }) : client.call('snooze.wake', { sessionId, quiet: true })).catch(() => undefined); },
           },
         });
       }).catch((e: unknown) => { toast({ title: e instanceof Error ? e.message : String(e) }); });
@@ -74,7 +78,10 @@ export async function putAwayMany(client: Pick<HostClient, 'call'>, ids: readonl
     try { await client.call('snooze.set', { sessionId: id, wakeAt: null }); done.push(id); } catch { /* gone or archived meanwhile: skip */ }
   }
   if (done.length === 0) return;
-  toast({ title, action: { label: PUT_AWAY.copy.undo, onClick: () => { for (const id of done) void client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined); } } });
+  // ticket 598: pages the app opened for these chats close with them; one Undo brings back both.
+  const helpers = (await Promise.all(done.map((id) => closeHelpersFor(id).catch(() => null)))).filter((h): h is NonNullable<typeof h> => h !== null);
+  const closedPages = helpers.reduce((n, h) => n + h.count, 0);
+  toast({ title, ...(closedPages > 0 ? { description: CLOSE_MANY.copy.helperClosed(closedPages) } : {}), action: { label: PUT_AWAY.copy.undo, onClick: () => { for (const h of helpers) h.undo(); for (const id of done) void client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined); } } });
 }
 
 /**

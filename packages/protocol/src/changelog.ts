@@ -40,6 +40,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     new: [
       'iPhone app (Settings > Labs > Phone chat v2): approvals show how risky they are, and the risky ones need a press and hold.',
       'iPhone app, Settings > Labs > Phone chat v2 (Off): the new Chat screen. Each step is a card you can open to read the change or the end of its output, the waiting approval stays above the message box, Low and Medium risk answer with one tap, High risk needs a press and hold and never offers always allow, and one sheet shows the model and switches the mode, with Stop and Continue.',
+      'Close many at once: close other or all terminals, put away all finished chats of a project, each with the count and an Undo.',
+      'A new "Open now" list per project shows its browser tabs, terminals, dev servers and chats with how long each has been idle.',
+      'Project menu > More > Open now… lists everything a project has open: browser tabs, terminals, running dev servers and chats, each with its idle age where the app knows it. Close a tab or terminal, or put away a finished chat, right from the list.',
+      'Right-click a terminal tab to close the other terminals or all of them. It asks first with the count (and says how many still run a command); Undo opens fresh shells in the same folder.',
+      'Project menu > More > Put away finished chats puts away every chat of the project that is not working, waiting on you, pinned or in front, with the count in the confirm and one Undo. Nothing is archived or deleted.',
+      'Settings > Labs > Close helper pages with their chat (Off): when you put a chat away, the Browser pages the app itself opened for it close too. A page you opened yourself never does.',
       'Correct course: while a chat works, type what is wrong and press Correct course. IDX turns it into a short "Stop / Instead" note and sends it the safest way that agent allows (Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends), then shows Correction queued, seen or applied. It never stops a running step; Redirect is still your own choice.',
       'Scheduled work: when a Claude chat has jobs waiting (/loop, CronCreate, ScheduleWakeup), a small list under the chat shows when each runs next and its prompt, with Cancel (asks Claude to cancel it).',
       'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
@@ -78,7 +84,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A chat that is waiting for its next /loop or scheduled run is no longer stopped by the idle timer, which used to end the schedule.',
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways', 'Usage bar', 'Scheduled work', 'Usage page', 'Lessons', 'Phone chat v2', 'Close helper pages with their chat'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

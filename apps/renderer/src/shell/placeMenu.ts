@@ -1,5 +1,5 @@
-import { ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
-import { Archive, ArchiveRestore, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
+import { Archive, ArchiveRestore, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -88,6 +88,9 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     ] },
     { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: Ellipsis, onSelect: () => undefined, submenu: [
       ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
+      // ticket 598: everything the project has open in one list, and one step to put away its finished chats (both ask or list; neither deletes).
+      { kind: 'item', id: 'open-now', label: CLOSE_MANY.copy.openNow, icon: ListChecks, onSelect: () => actions.openNow(p.id) },
+      { kind: 'item', id: 'put-away-finished', label: CLOSE_MANY.copy.menuFinished, icon: Archive, onSelect: () => actions.putAwayFinished(p.id) },
       { kind: 'item', id: 'import-terminal', label: OUTSIDE_CHATS.copy.menuItem, icon: Import, onSelect: () => actions.openImport(p.id) },
       // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
       { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${archived > 0 ? ` (${archived})` : ''}`, icon: ArchiveRestore,
@@ -110,7 +113,7 @@ export function leafRows(entries: readonly MenuEntry[]): Array<Extract<MenuEntry
 }
 
 /** ticket 639: the project rows ⌘K lists for the project in front (no settings choices, no inline rename; New chat has its own key there). */
-const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'close', 'archive', 'discard']);
+const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'open-now', 'close', 'archive', 'discard']);
 export function projectPaletteRows(p: Project, actions: Actions, places: PlaceTargets): Array<Extract<MenuEntry, { kind: 'item' }>> {
   return leafRows(placeMenu(p, actions, { openIn: () => [], places, close: () => actions.closeProject(p.id) })).filter((e) => PALETTE_ROWS.has(e.id));
 }
