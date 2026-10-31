@@ -4192,7 +4192,8 @@ export const ABOUT = {
  */
 export const HARNESS_VERIFIED = {
   claudeCode: { min: '2.1.283', max: '2.1.296' },
-  agy: '1.4.2',
+  /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
+  agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
   grok: '1.0.70',
   cursor: '2026.10.22-27dcf5f',
