@@ -3,7 +3,7 @@ import { APPROVALS, COMPOSER, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAK
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
-import { defaultAccountProbe, defaultCursorProbe, defaultDrivers, defaultGeminiProbe, defaultGrokProbe, defaultModelProbe } from './drivers.js';
+import { defaultAccountProbe, defaultCursorProbe, defaultDrivers, defaultGeminiProbe, defaultGrokProbe, defaultModelProbe, defaultUsageReader } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
@@ -67,6 +67,8 @@ try {
     ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
     modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
     accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
+    // IDX-747: plan usage with no chat (the SDK's experimental usage call); absent under the fake driver.
+    usageReader: ({ claudeCli, paths, resolveLaunch }) => defaultUsageReader(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root, resolveLaunch }),
     geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
     // IDX-532: Grok and Cursor lists with no chat and no prompt (initialize + session/new in an empty folder, then killed).
     grokProbe: ({ grokCli, settings, paths }) => defaultGrokProbe(process.env, {

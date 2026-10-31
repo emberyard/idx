@@ -50,7 +50,10 @@ import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
+import type { LaunchEnv } from './accounts/account-env.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
+import { UsageSamples } from './usage/usage-samples.js';
+import { UsageMonitor } from './usage/usage-monitor.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { MacPresence } from './phone/mac-presence.js';
@@ -66,7 +69,7 @@ import { OutsideChatsService } from './outside/outside-service.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_LEDGER, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, GROK_CLI, LABS, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -112,6 +115,8 @@ export interface StartHostOptions {
   modelProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => () => Promise<ModelOption[]>) | undefined;
   /** IDX-78: per-account model list + accountInfo() (Settings ▸ Accounts, the picker's host API). Absent = none. */
   accountProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => AccountProbe) | undefined;
+  /** IDX-747: the raw SDK usage answer for one Claude account (no chat, no turn). Absent = Re-check says this Mac cannot read it (fake driver, tests). */
+  usageReader?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths; resolveLaunch: (accountId: string) => Promise<LaunchEnv> }) => ((accountId: string) => Promise<unknown>) | undefined) | undefined;
   /** IDX-78: the custom endpoint "Check" fetch (tests). */
   accountFetch?: FetchFn | undefined;
   /** IDX-98: a Gemini account's catalog with no chat (initialize + session/new, no prompt); gets the resolved `gemini`. Absent = none. */
@@ -357,7 +362,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
+  const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
   const accounts = new AccountService({
+    samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     grokCheck: (profileEnv) => grokCli.check({ profileEnv }),
@@ -435,6 +442,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lifecycle,
   });
   sessionsRef = sessions;
+  // IDX-747: Re-check and the 5-minute poll (Labs: Keep usage up to date). One reading at a time, only while the host runs.
+  const usageMonitor = new UsageMonitor({
+    now, log,
+    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
+    read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
+    pollOn: () => labs.allows(USAGE_SAMPLES.labId),
+    accounts, broadcast: (u) => deps.broadcast('account.usage', u),
+    prune: () => { usageSamples.prune(); },
+  });
+  usageMonitor.start();
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
@@ -466,7 +483,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
@@ -620,6 +637,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       closed = true;
       keepAwake.stop();
       smokeScheduler.stop();
+      usageMonitor.stop();
       projectCards.dispose();
       foundFolders.dispose();
       memory.dispose();

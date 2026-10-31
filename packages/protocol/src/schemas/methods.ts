@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER } from '../config.js';
+import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -765,6 +765,10 @@ export const methods = {
   /** IDX-496: delete every ledger row. */
   'usage.reset': { params: Empty, result: z.object({ deleted: z.number().int().nonnegative() }) },
   /** IDX-496: write every ledger row as JSON to the Downloads folder; returns the file and the row count. */
+  /** IDX-747: read plan usage again now, for one account or all (omit `accountId`). Returns one row per account asked; a failure keeps the old figures. */
+  'usage.recheck': { params: z.object({ accountId: Id.optional() }), result: z.array(UsageRecheckRow) },
+  /** IDX-747: stored readings, oldest first (history for pace and trends). */
+  'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },

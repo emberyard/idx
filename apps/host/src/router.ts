@@ -22,6 +22,8 @@ import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
+import type { UsageSamples } from './usage/usage-samples.js';
+import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { TimeLedger } from './time/time-ledger.js';
 import type { MacPresence } from './phone/mac-presence.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
@@ -58,6 +60,9 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
+  usageSamples?: UsageSamples | undefined;
+  usageMonitor?: UsageMonitor | undefined;
   /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -144,7 +149,9 @@ export function registerCoreHandlers(
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   server.handle('usage.event', (p) => { s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
-  server.handle('usage.reset', () => ({ deleted: s.usage?.reset() ?? 0 }));
+  server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
+  server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
+  server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
   server.handle('time.status', () => s.time?.status() ?? { enabled: false, rows: 0, since: null, idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 });
   server.handle('time.summary', (p) => {

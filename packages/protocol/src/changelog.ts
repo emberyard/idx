@@ -30,6 +30,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.60', date: '2026-11-01',
+    headlines: ['Usage: every reading of your Claude plan limits is now kept, and Re-check asks Claude again on the spot.'],
+    new: [
+      'Every time Claude reports your plan usage (in a chat, or when asked) IDX keeps the reading with when it was taken, so pace and trends can be shown later. It stays on this Mac and follows the usage switch in Settings > Diagnostics.',
+      'Re-check: ask Claude for an account\'s plan usage now, without starting a chat. If Claude cannot be read, the last figures stay and the reason is said in plain words.',
+      'Settings > Labs > Keep usage up to date (Off): while IDX is open, asks each Claude plan account for its usage every 5 minutes, slower when Claude asks for a pause.',
+    ],
+    switches: ['Keep usage up to date'],
+  },
   {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],

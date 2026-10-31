@@ -7761,6 +7761,52 @@ export const OBSERVABILITY = {
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
 /**
+ * IDX-747 P1: usage readings. Every report of an account's plan windows is kept as `usage_samples` rows (source + time + measured/estimated),
+ * and "Re-check" asks the provider again. Tags: `measured` = the provider said it; `estimated` = IDX worked it out (nothing writes it yet).
+ * Sources: `chat-event` = Claude's own rate_limit_event inside an IDX chat; `sdk-usage` = the Agent SDK's experimental usage call
+ * (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, SDK 0.3.302; unstable by the SDK's own words, so any failure is a plain "Could not check").
+ */
+export const USAGE_SAMPLES = {
+  sources: ['chat-event', 'sdk-usage'] as const,
+  basis: ['measured', 'estimated'] as const,
+  /** Poll while IDX is open, per account, one account at a time (plan: 5 minutes). */
+  pollMs: 5 * 60 * 1000,
+  /** The poll wakes this often and reads only the accounts that are due. */
+  tickMs: 30 * 1000,
+  /** First automatic reading after the host starts. */
+  firstReadDelayMs: 20 * 1000,
+  /** After a rate-limited or failed reading the wait doubles, up to this. */
+  backoffMaxMs: 60 * 60 * 1000,
+  backoffFactor: 2,
+  /** An account whose plan has no windows to read (API key) is asked again this rarely. */
+  notAvailableRetryMs: 60 * 60 * 1000,
+  /** Re-check pressed twice within this reads once. */
+  recheckGapMs: 10 * 1000,
+  /** One reading may take this long (the CLI starts, answers, and is closed). */
+  readTimeoutMs: 30 * 1000,
+  /** An identical figure for the same window is stored once per this long. */
+  dedupeMs: 60 * 1000,
+  /** Samples older than this are pruned. */
+  keepDays: 90,
+  listMax: 2000,
+  /** Labs row id: the 5-minute poll is automatic, so it is a switch (Re-check by hand always works). */
+  labId: 'usage.readings',
+  copy: {
+    /** `reason` kinds a failed check carries, with the plain words shown to the person. */
+    failure: {
+      not_available: 'This account has no plan limits to read (it is billed per token or does not report them).',
+      rate_limited: 'Claude asked for a pause. IDX will try again later.',
+      timeout: 'Claude did not answer in time.',
+      no_reader: 'This Mac cannot read usage for this account right now.',
+      failed: 'Could not check. The last figures stay as they were.',
+    } as Readonly<Record<string, string>>,
+    checkedAgo: (minutes: number) => (minutes < 1 ? 'Checked just now' : minutes === 1 ? 'Checked 1 min ago' : `Checked ${minutes} min ago`),
+  },
+} as const;
+export type UsageSampleSource = (typeof USAGE_SAMPLES.sources)[number];
+export type UsageFailureKind = keyof typeof USAGE_SAMPLES.copy.failure;
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -9813,6 +9859,13 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+    {
+      // IDX-747: starts a CLI process on its own every few minutes, so it is a Labs feature. Re-check by hand needs no switch.
+      id: 'usage.readings', name: 'Keep usage up to date',
+      what: 'While IDX is open, asks each Claude plan account for its current usage every 5 minutes (slower when Claude asks for a pause), so the figures are fresh between chats. Re-check always works by hand without this.',
+      writes: 'Only IDX\'s own usage history on this Mac. It starts Claude briefly with no prompt (no tokens) and reads the plan windows; it never signs in.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
     {
       id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
