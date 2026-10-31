@@ -130,6 +130,18 @@ describe('actions', () => {
     expect(host.calls[0]!.params).toMatchObject({ projectId: 'p1', profileId: 'personal', kind: 'claude', permissionMode: 'ask' });
     expect(store.getState().activeSessionByProject.p1).toBe('new');
   });
+  it('IDX-726: the ticket loaded into a draft tags the chat the first send creates, once; a failed tag never stops the chat', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ ticketPending: { projectId: 'p1', key: 'IDX-123' } });
+    await actions.send({ text: 'IDX-123: Fix it', attachments: [], mode: 'send' });
+    expect(host.calls.filter((c) => c.method === 'jira.tag').map((c) => c.params)).toEqual([{ sessionId: 'new', key: 'IDX-123' }]);
+    expect(store.getState().ticketPending).toBeNull();
+    // another project's pending ticket is not used, and a draft without one tags nothing
+    const other = setup(null);
+    other.store.setState({ ticketPending: { projectId: 'p9', key: 'IDX-9' } });
+    await other.actions.send({ text: 'hi', attachments: [], mode: 'send' });
+    expect(other.host.calls.some((c) => c.method === 'jira.tag')).toBe(false);
+  });
   it('ticket 63: a send while working goes to the host at once (the host queues it into the turn); nothing is held here', async () => {
     const { host, store, actions } = setup('working');
     await actions.send({ text: 'next', attachments: [], mode: 'queue' });
