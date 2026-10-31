@@ -40,7 +40,7 @@ export interface InboxV2 {
 }
 
 /** The three sections of the v2 Inbox. Same rows as `inboxOf`; they are only split by state. */
-export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max = PHONE_V2.doneMax): InboxV2 {
+export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax): InboxV2 {
   const base = inboxOf(s, Number.MAX_SAFE_INTEGER);
   const running: InboxV2['running'] = [];
   const done: InboxV2['done'] = [];
@@ -54,7 +54,7 @@ export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'project
 export interface ActivityEvent { at: number; sessionId: string; projectId: string; kind: 'needs' | 'done' | 'failed' | 'working'; session: Session | undefined }
 
 /** The Activity feed: what is waiting (attention items) and every chat's last move, newest first. Rules only. */
-export function activityOf(s: Pick<CoreState, 'attention' | 'sessions'>, max = PHONE_V2.activityMax): ActivityEvent[] {
+export function activityOf(s: Pick<CoreState, 'attention' | 'sessions'>, max: number = PHONE_V2.activityMax): ActivityEvent[] {
   const out: ActivityEvent[] = [];
   const seen = new Set<string>();
   const kindOf = (a: Attention): ActivityEvent['kind'] => (a.kind === 'error' ? 'failed' : a.kind === 'done' ? 'done' : 'needs');
