@@ -127,7 +127,8 @@ try {
   await M.send('Input.insertText', { text: 'hello' });
   await sleep(200);
   await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
-  await until('reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
+  // IDX-733: wait on the reply itself. The token line (answer-usage, whose model name "Fake Large" used to satisfy /Fake/) is hidden under Simpler IDX (ticket 737, On by default).
+  await until('reply', () => M.eval(`/fake reply to: hello\\b/.test(document.body.innerText)`), 20000);
   await until('header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10000);
   let t = await openMenuText();
   await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
@@ -192,7 +193,8 @@ try {
   await M.send('Input.insertText', { text: 'hello gamma' });
   await sleep(200);
   await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
-  await until('gamma reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
+  // IDX-733: wait on the reply itself. The token line (answer-usage, whose model name "Fake Large" used to satisfy /Fake/) is hidden under Simpler IDX (ticket 737, On by default).
+  await until('gamma reply', () => M.eval(`/fake reply to: hello gamma\\b/.test(document.body.innerText)`), 20000);
   check('gamma: the pick is stored for the project', (await prefs()).modeByProject?.[gamma.id] === 'bypass', (await prefs()).modeByProject);
   check('gamma: the started chat is a Bypass chat in the host', (await claudeChats()).some((c) => c.projectId === gamma.id && c.permissionMode === 'bypass'));
   // IDX-382: the badge says it once, on the project row (the project differs from what new chats start in elsewhere); it is a title, not 'Mode: Bypass' text.

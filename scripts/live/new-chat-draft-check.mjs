@@ -156,7 +156,8 @@ try {
   await M.send('Input.insertText', { text: 'hello draft' });
   await sleep(200);
   await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
-  await until('reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
+  // IDX-733: wait on the reply itself. The token line (answer-usage, whose model name "Fake Large" used to satisfy /Fake/) is hidden under Simpler IDX (ticket 737, On by default).
+  await until('reply', () => M.eval(`/fake reply to: hello draft\\b/.test(document.body.innerText)`), 20000);
   const afterSend = await sessions();
   check('first message: exactly one session', afterSend.length === base.sessions + 1, afterSend.length);
   check('first message: exactly one row', (await rowCount()) === base.rows + 1, await rowCount());
