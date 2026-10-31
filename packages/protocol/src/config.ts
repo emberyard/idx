@@ -9056,13 +9056,16 @@ export const ROLLBACK = {
   /** Dev flavor only (live checks): points the feed at a local fake. A packaged prod build ignores it. */
   testFeedEnv: 'IDX_ROLLBACK_FEED_URL',
   /**
-   * Database schema (`migrations.length`) of every shipped release from minTarget to 0.1.55, read from each tag's
-   * `apps/host/src/db/migrations.ts` on 31 Oct 2026. Frozen: from 0.1.56 the host records the schema of every version it
-   * runs in `<data>/version-schemas.json`, so new releases need no entry here.
+   * Database schema (`migrations.length`) of every shipped release from minTarget on, read from each tag's
+   * `apps/host/src/db/migrations.ts`. NOT frozen (IDX-733): 0.1.56 shipped before the host learnt to record its own schema in
+   * `<data>/version-schemas.json` (that came with 0.1.57), and that file only knows versions this Mac actually ran, so a person who
+   * skipped a release still needs the entry here. Every bump PR adds the previous release; CI (`node scripts/check-rollback-schemas.mjs`)
+   * fails when a released tag below the package version is missing or has the wrong number.
    */
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
+    '0.1.56': 30,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',
