@@ -204,7 +204,8 @@ try {
 
   // the Settings switch
   await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
-  const toggle = await until('settings row', () => M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`), 8000).catch(() => false);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'chats' })`); // Simpler IDX: this row is in Chats
+  const toggle = await until('settings row', async () => { await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`); return M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`); }, 8000).catch(() => false); // Simpler IDX: the row sits under Advanced
   if (toggle) await M.eval(`document.querySelector('input[aria-label="Run commands with ! in the message box"]').click()`);
   await sleep(600);
   const off = await host.call('settings.get', {});

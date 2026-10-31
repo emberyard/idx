@@ -44,6 +44,7 @@ let host;
 try {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
+  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }); await sleep(600); // IDX-733: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On and hides the turn footer / changes these screens.
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);

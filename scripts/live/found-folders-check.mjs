@@ -179,6 +179,7 @@ try {
   const viewport = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${Math.min(w, 1600)},height:${Math.min(h, 1000)}})`); await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(800); };
   await C.eval(`window.__idxTest.actions.openProjects()`);
   await until('Found folders tab', () => C.eval(`!!document.querySelector('[data-projects-tab=found]')`), 30000);
+  await until('Found folders count', () => C.eval(`/7/.test(document.querySelector('[data-projects-tab=found]')?.innerText ?? '')`), 15000).catch(() => undefined); // the count arrives just after the tab
   check('Projects page: the Found folders tab shows while the switch is On, with the count from the cache', await C.eval(`/7/.test(document.querySelector('[data-projects-tab=found]').innerText)`), await C.eval(`document.querySelector('[data-projects-tab=found]').innerText`));
   await C.eval(`document.querySelector('[data-projects-tab=found]').click()`);
   await until('found rows', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7`), 60000);

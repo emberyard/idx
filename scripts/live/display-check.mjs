@@ -259,6 +259,7 @@ try {
   step('launch and seed');
   run = await launch(DIR, PORTS, ENV);
   let host = await hostRpc(DIR);
+  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }); await sleep(600); // IDX-733: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On and moves Settings sections, chat width and the second row line
   const { mkdirSync: mk, writeFileSync: wf } = await import('node:fs');
   const NAMES = ['idx', 'stenograph', 'dubmate-web', 'freshframe', 'ops', 'emberyard-site', 'billing-api', 'mobile-app', 'design-lab', 'data-pipeline', 'docs', 'infra', 'experiments', 'notes'];
   const projects = [];
