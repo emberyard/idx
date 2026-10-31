@@ -18,7 +18,10 @@ import { TabBar } from './tabs';
 import { View } from 'react-native';
 import { NewChatScreen } from './screens/NewChat';
 import { PairScreen } from './screens/Pair';
+import { UpdateNeededScreen } from './screens/UpdateNeeded';
+import { featureSince } from '@idx/protocol/config-compat';
 import { ResultsScreen } from './screens/Results';
+import { UsageScreen } from './screens/Usage';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -41,11 +44,18 @@ function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => connect(host), [host]);
   useLive(conn);
   const route = useApp((x) => x.route);
+  const compat = useApp((x) => x.compat);
+  // IDX-746: a Mac this app cannot work with gets the update screen, not broken lists. Nothing is lost; Try again re-runs the handshake.
+  if (compat && compat.verdict !== 'ok') {
+    return <UpdateNeededScreen kind={compat.verdict === 'mac-too-old' ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
+      onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }} />;
+  }
   switch (route.name) {
     case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
     case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
     case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
     case 'results': return <ResultsScreen conn={conn} />;
+    case 'usage': return <UsageScreen conn={conn} />;
     default: return <Root conn={conn} />;
   }
 }
@@ -78,6 +88,7 @@ function useLive(conn: Connection): void {
   useEffect(() => {
     const offs = [
       conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
+      conn.onCompat((n) => useApp.setState({ compat: n })),
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),

@@ -1,5 +1,8 @@
-import { OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
+import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
+import { openPageForChat } from '../openNow/helpers';
+import { finishedChats } from '../openNow/model';
+import { askPutAwayFinished, useOpenNow } from '../openNow/state';
 import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
@@ -109,6 +112,10 @@ export interface Actions {
    * running on the host and it stays in Home's recents and ⌘K. ⌘⇧T brings it back in the same slot.
    */
   closeProject(projectId: string): void;
+  /** ticket 598: the project's Open now list (browser tabs, terminals, dev servers, chats). */
+  openNow(projectId: string): void;
+  /** ticket 598: ask to put away the project's finished chats (the confirm shows the count); says so when there are none. */
+  putAwayFinished(projectId: string): void;
   /** ticket 415: the close itself, after the question a project with working or waiting chats asks once. Toast with Undo (position and active state come back). */
   closeProjectNow(projectId: string): void;
   /** ⌘⇧T: the last closed tab or popped-out view in this window; with none left, the last closed window. */
@@ -281,7 +288,8 @@ export interface Actions {
   signOutAccount(accountId: string): Promise<string | null>;
   openPanel(tab: PanelTab): void;
   /** ticket 151: a web page (or a local file:// page) in a new tab of the project's Browser panel, in front. */
-  openUrlInPanel(projectId: string, url: string): void;
+  /** ticket 598: `forChat` = the chat this page is shown for; the tab the app opens is closed when that chat is put away (Labs switch). */
+  openUrlInPanel(projectId: string, url: string, forChat?: string | null): void;
   /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
   /** ticket 317: `line` (1-based) scrolls the preview to that line. */
   openFileInPanel(projectId: string, path: string, line?: number): void;
@@ -395,7 +403,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
   const sendableOptions = (o: ChatOptions | undefined, provider: string | undefined): { chatOptions?: ChatOptions } => {
-    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' && o?.effort !== undefined ? { effort: o.effort } : undefined;
+    const grok: ChatOptions = { ...(o?.effort !== undefined ? { effort: o.effort } : {}), ...(o?.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}) };
+    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' && Object.keys(grok).length > 0 ? grok : undefined;
     return kept && Object.keys(kept).length > 0 ? { chatOptions: kept } : {};
   };
 
@@ -502,6 +511,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
     if (get().forkPending) set({ forkPending: null });
+    if (get().ticketPending) set({ ticketPending: null });
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
@@ -558,6 +568,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
+    const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     try {
       const session = await client.call('session.create', {
@@ -579,6 +590,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (fork && fork.projectId === session.projectId) {
         set({ forkPending: null });
         void client.call('context.linkFork', { parentId: fork.parentId, childId: session.id }).catch(() => undefined);
+      }
+      // ticket 726: the ticket loaded into this draft stays with the chat. A failed tag never stops the chat.
+      if (ticket) {
+        set({ ticketPending: null });
+        void client.call('jira.tag', { sessionId: session.id, key: ticket }).catch(() => undefined);
       }
       // ticket 476: a Grok / Cursor terminal start is remembered as the terminal CLI, not as the project's chat CLI (D4: no accidental default).
       if (inTerminal && kind !== 'claude') usePrefs.getState().update({ lastTerminalProfileId: session.profileId });
@@ -1095,6 +1111,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (spec.kind === 'chats' && spec.projectId === null && !focusedProjectId(get())) { openProjects('noProject'); return; }
       if (spec.kind === 'chats') { set({ view: 'chats', chatsFor: spec.projectId, paletteOpen: false }); return; }
       openProjects();
+    },
+    openNow: (projectId) => useOpenNow.getState().open(projectId),
+    putAwayFinished(projectId) {
+      const ids = finishedChats(get(), projectId).map((x) => x.id);
+      if (!askPutAwayFinished(ids, projectId)) toast({ title: CLOSE_MANY.copy.menuFinishedNone });
     },
     async openTerminalIn(projectId) {
       if (!(await placeHere(projectId))) return;
@@ -1989,8 +2010,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
-    openUrlInPanel(projectId, url) {
-      preload().browser.newTab(projectId, url);
+    openUrlInPanel(projectId, url, forChat) {
+      if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
+      else preload().browser.newTab(projectId, url);
       set({ rightPanel: { open: true, tab: 'browser' } });
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({

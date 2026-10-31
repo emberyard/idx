@@ -5,6 +5,7 @@ import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
+import { isCorrection } from '@idx/protocol/config-correct-course';
 import { splitLongReply } from './longReply';
 import { useRewind } from '../rewind/rewindStore';
 import { DROP_LINE } from '../sidebar/reorder';
@@ -13,11 +14,13 @@ import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { AwayChoiceRow } from './AwayChoiceRow';
+import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
 import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { CorrectionChip } from './CorrectionChip';
 import { SummaryRow } from './TurnSummaryCard';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -146,6 +149,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         <SentText text={item.text} muted />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
+        <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
           <span data-queue-reorder className="flex items-center">
             <Tooltip label={SENDING.queue.handle}>
@@ -278,7 +282,8 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        {seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
+        {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
+          : seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );
@@ -306,6 +311,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
+      if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
       if (item.part.awayChoice) return <AwayChoiceRow part={{ ...item.part, awayChoice: item.part.awayChoice }} sessionId={sessionId} />;
       if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;
       if (item.part.kind === 'restarted') return <RestartedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} detail={item.part.detail} />;

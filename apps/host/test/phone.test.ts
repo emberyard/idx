@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
@@ -16,6 +17,7 @@ import { PairingCodes, TokenBucket, normalizeCode } from '../src/phone/pairing.j
 import { PhoneStore } from '../src/phone/phone-store.js';
 import { probeTailscale } from '../src/phone/tailscale.js';
 import { startHost, type RunningHost } from '../src/index.js';
+import { HOST_VERSION } from '../src/version.js';
 import { FakeDriver } from '../src/testing.js';
 import { waitFor } from './helpers.js';
 
@@ -616,6 +618,62 @@ describe('phone gateway end to end', () => {
     await desk!.call('phone.revoke', { deviceId });
     await closed;
     expect(await opened(nativeSocket(port, token))).toBe(401);
+  });
+
+  it('IDX-746: /api/info answers without a pairing, says only versions and ids, and still obeys the Host check', async () => {
+    const port = await enable();
+    const r = await http(port, 'GET', PHONE_COMPAT.infoPath);
+    expect(r.status).toBe(200);
+    const info = JSON.parse(r.body) as Record<string, unknown>;
+    expect(info).toMatchObject({ app: 'idx', hostVersion: HOST_VERSION, protocol: PHONE_COMPAT.protocol, pairing: { native: true } });
+    expect(info.features).toEqual(PHONE_COMPAT.features.map((f) => f.id));
+    // Nothing but those facts: no paths, names, chats.
+    expect(Object.keys(info).sort()).toEqual(['app', 'features', 'hostVersion', 'pairing', 'phone', 'protocol']);
+    expect((await http(port, 'GET', PHONE_COMPAT.infoPath, { host: 'evil.example' })).status).toBe(421);
+  });
+
+  it('IDX-746: native pairing sends the phone version and gets the Mac\'s version and features back', async () => {
+    const port = await enable();
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    const body = JSON.stringify({ code: p.code, name: 'Native phone', client: 'native', appVersion: '0.1.56', protocol: PHONE_COMPAT.protocol, features: ['chat.core'] });
+    const r = await http(port, 'POST', '/api/pair', { 'content-type': 'application/json' }, body);
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.body)).toMatchObject({ ok: true, hostVersion: HOST_VERSION, protocol: PHONE_COMPAT.protocol });
+    // A wrong code still says exactly `wrong` (the phone shows "Wrong code" only for this).
+    const bad = await http(port, 'POST', '/api/pair', { 'content-type': 'application/json' }, JSON.stringify({ code: 'ZZZZZZZZ', name: 'x', client: 'native' }));
+    expect(bad.status).toBe(403);
+    expect(JSON.parse(bad.body)).toEqual({ error: 'wrong' });
+  });
+
+  it('IDX-746: host.hello works through the phone allow-list, tells what this Mac has, and ignores what the phone claims', async () => {
+    const port = await enable();
+    const { token } = JSON.parse((await pairNative(port)).body) as { token: string };
+    const c = createRpcClient(nativeSocket(port, token));
+    await c.ready;
+    const hello = await c.call('host.hello', { client: 'native', appVersion: '0.1.56', protocol: { current: 9, min: 9 }, features: ['made.up'] });
+    expect(hello).toMatchObject({ hostVersion: HOST_VERSION, protocol: PHONE_COMPAT.protocol, phoneMin: null, deprecated: [] });
+    expect(hello.features).toEqual(PHONE_COMPAT.features.map((f) => f.id));
+    expect(hello.methods).toEqual([...PHONE_REMOTE.methods]);
+    expect(hello.events).toEqual([...PHONE_REMOTE.events]);
+    // A malformed hello is a plain InvalidParams, not a crash.
+    await expect((c as unknown as { call: (m: string, p: unknown) => Promise<unknown> }).call('host.hello', { client: 'toaster' })).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+  });
+
+  it('IDX-746: Settings knows each phone\'s version, flags one that is out of range, and a hello updates it', async () => {
+    const port = await enable();
+    const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
+    const body = JSON.stringify({ code: p.code, name: 'Old phone', client: 'native', appVersion: '0.1.40', protocol: { current: 0, min: 0 } });
+    const { token } = JSON.parse((await http(port, 'POST', '/api/pair', { 'content-type': 'application/json' }, body)).body) as { token: string };
+    let dev = (await desk!.call('phone.status', {})).devices[0]!;
+    expect(dev).toMatchObject({ appVersion: '0.1.40', compat: 'phone-old' });
+    // It updates its app: the next handshake clears the notice. Junk versions are ignored, not stored.
+    const c = createRpcClient(nativeSocket(port, token));
+    await c.ready;
+    await c.call('host.hello', { client: 'native', appVersion: '0.1.60', protocol: PHONE_COMPAT.protocol, features: [] });
+    dev = (await desk!.call('phone.status', {})).devices[0]!;
+    expect(dev.compat).toBeUndefined();
+    await c.call('host.hello', { client: 'native', appVersion: '<script>', protocol: PHONE_COMPAT.protocol, features: [] });
+    expect((await desk!.call('phone.status', {})).devices[0]?.appVersion).toBe('0.1.60');
   });
 
   it('IDX-674: a token in the URL is never accepted', async () => {

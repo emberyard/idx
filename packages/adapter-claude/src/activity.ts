@@ -148,7 +148,7 @@ export class ActivityMapper {
       case 'model_refusal_no_fallback': return this.#refusal(m, false);
       case 'plugin_install': return this.#pluginInstall(m);
       // Known and deliberately quiet: noise for a chat view, or already shown elsewhere (permission_denied is the tool
-      // row's own error; memory_recall/prompt_suggestion/tool_use_summary/worker_shutting_down/mirror_error/
+      // row's own error; memory_recall/tool_use_summary/worker_shutting_down/mirror_error/
       // elicitation_complete have no row yet; see Confluence "Harness support matrix").
       case 'hook_started': case 'hook_progress': case 'thinking_tokens': case 'notification': case 'session_state_changed':
       case 'permission_denied': case 'memory_recall': case 'worker_shutting_down': case 'mirror_error': case 'elicitation_complete':

@@ -1,4 +1,5 @@
 import { breakpoints } from '@idx/tokens';
+import { UsageBar } from '../usage/UsageBar';
 import { DETAILS, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -80,6 +81,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
               </PanelAside>
             ) : null}
           </div>
+          <UsageBar />
         </div>
       </div>
     </ShellContext.Provider>

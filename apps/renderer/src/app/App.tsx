@@ -1,6 +1,7 @@
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
+import { CompareDialogHost } from '../compare/CompareDialog';
 import { useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
@@ -42,6 +43,8 @@ import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
+import { CloseManyDialog } from '../openNow/closeMany';
+import { OpenNowDialog } from '../openNow/OpenNowDialog';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
@@ -50,6 +53,7 @@ import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
+import { Lessons } from '../lessons/Lessons';
 import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
 import { RecoveryScreen } from '../startfailure/RecoveryScreen';
@@ -220,6 +224,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       ) : null}
       <CommandPalette />
       <StartedElsewhere />
+      <Lessons />
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
@@ -228,7 +233,10 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ForkToCli />
       <CloseProjectDialog />
       <YantraPickerHost />
+      <CompareDialogHost />
       <ProjectTrustDialog />
+      <OpenNowDialog />
+      <CloseManyDialog />
       <PermissionsWatcher />
       <PermissionsIntro />
       <DriftBanner />

@@ -101,6 +101,7 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       ...(typeof info.isUsingOverage === 'boolean' ? { isUsingOverage: info.isUsingOverage } : {}),
       at: now,
     } } : prev?.last ? { last: prev.last } : {}),
+    ...(prev?.check ? { check: prev.check } : {}),
     updatedAt: now,
   };
 }

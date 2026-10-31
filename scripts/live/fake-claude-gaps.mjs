@@ -45,6 +45,7 @@ const writeTurn = (userUuid, prompt, msgId, reply) => {
   appendFileSync(join(projDir, `${sessionId}.jsonl`), JSON.stringify(u) + '\n' + JSON.stringify(a) + '\n');
 };
 
+let suggestOn = false; // IDX-401: did the host ask for prompt suggestions at initialize
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
 // ticket 202: the default row supports effort (low..max minus xhigh) and fast mode, as the SDK's ModelInfo says.
@@ -91,6 +92,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } });
       return;
     }
+    if (sub === 'initialize') { suggestOn = m.request.promptSuggestions === true; log({ event: 'initialize', sessionId, promptSuggestions: suggestOn }); }
     const response = sub === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default', 'Explanatory'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};
@@ -191,6 +193,14 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       : { subtype: 'elicitation', mcp_server_name: 'github', message: 'Which repository should the issue go in?', mode: 'form',
           requested_schema: { type: 'object', properties: { repo: { type: 'string', title: 'Repository' }, draft: { type: 'boolean', title: 'Draft' }, labels: { type: 'array', title: 'Labels', items: { type: 'string', enum: ['bug', 'docs'] } } }, required: ['repo'] } } });
     log({ event: 'elicitation-sent', sessionId, url });
+    return;
+  }
+  // IDX-401: `!suggest` ends the turn, then (like the real CLI, SDK 0.3.302 `promptSuggestions`) sends ONE prompt_suggestion after the
+  // result, and only when the host asked for it in `initialize`; otherwise it sends none and says so in its log.
+  if (prompt.startsWith('!suggest')) {
+    finish('done, ready for the next step');
+    if (suggestOn) { send({ type: 'prompt_suggestion', suggestion: 'run the tests and fix what fails', uuid: randomUUID(), session_id: sessionId }); log({ event: 'suggest-sent', sessionId }); }
+    else log({ event: 'suggest-withheld', sessionId });
     return;
   }
   finish(`fake reply to: ${prompt.slice(0, 60)}`);
