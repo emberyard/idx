@@ -12,6 +12,7 @@ import { useActions, useIdx } from '../store/context';
 import { Button, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
 import { type AgentItem, agentDurationMs, agentFailedCount, agentIdentity, agentResultLine, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { agentRef } from './useChatItems';
+import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { useFocusComposer, useDetails } from './useDetails';
 
 const openKeys = shortcutInfo('details.open').keys;
@@ -71,7 +72,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
             <span aria-hidden className="flex items-center gap-0.5 pl-1 text-foreground/70">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span>
           </span>
         </span>
-        {showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} className={cn('truncate pl-7 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}>{result}</span> : null}
+        {showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate pl-7 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null}
       </button>
       {running && task && canStop ? (
         <div className="ml-2 shrink-0 self-center pr-1">
