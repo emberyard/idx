@@ -72,7 +72,7 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
@@ -83,6 +83,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
+  readonly memory?: { schedule(sessionId: string): void } | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -904,7 +906,8 @@ export class SessionService {
       try {
         const shellContext = this.takeShellContext(id, driver);
         const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
-        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        const sent = await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        this.markDelivered(id, sent.messageId);
         shellContext?.commit();
         this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
@@ -915,6 +918,13 @@ export class SessionService {
     } finally {
       this.dispatching.delete(id);
     }
+  }
+
+  /** IDX-739: a message IDX held (an agent that cannot take one mid-turn) is with the agent now: stored and shown with the "Delivered" chip. */
+  private markDelivered(sessionId: string, messageId: string): void {
+    const row = this.store.listMessages(sessionId, { limit: MID_RUN.recentScan }).find((m) => m.id === messageId);
+    if (!row || row.delivered) return;
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, delivered: true }) });
   }
 
   /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
@@ -2624,6 +2634,7 @@ export class SessionService {
           if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
+          try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
         }
       }),
       on('messageRemoved', (r) => {
@@ -2689,6 +2700,8 @@ export class SessionService {
       message.heldBy = 'cli';
       if (m.queuePosition !== undefined) message.queuePosition = m.queuePosition;
     } else if (!m.partial && m.role === 'user') {
+      // IDX-739: it waited in the outbox (sent mid-run) and the agent has it now: the chat says "Delivered".
+      if (this.store.outboxGet(m.id)) message.delivered = true;
       this.store.outboxRemove(m.id);
     }
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);

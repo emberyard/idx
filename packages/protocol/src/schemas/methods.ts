@@ -12,11 +12,13 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
+import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -279,6 +281,18 @@ export const methods = {
    * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
+  /**
+   * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
+   * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.
+   * `found.ignore` hides a folder (or, with scope `parent`, every folder directly inside its parent); `found.restore` brings ignored ones back.
+   * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
+   */
+  'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
+  'found.scan': { params: Empty, result: FoundListResult },
+  'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
+  'found.restore': { params: Empty, result: FoundListResult },
+  'found.config': { params: Empty, result: FoundConfigSchema },
+  'found.setConfig': { params: z.object({ roots: z.array(z.string().min(1).max(512)).max(12).optional(), excludes: z.array(z.string().min(1).max(512)).max(200).optional(), depth: z.number().int().min(1).max(6).optional(), reset: z.boolean().optional() }), result: FoundConfigSchema },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   /**
@@ -430,6 +444,16 @@ export const methods = {
   'session.suggest': { params: SuggestParams, result: z.array(ChatSuggestion) },
   /** IDX-705 O4: chats that merged their own pull request (`gh pr merge` that did not fail). */
   'session.mergedPrs': { params: z.object({}), result: z.array(MergedChat) },
+  /** IDX-460 A1: the chat memory record of one chat, or a project's roll-up (IDX-625 interface `context.read`). Read only. */
+  'context.read': { params: ContextReadParams, result: ContextRecord },
+  /** IDX-460: a line the person (or a later feature) adds to a chat's record (IDX-625 interface `context.append`). Marked `user`. */
+  'context.append': { params: ContextAppendParams, result: ContextEntry },
+  /** IDX-460 A2: edit a line's text (marked "edited by you", never overwritten by IDX again) or pin / unpin it. */
+  'context.update': { params: ContextUpdateParams, result: ContextEntry },
+  /** IDX-460 A2: delete a line. An observed line stays deleted: IDX does not bring it back from the chat. */
+  'context.remove': { params: z.object({ entryId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
+  /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
+  'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
   /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
   'session.terminalChats': {
     params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),

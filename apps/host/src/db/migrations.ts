@@ -609,4 +609,56 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX release_events_ts ON release_events(ts);
   `,
+  // v35 (IDX-739): a message sent while the agent worked and then received by it carries `delivered = 1` (the chat's "Delivered" chip survives a
+  // reload). Additive: one nullable column; NULL = not a mid-run message (or not known).
+  `
+  ALTER TABLE messages ADD COLUMN delivered INTEGER;
+  `,
+  // v36 (IDX-725): Found folders (Labs). `found_folders` caches what the last pass saw (path, kind, the worktree's main repo, the card facts as JSON, the CLIs that touched it
+  // and a cheap signature of the folder so an unchanged one is not read again). `found_ignores` holds the folders (or whole parents) the person chose to hide.
+  // Additive: two new tables, nothing existing is touched; a pass never writes anywhere else.
+  `
+  CREATE TABLE found_folders (
+    path TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('repo', 'worktree', 'folder')),
+    main_path TEXT,
+    branch TEXT,
+    facts TEXT,
+    sig TEXT,
+    clis TEXT NOT NULL DEFAULT '[]',
+    read_at INTEGER,
+    seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE found_ignores (
+    path TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('folder', 'parent')),
+    created_at INTEGER NOT NULL
+  );
+  `,
+  // v37 (IDX-460): the chat memory record ("What IDX knows"). One row per line: what it says, its source (a message, tool call, approval
+  // or label, with the message to jump to) and when that was written. `key` makes a rebuild idempotent (one row per fact per chat).
+  // `origin` observed / user / edited: an edited or deleted (`deleted` = 1, a tombstone) line is never rewritten or brought back by IDX.
+  // Additive: one new table. No foreign key (rows of a chat that is gone are harmless and are read only through a live chat).
+  `
+  CREATE TABLE context_entries (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    detail TEXT,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    source_message_id TEXT,
+    source_role TEXT,
+    source_ts INTEGER NOT NULL,
+    origin TEXT NOT NULL CHECK (origin IN ('observed','user','edited')),
+    pinned INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    written_at INTEGER NOT NULL,
+    UNIQUE (session_id, key)
+  );
+  CREATE INDEX context_entries_project ON context_entries(project_id, deleted);
+  `,
 ];

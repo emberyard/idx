@@ -27,6 +27,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'smoke.last': { enabled: false, runs: [] },
   'outside.list': { projectId: '00000000-0000-4000-8000-000000000000', allowed: false, chats: [], hiddenCount: 0, unreadable: [], scannedAt: 0 },
   'project.cards': { cards: [], refreshing: 0 },
+  'found.list': { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } },
   'labs.get': { features: [] }, 'rollback.losses': { chatsStarted: 0, chatsWithNewMessages: 0, titles: [] },
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
 };

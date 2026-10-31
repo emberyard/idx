@@ -35,7 +35,7 @@ export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_ACTIONS, CHAT_MENU, MENU_DAN
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK, SNOOZE, OUTSIDE_CHATS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
-export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW } from '@idx/protocol/config';
+export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
 export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
@@ -76,5 +76,6 @@ export { BROWSER_REPORTS } from '@idx/protocol/config';
 export { RECAP, resolveRecapMinutes, SUGGEST, AUTO_PARK, REOPEN_COST } from '@idx/protocol/config';
 export { CHAT_LABELS, chatDidLine, splitLabelFilters, labelsMatch } from '@idx/protocol/config';
 export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES } from '@idx/protocol/config';
+export { CHAT_MEMORY } from '@idx/protocol/config';
 export { REAL_SMOKE } from '@idx/protocol/config';
 export { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, agyPermissionModes } from '@idx/protocol/config';

@@ -25,10 +25,12 @@ import type { UsageLedger } from './usage/usage-ledger.js';
 import type { TimeLedger } from './time/time-ledger.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
+import type { ContextLedger } from './context/context-ledger.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { OutsideChatsService } from './outside/outside-service.js';
 import type { KeepAwakeService } from './power/keep-awake-service.js';
 import type { ProjectCardService } from './projects/project-cards-service.js';
+import type { FoundFoldersService } from './found/found-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
 
@@ -69,10 +71,13 @@ export interface HostServices {
   keepAwake?: KeepAwakeService | undefined;
   /** IDX-706 (optional so older test wiring keeps compiling; startHost always passes it). */
   projectCards?: ProjectCardService | undefined;
+  foundFolders?: FoundFoldersService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
   outside?: OutsideChatsService | undefined;
+  /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
+  memory?: ContextLedger | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -114,6 +119,14 @@ export function registerCoreHandlers(
     if (!s.labs?.row(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
     return s.labs.set(p);
   });
+  // IDX-460: the chat memory record (IDX-625 interface context.read / context.append). Without the service the RPC is a Conflict.
+  const memory = (): ContextLedger => { if (!s.memory) throw new RpcError(RpcErrorCode.Conflict, 'The chat memory record is not available'); return s.memory; };
+  const known = <T>(f: () => T): T => { try { return f(); } catch (err) { throw new RpcError(RpcErrorCode.InvalidParams, err instanceof Error ? err.message : String(err)); } };
+  server.handle('context.read', (p) => memory().read(p));
+  server.handle('context.append', (p) => known(() => memory().append(p)));
+  server.handle('context.update', (p) => known(() => memory().update(p)));
+  server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
+  server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
   // IDX-698: snoozed chats. Without the service (old test wiring) the RPC is a Conflict.
   const snooze = (): SnoozeService => { if (!s.snooze) throw new RpcError(RpcErrorCode.Conflict, 'Snooze is not available'); return s.snooze; };
   server.handle('snooze.list', () => snooze().list());
@@ -244,6 +257,14 @@ export function registerCoreHandlers(
   server.handle('project.list', (p) => s.projects.list(p));
   // IDX-706: the "what is this" cards: cache first, stale ones read in the background.
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
+  // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
+  const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
+  server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
+  server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
+  server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
+  server.handle('found.restore', () => s.foundFolders?.restore() ?? noFound);
+  server.handle('found.config', () => s.foundFolders?.config() ?? { roots: [], excludes: [], depth: 4, isDefault: true });
+  server.handle('found.setConfig', (p) => s.foundFolders?.setConfig(p) ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('project.create', (p) => s.projects.create(p));
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {

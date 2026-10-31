@@ -1879,6 +1879,8 @@ export const TURN_ACTUALS = {
     /** "Worked for 1m 4s · 5 steps · expected about 8m" */
     note: (expected: string) => `expected ${expected}`,
     over: 'over',
+    /** IDX-739: hover text of the chip while the turn still runs. */
+    titleLive: (expected: string) => `The agent expects ${expected}. ${PRODUCT_NAME} measures the actual time when the turn ends.`,
     title: (expected: string, actual: string, over: boolean) =>
       `The agent expected ${expected}; ${PRODUCT_NAME} measured ${actual}${over ? ', more than 25% over' : ''}. Both from this turn: the expectation from the reply, the time from ${PRODUCT_NAME}'s own clock.`,
     /** Over when the actual is more than this share above the expectation's upper end. */
@@ -8705,6 +8707,19 @@ export const WORKING_RULES = {
       ].join('\n'),
     },
     {
+      // IDX-739: the shape of a reply (short, result first). Question ordering stays with 'answer-every-question'; time and cost lines with 'expected-vs-actual'.
+      id: 'short-answer-first',
+      title: 'Short and answer-first',
+      summary: 'Result in the first lines, no recap, tables over prose, at most 3 questions each with your default.',
+      defaultOn: true,
+      text: [
+        'Lead with the result or the decision in the first lines, then only the evidence that changes a decision.',
+        '- No recap, no restating the request, no warm-up or closing summary.',
+        '- Prefer a table or a short list to prose. Bold at most 3 key points.',
+        '- Ask at most 3 questions, each with your default, and recommend one option.',
+      ].join('\n'),
+    },
+    {
       id: 'bounded-waits',
       title: 'Bounded waits',
       summary: 'Wait on a PID or a capped background run; never pgrep -f your own command line.',
@@ -8718,6 +8733,59 @@ export const WORKING_RULES = {
   ],
 } as const;
 export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
+
+/**
+ * IDX-739 mid-run guarantee. A message sent while the agent works is never lost: the chat shows a "Delivered" chip once the CLI has it, and
+ * (Claude) when the turn ends with that message read after the agent's last reply text and no reply text since, IDX asks the agent once to
+ * answer it. Rules only: no model call, no regex on the message. At most one such ask per turn.
+ */
+export const MID_RUN = {
+  /** The chip on a message that was waiting and is now with the agent. */
+  deliveredChip: 'Delivered',
+  deliveredTitle: 'Sent while the agent was working; the agent has now received it.',
+  /** Longest quote of the person's message put into the ask. */
+  quoteMaxChars: 240,
+  /** How many of the newest messages the host looks through to find the one it just handed to an agent. */
+  recentScan: 50,
+  /** The reason handed back to the agent by the turn-end hook. */
+  reask: (quotes: readonly string[]): string =>
+    `Answer the message the user sent while you were working, which you have not replied to yet:\n${quotes.map((q) => `> ${q}`).join('\n')}`,
+  /** The quiet note in the chat (one line). */
+  note: (n: number): string => (n === 1 ? 'Asked the agent to answer your message sent mid-run.' : `Asked the agent to answer your ${n} messages sent mid-run.`),
+} as const;
+
+/**
+ * IDX-739 wait guard (Claude, PreToolUse on Bash). A command that waits without a cap is held back with a one-line reason and a capped
+ * form to use instead. 28 Oct 2026: a `pgrep -f` loop matched itself and ran for 7 hours.
+ */
+const WAIT_GUARD_MAX_SLEEP_SECONDS = 90;
+export const WAIT_GUARD = {
+  /** A foreground `sleep` above this many seconds is held back. */
+  maxSleepSeconds: WAIT_GUARD_MAX_SLEEP_SECONDS,
+  /** Words in a loop that count as a cap (a deadline, a counter, a timeout, an exit). */
+  capPattern: /\bbreak\b|\bexit\b|\breturn\b|\bSECONDS\b|\bdeadline\b|\btimeout\b|\bmax[_a-z]*\b|\bcap\b|\blimit\b|-(?:lt|le|gt|ge)\s|\(\(|\bdate\s+\+%s|\bseq\b|\bfor\s+\w+\s+in\b/i,
+  reasons: {
+    sleep: (seconds: number): string => `IDX: sleep ${seconds} s holds this turn for more than ${WAIT_GUARD_MAX_SLEEP_SECONDS} s.`,
+    loop: 'IDX: this wait loop has no cap, so it can run forever.',
+    pgrep: 'IDX: pgrep -f here can match this very command line, so the wait never ends.',
+  },
+  suggest: {
+    sleep: 'Run it in the background (run_in_background) and check every 60 s, or poll with a cap: for i in $(seq 1 20); do <check> && break; sleep 30; done',
+    loop: 'Add a deadline: end=$((SECONDS+1200)); until <check> || [ $SECONDS -ge $end ]; do sleep 30; done',
+    pgrep: 'Wait on the PID you started: while kill -0 <pid> 2>/dev/null && [ $SECONDS -lt 1200 ]; do sleep 30; done',
+  },
+} as const;
+
+/**
+ * IDX-739 long reply: a finished reply over `foldAfterLines` lines shows its opening block (up to the first heading or the end of the first
+ * table) and folds the rest under one line. Display only: the text is never cut, rewritten or dropped, and Copy answer keeps all of it.
+ */
+export const LONG_REPLY = {
+  foldAfterLines: 40,
+  /** A rest shorter than this is not worth a fold. */
+  minRestLines: 8,
+  label: (n: number): string => `Rest of reply \u00b7 ${n} ${n === 1 ? 'line' : 'lines'}`,
+} as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // IDX-705 chat friction: "what was this chat? reuse it or start fresh?". Rules only, quotes only, no model call, $0.
@@ -8791,6 +8859,104 @@ export const RECAP = {
 } as const;
 export const resolveRecapMinutes = (n: number | null | undefined): number =>
   typeof n === 'number' && Number.isInteger(n) && n >= RECAP.limits.min && n <= RECAP.limits.max ? n : RECAP.idleMinutes;
+
+/**
+ * IDX-460 A1/A2: the chat memory record ("What IDX knows"). An IDX-owned record per chat (and a project roll-up) built ONLY from what
+ * the host already stores: messages, tool calls and results, approvals answered, the IDX-702 labels. No model call, no network.
+ * Every entry names its source (a message, a tool call, an approval or a label) and when it was seen; a line with no source does not
+ * exist. Written after a turn ends, off the send path; a write that fails is logged and dropped, never breaks a chat. Behind Labs.
+ */
+export const CHAT_MEMORY = {
+  labId: 'chats.memory-record',
+  /** Entry kinds, in the order the view groups them. */
+  kinds: ['goal', 'decision', 'open', 'file', 'command', 'link', 'state'] as const,
+  /** Who wrote an entry: IDX from the chat (`observed`), the person (`user`), or IDX first and the person edited it (`edited`). */
+  origins: ['observed', 'user', 'edited'] as const,
+  /** What an entry points at. `label` = an IDX-702 label (git branch); `user` = typed by the person. */
+  sourceKinds: ['message', 'tool', 'permission', 'label', 'user'] as const,
+  /** Wait after a turn ends before the record is rebuilt (one write per burst of turns). */
+  debounceMs: 1500,
+  /** Messages read per rebuild: the first ones (goal) and the newest ones (everything else). A bound, so a huge chat costs the same. */
+  firstMessages: 40,
+  scanMessages: 600,
+  /** Longest quoted text kept per entry (verbatim, cut at a code point). */
+  textMaxChars: 600,
+  /** The last reply quoted in "Last state". */
+  stateChars: 400,
+  /** Caps per kind (newest kept). */
+  max: { goal: 2, decision: 20, open: 20, file: 60, command: 12, link: 10, state: 1 } as Record<string, number>,
+  /** A user message that is only an acknowledgement is not a goal. */
+  trivialAsk: /^\s*(ok(ay)?|k|yes|yep|no|nope|y|n|thanks?|thank you|thx|ty|go( on| ahead)?|continue|sure|done|next|lgtm|cool|great|nice|perfect)[\s.!]*$/i,
+  /** Commands worth remembering with their outcome (git writes, PRs, tests, builds, installs). */
+  notableCommand: /\b(git\s+(commit|push|merge|rebase|tag|checkout\s+-b|switch\s+-c)|gh\s+(pr|release|issue)\s+\w+|(pnpm|npm|yarn|bun)\s+(run\s+)?(test|build|typecheck|lint|install|i|live:\S+)|vitest|jest|pytest|cargo\s+(test|build)|go\s+(test|build)|make\b|tsc\b)/,
+  /** Tools whose approval is the person's decision (a plan accepted). Other approvals are decisions on that tool call. */
+  planTools: ['ExitPlanMode'] as readonly string[],
+  /** The project roll-up: chats read (newest activity first) and entries kept per kind. */
+  rollupChats: 30,
+  rollupMax: { goal: 30, decision: 30, open: 40, file: 80, command: 20, link: 20, state: 10 } as Record<string, number>,
+  /** Limits on what a person (or a later feature, A3) may append. */
+  appendMaxChars: 2_000,
+  /** Longest one-line quote of a command or tool call. */
+  lineChars: 300,
+  copy: {
+    title: `What ${PRODUCT_NAME} knows`,
+    open: `What ${PRODUCT_NAME} knows`,
+    close: 'Back to item',
+    tip: `What ${PRODUCT_NAME} recorded from this chat, each line with where it came from. Rules only, no AI. Pin, edit or delete any line.`,
+    scopeChat: 'This chat',
+    scopeProject: 'Project',
+    kinds: { goal: 'Goals', decision: 'Decisions', open: 'Open items', file: 'Files touched', command: 'Commands', link: 'Tickets and PRs', state: 'Last state' } as Record<string, string>,
+    empty: `Nothing recorded yet. ${PRODUCT_NAME} writes this after a turn ends.`,
+    emptyProject: 'Nothing recorded in this project yet.',
+    loading: 'Reading what IDX knows…',
+    failed: 'Could not read it.',
+    refresh: 'Read the chat again',
+    source: {
+      message: 'From a message',
+      user: 'From your message',
+      reply: 'From a reply',
+      tool: 'From a tool call',
+      permission: 'From an approval',
+      label: 'From git',
+      typed: 'Added by you',
+    } as Record<string, string>,
+    showSource: 'Show in chat',
+    sourceGone: 'Its message is no longer in this chat.',
+    edited: 'edited by you',
+    added: 'added by you',
+    pin: 'Pin',
+    unpin: 'Unpin',
+    edit: 'Edit',
+    remove: 'Delete',
+    save: 'Save',
+    cancel: 'Cancel',
+    removed: 'Deleted. It will not come back from this chat.',
+    saveFailed: 'Could not save that change. Nothing changed.',
+    fromChat: (title: string) => `In “${title}”`,
+    decisionAllowed: (what: string) => `Allowed: ${what}`,
+    decisionAlways: (what: string) => `Always allowed: ${what}`,
+    decisionDenied: (what: string) => `Denied: ${what}`,
+    planAccepted: 'Plan accepted',
+    planRejected: 'Plan rejected',
+    openTask: (status: string) => (status === 'in_progress' ? 'In progress' : status === 'blocked' ? 'Blocked' : 'To do'),
+    openRunning: (what: string) => `Still running: ${what}`,
+    openQuestion: (what: string) => `Waiting for your answer: ${what}`,
+    openApproval: (what: string) => `Waiting for your approval: ${what}`,
+    openError: (what: string) => `Last error: ${what}`,
+    openLimit: (what: string) => `Limit reached: ${what}`,
+    commandOk: 'ok',
+    commandFailed: 'failed',
+    commandNoResult: 'no result',
+    stateLine: (status: string, cli: string, model: string | undefined) => [status, cli, model].filter(Boolean).join(' · '),
+    ticket: (k: string) => `Ticket ${k}`,
+    pr: (url: string) => `Pull request ${url}`,
+    branch: (b: string) => `Branch ${b}`,
+    fileLine: (path: string, add: number, del: number) => `${path} +${add} −${del}`,
+  },
+} as const;
+export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
+export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
+export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
 /** IDX-705 O2: New chat suggests up to 3 recent chats that look like the same work. Suggest only, never auto-continue. */
 export const SUGGEST = {
@@ -9218,11 +9384,23 @@ export const LABS = {
       since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      id: 'projects.found-folders', name: 'Found folders',
+      what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
+      writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
+      since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+    },
+    {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
       since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.memory-record', name: 'Chat memory record',
+      what: 'After each turn, records what the chat is about: your goal, decisions you approved, open items, files touched, notable commands, tickets and PRs, and where it stands. Every line quotes its source and links to it. Details ▸ What IDX knows shows it, per chat and per project; pin, edit or delete any line. Rules only, no AI.',
+      writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
+      since: '0.1.57', ships: 'limited', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

@@ -1,5 +1,5 @@
-import { CLI_LOADED, DETAILS, keysFor, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, FileText, ChevronLeft, ChevronRight, Copy, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
+import { CHAT_MEMORY, CLI_LOADED, DETAILS, keysFor, shortcutInfo } from '#config';
+import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -23,6 +23,8 @@ import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
 import { CliLoadedView } from './CliLoadedView';
+import { MemoryView } from './MemoryView';
+import { useLab } from '../store/labs';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';
@@ -162,6 +164,11 @@ export function DetailsView({ projectId }: { projectId: string }) {
   // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const showLoaded = chat !== null && loadedFor === chat;
+  // ticket 460 A2: the chat memory record view replaces the body the same way, behind Labs ▸ Chat memory record.
+  const memoryLab = useLab(CHAT_MEMORY.labId);
+  const memoryOn = memoryLab.allows({ projectId });
+  const [memoryFor, setMemoryFor] = useState<string | null>(null);
+  const showMemory = memoryOn && chat !== null && memoryFor === chat && !showLoaded;
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
   const runningId = running?.call.id ?? null;
@@ -226,8 +233,14 @@ export function DetailsView({ projectId }: { projectId: string }) {
         ) : null}
         <Tooltip label={CLI_LOADED.title}>
           <Button size="xs" variant="ghost-muted" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle"
-            className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => setLoadedFor(showLoaded ? null : chat)}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
+            className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => { setMemoryFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
         </Tooltip>
+        {memoryOn ? (
+          <Tooltip label={CHAT_MEMORY.copy.tip}>
+            <Button size="xs" variant="ghost-muted" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle"
+              className={cn(showMemory && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
+          </Tooltip>
+        ) : null}
         {hasAgents ? (
           <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
             <Button size="xs" variant="ghost-muted" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined}
@@ -255,6 +268,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
                 {showLoaded ? <CliLoadedView sessionId={chat} />
+                  : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : !active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
                   : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}

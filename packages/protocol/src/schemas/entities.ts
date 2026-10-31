@@ -697,6 +697,8 @@ export const Message = z.object({
   heldBy: z.enum(['cli', 'host']).optional(),
   /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
   queuePosition: z.number().int().min(0).optional(),
+  /** IDX-739: a message sent while the agent worked that the CLI has now received (the chat shows a quiet "Delivered" chip). */
+  delivered: z.boolean().optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
 });
