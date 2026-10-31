@@ -478,4 +478,63 @@ export const migrations: readonly string[] = [
     (SELECT MAX(m.ts) FROM messages m WHERE m.session_id = sessions.id AND m.role IN ('user', 'assistant') AND m.parts LIKE '%"type":"text"%'),
     created_at);
   `,
+  // v29 (IDX-698): snoozed chats. One row per chat: `wake_at` is the time it comes back (ms), NULL = "Until it replies" (comes back when its turn
+  // ends). Additive: one new table, nothing existing is touched. No foreign keys (a row of a chat that is gone is harmless; the host drops it
+  // when the chat is archived and ignores it on wake).
+  `
+  CREATE TABLE chat_snoozes (
+    session_id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    wake_at INTEGER,
+    since INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX chat_snoozes_due ON chat_snoozes(wake_at) WHERE wake_at IS NOT NULL;
+  `,
+  // v30 (IDX-700): search over everything said in any chat. SQLite FTS5 in this database (never leaves the Mac): `chat_fts` holds the text of
+  // user and assistant messages (not tool output, not sub-agent rows), `chat_fts_map` maps a message id to its index row so an update or a
+  // delete finds it without a scan. Triggers on `messages` keep both current for every write path (insert, upsert-update, delete, cascade);
+  // they do nothing while `search_state.enabled` is 0. The migration creates structure only: past messages are filled by the host in the
+  // background, in chunks (`search_state.cursor` / `backfilled`), so a big database never makes the first start slow. Additive.
+  `
+  CREATE TABLE search_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    backfilled INTEGER NOT NULL DEFAULT 0,
+    cursor INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO search_state (id) VALUES (1);
+
+  CREATE VIRTUAL TABLE chat_fts USING fts5(
+    text, message_id UNINDEXED, session_id UNINDEXED, role UNINDEXED, ts UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
+  );
+  CREATE TABLE chat_fts_map (message_id TEXT PRIMARY KEY, doc INTEGER NOT NULL) WITHOUT ROWID;
+
+  CREATE TRIGGER chat_fts_ai AFTER INSERT ON messages
+  WHEN (SELECT enabled FROM search_state WHERE id = 1) = 1 AND NEW.role IN ('user', 'assistant') AND NEW.parent_tool_use_id IS NULL
+  BEGIN
+    INSERT INTO chat_fts (text, message_id, session_id, role, ts)
+      SELECT t, NEW.id, NEW.session_id, NEW.role, NEW.ts FROM (SELECT CASE WHEN json_valid(NEW.parts) THEN (SELECT group_concat(j.value ->> '$.text', char(10)) FROM json_each(NEW.parts) j WHERE j.value ->> '$.type' = 'text') END AS t) WHERE t IS NOT NULL AND t <> '';
+    INSERT OR REPLACE INTO chat_fts_map (message_id, doc) SELECT message_id, rowid FROM chat_fts WHERE rowid = last_insert_rowid() AND message_id = NEW.id;
+  END;
+
+  CREATE TRIGGER chat_fts_au AFTER UPDATE OF parts, role, parent_tool_use_id ON messages
+  WHEN (SELECT enabled FROM search_state WHERE id = 1) = 1
+  BEGIN
+    DELETE FROM chat_fts WHERE rowid IN (SELECT doc FROM chat_fts_map WHERE message_id = OLD.id);
+    DELETE FROM chat_fts_map WHERE message_id = OLD.id;
+    INSERT INTO chat_fts (text, message_id, session_id, role, ts)
+      SELECT t, NEW.id, NEW.session_id, NEW.role, NEW.ts FROM (SELECT CASE WHEN json_valid(NEW.parts) THEN (SELECT group_concat(j.value ->> '$.text', char(10)) FROM json_each(NEW.parts) j WHERE j.value ->> '$.type' = 'text') END AS t)
+      WHERE NEW.role IN ('user', 'assistant') AND NEW.parent_tool_use_id IS NULL AND t IS NOT NULL AND t <> '';
+    INSERT OR REPLACE INTO chat_fts_map (message_id, doc) SELECT message_id, rowid FROM chat_fts WHERE rowid = last_insert_rowid() AND message_id = NEW.id;
+  END;
+
+  CREATE TRIGGER chat_fts_ad AFTER DELETE ON messages
+  WHEN (SELECT enabled FROM search_state WHERE id = 1) = 1
+  BEGIN
+    DELETE FROM chat_fts WHERE rowid IN (SELECT doc FROM chat_fts_map WHERE message_id = OLD.id);
+    DELETE FROM chat_fts_map WHERE message_id = OLD.id;
+  END;
+  `,
 ];

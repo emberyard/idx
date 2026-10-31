@@ -6,7 +6,8 @@
 import type { DiagnosticsInfo, MetricsWeek, UsageDailyRow, UsageStatus } from '@idx/protocol/observability';
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from '@idx/protocol/schemas';
+import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult };
 export type { ChatMeasured };
@@ -23,8 +24,8 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
-export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, ChatRules } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -280,6 +281,9 @@ export interface RpcMap {
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
+  'search.status': { params: Record<string, never>; result: SearchIndexStatus };
+  'search.setEnabled': { params: { enabled: boolean }; result: SearchIndexStatus };
+  'search.rebuild': { params: Record<string, never>; result: SearchIndexStatus };
   /** One directory level (`dir` relative to the project root, '' = root). */
   /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */
   /** `depth` > 1 (the Files filter) returns every entry that deep as one flat list, paths relative to the root. */
@@ -292,6 +296,10 @@ export interface RpcMap {
   /** ticket 512: the folders this view has open (project-relative); the host watches the root level plus these, under a budget. */
   'files.watchDirs': { params: { root: string; owner: string; dirs: string[] }; result: FilesWatchState };
   'attention.list': { params: Empty; result: AttentionItem[] };
+  /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
+  'snooze.list': { params: Empty; result: Snooze[] };
+  'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
+  'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */
@@ -379,6 +387,7 @@ export interface EventMap {
   'terminal.resized': { terminalId: string; cols: number; rows: number };
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
+  'snooze.changed': { items: Snooze[] };
   'project.changed': { project: Project };
   'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */

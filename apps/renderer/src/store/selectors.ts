@@ -376,6 +376,8 @@ export interface ChatSections {
   more: Session[];
   /** ticket 617: the chats the person parked ("Done with this"), newest-created first: one "N parked" row. */
   parked: Session[];
+  /** ticket 698: the chats the person snoozed (and that do not wait on them), newest-created first: one "N snoozed" row. */
+  snoozed: Session[];
   total: number;
 }
 /** ticket 617: the one stable key of a chat list: creation time, newest first (id breaks a tie). Nothing after creation moves a row. */
@@ -390,13 +392,17 @@ export const byActivity = (a: Pick<Session, 'lastActivityAt' | 'createdAt' | 'id
  * `more`; the parked ones are `parked` (a parked chat that works or waits on you is not parked: it is in `active`; the one in front stays in
  * `parked`, so a click there never moves it). Every chat is in exactly one group, so nothing is ever left without a row. Age plays no part.
  */
-export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string }): ChatSections {
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; /** ticket 698: snoozed chats by id (a chat that waits on you is never snoozed here). */ snoozed?: Readonly<Record<string, unknown>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string }): ChatSections {
   const sorted = [...chats].sort(opts.sort === 'recent' ? byActivity : byCreated);
   const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
   const calls = (x: Session) => waitingIds.has(x.id) || x.status === 'working';
   const isParked = (x: Session) => opts.parked?.[x.id] !== undefined && !calls(x);
-  const pinned = sorted.filter((x) => x.pinned);
-  const rest = sorted.filter((x) => !x.pinned);
+  // ticket 698: a snoozed chat folds into its own row (pinned or not) unless it waits on the person; Needs you always overrides snooze. A working chat still folds (Until it replies).
+  const isSnoozed = (x: Session) => opts.snoozed?.[x.id] !== undefined && !waitingIds.has(x.id);
+  const snoozed = sorted.filter(isSnoozed);
+  const shown = sorted.filter((x) => !isSnoozed(x));
+  const pinned = shown.filter((x) => x.pinned);
+  const rest = shown.filter((x) => !x.pinned);
   const parked = rest.filter(isParked);
   const listed = rest.filter((x) => !isParked(x));
   const must = (x: Session) => x.id === current || calls(x) || opts.keep?.has(x.id) === true;
@@ -407,7 +413,7 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
     if (must(x)) active.push(x);
     else if (room > 0) { room--; active.push(x); } else more.push(x);
   }
-  return { pinned, active, more, parked, total: chats.length };
+  return { pinned, active, more, parked, snoozed, total: chats.length };
 }
 
 export type BrowserSort = 'recent' | 'name' | 'status';

@@ -1,4 +1,4 @@
-import { ACTION_COPY, GLOSSARY, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CLI_MARK, GLOSSARY, parseSearchQuery, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV } from '#config';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -11,6 +11,7 @@ import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker'
 import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
+import { agentOfSession } from '../ui/CliMark';
 import { useElementWidth } from '../lib/useElementWidth';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
@@ -130,8 +131,11 @@ export function CommandPalette() {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
     // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
-    })).filter((a) => !a.disabled).map((a) => ({ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
-      ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) })) : [];
+    })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => (a.id === 'snoozeChat' && a.submenu
+      // ticket 698: the palette has no submenus: one command per Snooze choice ("Snooze: 1 hour"), each running that preset.
+      ? a.submenu.flatMap((e) => (e.kind === 'item' ? [{ id: `cmd:chat.${a.id}.${e.id}`, group: 'Commands' as const, label: `${a.label}: ${e.label}`, recency: 0, running: false, run: e.onSelect }] : []))
+      : [{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
+      ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('projects.go', 'Projects', () => actions.openProjects()),
@@ -233,6 +237,9 @@ export function CommandPalette() {
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();
   const [hits, setHits] = useState<SessionSearchHit[]>([]);
+  // ticket 700: `in:project` / `cli:grok` narrow the message search; the other groups rank on the words alone.
+  const parsed = useMemo(() => parseSearchQuery(query), [query]);
+  const rankQuery = parsed.text || query;
   useEffect(() => {
     const q = query.trim();
     if (!open || q.length < SEARCH.minQueryChars) { setHits([]); return; }
@@ -242,15 +249,31 @@ export function CommandPalette() {
     }, SEARCH.debounceMs);
     return () => { live = false; clearTimeout(timer); };
   }, [client, open, query]);
+  // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
+  const [indexNote, setIndexNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
+    let live = true;
+    client.call('search.status', {}).then((st) => { if (live) setIndexNote(st.state === 'building' ? SEARCH.copy.paletteBuilding(st.indexed, st.total) : null); }, () => { if (live) setIndexNote(null); });
+    return () => { live = false; };
+  }, [client, open, query]);
+  const profiles = useIdx((s) => s.profiles);
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
     const session = sessions[h.sessionId];
-    if (!session) return [];
+    const archivedEntry = session ? undefined : archive?.entries.find((e) => e.key === `session:${h.sessionId}`);
+    const chat = session ?? archivedEntry?.session;
+    if (!chat && !archivedEntry) return [];
+    const agent = chat ? agentOfSession(chat, profiles) : null;
+    const cli = CLI_MARK.names[agent ?? (h.cli === 'shell' ? 'claude' : h.cli)];
+    const where = session ? placeOf(projects[h.projectId]) : archivedEntry!.where;
+    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts });
     return [{
-      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, hint: `${sessionLabel(session)} · ${placeOf(projects[h.projectId])}`,
+      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]], tag: archivedEntry ? `${cli} · ${GLOSSARY.archive}` : cli,
+      hint: `${relativeAge(Date.now() - h.ts)} · ${chat ? sessionLabel(chat) : archivedEntry!.title} · ${where}`,
       recency: h.ts, running: false,
-      run: () => void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts }),
+      run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions]);
+  }), [hits, sessions, projects, actions, archive, archiveOps, profiles]);
   // ticket 63: recent Claude Code chats started in a terminal (in known projects), offered to open here.
   const [terminalChats, setTerminalChats] = useState<TerminalChat[]>([]);
   useEffect(() => {
@@ -275,7 +298,7 @@ export function CommandPalette() {
   })) : []), [archive, query, archiveOps]);
   const ranked = useMemo(() => [...items, ...terminalItems, ...archivedItems], [items, terminalItems, archivedItems]);
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
-  const results = useMemo(() => [...rankPalette(ranked, query, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, query, messageItems]);
+  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
   const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
@@ -312,7 +335,7 @@ export function CommandPalette() {
       </div>
       <div className="min-h-0 max-h-composer-max flex-1 overflow-y-auto overscroll-contain">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
-          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.disabled ? { disabled: true } : {}) }))} />
+          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}) }))} />
       </div>
       <footer ref={footer} className="flex h-control shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
@@ -321,6 +344,7 @@ export function CommandPalette() {
         {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
         {columnsOk ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openInColumn')} /> New column</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
+        {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
         {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>
     </Dialog>

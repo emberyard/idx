@@ -10,6 +10,7 @@ export interface AttentionLook { glyph: GlyphKind; rail?: string; text?: string 
 export const ATTENTION_VISUAL: { state: Readonly<Record<Exclude<AttentionStateId, 'needs_you'>, AttentionLook>>; reason: Readonly<Record<AttentionReasonId, AttentionLook>> } = {
   state: {
     running: { glyph: 'running' },
+    snoozed: { glyph: 'idle' },
     parked: { glyph: 'idle' },
     new_reply: { glyph: 'unread' },
     quiet: { glyph: 'idle' },
