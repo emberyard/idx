@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDX Phone Lab</title>
+<style>
+:root{
+  --pg-bg:#cdd5de;--pg-surface:#dfe5ec;--pg-card:#e9eef3;--pg-text:#18212c;--pg-muted:#4a5767;--pg-line:rgba(24,33,44,.14);--pg-accent:#235f8c;--pg-accent-ink:#fff;--pg-rec:#1f7a4d;
+}
+:root[data-theme="light"]{--pg-bg:#f4f6f8;--pg-surface:#ffffff;--pg-card:#eef1f5;--pg-text:#121821;--pg-muted:#556274;--pg-line:rgba(18,24,33,.12);--pg-accent:#1f5f8f;--pg-rec:#1b7446}
+:root[data-theme="dark"]{--pg-bg:#14171c;--pg-surface:#1c2027;--pg-card:#242a33;--pg-text:#e5e9ef;--pg-muted:#9aa5b4;--pg-line:rgba(229,233,239,.12);--pg-accent:#5fa3d6;--pg-accent-ink:#0b1117;--pg-rec:#4fc58a}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--pg-bg);color:var(--pg-text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif}
+.wrap{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.rail{position:sticky;top:0;height:100vh;overflow:auto;padding:22px 16px;border-right:1px solid var(--pg-line);background:var(--pg-surface)}
+.rail h1{font-size:17px;margin:0 0 2px}
+.rail .sub{font-size:12px;color:var(--pg-muted);margin-bottom:18px}
+.rail nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--pg-text);text-decoration:none;font-size:14px}
+.rail nav a:hover{background:var(--pg-card)}
+.rail .ctl{margin-top:18px}
+.rail .ctl label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--pg-muted);margin:12px 0 6px}
+.seg{display:inline-flex;background:var(--pg-card);border-radius:9px;padding:2px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:var(--pg-text);font:inherit;font-size:13px;padding:5px 10px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--pg-accent);color:var(--pg-accent-ink)}
+.kbd{font-size:11px;color:var(--pg-muted);margin-top:8px}
+main{padding:28px 36px 80px;min-width:0}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin-bottom:28px}
+.card{background:var(--pg-surface);border:1px solid var(--pg-line);border-radius:14px;padding:16px 18px}
+.card h2,.card h3{margin:0 0 8px;font-size:15px}
+.card ol,.card ul{margin:0;padding-left:20px}
+.card li{margin:3px 0}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--pg-line);vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--pg-muted);font-weight:600}
+td a{color:var(--pg-accent)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;background:var(--pg-card);color:var(--pg-muted)}
+.sec{margin:44px 0 0;padding-top:8px;border-top:1px solid var(--pg-line)}
+.sec-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 28px;margin-bottom:18px}
+.sec-head h2{margin:0;font-size:22px;letter-spacing:-.01em;min-width:220px}
+.note{max-width:760px;color:var(--pg-muted);font-size:14px;flex:1 1 420px}
+.note b{color:var(--pg-text)}
+.rec{color:var(--pg-rec);font-weight:600}
+.frames{display:flex;flex-wrap:wrap;gap:34px 30px}
+.fr{display:flex;flex-direction:column;align-items:center;gap:10px}
+.fr .cap{font-size:13px;color:var(--pg-muted);max-width:420px;text-align:center}
+.fr .cap b{color:var(--pg-text)}
+.sec[data-show="A"] .fr:not([data-v~="A"]),.sec[data-show="B"] .fr:not([data-v~="B"]),.sec[data-show="C"] .fr:not([data-v~="C"]){display:none}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--pg-muted);margin-top:6px}
+
+/* ---------- phone ---------- */
+.bezel{padding:11px;border-radius:70px;background:#16181c;box-shadow:0 0 0 1px #3b3f46,0 24px 50px rgba(0,0,0,.22)}
+.phone{
+  --bg:#F2F2F7;--card:#FFFFFF;--card2:#F2F2F7;--label:#000;--label2:rgba(60,60,67,.62);--label3:rgba(60,60,67,.32);--sep:rgba(60,60,67,.2);--fill:rgba(120,120,128,.12);--fill2:rgba(120,120,128,.2);
+  --tint:#0A6CDB;--orange:#C46A00;--orangebg:rgba(255,149,0,.14);--red:#D70015;--redbg:rgba(255,59,48,.12);--green:#1E8E3E;--greenbg:rgba(52,199,89,.14);--bar:rgba(249,249,249,.94);--code:#F5F5F7;--add:rgba(52,199,89,.16);--del:rgba(255,59,48,.13);--shadow:rgba(0,0,0,.18);
+  width:402px;height:874px;border-radius:59px;overflow:hidden;position:relative;background:var(--bg);color:var(--label);
+  font-family:-apple-system,"SF Pro Text","SF Pro Display",BlinkMacSystemFont,system-ui,sans-serif;font-size:17px;line-height:1.3;letter-spacing:-.01em;-webkit-font-smoothing:antialiased
+}
+.phone[data-scheme="dark"]{
+  --bg:#000;--card:#1C1C1E;--card2:#2C2C2E;--label:#fff;--label2:rgba(235,235,245,.62);--label3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.62);--fill:rgba(118,118,128,.24);--fill2:rgba(118,118,128,.34);
+  --tint:#3B9BFF;--orange:#FFB340;--orangebg:rgba(255,159,10,.18);--red:#FF6961;--redbg:rgba(255,69,58,.18);--green:#4CD964;--greenbg:rgba(48,209,88,.16);--bar:rgba(18,18,18,.94);--code:#151517;--add:rgba(48,209,88,.18);--del:rgba(255,69,58,.18);--shadow:rgba(0,0,0,.6)
+}
+.sb{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;padding:6px 34px 0 46px;z-index:20;font-weight:600;font-size:17px}
+.isl{position:absolute;left:50%;top:11px;width:124px;height:36px;margin-left:-62px;border-radius:20px;background:#000}
+.sbr{display:flex;gap:6px;align-items:center}
+.hi{position:absolute;bottom:8px;left:50%;width:138px;height:5px;margin-left:-69px;border-radius:3px;background:var(--label);opacity:.9;z-index:30}
+.scr{position:absolute;inset:54px 0 0 0;display:flex;flex-direction:column}
+.body{flex:1;overflow:hidden;padding:0 16px}
+.lt{font-size:34px;font-weight:700;letter-spacing:.01em;margin:6px 4px 2px;line-height:1.15}
+.lsub{font-size:13px;color:var(--label2);margin:0 4px 12px;display:flex;align-items:center;gap:6px}
+.navb{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:17px;flex:none}
+.navb .l,.navb .r{color:var(--tint);display:flex;align-items:center;gap:2px;min-width:70px}
+.navb .r{justify-content:flex-end}
+.navb .c{font-weight:600;text-align:center;line-height:1.1}
+.navb .c small{display:block;font-weight:400;font-size:12px;color:var(--label2)}
+.gh{font-size:13px;color:var(--label2);text-transform:uppercase;letter-spacing:.02em;margin:18px 16px 6px;display:flex;justify-content:space-between;align-items:center}
+.gh.hot{color:var(--orange);font-weight:600}
+.gh .act{text-transform:none;color:var(--tint);font-size:15px;letter-spacing:0}
+.grp{background:var(--card);border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 14px;position:relative;background:var(--card)}
+.row+.row::before{content:"";position:absolute;top:0;right:0;left:58px;border-top:.5px solid var(--sep)}
+.grp.noicon .row+.row::before{left:16px}
+.row .tx{flex:1;min-width:0}
+.row .t1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t1 b{font-weight:600}
+.row .t2{font-size:13.5px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row .mt{font-size:13px;color:var(--label2);align-self:flex-start;margin-top:2px;white-space:nowrap}
+.chev{color:var(--label3);flex:none}
+.cli{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;flex:none;letter-spacing:0}
+.cli.sm{width:22px;height:22px;border-radius:6px;font-size:10px}
+.k-claude{background:#C2603F}.k-gemini{background:#2F6FD0}.k-grok{background:#4A5260}.k-cursor{background:#1A1A1A}.k-anti{background:#0E8C7E}
+.phone[data-scheme="dark"] .k-cursor{background:#E8E8E8;color:#111}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.d-need{background:var(--orange)}.d-run{background:var(--tint)}.d-done{background:var(--green)}.d-err{background:var(--red)}.d-idle{background:var(--label3)}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.p-low{background:var(--greenbg);color:var(--green)}.p-med{background:var(--orangebg);color:var(--orange)}.p-high{background:var(--redbg);color:var(--red)}.p-neu{background:var(--fill);color:var(--label2)}
+.btn{border:0;font:inherit;font-size:16px;font-weight:600;border-radius:12px;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.b-pri{background:var(--tint);color:#fff}.b-sec{background:var(--fill);color:var(--label)}.b-dan{background:var(--redbg);color:var(--red)}.b-ok{background:var(--green);color:#fff}
+.bt-row{display:flex;gap:8px}.bt-row .btn{flex:1}
+.tabbar{flex:none;height:83px;background:var(--bar);border-top:.5px solid var(--sep);display:flex;justify-content:space-around;padding-top:7px;backdrop-filter:blur(20px)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:500;color:var(--label2);width:80px;position:relative}
+.tab.on{color:var(--tint)}
+.badge{position:absolute;top:-3px;left:46px;background:var(--orange);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
+.phone[data-scheme="dark"] .badge{color:#1a1000}
+.field{background:var(--fill);border-radius:10px;height:36px;display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--label2);font-size:17px}
+.chips{display:flex;gap:8px;overflow:hidden;padding:2px 0}
+.chip{flex:none;font-size:14px;padding:6px 12px;border-radius:16px;background:var(--fill);color:var(--label);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.chip.on{background:var(--tint);color:#fff}
+.segc{display:flex;background:var(--fill);border-radius:9px;padding:2px}
+.segc span{flex:1;text-align:center;font-size:13px;font-weight:500;padding:6px 0;border-radius:7px}
+.segc span.on{background:var(--card);box-shadow:0 1px 3px var(--shadow)}
+.phone[data-scheme="dark"] .segc span.on{background:#636366}
+.swipe{display:flex;overflow:hidden;position:relative}
+.swipe .row{flex:none;width:100%;transform:translateX(-120px)}
+.swipe .acts{position:absolute;right:0;top:0;bottom:0;display:flex}
+.swipe .acts span{width:74px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:600;text-align:center;line-height:1.1}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:14px 14px 0 0;box-shadow:0 -8px 30px var(--shadow);z-index:15;padding:6px 16px 34px}
+.phone[data-scheme="dark"] .sheet{background:#1C1C1E}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--label3);margin:0 auto 10px}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.28);z-index:14}
+.msg{margin:8px 0;font-size:16px;line-height:1.38}
+.msg.me{background:var(--tint);color:#fff;border-radius:18px 18px 4px 18px;padding:9px 13px;margin-left:56px}
+.msg.ai{padding:2px 2px}
+.tool{background:var(--card);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
+.tool .th{display:flex;align-items:center;gap:8px;color:var(--label2)}
+.tool .th b{color:var(--label);font-weight:600}
+.code{font:12.5px/1.45 ui-monospace,"SF Mono",Menlo,monospace;background:var(--code);border-radius:8px;padding:8px 10px;margin-top:8px;white-space:pre;overflow:hidden;color:var(--label)}
+.dl{display:block;padding:0 6px;margin:0 -6px}
+.dl.a{background:var(--add)}.dl.d{background:var(--del)}
+.composer{flex:none;background:var(--bar);border-top:.5px solid var(--sep);padding:8px 12px 34px}
+.cbox{background:var(--card);border:.5px solid var(--sep);border-radius:20px;min-height:40px;display:flex;align-items:center;padding:0 6px 0 14px;gap:8px;color:var(--label2);font-size:16px}
+.cbox .grow{flex:1}
+.round{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}
+.r-tint{background:var(--tint);color:#fff}.r-fill{background:var(--fill);color:var(--label)}.r-stop{background:var(--label);color:var(--bg)}
+.cmeta{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.mini{font-size:13px;color:var(--label2);display:inline-flex;align-items:center;gap:4px;background:var(--fill);padding:5px 10px;border-radius:14px}
+.meter{height:6px;border-radius:3px;background:var(--fill2);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;border-radius:3px;background:var(--tint)}
+.meter i.w{background:var(--orange)}
+.phone:has(.lock) .sb{color:#fff}
+.lock{position:absolute;inset:-54px 0 0 0;padding-top:54px;background:linear-gradient(180deg,#2c3a48 0%,#1b2530 60%,#111820 100%);color:#fff}
+.notif{background:rgba(245,245,247,.82);color:#000;border-radius:22px;margin:0 12px;padding:12px 14px;backdrop-filter:blur(20px)}
+.nact{background:rgba(245,245,247,.82);color:#0A6CDB;margin:6px 12px 0;border-radius:14px;overflow:hidden}
+.nact div{padding:13px 16px;font-size:17px;border-top:.5px solid rgba(0,0,0,.15)}
+.nact div:first-child{border-top:0}
+.small{font-size:13px;color:var(--label2)}
+.hl{background:rgba(255,204,0,.35);border-radius:3px;padding:0 1px;color:inherit}
+.bar2{height:8px;display:flex;gap:2px;width:70px;flex:none}
+.bar2 i{display:block;height:100%;border-radius:2px}
+.empty-ic{width:56px;height:56px;border-radius:16px;background:var(--orangebg);color:var(--orange);display:grid;place-items:center;margin:0 auto 16px}
+.center{text-align:center}
+.stepper{display:inline-flex;align-items:center;background:var(--fill);border-radius:9px;overflow:hidden;opacity:.55}
+.stepper span{width:40px;height:32px;display:grid;place-items:center;font-size:20px}
+.ring{width:84px;height:84px}
+.gridcards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pc{background:var(--card);border-radius:14px;padding:12px;min-height:118px;display:flex;flex-direction:column;gap:6px}
+.pc .nm{font-weight:600;font-size:16px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.fcard{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 2px 12px var(--shadow)}
+.behind{height:14px;margin:0 14px;background:var(--card);opacity:.6;border-radius:0 0 16px 16px}
+.behind.b2{margin:0 26px;opacity:.35}
+.toggle{width:51px;height:31px;border-radius:16px;background:var(--green);position:relative;flex:none}
+.toggle::after{content:"";position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+.toggle.off{background:var(--fill2)}
+.toggle.off::after{right:auto;left:2px}
+.check{color:var(--tint);font-weight:600}
+.kb{position:absolute;left:0;right:0;bottom:0;height:291px;background:var(--fill);z-index:5;display:grid;place-items:center;color:var(--label3);font-size:13px}
+.phone[data-scheme="light"] .kb{background:#D1D4DA}
+.phone[data-scheme="dark"] .kb{background:#2B2B2D}
+@media (max-width:900px){.wrap{display:block}.rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--pg-line)}.rail nav{display:flex;flex-wrap:wrap;gap:2px}main{padding:16px}.frames{justify-content:center}.fr{zoom:.8}}
+@media (max-width:480px){.fr{zoom:.82}.bezel{padding:6px;border-radius:64px}main .hero{grid-template-columns:minmax(0,1fr)}table{table-layout:fixed}td,th{overflow-wrap:anywhere}table{font-size:12.5px}.sec-head h2{min-width:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="rail">
+    <h1>IDX Phone Lab</h1>
+    <div class="sub">IDX-746 · v2 design · 31 Oct 2026</div>
+    <nav id="nav"></nav>
+    <div class="ctl">
+      <label>Phone appearance</label>
+      <div class="seg" id="scheme"><button data-s="system">System</button><button data-s="light">Light</button><button data-s="dark">Dark</button></div>
+      <label>Page theme</label>
+      <div class="seg" id="theme"><button data-t="light">Light</button><button data-t="balanced">Balanced</button><button data-t="dark">Dark</button></div>
+      <div class="kbd">T cycles the page theme · P cycles the phone</div>
+    </div>
+  </aside>
+  <main>
+    <div class="hero">
+      <section class="card" id="top">
+        <h2>Top 5 recommendations</h2>
+        <ol>
+          <li><b>Four tabs: Inbox · Projects · Search · Activity.</b> Settings sits behind the Mac chip. Every main surface is one thumb tap away (§2).</li>
+          <li><b>The Inbox is one flat list in three sections: Needs you, Running, Done.</b> Swipe to approve or snooze. The badge counts only blockers (§1).</li>
+          <li><b>Each approval shows its risk.</b> Low and medium approve with one tap. High (money, deletes, pushes) needs a press and hold. Low-risk approvals also work from the alert (§5).</li>
+          <li><b>Results lead with the summary.</b> Show what changed and why, the checks and the files, then one obvious next step. Diffs are read-only (§7).</li>
+          <li><b>Mac and phone check each other's version at connect.</b> A missing feature is hidden with "Needs IDX x.y". Never show "wrong code" for an old Mac (§9 and compat-plan.md).</li>
+        </ol>
+      </section>
+      <section class="card">
+        <h2>Patterns worth stealing (verified 31 Oct 2026)</h2>
+        <table>
+          <tr><th>Pattern</th><th>Seen in</th></tr>
+          <tr><td>A needs-you inbox above running and done work</td><td><a href="https://code.claude.com/docs/en/mobile.md">Claude app Code tab</a>, <a href="https://agentsroom.dev/docs/live-activities">AgentsRoom</a>, <a href="https://linear.app/changelog/2026-09-03-priority-inbox">Linear Priority inbox</a></td></tr>
+          <tr><td>Approve a permission from the push alert</td><td><a href="https://apps.apple.com/app/id6748571505">Happy</a>, Forge Remote, Tactic Remote (their own claims). Claude's own app had gaps (<a href="https://claudeissues.com/issue/29438-feature-remote-control-push-notifications-on-ios-when-permission-approval-is-nee">#29438</a>).</td></tr>
+          <tr><td>Phone diff review, then the next action</td><td><a href="https://thenextweb.com/news/cursor-mobile-app-coding-agents-phone">Cursor iOS</a>, Codex in ChatGPT, T3 Code, <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-mobile">GitHub Mobile</a></td></tr>
+          <tr><td>Voice in the composer; model picker next to it</td><td>Cursor iOS, Happy</td></tr>
+          <tr><td>One-to-one QR pairing per Mac, with a handoff back to the Mac</td><td>Codex, Happy, <a href="https://cdn.jsdelivr.net/gh/stablyai/orca@main/README.md">Orca IDE</a></td></tr>
+        </table>
+      </section>
+      <section class="card">
+        <h2>What v1 lacks (why it feels shallow)</h2>
+        <table>
+          <tr><th>v1 today</th><th>v2</th></tr>
+          <tr><td>One Inbox screen; the rest is pushed routes, with no tabs</td><td>Four tabs plus sheets</td></tr>
+          <tr><td>No project view and no search</td><td>Projects with worktrees and results; search across everything</td></tr>
+          <tr><td>Approvals carry no sense of risk</td><td>A risk chip, a reason, and hold-to-approve for high risk</td></tr>
+          <tr><td>The result is a 2-sentence summary</td><td>A detailed summary, checks, files and the next step</td></tr>
+          <tr><td>No version check (the 403 showed as "wrong code")</td><td>A handshake and plain update screens</td></tr>
+        </table>
+        <div class="legend"><span><span class="tag">A/B/C</span> the variant toggle on each screen</span><span>Green = recommended</span><span>Model names in the mocks are family labels. The app shows the names the CLI reports on the Mac.</span></div>
+      </section>
+    </div>
+    <div id="sections"></div>
+    <section class="sec card" id="unknowns" style="margin-top:44px">
+      <h2>Unknowns</h2>
+      <table>
+        <tr><th>Unknown</th><th>How to settle it</th></tr>
+        <tr><td>Approve-from-alert needs native APNs (today alerts are Web Push only, `channels: ['webpush']`)</td><td>An APNs ticket (alerts.apns) and an App Store Connect key check</td></tr>
+        <tr><td>Search across message text: does the host index messages, or only titles?</td><td>Read the host's SEARCH config and `session.search` before building §4</td></tr>
+        <tr><td>Usage numbers per account: which CLIs expose remaining limits</td><td>Reuse the desktop's usage source; mark any CLI with no data as "unknown", never 0%</td></tr>
+        <tr><td>Run on N agents: semantics (same prompt in N worktrees?)</td><td>Rahul decides; it stays a placeholder until then</td></tr>
+        <tr><td>Live Activity for running chats</td><td>Prototype after APNs; iOS caps it at 8 h (AgentsRoom docs)</td></tr>
+      </table>
+    </section>
+  </main>
+</div>
+<script>
+(function(){
+'use strict';
+/* ---------- icons ---------- */
+var I={
+ inbox:'<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>',
+ folder:'<path d="M3 6h6l2 2h10v11H3z"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
+ pulse:'<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ chev:'<path d="M9 5l7 7-7 7"/>',
+ back:'<path d="M15 5l-7 7 7 7"/>',
+ mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+ up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+ stop:'<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
+ check:'<path d="M5 12l5 5 9-10"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',
+ branch:'<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11 7"/>',
+ file:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+ term:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+ clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+ filter:'<path d="M4 6h16M7 12h10M10 18h4"/>',
+ more:'<circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/>',
+ mac:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+ bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
+ moon:'<path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
+ info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v6M12 7.5v.5"/>',
+ spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',
+ warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+ arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+ hold:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5"/>'
+};
+function ic(n,s,w){s=s||22;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w||1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+I[n]+'</svg>';}
+var SB='<div class="sb"><span>9:41</span><span class="isl"></span><span class="sbr"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.2-1.3A10.4 10.4 0 008 .7 10.4 10.4 0 00.8 3.6L2 4.9a8.6 8.6 0 016-2.4zm0 3.4c1.4 0 2.6.5 3.6 1.4l1.2-1.3A7 7 0 008 4.1a7 7 0 00-4.8 1.9l1.2 1.3c1-.9 2.2-1.4 3.6-1.4zM8 9.3l2-2a2.8 2.8 0 00-4 0z"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4" width="1.8" height="5" rx="1" fill="currentColor" opacity=".4"/></svg></span></div>';
+
+/* ---------- data ---------- */
+var CLI={claude:['C','k-claude','Claude'],gemini:['G','k-gemini','Gemini'],grok:['X','k-grok','Grok'],cursor:['Cu','k-cursor','Cursor'],anti:['A','k-anti','Antigravity']};
+function cli(k,sm){var c=CLI[k];return '<span class="cli '+c[1]+(sm?' sm':'')+'" title="'+c[2]+'">'+c[0]+'</span>';}
+var NEED=[
+ {p:'idx',k:'claude',t:'Run the test suite?',s:'Phone v2 compat',risk:'low',riskT:'Low · runs tests',m:'2m'},
+ {p:'videx',k:'claude',t:'Start a GPU sandbox?',s:'Image bench run 3',risk:'high',riskT:'High · spends ~$0.40/h',m:'6m'},
+ {p:'stenograph',k:'gemini',t:'Which sheet tab should it write to?',s:'Re-tag corpus batch 14',risk:'q',riskT:'Question',m:'11m'}
+];
+var RUN=[
+ {p:'idx',k:'cursor',t:'Sidebar calm states',s:'Editing Sidebar.tsx · 6m'},
+ {p:'outreach-console',k:'grok',t:'Draft follow-ups for 12 leads',s:'Writing drafts · 3m'},
+ {p:'ops',k:'anti',t:'Runner cleanup',s:'Terminal · 12m · watch only'}
+];
+var DONE=[
+ {p:'irahulsoni-site',k:'cursor',t:'Hero image crop fixed',s:'3 files · build passed',st:'done',m:'9:12'},
+ {p:'image-bench',k:'gemini',t:'Compared 4 image outputs',s:'Report ready',st:'done',m:'8:40'},
+ {p:'rahul-os',k:'claude',t:'Weekly review summary',s:'Stopped: usage limit reached',st:'err',m:'8:05'},
+ {p:'idx',k:'claude',t:'Release notes v0.1.59',s:'1 file · merged',st:'done',m:'7:58'}
+];
+var PROJ=[
+ {n:'idx',b:'main',w:2,need:1,run:1,last:'2m',pin:1},
+ {n:'videx',b:'bench/run-3',w:1,need:1,run:0,last:'6m',pin:1},
+ {n:'stenograph',b:'main',w:1,need:1,run:0,last:'11m',pin:1},
+ {n:'outreach-console',b:'followups',w:1,need:0,run:1,last:'3m'},
+ {n:'ops',b:'main',w:1,need:0,run:1,last:'12m'},
+ {n:'irahulsoni-site',b:'fix/hero-crop',w:1,need:0,run:0,last:'9:12'},
+ {n:'image-bench',b:'main',w:1,need:0,run:0,last:'8:40'},
+ {n:'rahul-os',b:'main',w:1,need:0,run:0,last:'8:05'}
+];
+
+/* ---------- building blocks ---------- */
+function phone(inner,id){return '<div class="bezel"><div class="phone" data-scheme="light">'+SB+'<div class="scr">'+inner+'</div><div class="hi"></div></div></div>';}
+function tabbar(on,badge){var t=[['inbox','Inbox'],['folder','Projects'],['search','Search'],['pulse','Activity']];
+ return '<div class="tabbar">'+t.map(function(x){return '<div class="tab'+(x[1]===on?' on':'')+'">'+ic(x[0],26,1.7)+x[1]+(x[1]==='Inbox'&&badge?'<span class="badge">'+badge+'</span>':'')+'</div>';}).join('')+'</div>';}
+function nav(l,c,r){return '<div class="navb"><span class="l">'+(l||'')+'</span><span class="c">'+(c||'')+'</span><span class="r">'+(r||'')+'</span></div>';}
+function back(t){return ic('back',22,2.2)+t;}
+function macchip(){return '<span class="mini" style="background:var(--fill)"><span class="dot d-done"></span>Mac Studio</span>';}
+function riskPill(n){if(n.risk==='q')return '<span class="pill p-neu">Question</span>';var c=n.risk==='high'?'p-high':n.risk==='med'?'p-med':'p-low';return '<span class="pill '+c+'">'+n.riskT+'</span>';}
+function needRow(n){return '<div class="row">'+cli(n.k)+'<div class="tx"><div class="t1"><b>'+n.t+'</b></div><div class="t2">'+n.p+' · '+n.s+'</div><div style="margin-top:5px">'+riskPill(n)+'</div></div><span class="mt">'+n.m+'</span></div>';}
+function runRow(n){return '<div class="row">'+cli(n.k)+'<div class="tx"><div class="t1">'+n.t+'</div><div class="t2"><span class="dot d-run" style="margin-right:5px"></span>'+n.p+' · '+n.s+'</div></div></div>';}
+function doneRow(n){return '<div class="row">'+cli(n.k)+'<div class="tx"><div class="t1">'+n.t+'</div><div class="t2" style="'+(n.st==='err'?'color:var(--red)':'')+'">'+n.p+' · '+n.s+'</div></div><span class="mt">'+n.m+'</span></div>';}
+function grp(rows,cls){return '<div class="grp '+(cls||'')+'">'+rows.join('')+'</div>';}
+function gh(t,hot,act){return '<div class="gh'+(hot?' hot':'')+'"><span>'+t+'</span>'+(act?'<span class="act">'+act+'</span>':'')+'</div>';}
+function swipeRow(n){return '<div class="swipe">'+needRow(n)+'<div class="acts"><span style="background:#8E8E93">Later</span><span style="background:#1E8E3E">'+ic('check',20,2.4)+'<br>Allow</span></div></div>';}
+
+/* ---------- screens ---------- */
+var S={};
+S.inboxA=function(){return '<div class="body">'+'<div class="lt" style="display:flex;justify-content:space-between;align-items:center">Inbox'+macchip()+'</div>'+
+ gh('Needs you · 3',true)+'<div class="grp">'+needRow(NEED[0])+swipeRow(NEED[1])+needRow(NEED[2])+'</div>'+
+ gh('Running · 3',false)+grp(RUN.map(runRow))+
+ gh('Done today · 4',false,'See all')+grp(DONE.slice(0,3).map(doneRow))+'</div>'+tabbar('Inbox',3);};
+S.inboxB=function(){var by={};NEED.concat(RUN).forEach(function(n){(by[n.p]=by[n.p]||[]).push(n);});
+ var order=['idx','videx','stenograph','outreach-console','ops'];
+ return '<div class="body"><div class="lt">Inbox</div><div class="segc" style="margin:4px 0 4px"><span class="on">Needs you · 3</span><span>Running · 3</span><span>Done</span></div>'+
+ order.map(function(p){var l=by[p];return gh(p+' · '+l.length,false)+grp(l.map(function(n){return n.risk?needRow(n):runRow(n);}));}).join('')+'</div>'+tabbar('Inbox',3);};
+S.inboxC=function(){var n=NEED[1];return '<div class="body"><div class="lt">Needs you</div><div class="lsub">1 of 3 · oldest first</div>'+
+ '<div class="fcard"><div style="display:flex;gap:10px;align-items:center">'+cli('claude')+'<div><div style="font-weight:600">videx</div><div class="small">Image bench run 3 · Claude</div></div><span class="mt" style="margin-left:auto">6m</span></div>'+
+ '<div style="font-size:21px;font-weight:600;margin:16px 0 6px">Start a GPU sandbox?</div><div class="small" style="margin-bottom:8px">Claude wants to run:</div>'+
+ '<div class="code">daytona sandbox create \\\n  --gpu 1 --label project=videx</div>'+
+ '<div style="margin:12px 0 4px">'+riskPill(n)+'</div><div class="small">Spends Daytona credits until it is deleted.</div>'+
+ '<div class="bt-row" style="margin-top:18px"><button class="btn b-sec">Deny</button><button class="btn b-pri">'+ic('hold',18,2)+'Hold to allow</button></div>'+
+ '<div class="center small" style="margin-top:12px">Open chat</div></div><div class="behind"></div><div class="behind b2"></div>'+
+ gh('Up next',false)+grp([needRow(NEED[0]),needRow(NEED[2])])+'</div>'+tabbar('Inbox',3);};
+S.activity=function(){var ev=[
+ ['9:41','idx','claude','Asked to run the test suite','need'],['9:38','videx','claude','Asked to start a GPU sandbox','need'],['9:30','stenograph','gemini','Asked which sheet tab','need'],
+ ['9:12','irahulsoni-site','cursor','Finished · 3 files changed','done'],['8:40','image-bench','gemini','Finished · report ready','done'],['8:05','rahul-os','claude','Stopped · usage limit','err'],['7:58','idx','claude','Finished · release notes','done']];
+ return '<div class="body"><div class="lt">Activity</div>'+
+ '<div class="grp" style="margin:6px 0 4px"><div class="row" style="gap:14px"><div class="tx"><div class="t2" style="margin:0">Usage now</div><div style="display:flex;gap:14px;margin-top:4px;font-size:14px"><span>Claude <b>42%</b></span><span>Gemini <b>18%</b></span><span>Cursor <b>63%</b></span></div></div><span class="chev">'+ic('chev',16,2.4)+'</span></div></div>'+
+ gh('Today',false)+grp(ev.map(function(e){return '<div class="row"><span class="small" style="width:38px;flex:none">'+e[0]+'</span>'+cli(e[2],1)+'<div class="tx"><div class="t1" style="font-size:15px">'+e[3]+'</div><div class="t2">'+e[1]+'</div></div><span class="dot d-'+e[4]+'"></span></div>';}),'')+'</div>'+tabbar('Activity',3);};
+S.feedB=function(sheet){var inner='<div class="body"><div class="lt" style="display:flex;justify-content:space-between;align-items:center">IDX'+macchip()+'</div>'+
+ gh('Needs you · 3',true)+grp(NEED.map(needRow))+gh('Running · 3',false)+grp(RUN.map(runRow))+gh('Done today',false)+grp(DONE.slice(0,2).map(doneRow))+'</div>'+
+ '<div style="position:absolute;left:16px;right:16px;bottom:34px;display:flex;gap:10px;z-index:6"><div class="field" style="flex:1;height:48px;border-radius:24px;background:var(--card);box-shadow:0 4px 16px var(--shadow)">'+ic('search',18)+'Search or jump to…</div><div class="round r-tint" style="width:48px;height:48px;box-shadow:0 4px 16px var(--shadow)">'+ic('plus',22,2.2)+'</div></div>';
+ if(sheet){inner+='<div class="dim"></div><div class="sheet" style="height:560px"><div class="grab"></div><div class="field" style="margin-bottom:12px">'+ic('search',18)+'Search chats, projects, messages</div>'+
+  '<div class="gh" style="margin-left:4px">Go to</div>'+grp([['folder','Projects','8'],['pulse','Activity',''],['spark','Usage','Claude 42%'],['gear','Settings','']].map(function(r){return '<div class="row"><span style="color:var(--tint)">'+ic(r[0])+'</span><div class="tx"><div class="t1">'+r[1]+'</div></div><span class="mt">'+r[2]+'</span><span class="chev">'+ic('chev',16,2.4)+'</span></div>';}))+
+  '<div class="gh" style="margin-left:4px">Pinned projects</div>'+grp(PROJ.slice(0,3).map(function(p){return '<div class="row"><span class="dot d-need"></span><div class="tx"><div class="t1">'+p.n+'</div></div><span class="mt">'+p.last+'</span></div>';}),'noicon')+'</div>';}
+ return inner;};
+function projStatus(p){var a=[];if(p.need)a.push('<span style="color:var(--orange);font-weight:600">'+p.need+' needs you</span>');if(p.run)a.push(p.run+' running');if(!a.length)a.push('Quiet');return a.join(' · ');}
+S.projA=function(){var row=function(p){return '<div class="row"><span class="dot '+(p.need?'d-need':p.run?'d-run':'d-idle')+'"></span><div class="tx"><div class="t1"><b>'+p.n+'</b></div><div class="t2">'+projStatus(p)+'</div><div class="t2">'+ic('branch',12,2)+' '+p.b+(p.w>1?' · '+p.w+' worktrees':'')+'</div></div><span class="mt">'+p.last+'</span><span class="chev">'+ic('chev',16,2.4)+'</span></div>';};
+ return '<div class="body"><div class="lt" style="display:flex;justify-content:space-between;align-items:center">Projects<span style="color:var(--tint)">'+ic('plus',26,2)+'</span></div><div class="field" style="margin:4px 0 2px">'+ic('search',18)+'Filter projects</div>'+
+ gh('Pinned',false)+grp(PROJ.filter(function(p){return p.pin;}).map(row),'noicon')+gh('All · by last activity',false)+grp(PROJ.filter(function(p){return !p.pin;}).slice(0,3).map(row),'noicon')+'</div>'+tabbar('Projects',3);};
+S.projB=function(){return '<div class="body"><div class="lt">Projects</div><div class="gridcards" style="margin-top:8px">'+PROJ.map(function(p){return '<div class="pc"><div style="display:flex;justify-content:space-between;align-items:center"><span class="nm">'+p.n+'</span><span class="dot '+(p.need?'d-need':p.run?'d-run':'d-idle')+'"></span></div><div class="small">'+projStatus(p)+'</div><div class="small" style="margin-top:auto">'+ic('branch',12,2)+' '+p.b+'</div></div>';}).join('')+'</div></div>'+tabbar('Projects',3);};
+S.projDetail=function(){return nav(back('Projects'),'idx<small>~/emberyard/idx</small>',ic('more',24))+'<div class="body">'+
+ '<div class="bt-row" style="margin:6px 0 4px"><button class="btn b-pri">'+ic('plus',18,2.4)+'New chat</button><button class="btn b-sec">'+ic('pulse',18)+'Activity</button></div>'+
+ gh('Chats · 4',false,'All')+grp([needRow(NEED[0]),runRow(RUN[0]),doneRow(DONE[3])])+
+ gh('Branches & worktrees',false)+grp([
+  '<div class="row"><span style="color:var(--label2)">'+ic('branch',20)+'</span><div class="tx"><div class="t1">main</div><div class="t2">Release v0.1.59 · 1h ago</div></div><span class="pill p-neu">default</span></div>',
+  '<div class="row"><span style="color:var(--label2)">'+ic('branch',20)+'</span><div class="tx"><div class="t1">feat/IDX-746-phone-v2</div><div class="t2">worktree · 3 ahead · Claude working</div></div><span class="dot d-need"></span></div>',
+  '<div class="row"><span style="color:var(--label2)">'+ic('branch',20)+'</span><div class="tx"><div class="t1">fix/IDX-737-sidebar</div><div class="t2">worktree · 1 ahead · Cursor working</div></div><span class="dot d-run"></span></div>'])+
+ gh('Recent results',false)+grp(['<div class="row"><span style="color:var(--green)">'+ic('check',20,2.2)+'</span><div class="tx"><div class="t1">Release notes v0.1.59</div><div class="t2">1 file · merged · 7:58</div></div><span class="chev">'+ic('chev',16,2.4)+'</span></div>'])+'</div>'+tabbar('Projects',3);};
+S.searchA=function(){return '<div class="body" style="padding-top:6px"><div style="display:flex;gap:10px;align-items:center"><div class="field" style="flex:1;color:var(--label)">'+ic('search',18)+'pairing<span style="margin-left:auto;color:var(--label3)">'+ic('x',16,2.4)+'</span></div><span style="color:var(--tint)">Cancel</span></div>'+
+ '<div class="chips" style="margin:12px 0 2px"><span class="chip on">Claude ▾</span><span class="chip">Project ▾</span><span class="chip">State ▾</span><span class="chip">Any time ▾</span></div>'+
+ gh('Chats · 2',false)+grp(['<div class="row">'+cli('claude')+'<div class="tx"><div class="t1">Phone v2 compat</div><div class="t2">idx · needs you · 2m</div></div></div>','<div class="row">'+cli('claude')+'<div class="tx"><div class="t1">Native app P1: QR <span class="hl">pairing</span></div><div class="t2">idx · done · Tue</div></div></div>'])+
+ gh('Messages · 3',false)+grp([
+  '<div class="row">'+cli('claude',1)+'<div class="tx"><div class="t2" style="white-space:normal;color:var(--label);font-size:14px">…v0.1.57 refuses <span class="hl">pairing</span> with 403 before it reads the body…</div><div class="t2">Phone v2 compat · 9:20</div></div></div>',
+  '<div class="row">'+cli('claude',1)+'<div class="tx"><div class="t2" style="white-space:normal;color:var(--label);font-size:14px">The <span class="hl">pairing</span> code rides in the URL fragment, never in a request.</div><div class="t2">Native app P1 · Tue</div></div></div>'])+
+ gh('Projects · 1',false)+grp(['<div class="row"><span class="dot d-need"></span><div class="tx"><div class="t1">idx</div><div class="t2">4 chats mention it</div></div></div>'],'noicon')+'</div>'+tabbar('Search',3);};
+S.searchB=function(){return '<div class="body" style="padding-top:6px"><div style="display:flex;gap:10px;align-items:center"><div class="field" style="flex:1;color:var(--label);gap:5px">'+ic('search',18)+'<span class="pill p-neu" style="color:var(--tint)">in: idx</span><span class="pill p-neu" style="color:var(--tint)">needs you</span>pair</div><span style="color:var(--tint)">Cancel</span></div>'+
+ gh('Narrow by',false)+grp(['folder:Project: <b>idx</b>','pulse:State: needs you, running, done, stopped','spark:CLI: Claude, Gemini, Grok, Cursor, Antigravity','clock:Date: today, this week, a range'].map(function(x){var a=x.split(':');return '<div class="row"><span style="color:var(--tint)">'+ic(a[0],20)+'</span><div class="tx"><div class="t1" style="font-size:15px">'+a.slice(1).join(':')+'</div></div></div>';}))+
+ gh('Recent',false,'Clear')+grp(['tests failing','GPU sandbox','release notes'].map(function(r){return '<div class="row"><span style="color:var(--label3)">'+ic('clock',18)+'</span><div class="tx"><div class="t1" style="font-size:15px">'+r+'</div></div></div>';}))+'</div><div class="kb">keyboard</div>';};
+S.searchSheet=function(){return S.searchA()+'<div class="dim"></div><div class="sheet"><div class="grab"></div>'+nav('Reset','Filters','<b>Done</b>').replace('class="navb"','class="navb" style="padding:0 2px"')+
+ '<div class="gh" style="margin-left:4px">CLI</div><div class="chips" style="flex-wrap:wrap"><span class="chip on">Claude</span><span class="chip">Gemini</span><span class="chip">Grok</span><span class="chip">Cursor</span><span class="chip">Antigravity</span></div>'+
+ '<div class="gh" style="margin-left:4px">State</div><div class="chips" style="flex-wrap:wrap"><span class="chip">Needs you</span><span class="chip">Running</span><span class="chip">Done</span><span class="chip">Stopped</span></div>'+
+ '<div class="gh" style="margin-left:4px">Date</div><div class="segc"><span>Today</span><span class="on">7 days</span><span>30 days</span><span>Any</span></div>'+
+ '<div class="gh" style="margin-left:4px">Project</div>'+grp(['<div class="row" style="background:var(--card2)"><div class="tx"><div class="t1">All projects</div></div><span class="chev">'+ic('chev',16,2.4)+'</span></div>'],'noicon')+'</div>';};
+function chatTop(){return nav(back('Inbox'),'Phone v2 compat<small>idx · Claude</small>',ic('more',24));}
+function chatBody(){return '<div class="body" style="padding-top:4px">'+
+ '<div class="msg me">Add a version handshake between the phone and the Mac. Keep it additive.</div>'+
+ '<div class="msg ai">I read the pairing and socket code. The phone never sends its version and the Mac never checks one. I\'ll add <b>host.hello</b> with a feature list.</div>'+
+ '<div class="tool"><div class="th">'+ic('file',16)+'<b>Read 4 files</b><span style="margin-left:auto">'+ic('chev',14,2.4)+'</span></div></div>'+
+ '<div class="tool"><div class="th">'+ic('file',16)+'<b>gateway.ts</b><span style="margin-left:auto;font-size:13px"><span style="color:var(--green)">+18</span> <span style="color:var(--red)">−3</span></span></div>'+
+ '<div class="code"><span class="dl d">-  if (!sameOrigin(req, allowed()))</span><span class="dl a">+  const native = body.client === \'native\';</span><span class="dl a">+  if (!originOk(req, allowed(), native))</span>   return send(res, S.forbidden, …)</div></div>'+
+ '<div class="tool"><div class="th">'+ic('term',16)+'<b>Running</b> pnpm -r typecheck<span style="margin-left:auto" class="dot d-run"></span></div></div></div>';}
+function composer(running){return '<div class="composer"><div class="cmeta"><span class="mini">'+cli('claude',1)+'Opus ▾</span><span class="mini">'+ic('shield',14)+'Ask first ▾</span>'+(running?'<span class="small" style="margin-left:auto">working · 4m</span>':'')+'</div>'+
+ '<div class="cbox"><span class="grow">Message</span><span class="round r-fill">'+ic('mic',18)+'</span>'+(running?'<span class="round r-stop" title="Stop">'+ic('stop',16)+'</span>':'<span class="round r-tint">'+ic('up',18,2.4)+'</span>')+'</div></div>';}
+S.chat=function(){return chatTop()+chatBody()+composer(true);};
+S.chatApprA=function(){return chatTop()+chatBody()+'<div style="flex:none;padding:0 12px"><div class="fcard" style="padding:14px;border:1.5px solid var(--orange)"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">Run the test suite?</b><span style="margin-left:auto">'+riskPill(NEED[0])+'</span></div>'+
+ '<div class="code" style="margin-top:8px">pnpm -r test</div><div class="small" style="margin-top:6px">Reads files and runs tests. No writes, no network.</div>'+
+ '<div class="bt-row" style="margin-top:12px"><button class="btn b-sec">Deny</button><button class="btn b-ok">Allow once</button></div><div class="center" style="margin-top:8px;font-size:14px;color:var(--tint)">Always allow tests in idx</div></div></div>'+composer(false);};
+S.chatApprB=function(){return chatTop()+chatBody()+composer(false)+'<div class="dim"></div><div class="sheet"><div class="grab"></div>'+
+ '<div style="display:flex;align-items:center;gap:10px">'+cli('claude')+'<div><div style="font-weight:600">videx · Image bench run 3</div><div class="small">Claude asks · 6m ago</div></div></div>'+
+ '<div style="font-size:22px;font-weight:700;margin:16px 0 8px">Start a GPU sandbox?</div>'+riskPill(NEED[1])+
+ '<div class="code" style="margin-top:12px">daytona sandbox create --gpu 1 \\\n  --label project=videx --auto-stop 30m</div>'+
+ '<div class="grp" style="margin-top:12px;background:var(--card2)"><div class="row" style="background:transparent"><span style="color:var(--red)">'+ic('warn',20)+'</span><div class="tx"><div class="t1" style="font-size:15px;white-space:normal">Spends money until deleted</div><div class="t2" style="white-space:normal">Auto-stop is set to 30 min.</div></div></div></div>'+
+ '<div class="bt-row" style="margin-top:16px"><button class="btn b-sec">Deny</button><button class="btn b-dan" style="background:var(--red);color:#fff">'+ic('hold',18,2)+'Hold to allow</button></div>'+
+ '<div class="center small" style="margin-top:10px">High risk always asks. It never offers "always allow".</div></div>';};
+S.picker=function(){return chatTop()+chatBody()+composer(false)+'<div class="dim"></div><div class="sheet"><div class="grab"></div>'+nav('','Chat settings','<b>Done</b>').replace('class="navb"','class="navb" style="padding:0 2px"')+
+ '<div class="gh" style="margin-left:4px">Model · from Claude on the Mac</div>'+grp([['Opus','Best for hard work',1],['Sonnet','Fast, most tasks',0],['Default','The CLI picks',0]].map(function(m){return '<div class="row" style="background:var(--card2)"><div class="tx"><div class="t1">'+m[0]+'</div><div class="t2">'+m[1]+'</div></div>'+(m[2]?'<span class="check">'+ic('check',20,2.4)+'</span>':'')+'</div>';}),'noicon')+
+ '<div class="gh" style="margin-left:4px">Mode</div><div class="segc"><span class="on">Ask first</span><span>Accept edits</span><span>Plan only</span><span>Bypass</span></div>'+
+ '<div class="small" style="margin:8px 4px 0">Bypass asks once per project. Auto and Don\'t ask stay on the Mac.</div>'+
+ '<div class="bt-row" style="margin-top:16px"><button class="btn b-sec">'+ic('stop',16)+'Stop</button><button class="btn b-sec">'+ic('arrow',18)+'Continue</button></div></div>';};
+S.alert=function(){return '<div class="lock"><div style="text-align:center;margin-top:40px;font-size:20px;font-weight:500;opacity:.85">Saturday 31 October</div><div style="text-align:center;font-size:92px;font-weight:600;line-height:1;letter-spacing:-2px">9:41</div>'+
+ '<div style="margin-top:250px"><div class="notif"><div style="display:flex;align-items:center;gap:8px;font-size:13px;opacity:.7"><span class="cli k-cursor sm" style="background:#1a1a1a;color:#fff">IDX</span>IDX REMOTE<span style="margin-left:auto">now</span></div><div style="font-weight:600;margin-top:6px">idx · Phone v2 compat</div><div style="font-size:15px">Waiting for you · Run the test suite? (low risk)</div></div>'+
+ '<div class="nact"><div>Allow once</div><div style="color:#D70015">Deny</div><div>Open chat</div></div>'+
+ '<div style="text-align:center;font-size:12px;opacity:.6;margin-top:12px;padding:0 30px">Only low and medium risk show Allow here.<br>High risk opens the app.</div></div></div>';};
+S.newA=function(){return '<div style="flex:none;height:12px"></div><div style="position:absolute;inset:10px 0 0;background:var(--bg);border-radius:12px 12px 0 0;display:flex;flex-direction:column">'+nav('Cancel','New chat','<b>Start</b>')+'<div class="body">'+
+ grp([['Project','idx','folder'],['Model','Opus','spark'],['Mode','Ask first','shield']].map(function(r){return '<div class="row"><span style="color:var(--tint)">'+ic(r[2],20)+'</span><div class="tx"><div class="t1">'+r[0]+'</div></div><span class="mt" style="align-self:center;font-size:16px">'+r[1]+'</span><span class="chev">'+ic('chev',16,2.4)+'</span></div>';}))+
+ '<div class="gh">CLI</div><div class="chips" style="flex-wrap:wrap"><span class="chip on">'+cli('claude',1)+' Claude</span><span class="chip">'+cli('gemini',1)+' Gemini</span><span class="chip">'+cli('grok',1)+' Grok</span><span class="chip">'+cli('cursor',1)+' Cursor</span><span class="chip" style="opacity:.45">'+cli('anti',1)+' Antigravity · Mac only</span></div>'+
+ '<div class="gh">What should it do?</div><div class="grp" style="min-height:118px;padding:12px 14px;color:var(--label3);position:relative">Describe the work…<span class="round r-fill" style="position:absolute;right:10px;bottom:10px">'+ic('mic',18)+'</span></div>'+
+ '<div class="gh">Templates</div><div class="chips" style="flex-wrap:wrap"><span class="chip">Fix failing tests</span><span class="chip">Review my diff</span><span class="chip">Write release notes</span><span class="chip">Continue the last plan</span></div>'+
+ '<div class="grp" style="margin-top:16px"><div class="row"><div class="tx"><div class="t1">Run on agents</div><div class="t2">Same task, separate worktrees · soon</div></div><span class="stepper"><span>−</span><span style="font-size:16px;width:24px">1</span><span>+</span></span></div></div></div></div>';};
+S.newB1=function(){return nav('Cancel','New chat<small>Step 1 of 3</small>','')+'<div class="body"><div style="font-size:28px;font-weight:700;margin:8px 4px 4px">Where?</div><div class="small" style="margin:0 4px 8px">Pick a project. Recent ones first.</div>'+
+ grp(PROJ.slice(0,6).map(function(p){return '<div class="row" style="min-height:58px"><span style="color:var(--tint)">'+ic('folder',22)+'</span><div class="tx"><div class="t1"><b>'+p.n+'</b></div><div class="t2">'+p.b+' · '+p.last+'</div></div><span class="chev">'+ic('chev',16,2.4)+'</span></div>';}))+
+ '<div class="center" style="margin-top:14px;color:var(--tint)">'+ic('plus',16,2.4)+' New project from a folder</div></div>';};
+S.newB2=function(){var c=[['claude','Claude','Opus · Ask first'],['gemini','Gemini','Pro · Ask first'],['grok','Grok','Default'],['cursor','Cursor','Auto']];
+ return nav(back('Where'),'New chat<small>Step 2 of 3 · idx</small>','')+'<div class="body"><div style="font-size:28px;font-weight:700;margin:8px 4px 12px">Who?</div><div class="gridcards">'+
+ c.map(function(x,i){return '<div class="pc" style="'+(i===0?'outline:2px solid var(--tint)':'')+'">'+cli(x[0])+'<div class="nm">'+x[1]+'</div><div class="small">'+x[2]+'</div></div>';}).join('')+'</div>'+
+ '<div class="small" style="margin:14px 4px">Antigravity runs only in a terminal on the Mac.</div></div><div style="padding:0 16px 40px"><button class="btn b-pri" style="width:100%">Next</button></div>';};
+S.resA=function(){return nav(back('Inbox'),'Result','<span>Chat</span>')+'<div class="body" style="padding-top:2px">'+
+ '<div style="display:flex;gap:10px;align-items:center;margin:4px 2px 10px">'+cli('cursor')+'<div><div style="font-size:22px;font-weight:700;line-height:1.15">Hero image crop fixed</div><div class="small">irahulsoni-site · Cursor · 14 min · 9:12</div></div></div>'+
+ '<div class="grp" style="padding:12px 14px;font-size:15px;line-height:1.42"><div style="font-weight:600;margin-bottom:6px">What happened</div>'+
+ '• The hero used <code>object-fit: cover</code> with a centre focus, so faces were cut off on phones.<br>• It now uses a focal point at 50% / 28% and a 4:5 crop under 600 px.<br>• Added a test that loads 390 / 1440 / 3840 px and checks the face box stays inside the frame.<br>• Not done: the OG image still uses the old crop. It asked whether to change it.</div>'+
+ gh('Checks',false)+grp(['<div class="row"><span style="color:var(--green)">'+ic('check',20,2.4)+'</span><div class="tx"><div class="t1">Build passed</div></div><span class="mt">38 s</span></div>','<div class="row"><span style="color:var(--green)">'+ic('check',20,2.4)+'</span><div class="tx"><div class="t1">Crop test · 3 widths</div></div><span class="mt">3/3</span></div>'])+
+ gh('Files · 3',false,'+42 −17')+grp([['src/components/Hero.tsx',18,9],['src/styles/hero.css',14,8],['tests/hero-crop.spec.ts',10,0]].map(function(f){var t=f[1]+f[2];return '<div class="row"><span style="color:var(--label2)">'+ic('file',18)+'</span><div class="tx"><div class="t1" style="font-size:14px;font-family:ui-monospace,Menlo,monospace">'+f[0]+'</div></div><span class="bar2"><i style="width:'+(f[1]/t*100)+'%;background:var(--green)"></i><i style="width:'+(f[2]/t*100)+'%;background:var(--red)"></i></span><span class="chev">'+ic('chev',14,2.4)+'</span></div>';}))+
+ '</div><div style="flex:none;padding:10px 16px 38px;background:var(--bar);border-top:.5px solid var(--sep)"><div class="small" style="margin-bottom:8px">Next: answer its question about the OG image</div><div class="bt-row"><button class="btn b-sec">Mark done</button><button class="btn b-pri">Reply</button></div></div>';};
+S.resB=function(){return nav(back('Inbox'),'Hero image crop fixed<small>3 files · +42 −17</small>','')+'<div class="body">'+
+ '<div class="grp" style="padding:10px 14px;margin-top:6px;font-size:15px">Fixed the hero crop on phones with a focal point and a 4:5 crop. Added a 3-width test. <span style="color:var(--tint)">More</span></div>'+
+ gh('Changes',false)+grp([['Hero.tsx','src/components',18,9],['hero.css','src/styles',14,8],['hero-crop.spec.ts','tests',10,0]].map(function(f){return '<div class="row" style="min-height:60px"><span style="color:var(--label2)">'+ic('file',22)+'</span><div class="tx"><div class="t1"><b>'+f[0]+'</b></div><div class="t2">'+f[1]+'</div></div><span style="font-size:13px"><span style="color:var(--green)">+'+f[2]+'</span> <span style="color:var(--red)">−'+f[3]+'</span></span><span class="chev">'+ic('chev',14,2.4)+'</span></div>';}))+
+ '</div><div style="flex:none;padding:10px 16px 38px"><button class="btn b-pri" style="width:100%">Reply</button></div>';};
+S.diff=function(){var L=[['','42','  return ('],['','43','    <section className="hero">'],['d','44','      <img src={src} className="cover" />'],['a','44','      <img'],['a','45','        src={src}'],['a','46','        className="cover"'],['a','47','        style={{ objectPosition: \'50% 28%\' }}'],['a','48','        sizes="(max-width: 600px) 100vw, 60vw"'],['a','49','      />'],['','50','      <h1>{title}</h1>'],['','51','    </section>'],['','52','  );']];
+ return nav(back('Result'),'Hero.tsx<small>+18 −9 · read only</small>','')+'<div class="body" style="padding:6px 0 0"><div class="segc" style="margin:0 16px 10px"><span class="on">Changes</span><span>Whole file</span></div>'+
+ '<div style="font:12px/1.6 ui-monospace,Menlo,monospace;background:var(--card);border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)"><div style="padding:4px 12px;color:var(--label2);background:var(--fill)">@@ -42,7 +42,12 @@ export function Hero</div>'+
+ L.map(function(l){return '<div style="display:flex;white-space:pre;'+(l[0]==='a'?'background:var(--add)':l[0]==='d'?'background:var(--del)':'')+'"><span style="width:34px;text-align:right;color:var(--label3);padding-right:8px">'+l[1]+'</span><span style="width:14px;color:var(--label2)">'+(l[0]==='a'?'+':l[0]==='d'?'−':'')+'</span><span>'+l[2].replace(/</g,'&lt;')+'</span></div>';}).join('')+'</div>'+
+ '<div class="small" style="padding:12px 16px">Reverting a change stays on the Mac.</div></div>'+'<div style="flex:none;padding:10px 16px 38px;display:flex;justify-content:space-between;color:var(--tint)"><span>'+ic('back',22,2.2)+'</span><span class="small">File 1 of 3</span><span>'+ic('chev',22,2.2)+'</span></div>';};
+function meter(name,acct,pct,reset,warn,extra){return '<div class="row" style="flex-direction:column;align-items:stretch;gap:0"><div style="display:flex;align-items:center;gap:10px">'+name+'<div class="tx"><div class="t1">'+acct+'</div></div><b style="font-size:15px;'+(warn?'color:var(--orange)':'')+'">'+pct+'</b></div>'+
+ (typeof pct==='string'&&pct.indexOf('%')>0?'<div class="meter"><i class="'+(warn?'w':'')+'" style="width:'+pct+'"></i></div>':'')+'<div class="t2" style="margin-top:4px">'+reset+'</div>'+(extra||'')+'</div>';}
+S.usageA=function(){return nav(back('Activity'),'Usage','')+'<div class="body"><div class="small" style="margin:6px 4px 0">From your Mac · 9:41 · updates every 5 min</div>'+
+ gh('Subscriptions',false)+grp([meter(cli('claude'),'Claude · personal','42%','5-hour window · resets in 2 h 10 min',0,'<div class="meter"><i style="width:61%"></i></div><div class="t2" style="margin-top:4px">Week · 61% · resets Tue</div>'),
+  meter(cli('cursor'),'Cursor · your plan','63%','Month · resets 14 Nov',1),meter(cli('gemini'),'Gemini · personal','18%','Day · resets at midnight',0),meter(cli('grok'),'Grok · personal','Unknown','This CLI does not report limits',0)])+
+ gh('Billed per token',false)+grp([meter('<span class="pill p-high">$</span>','Bedrock · AWS credits','$3.20 today','Start these on the Mac the first time',0)])+'</div>'+tabbar('Activity',3);};
+function ring(p,c,l){var r=34,C=2*Math.PI*r;return '<div class="pc" style="align-items:center;text-align:center;min-height:150px"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="'+r+'" fill="none" stroke="var(--fill2)" stroke-width="8"/><circle cx="42" cy="42" r="'+r+'" fill="none" stroke="'+c+'" stroke-width="8" stroke-linecap="round" stroke-dasharray="'+(C*p/100)+' '+C+'" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" font-size="17" font-weight="700" fill="currentColor">'+(p<0?'?':p+'%')+'</text></svg><div style="font-weight:600;font-size:14px">'+l[0]+'</div><div class="small">'+l[1]+'</div></div>';}
+S.usageB=function(){return nav(back('Activity'),'Usage','')+'<div class="body"><div class="gridcards" style="margin-top:10px">'+ring(42,'var(--tint)',['Claude','resets 2 h 10 min'])+ring(63,'var(--orange)',['Cursor','resets 14 Nov'])+ring(18,'var(--tint)',['Gemini','resets midnight'])+ring(-1,'var(--fill2)',['Grok','not reported'])+'</div>'+
+ '<div class="small" style="margin:14px 4px">Rings read faster at a glance but hide the second window (week vs 5 h).</div></div>'+tabbar('Activity',3);};
+S.settings=function(){var r=function(i,t,v,c){return '<div class="row"><span style="width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:'+c+';color:#fff">'+ic(i,18)+'</span><div class="tx"><div class="t1">'+t+'</div></div><span class="mt" style="align-self:center;font-size:16px">'+v+'</span><span class="chev">'+ic('chev',16,2.4)+'</span></div>';};
+ return nav(back('Inbox'),'Settings','')+'<div class="body">'+
+ gh('Paired Macs',false)+grp(['<div class="row"><span style="color:var(--label)">'+ic('mac',28)+'</span><div class="tx"><div class="t1"><b>Mac Studio</b></div><div class="t2"><span class="dot d-done"></span> Online · Tailscale · IDX 0.1.59</div></div><span class="chev">'+ic('chev',16,2.4)+'</span></div>','<div class="row" style="color:var(--tint)">'+ic('plus',22,2.2)+'<div class="tx"><div class="t1">Pair another Mac</div></div></div>'],'')+
+ gh('This iPhone',false)+grp([r('bell','Alerts','On','#C46A00'),r('moon','Appearance','System','#4A5260'),r('shield','Allow from alerts','Low, medium','#1E8E3E')])+
+ gh('About',false)+grp([r('info','IDX Remote','0.2.0 (41)','#2F6FD0'),r('spark','Works with Mac IDX','0.1.58 and later','#0E8C7E')])+
+ '<div class="small" style="margin:8px 16px">Alerts show only the project, the chat name and what happened.</div></div>';};
+S.macDetail=function(){return nav(back('Settings'),'Mac Studio','')+'<div class="body">'+
+ grp([['Status','Online'],['Connection','Tailscale'],['IDX on the Mac','0.1.59'],['Protocol','2 (works with 1–2)'],['Last seen','now']].map(function(x){return '<div class="row"><div class="tx"><div class="t1">'+x[0]+'</div></div><span class="mt" style="align-self:center;font-size:16px">'+x[1]+'</span></div>';}),'noicon')+
+ gh('Features on this Mac',false)+grp([['Chats, approvals, results',1],['Bypass from phone',1],['Search messages',1],['Usage',1],['Run on several agents',0]].map(function(x){return '<div class="row"><div class="tx"><div class="t1" style="font-size:15px">'+x[0]+'</div>'+(x[1]?'':'<div class="t2">Needs IDX 0.1.64 on your Mac</div>')+'</div><span style="color:'+(x[1]?'var(--green)':'var(--label3)')+'">'+ic(x[1]?'check':'x',20,2.4)+'</span></div>';}),'noicon')+
+ '<div class="grp" style="margin-top:22px"><div class="row" style="color:var(--red);justify-content:center">Unpair this Mac</div></div></div>';};
+S.updMac=function(){return '<div class="body" style="display:flex;flex-direction:column;justify-content:center;padding:0 28px">'+'<div class="empty-ic">'+ic('mac',30)+'</div>'+
+ '<div class="center" style="font-size:24px;font-weight:700;margin-bottom:10px">Update IDX on your Mac</div><div class="center" style="color:var(--label2);font-size:16px;line-height:1.45">This app needs IDX 0.1.58 or later on your Mac. Your Mac has an older IDX.<br><br>On the Mac, choose <b style="color:var(--label)">IDX ▸ Check for Updates</b>, then scan the code again.</div>'+
+ '<div class="small center" style="margin-top:14px">No code was used up.</div></div><div style="padding:0 16px 40px" class="stack"><button class="btn b-pri">Try again</button><button class="btn b-sec">Use in Safari</button></div>';};
+S.updPhone=function(){return '<div class="body" style="display:flex;flex-direction:column;justify-content:center;padding:0 28px">'+'<div class="empty-ic" style="background:var(--fill);color:var(--tint)">'+ic('up',30,2)+'</div>'+
+ '<div class="center" style="font-size:24px;font-weight:700;margin-bottom:10px">Update this app</div><div class="center" style="color:var(--label2);font-size:16px;line-height:1.45">Your Mac runs IDX 0.1.70, which needs a newer IDX Remote. Update it in TestFlight.<br><br>Your chats are safe on the Mac.</div></div>'+
+ '<div style="padding:0 16px 40px" class="stack"><button class="btn b-pri">Open TestFlight</button><button class="btn b-sec">Use in Safari</button></div>';};
+
+/* ---------- sections ---------- */
+var SECTIONS=[
+ {id:'s1',t:'1 · Home / Inbox',v:{A:'Flat sections',B:'Grouped by project',C:'One at a time'},rec:'A',
+  note:'<b>Why here:</b> it opens on what blocks work. Needs you sits on top, then Running, then Done. Approve or snooze with a swipe, no navigation. Errors stay in Done in red text, not in the badge, so the badge counts only real blockers. <span class="rec">Recommended: A.</span> B suits days with many projects. Keep C as a "Review all" mode inside A.',
+  f:[['A','inboxA','<b>A.</b> Flat: Needs you · Running · Done. The second row is mid-swipe.'],['B','inboxB','<b>B.</b> Grouped by project with a state segment'],['C','inboxC','<b>C.</b> Focus stack: one blocker, big buttons']]},
+ {id:'s2',t:'2 · Navigation model',v:{A:'Tab bar',B:'Feed + sheet'},rec:'A',
+  note:'<b>Why here:</b> four tabs keep every surface one thumb tap away and match how iOS apps work (Linear lets you customise its bar). B is calmer, but every second action becomes two taps through the sheet. <span class="rec">Recommended: A.</span> Settings opens from the Mac chip; New chat is the + in Projects and in each project.',
+  f:[['A','inboxA','<b>A.</b> Inbox tab with a blocker badge'],['A','activity','<b>A.</b> Activity tab: today\'s timeline and usage at a glance'],['B','feedB','<b>B.</b> One feed with a floating search/new bar'],['B','feedB1','<b>B.</b> Sheet: go to, search, pinned']]},
+ {id:'s3',t:'3 · Projects',v:{A:'List with live status',B:'Grid cards'},rec:'A',
+  note:'<b>Why here:</b> a list shows more projects per screen and shows each one\'s status and branch on the second line. The detail page holds everything about a project (chats, worktrees, results) on one scroll with no tabs inside it. <span class="rec">Recommended: A.</span>',
+  f:[['A','projA','<b>A.</b> Pinned first, then by last activity'],['B','projB','<b>B.</b> 2-column cards'],['A B','projDetail','<b>Detail.</b> Chats · Branches & worktrees · Recent results']]},
+ {id:'s4',t:'4 · Search',v:{A:'Filter chips',B:'Scoped tokens'},rec:'A',
+  note:'<b>Why here:</b> chips sit right under the field where the thumb is, show what is active, and open one sheet for the rest. Results group by type: chats, messages (with the match highlighted), projects. Tokens (B) are faster to type but harder to discover. <span class="rec">Recommended: A</span>, with B\'s "Recent" list on the empty state.',
+  f:[['A','searchA','<b>A.</b> Chips: CLI · Project · State · Date'],['B','searchB','<b>B.</b> Tokens in the field, plus suggestions'],['A B','searchSheet','<b>Filter sheet</b> (shared)']]},
+ {id:'s5',t:'5 · Chat',v:{A:'Approval pinned above composer',B:'Approval as a sheet'},rec:'A',
+  note:'<b>Why here:</b> model and mode sit just above the text box where you type. Stop replaces Send while the chat runs. Tool cards collapse and diffs are read only. The approval pins above the composer so the context stays visible. <span class="rec">Recommended: A</span> for low and medium risk, B\'s sheet with hold-to-allow for high risk, so both ship.',
+  f:[['A B','chat','<b>Running chat.</b> Tool cards, a diff, and Stop in the composer'],['A','chatApprA','<b>A.</b> Low risk: pinned card, Allow once / Deny'],['B','chatApprB','<b>B.</b> High risk: a sheet, hold to allow, no "always"'],['A B','picker','<b>Model and mode sheet</b> with Stop / Continue'],['A B','alert','<b>From the alert.</b> Needs native APNs.']]},
+ {id:'s6',t:'6 · New chat / start work',v:{A:'One sheet',B:'Three steps'},rec:'A',
+  note:'<b>Why here:</b> one sheet with smart defaults (the last project, CLI, model and mode) means most starts are "type, then Start". Templates sit under the prompt. "Run on agents" is a placeholder until its semantics are decided. <span class="rec">Recommended: A.</span> B is clearer the first time but costs 3 screens every time.',
+  f:[['A','newA','<b>A.</b> One sheet: project, model, mode, CLI, prompt, templates'],['B','newB1','<b>B.</b> Step 1: where'],['B','newB2','<b>B.</b> Step 2: who']]},
+ {id:'s7',t:'7 · Results / review',v:{A:'Summary first',B:'Files first'},rec:'A',
+  note:'<b>Why here:</b> on a phone you decide from the story (what changed, why, what was not done), then the checks, then the files. The bottom bar carries the one next action it worked out. <span class="rec">Recommended: A.</span> The summary must be the real detail. v1\'s 2-sentence summary is the "shallow" part.',
+  f:[['A','resA','<b>A.</b> What happened · Checks · Files · Next'],['B','resB','<b>B.</b> Files first, short summary'],['A B','diff','<b>Diff</b>: read only, file by file']]},
+ {id:'s8',t:'8 · Usage glance',v:{A:'Meters',B:'Rings'},rec:'A',
+  note:'<b>Why here:</b> a one-line glance on the Activity tab, with the full list one tap away. Meters show both windows (5 h and week) and when they reset. A CLI that reports nothing shows "Unknown", never 0%. Metered accounts are listed apart in $. <span class="rec">Recommended: A.</span>',
+  f:[['A','usageA','<b>A.</b> Meters per account and CLI'],['B','usageB','<b>B.</b> Rings']]},
+ {id:'s9',t:'9 · Settings & version checks',v:{A:'Single design'},rec:'A',
+  note:'<b>Why here:</b> no real choice here. Paired Macs come first with their IDX version, then this phone\'s alerts, appearance (System by default) and approvals from alerts. Mac detail lists the features the Mac has. The update screens use the exact copy from compat-plan.md.',
+  f:[['A','settings','<b>Settings</b>'],['A','macDetail','<b>Mac detail.</b> Version, protocol, features'],['A','updMac','<b>Mac too old</b> (the v0.1.57 403 case)'],['A','updPhone','<b>Phone too old</b>']]}
+];
+S.feedB1=function(){return S.feedB(true);};
+
+var out='';
+SECTIONS.forEach(function(sec){
+ var keys=Object.keys(sec.v);
+ var tog=keys.length>1?'<div class="seg" data-sec="'+sec.id+'">'+keys.map(function(k){return '<button data-v="'+k+'">'+k+' · '+sec.v[k]+(k===sec.rec?' ✓':'')+'</button>';}).join('')+'<button data-v="all" aria-pressed="true">All side by side</button></div>':'';
+ out+='<section class="sec" id="'+sec.id+'" data-show="all"><div class="sec-head"><h2>'+sec.t+'</h2><div class="note">'+sec.note+'</div>'+tog+'</div><div class="frames">'+
+  sec.f.map(function(f){return '<div class="fr" data-v="'+f[0]+'">'+phone(S[f[1]]())+'<div class="cap">'+f[2]+'</div></div>';}).join('')+'</div></section>';
+});
+document.getElementById('sections').innerHTML=out;
+document.getElementById('nav').innerHTML='<a href="#top">Recommendations</a>'+SECTIONS.map(function(s){return '<a href="#'+s.id+'">'+s.t+'</a>';}).join('')+'<a href="#unknowns">Unknowns</a>';
+
+document.querySelectorAll('.seg[data-sec]').forEach(function(seg){
+ seg.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+  seg.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});
+  document.getElementById(seg.dataset.sec).dataset.show=b.dataset.v;});
+});
+
+/* ---------- themes ---------- */
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
+var qs=new URLSearchParams(location.search);
+var theme=qs.get('theme')||store('idxlab.theme')||'balanced';
+var scheme=qs.get('phone')||store('idxlab.scheme')||'system';
+var mq=window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){if(theme==='balanced')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',theme);
+ document.querySelectorAll('#theme button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.t===theme?'true':'false');});store('idxlab.theme',theme);}
+function applyScheme(){var s=scheme==='system'?(mq.matches?'dark':'light'):scheme;
+ document.querySelectorAll('.phone').forEach(function(p){p.dataset.scheme=s;});
+ document.querySelectorAll('#scheme button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.s===scheme?'true':'false');});store('idxlab.scheme',scheme);}
+document.getElementById('theme').addEventListener('click',function(e){var b=e.target.closest('button');if(b){theme=b.dataset.t;applyTheme();}});
+document.getElementById('scheme').addEventListener('click',function(e){var b=e.target.closest('button');if(b){scheme=b.dataset.s;applyScheme();}});
+if(mq.addEventListener)mq.addEventListener('change',applyScheme);
+document.addEventListener('keydown',function(e){if(e.target.closest('input,textarea'))return;
+ if(e.key==='t'||e.key==='T'){var o=['light','balanced','dark'];theme=o[(o.indexOf(theme)+1)%3];applyTheme();}
+ if(e.key==='p'||e.key==='P'){var q=['system','light','dark'];scheme=q[(q.indexOf(scheme)+1)%3];applyScheme();}});
+applyTheme();applyScheme();
+})();
+</script>
+</body>
+</html>
