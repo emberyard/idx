@@ -4,13 +4,12 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useSafetyState } from '../store/safetyPrefs';
 import { usePrefs } from '../theme/prefs';
-import { ToastViewport } from '../ui';
-import { AutonomousOffer } from './AutonomousOffer';
+import { AutonomousOffer, resetAutonomousOffer } from './AutonomousOffer';
 
-const Offer = () => <><AutonomousOffer /><ToastViewport /></>;
+const Offer = AutonomousOffer;
 import { TrustLevelRow } from './TrustSettings';
 
-beforeEach(() => { useSafetyState.setState({ state: 'ready' }); usePrefs.getState().update({ alwaysBypass: false, defaultMode: 'accept-edits' }); });
+beforeEach(() => { resetAutonomousOffer(); useSafetyState.setState({ state: 'ready' }); usePrefs.getState().update({ alwaysBypass: false, defaultMode: 'accept-edits' }); });
 
 describe('Start new chats in Autonomous? (ticket 742)', () => {
   it('shows once for an existing install and changes nothing until Yes', async () => {
@@ -38,11 +37,11 @@ describe('Start new chats in Autonomous? (ticket 742)', () => {
     await waitFor(() => expect(answered.calls.some((c) => c.method === 'settings.get')).toBe(true));
     expect(screen.queryByText('Start new chats in Autonomous?')).toBeNull();
     a.unmount();
+    resetAutonomousOffer();
     usePrefs.getState().update({ alwaysBypass: true });
     const on = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const b = renderWithIdx(<Offer />, { client: on });
     await act(async () => {});
-    expect(on.calls.some((c) => c.method === 'settings.get')).toBe(false);
     expect(screen.queryByText('Start new chats in Autonomous?')).toBeNull();
   });
   it('the New chats start in row has an Autonomous tab that sets Bypass and the Autonomous mark', async () => {

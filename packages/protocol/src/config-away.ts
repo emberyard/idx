@@ -10,6 +10,7 @@ export const AWAY_ANSWER = {
   labId: 'approvals.away-answer',
   /** Minutes a non-critical question or plan waits for the person while they are away, before IDX picks its recommended option. */
   defaultMinutes: 3,
+  minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,
   /** Choices in Settings ▸ Trust & permissions (minutes). */

@@ -77,7 +77,7 @@ export class ApprovalService {
     const kind = classifyWaiting({ ...permission, tool: APPROVALS.toolAlias[permission.tool] ?? permission.tool });
     if (!info || (kind !== 'choice' && kind !== 'plan') || !(this.d.awayAllowed?.(info.projectId) ?? false)) return kind;
     const minutes = this.d.settings.get().approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes;
-    this.#awayTimer(sessionId, permission, kind, minutes * 60_000);
+    this.#awayTimer(sessionId, permission, kind, minutes * AWAY_ANSWER.minuteMs);
     return kind;
   }
 

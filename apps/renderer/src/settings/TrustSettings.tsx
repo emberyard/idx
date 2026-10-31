@@ -52,7 +52,7 @@ export function TrustLevelRow() {
   ];
   return (
     <Row label="New chats start in" description={autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level)}>
-      <Tabs label="New chats start in" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} />
+      <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} />
       <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setGlobalTrust('full'); mark(false); }} />
     </Row>
   );
