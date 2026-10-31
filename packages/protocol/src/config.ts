@@ -4322,7 +4322,7 @@ export const CURSOR_CLI = {
 } as const;
 
 /** IDX-470: the chat agents whose mode lines can differ. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor';
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity';
 
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -4337,9 +4337,35 @@ export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId,
   'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
 };
 
+/**
+ * IDX-734: Antigravity (`agy`) terminal chats. `agy --help` 1.4.12: `--mode` takes accept-edits, auto, plan; Ask first is agy's own default
+ * (no flag); Skip permissions is `--dangerously-skip-permissions` ("Auto-approve all tool permission requests without prompting").
+ * agy has no deny-unless-allowed mode. A mode is a launch flag, so a change on a running chat applies the next time agy starts or resumes.
+ */
+export const AGY_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  ask: "agy's default: asks before each tool",
+  'accept-edits': "agy's accept-edits: file edits run without asking; the rest ask",
+  plan: "agy's plan mode: plans first, no changes",
+  auto: "agy's auto mode (Preview): agy decides which calls need you",
+  bypass: "agy's skip-permissions: every tool runs without asking",
+};
+export const AGY_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
+  'dont-ask': 'agy has no deny-unless-allowed mode (its modes are default, accept-edits, auto, plan and skip-permissions).',
+};
+/** IDX-734: the modes an Antigravity chat offers (all but Don't ask). */
+export function agyPermissionModes(): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => AGY_UNAVAILABLE_MODES[id] === undefined);
+}
+export const AGY_MODES = {
+  /** Said under the Mode menu of an Antigravity chat: the flag is read when agy starts. */
+  appliesNext: 'A mode change applies the next time Antigravity starts or resumes. The running terminal keeps its current mode.',
+  /** Auto is a Preview feature of agy; its row says so next to the caution tag. */
+  autoTag: 'Preview',
+} as const;
+
 /** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
 export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
-  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : undefined;
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
 }
 
@@ -4350,8 +4376,8 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
-  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${MODELS.providerLabel[agent]} did not report this mode.` }));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
 /** Home pre-flight labels for each detected sign-in state. */
@@ -8323,7 +8349,7 @@ export const CLI_SWITCH = {
   modes: {
     claude: PERMISSION_MODE_IDS as readonly PermissionModeId[],
     gemini: geminiPermissionModes(undefined),
-    antigravity: ['ask'] as readonly PermissionModeId[],
+    antigravity: agyPermissionModes(),
     grok: grokPermissionModes(),
     // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); Smart Auto (IDX-711) only once the build reports its modes; Don't ask is not real.
     cursor: cursorPermissionModes(undefined),

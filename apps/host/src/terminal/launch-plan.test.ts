@@ -85,7 +85,7 @@ describe('planLaunch', () => {
       expect((await handoff(mode, `gemini:${G}`, 'gemini')).launchLine).toBe(`exec command 'gemini' '--resume' '${G}'${flags}`)
     })
     it.each([
-      ['ask', ''], ['accept-edits', " '--mode' 'accept-edits'"], ['plan', " '--mode' 'plan'"], ['bypass', " '--dangerously-skip-permissions'"],
+      ['ask', ''], ['accept-edits', " '--mode' 'accept-edits'"], ['plan', " '--mode' 'plan'"], ['auto', " '--mode' 'auto'"] /* IDX-734: agy 1.4.12 */, ['dont-ask', ''], ['bypass', " '--dangerously-skip-permissions'"],
     ] as const)('antigravity %s', async (mode, flags) => {
       expect((await handoff(mode, `agy:${G}`, 'gemini')).launchLine).toBe(`exec command 'agy' '--conversation' '${G}'${flags}`)
     })

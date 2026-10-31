@@ -12,6 +12,8 @@
 //   5. Check is local only: "unknown" before the fake saved a login, "signed-in" after, and no extra agy process starts;
 //   6. an exited agy shows done; Resume runs `agy --conversation <id>` in the same account's home, only when asked;
 //   7. switching a started Antigravity chat to another account is refused (no rotation).
+//   8. (IDX-734) the chat's Mode is agy's launch flag: Auto -> `--mode auto`, Bypass -> `--dangerously-skip-permissions`; a mode change on a
+//      running chat starts nothing and changes nothing on screen, and the next Resume carries it (`--conversation <id> --mode plan`).
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -98,6 +100,37 @@ try {
   await until('resume run', () => calls().length === before + 1, 15_000);
   const resumed = calls().at(-1);
   check('Resume (on request) runs agy --conversation <id> in the same account home', resumed.args[0] === '--conversation' && resumed.home === a.folder, resumed);
+
+  // IDX-734: the Mode menu's value is agy's launch flag.
+  // A third account: the fake gives each home one fixed conversation id, and the host never gives one id to two chats.
+  const c = await host.call('account.create', { kind: 'antigravity-google', label: 'Modes', config: { googleAccountType: 'personal' } });
+  const modeChat = async (permissionMode, acct = c) => {
+    const n = calls().length;
+    const s2 = await host.call('session.create', { projectId: project.id, profileId: acct.id, kind: 'gemini', permissionMode });
+    await until(`agy start in ${permissionMode}`, () => calls().length === n + 1, 30_000);
+    return { s: s2, args: calls().at(-1).args };
+  };
+  const auto = await modeChat('auto');
+  check('Auto starts agy with --mode auto', JSON.stringify(auto.args) === JSON.stringify(['--mode', 'auto']), auto.args);
+  const byp = await modeChat('bypass');
+  check('Bypass starts agy with --dangerously-skip-permissions', JSON.stringify(byp.args) === JSON.stringify(['--dangerously-skip-permissions']), byp.args);
+  const d = await host.call('account.create', { kind: 'antigravity-google', label: 'Plan', config: { googleAccountType: 'personal' } });
+  const plan = await modeChat('ask', d);
+  // The fake records its conversation when the "user" types (as for the first chat); IDX reads that id to resume.
+  await host.call('terminal.write', { terminalId: `gemini-${plan.s.id}`, data: 'hi\r' });
+  await until('plan chat conversation id', async () => (await getSession(plan.s.id))?.providerSessionId?.startsWith('agy:'), 15_000);
+  check('Ask first starts agy with no mode flag', plan.args.length === 0, plan.args);
+  const running = calls().length;
+  await host.call('session.setMode', { id: plan.s.id, mode: 'plan' });
+  await sleep(1500);
+  check('a mode change on a running chat starts nothing', calls().length === running);
+  check('the chat records the new mode for the next start', (await getSession(plan.s.id))?.permissionMode === 'plan');
+  await host.call('terminal.write', { terminalId: `gemini-${plan.s.id}`, data: 'bye\r' });
+  await until('plan chat exited', async () => (await getSession(plan.s.id))?.status === 'done', 15_000);
+  await host.call('session.resume', { id: plan.s.id });
+  await until('plan resume run', () => calls().length === running + 1, 15_000);
+  const planResumed = calls().at(-1).args;
+  check('Resume carries the changed mode: --conversation <id> --mode plan', planResumed[0] === '--conversation' && planResumed.slice(2).join(' ') === '--mode plan', planResumed);
 
   const refusal = await host.call('session.setAccount', { id: ca.s.id, profileId: b.id }).then(() => null, (e) => e.message);
   check('moving a chat to another Antigravity account is refused (no rotation)', typeof refusal === 'string' && /stays on its account/.test(refusal), refusal);
