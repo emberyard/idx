@@ -101,6 +101,7 @@ export const ROWS = [
   { id: 'host-proc', suites: ['lifecycle', 'stopchat', 'terminals'], globs: ['apps/host/src/proc/**'] },
   { id: 'host-projects', suites: ['openprojects', 'sidebar', 'archive', 'titles', 'switch', 'newchat'], globs: ['apps/host/src/projects/**'] },
   { id: 'host-secrets', suites: ['accounts', 'trust'], globs: ['apps/host/src/secrets/**'] },
+  { id: 'labels', suites: ['labels', 'sidebar', 'titles', 'layout'], note: 'IDX-702 rule-based chat labels: the host labeler, header chips, the row did line, the ⌘K filters', globs: ['apps/host/src/sessions/chat-label*.ts', 'apps/renderer/src/chat/LabelChips.tsx'] },
   { id: 'host-sessions', suites: SESSIONS, globs: ['apps/host/src/sessions/**'] },
   { id: 'host-terminal', suites: TERMINAL, globs: ['apps/host/src/terminal/**'] },
   { id: 'host-windows', suites: ['switch', 'dock', 'openprojects', 'restart'], globs: ['apps/host/src/views/**', 'apps/host/src/windows/**'] },

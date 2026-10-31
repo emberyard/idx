@@ -537,4 +537,9 @@ export const migrations: readonly string[] = [
     DELETE FROM chat_fts_map WHERE message_id = OLD.id;
   END;
   `,
+  // v31 (IDX-702): rule-derived chat labels (ticket, branch, areas, PR, files/lines changed) cached on the chat as JSON. Additive: one nullable column.
+  // NULL = not read yet or nothing found; the host rewrites it only when a fact changed, and a failed read leaves it as it was.
+  `
+  ALTER TABLE sessions ADD COLUMN labels TEXT;
+  `,
 ];

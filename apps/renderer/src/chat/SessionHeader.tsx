@@ -25,6 +25,7 @@ import { useChatActionOps } from './useChatActionOps';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
+import { LabelChips } from './LabelChips';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -285,6 +286,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         )}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
       </div>
+      {/* IDX-702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
+      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.

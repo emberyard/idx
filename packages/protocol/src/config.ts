@@ -2347,6 +2347,81 @@ export const CHAT_IDENTITY = {
     off: 'Off',
   },
 } as const;
+/**
+ * IDX-702 (C1): rule-based chat labels. The host reads what it already holds about a chat (title, first asks, the branch of its folder, the
+ * files each turn changed, PR links in what was said) and keeps a few plain facts: ticket, branch, area, PR and a "did" line. No model, no
+ * network, no cost. A failure leaves the chat exactly as it was; a title the person set is never touched.
+ */
+export const CHAT_LABELS = {
+  /** A ticket key: letters/digits, a dash, digits (Jira style). Matched on a word boundary, upper case (a branch may be lower case). */
+  ticketSource: '(?<![A-Za-z0-9_])([A-Z][A-Z0-9]{1,9})-(\\d{1,6})(?![A-Za-z0-9_])',
+  /** Prefixes that look like a ticket but are not (UTF-8, SHA-256, ISO-8601 ...). Upper case. */
+  notTickets: ['UTF', 'SHA', 'ISO', 'MD', 'AES', 'RSA', 'HTTP', 'HTTPS', 'TLS', 'SSL', 'TCP', 'UDP', 'IPV', 'RFC', 'CVE', 'CWE', 'ES', 'ECMA', 'GPT', 'WCAG', 'MP', 'ARM', 'WIN', 'COVID', 'SSH', 'EC', 'BASE', 'BLAKE', 'PBKDF', 'HS', 'RS', 'ED', 'IEEE', 'ANSI', 'DDR', 'USB', 'PDF', 'CSS', 'HTML', 'JSON', 'NODE', 'PYTHON', 'GEMINI', 'CLAUDE', 'OPUS', 'SONNET', 'HAIKU', 'GROK', 'GLM', 'QWEN'] as readonly string[],
+  /** How many of the person's first asks are read for a ticket (after the title and the branch). */
+  firstAsks: 3,
+  /** Newest messages read for files and PR links (the first asks are always read). A bound, so a huge chat costs the same as a big one. */
+  scanMessages: 400,
+  /** A first-level folder with these names is a container: the area is the folder under it ("apps/host"). */
+  containerDirs: ['apps', 'packages', 'libs', 'services', 'modules', 'projects', 'src', 'crates', 'cmd', 'internal'] as readonly string[],
+  /** Areas kept per chat (most files first). */
+  areasMax: 2,
+  /** Longest branch / area / ticket text kept. */
+  textMax: 80,
+  /** Wait after the last message before labels are read again (one read per burst). */
+  debounceMs: 1500,
+  /** Longest git call. */
+  gitTimeoutMs: 2000,
+  /** The title prefix of an automatic title: "IDX-702 · Fix the thing". */
+  titleJoiner: ' · ',
+  /** ⌘K: `label:` matches any label word (ticket, branch, area, CLI, PR); `ticket:` matches the ticket. */
+  filters: { label: 'label', ticket: 'ticket' },
+  copy: {
+    files: (n: number) => (n === 1 ? '1 file' : `${n} files`),
+    pr: (n: number) => `PR #${n}`,
+    sep: ' · ',
+    add: '+',
+    del: '−',
+    ticketTip: (k: string) => `Ticket ${k}`,
+    branchTip: (b: string) => `Branch ${b}`,
+    areaTip: (a: string) => `Most of the changes are in ${a}`,
+    prTip: (n: number) => `Pull request #${n}, seen in this chat`,
+    chipsLabel: 'Labels of this chat',
+    derived: 'Read from this chat on this Mac. No AI.',
+  },
+} as const;
+/** IDX-702: the "did" line of a chat, "7 files · +210 −40 · PR #123"; '' when it changed nothing and has no PR. */
+export function chatDidLine(l: { did?: { files: number; add: number; del: number } | undefined; pr?: number | undefined } | undefined): string {
+  if (!l) return '';
+  const c = CHAT_LABELS.copy;
+  const bits: string[] = [];
+  if (l.did && l.did.files > 0) bits.push(c.files(l.did.files), `${c.add}${l.did.add} ${c.del}${l.did.del}`);
+  if (l.pr !== undefined) bits.push(c.pr(l.pr));
+  return bits.join(c.sep);
+}
+
+/** IDX-702: the `label:` / `ticket:` words of a ⌘K query, split from the rest. */
+export function splitLabelFilters(raw: string): { text: string; labels: string[]; tickets: string[] } {
+  const labels: string[] = [];
+  const tickets: string[] = [];
+  const f = CHAT_LABELS.filters;
+  const re = new RegExp(`(?:^|\\s)(${f.label}|${f.ticket}):("[^"]*"|\\S*)`, 'gi');
+  const text = raw.replace(re, (_m, key: string, value: string) => {
+    const v = value.replace(/^"|"$/g, '').trim().toLowerCase();
+    if (v) (key.toLowerCase() === f.ticket ? tickets : labels).push(v);
+    return ' ';
+  }).replace(/\s+/g, ' ').trim();
+  return { text, labels, tickets };
+}
+
+/** IDX-702: does a chat's label set satisfy every `label:` word (contained in any label) and `ticket:` word (start of the ticket)? Case-insensitive. */
+export function labelsMatch(l: { ticket?: string | undefined; branch?: string | undefined; areas?: readonly string[] | undefined; cli?: string | undefined; model?: string | undefined; pr?: number | undefined } | undefined, f: { labels: readonly string[]; tickets: readonly string[] }): boolean {
+  if (f.labels.length === 0 && f.tickets.length === 0) return true;
+  if (!l) return false;
+  if (!f.tickets.every((t) => l.ticket?.toLowerCase().startsWith(t) === true)) return false;
+  const words = [l.ticket, l.branch, ...(l.areas ?? []), l.cli, l.model, l.pr === undefined ? undefined : `pr${l.pr}`, l.pr === undefined ? undefined : String(l.pr)].filter((x): x is string => !!x).map((x) => x.toLowerCase());
+  return f.labels.every((q) => words.some((w) => w.includes(q)));
+}
+
 export const resolveAboutChars = (raw: number | null | undefined): number =>
   typeof raw === 'number' && Number.isInteger(raw) && raw >= CHAT_IDENTITY.limits.aboutChars.min && raw <= CHAT_IDENTITY.limits.aboutChars.max ? raw : CHAT_IDENTITY.aboutChars;
 

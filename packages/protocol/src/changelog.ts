@@ -34,6 +34,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     headlines: ['Settings > Labs: new features arrive behind one switch each, and Off works at once.', 'Settings > About > Install previous version: go back one release, with your data backup put back first if needed.'],
     new: [
       'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
+      'Each chat now carries a few facts read from it on your Mac, with no AI and no cost: its ticket, branch, the folders it changed, the CLI and model, any pull request seen, and a line such as "7 files · +210 −40 · PR #123". They show as small chips in the chat header and on the second line of the chat row (Settings > General > Sidebar). In ⌘K, type ticket: or label: and a word to list just the matching chats.',
+      'A chat whose title IDX made for you now starts with its ticket, then the title. A name you gave a chat is never touched.',
       'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. None is listed yet.',
       'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
     ],
