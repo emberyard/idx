@@ -26,18 +26,28 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     // NEXT (not yet released)
     version: '0.1.56', date: '2026-10-31',
-    headlines: ['The Mac no longer goes to sleep on its own while a chat is working or a background job runs. The screen can still turn off.'],
+    headlines: ['The Mac no longer goes to sleep on its own while a chat is working or a background job runs. The screen can still turn off.', '⌘K now searches everything said in every chat and every CLI, ranked, with the match highlighted.'],
     new: [
       'Snooze a chat from its menu, the chat header or the command bar: 1 hour, This evening, Tomorrow morning, Until it replies, or Pick a time. It leaves the list and folds into one quiet "N snoozed" row per project, where you can open it or tap Wake now.',
       'A snoozed chat comes back with the New reply dot at its time, or as soon as it replies. A chat that needs your approval is always shown, snoozed or not. Snoozes survive a restart, and one that came due while the app was closed wakes when it opens.',
       'Your phone shows snoozed chats in a quiet row too, with when each comes back and a Wake button.',
       'Keeps the Mac awake while any chat (Claude, Gemini, Grok, Cursor) is working or a background job runs, and lets go a few seconds after the work ends, when you quit, or if the background service stops. A small "Keeping the Mac awake" note in the top bar says when it is holding and why.',
       'Settings > General > "Keep the Mac awake while chats work": Always, On power adapter only (the default, so a MacBook on battery is never held up) or Never, with Reset. You can still sleep the Mac yourself: the Apple menu > Sleep and closing a MacBook lid still sleep it.',
+      'Back and Forward between chats and projects, per window. Small arrows at the left of the chat header (dimmed when there is nowhere to go), ⌘[ and ⌘], or a two-finger sideways swipe on the chat. Your sidebar order never changes, your typing is not interrupted, and the Browser panel keeps its own Back and Forward when it has focus. The trail is kept when the window reopens.',
+      'Search everything said, from ⌘K. Type a few words: results come from every chat in every CLI, archived ones too, best match first, with the match highlighted and the chat, project, CLI and date beside it. Enter opens the chat at that message and marks it for a moment.',
+      'Narrow a search by typing in:project or cli:grok before or after your words.',
+      'Settings > Data: "Index chat text for search" (on by default) and Rebuild index. The index lives only on this Mac, holds what you and the agent wrote (not tool output), and is built quietly in the background the first time.',
       'The model menu shows each CLI\'s newest models first and puts older ones under More models, so nothing is lost. A chat on an older model still shows it, marked Older. Turn it off in Settings > General > Latest models first.',
       'Cursor chats can use Auto: Cursor\'s Smart Auto, where Cursor itself runs safe steps and asks you about the rest. Antigravity\'s Auto mode is passed through too.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',
+    ],
+    fixed: [
+      'A chat on a CLI that never answered waited 30 seconds and then said "timed out". It now stops after 15 seconds and says which CLI did not answer.',
+      'A CLI that printed text IDX could not read, or closed at once without a word, showed a vague error. The failed-start screen now names the cause and shows the CLI\'s last lines, with Retry, Switch to Terminal, Choose another CLI and Copy details.',
+      'One damaged saved window or popped-out view could leave the background service half started, so no windows came back and nothing said why. The damaged item is now skipped and noted quietly under Diagnostics, and everything else starts.',
+      'If the background service does not report ready in time, you now get the Recovery screen with its last output, Retry, Open data folder and Copy details instead of a bare dialog.',
     ],
   },
   {

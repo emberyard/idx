@@ -1,0 +1,59 @@
+import { type RefObject, useCallback, useEffect } from 'react';
+import { createSwipeTracker } from '../lib/swipeTracker';
+import { placeIsOpenable, stepTarget } from '../store/chatHistory';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+
+/** Text fields, selects and contenteditables, including the terminal's hidden textarea. */
+const isTyping = (el: Element | null): boolean =>
+  el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
+
+/** ticket 697: can Back / Forward go anywhere now? Drives the header buttons (dimmed when not). */
+export function useHistoryAvailability(): { back: boolean; forward: boolean } {
+  const back = useIdx((s) => stepTarget(s.chatHistory, -1, (p) => placeIsOpenable(s, p)) !== null);
+  const forward = useIdx((s) => stepTarget(s.chatHistory, 1, (p) => placeIsOpenable(s, p)) !== null);
+  return { back, forward };
+}
+
+/**
+ * ticket 697: one way to step Back / Forward, for the keys, the swipe and the header buttons. Whoever was typing keeps typing:
+ * when a text field had focus, the message box of the chat that comes up takes it, so the caret never ends up nowhere.
+ */
+export function useHistoryStep(): (dir: -1 | 1) => boolean {
+  const actions = useActions();
+  return useCallback((dir) => {
+    const typing = isTyping(document.activeElement);
+    const moved = actions.historyStep(dir);
+    if (moved && typing) actions.focusComposer();
+    return moved;
+  }, [actions]);
+}
+
+/**
+ * ticket 697: a two-finger sideways swipe on the chat area goes Back (swipe right) or Forward (swipe left), like a browser. It
+ * stays out of the way of anything that scrolls sideways under the fingers (a wide code block or table) and of pinch-zoom.
+ */
+export function useSwipeHistory(area: RefObject<HTMLElement | null>): void {
+  const step = useHistoryStep();
+  const store = useIdxStore();
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const tracker = createSwipeTracker();
+    const scrollsSideways = (from: EventTarget | null, dx: number): boolean => {
+      for (let n = from instanceof Element ? from : null; n && n !== el; n = n.parentElement) {
+        if (!(n instanceof HTMLElement) || n.scrollWidth <= n.clientWidth + 1) continue;
+        if (!/^(auto|scroll)$/.test(getComputedStyle(n).overflowX)) continue;
+        if (dx < 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1) return true;
+      }
+      return false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.deltaX === 0 || store.getState().view !== 'chat') return;
+      if (scrollsSideways(e.target, e.deltaX)) { tracker.claim(e.timeStamp); return; }
+      const dir = tracker.feed(e.deltaX, e.deltaY, e.timeStamp);
+      if (dir !== null) step(dir);
+    };
+    el.addEventListener('wheel', onWheel, { passive: true });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [area, step, store]);
+}

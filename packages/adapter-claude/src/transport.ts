@@ -1,6 +1,14 @@
 import { getSessionInfo, getSessionMessages, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { spawnGroup } from '@idx/protocol/proc';
+import { PassThrough } from 'node:stream';
+
+/**
+ * IDX-551: what the CLI printed on stdout, seen beside the SDK (which drops lines it cannot read). `frames` = JSON lines;
+ * `junk` = the others, oldest first. A start that ends with no frames and some junk printed something IDX could not read.
+ */
+export interface StdoutTap { frames: number; junk: string[] }
+export const newStdoutTap = (): StdoutTap => ({ frames: 0, junk: [] });
 
 export type QueryHandle = AsyncIterable<SDKMessage> &
   Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'mcpServerStatus' | 'reconnectMcpServer' | 'toggleMcpServer' | 'applyFlagSettings' | 'backgroundTasks' | 'rewindFiles' | 'initializationResult' | 'close' | 'stopTask' | 'getContextUsage' | 'supportedAgents'> & Partial<Pick<Query, 'accountInfo'>> &
@@ -26,13 +34,36 @@ export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options:
  * own spawner reads stderr for its exit messages; with a custom one that tail is gone, so it goes to `options.stderr`
  * (the driver keeps it for its failure text) and the pipe is always drained.
  */
-export function groupSpawner(onStderr: ((data: string) => void) | undefined): (o: SpawnOptions) => SpawnedProcess {
+export function groupSpawner(onStderr: ((data: string) => void) | undefined, tap?: StdoutTap): (o: SpawnOptions) => SpawnedProcess {
   return (o) => {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(o.env)) if (typeof v === 'string') env[k] = v;
     const child = spawnGroup(o.command, o.args, { ...(o.cwd ? { cwd: o.cwd } : {}), env, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (d: string) => { try { onStderr?.(d); } catch { /* a listener never breaks the pipe */ } });
+    if (tap && child.stdout) {
+      // The SDK reads a pass-through copy; this side only counts frames and keeps the lines that are not JSON.
+      const original = child.stdout;
+      const copy = new PassThrough();
+      let buf = '';
+      const line = (raw: string): void => {
+        const t = raw.trim();
+        if (t === '') return;
+        if (t.startsWith('{')) { try { JSON.parse(t); tap.frames++; return; } catch { /* not JSON */ } }
+        tap.junk.push(t.slice(0, 300));
+        if (tap.junk.length > 12) tap.junk.shift();
+      };
+      original.setEncoding('utf8');
+      original.on('data', (d: string) => {
+        buf += d;
+        let i = buf.indexOf('\n');
+        while (i >= 0) { line(buf.slice(0, i)); buf = buf.slice(i + 1); i = buf.indexOf('\n'); }
+        if (buf.length > 100_000) buf = '';
+      });
+      original.on('end', () => { line(buf); buf = ''; });
+      original.pipe(copy);
+      Object.defineProperty(child, 'stdout', { value: copy, configurable: true });
+    }
     // The SDK's graceful close (stdin EOF, ~2 s) runs first; this signal fires after it (group SIGTERM).
     const abort = (): void => { child.kill('SIGTERM'); };
     if (o.signal.aborted) abort(); else o.signal.addEventListener('abort', abort, { once: true });

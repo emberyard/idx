@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { CURSOR_CLI } from '@idx/protocol/config'
+import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -65,6 +66,8 @@ export class CursorAcpDriver implements SessionDriver {
   readonly #d: CursorDeps
   #status: SessionStatus = 'idle'
   #conn: AcpConnection | null = null
+  /** IDX-551: the connection of the start in progress (kept after an exit tears `#conn` down), read to say why the start failed. */
+  #openConn: AcpConnection | null = null
   #acpSessionId: string | undefined
   #providerSessionId: string | undefined
   #cwd = ''
@@ -270,10 +273,13 @@ export class CursorAcpDriver implements SessionDriver {
     if (this.#conn) await this.stop()
     this.#stopping = false
     try {
+      this.#openConn = null
       await this.#open(opts, resumeId)
     } catch (err) {
-      const { text: plain, cause } = cursorFailureText(errMsg(err), this.#bin)
-      const text = cause ? plain : `${plain} ${CURSOR_CLI.updateHint(this.#d.cursorVersion?.())}`
+      const open = this.#openConn
+      const diag = open ? diagnoseStart({ cli: 'Cursor', frames: open.framesSeen, junk: open.junkLines, stderr: open.stderrTail, timedOut: err instanceof AcpClosedError && err.timedOut, exited: err instanceof AcpClosedError && !err.timedOut, noOutputMs: startNoOutputMs(process.env) }) : null
+      const { text: plain, cause } = diag ? { text: diag, cause: undefined } : cursorFailureText(errMsg(err), this.#bin)
+      const text = cause || diag ? plain : `${plain} ${CURSOR_CLI.updateHint(this.#d.cursorVersion?.())}`
       this.events.emit('failure', { message: text, code: cause ?? (err instanceof AcpClosedError ? 'exited' : undefined) })
       const conn = this.#conn
       this.#teardown()
@@ -299,13 +305,15 @@ export class CursorAcpDriver implements SessionDriver {
       exit: (x) => this.#onExit(conn, x),
     }, `${basename(file)} acp`)
     this.#conn = conn
+    this.#openConn = conn
     const ms = this.#handshakeMs()
+    const first = Math.min(ms, startNoOutputMs(process.env)) // IDX-551: silence on the first answer is a hang
     const init = await conn.request<AcpInitializeResult>('initialize', {
       protocolVersion: CURSOR_CLI.acpProtocolVersion,
       // Cursor writes files itself (the 2026.01.23 agent never calls fs/*); advertising none keeps it that way.
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
-    }, ms)
+    }, first)
     this.#version = init.agentInfo?.version ?? ''
     // IDX never sends `authenticate`: with no stored login it would open a browser sign-in. A signed-in CLI (stored login,
     // CURSOR_API_KEY or CURSOR_AUTH_TOKEN) is already authenticated at start-up; otherwise session/new says so (not_signed_in).

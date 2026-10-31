@@ -85,4 +85,39 @@ describe('the real host on a damaged database copy', () => {
     await new Promise((r) => child.on('exit', r));
     expect(out).toContain('"type":"ready"');
   }, 60_000);
+
+  // IDX-550: one unreadable row must degrade the host (skip + log + a quiet record), never leave it half-started (server up, no ready).
+  it('IDX-550: windows rows with unreadable or wrong-shaped JSON: ready is still printed, the bad rows are logged and recorded, the raw values stay', async () => {
+    const dir = join(root, 'data');
+    mkdirSync(dir);
+    const file = join(dir, 'idx.db');
+    golden(file);
+    const db = openDatabase(file);
+    const ins = db.prepare('INSERT INTO windows (id, bounds, project_ids, active_project_id, layout, updated_at) VALUES (?, ?, ?, ?, ?, 1)');
+    ins.run('w-good', '{"x":1,"y":2,"width":900,"height":700}', '["p1"]', 'p1', '{}');
+    ins.run('w-bad', 'this is {not json', '["p1"]', 'p1', '{}');
+    ins.run('w-shape', '[1,2,3]', '{"a":1}', null, '{}');
+    db.close();
+    const home = join(root, 'home');
+    mkdirSync(home, { recursive: true });
+    const child = spawn(join(hostDir, 'node_modules/.bin/tsx'), ['--conditions=@idx/source', 'src/main.ts'], {
+      cwd: hostDir, env: { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, SHELL: '/bin/sh', [ENV_DATA_DIR]: dir, [ENV_FAKE_DRIVER]: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const out = await new Promise<string>((resolve) => {
+      let s = '';
+      const t = setTimeout(() => { resolve(s); }, 40_000);
+      child.stdout.on('data', (b: Buffer) => { s += b.toString(); if (s.includes('"ready"')) { clearTimeout(t); resolve(s); } });
+    });
+    child.kill('SIGTERM');
+    await new Promise((r) => child.on('exit', r));
+    expect(out).toContain('"type":"ready"');
+    const errors = readFileSync(join(dir, 'diagnostics', 'errors.jsonl'), 'utf8');
+    expect(errors).toContain('"kind":"row"');
+    expect(errors).toContain('w-bad');
+    expect(errors).toContain('w-shape');
+    // the raw values stay in the database, untouched
+    const after = openDatabase(file);
+    expect((after.prepare("SELECT bounds FROM windows WHERE id = 'w-bad'").get() as { bounds: string }).bounds).toBe('this is {not json');
+    after.close();
+  }, 60_000);
 });

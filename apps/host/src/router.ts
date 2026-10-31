@@ -310,6 +310,10 @@ export function registerCoreHandlers(
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   server.handle('session.search', (p) => s.sessions.search(p.query, p.limit));
+  // IDX-700: the search index (switch, state, rebuild).
+  server.handle('search.status', () => s.sessions.searchIndex().status());
+  server.handle('search.setEnabled', (p) => s.sessions.searchIndex().setEnabled(p.enabled));
+  server.handle('search.rebuild', () => s.sessions.searchIndex().rebuild());
   server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit }));
 
   server.handle('attention.list', () => s.attention.list());

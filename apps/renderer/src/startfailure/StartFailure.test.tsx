@@ -45,6 +45,22 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(screen.getByTestId('start-failure-message')).toHaveTextContent('Pick one in the model menu first');
   });
 
+  // IDX-551: a CLI that never spoke ACP: the host's own sentence is the reason, the CLI's last lines are open, the usual exits stay.
+  it('IDX-551: garbage output shows the plain reason and the CLI\'s last lines, with the usual exits', () => {
+    const message = 'Grok printed something IDX could not read: "Welcome to Grok Build v9.9 (fake)"\nLast lines from Grok:\n  Welcome to Grok Build v9.9 (fake)\n  segmentation fault (core dumped)';
+    mount(message, { surface: 'chat' });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'garbage');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('Grok printed something IDX could not read: "Welcome to Grok Build v9.9 (fake)"');
+    expect(screen.getByTestId('start-failure-message')).toHaveTextContent('segmentation fault (core dumped)');
+    expect(screen.getByTestId('start-failure-message').closest('details')).toHaveAttribute('open');
+    expect(exits()).toEqual(['retry', 'cli', 'back', 'copy']); // chat on a profile with no terminal switch here: Retry, Choose another CLI, Back, Copy details
+  });
+  it('IDX-551: a hung CLI says how long IDX waited', () => {
+    mount('Cursor did not answer within 15 seconds, so IDX stopped it.', { surface: 'chat' });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'hung');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('did not answer within 15 seconds');
+  });
+
   it('exits come in the fixed order: Retry, Switch, Choose another CLI, Back, Copy details (Fix only when a fix exists)', () => {
     mount('the CLI exited with code 2'); // kind exited: no fix
     expect(exits()).toEqual(['retry', 'switch', 'cli', 'back', 'copy']);

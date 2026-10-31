@@ -23,7 +23,7 @@ export function exitsFor(r: RecoveryReport): RecoveryAction[] {
     case 'empty': case 'missing': case 'not-sqlite': case 'corrupt': return [...restore, 'startFresh', ...tail];
     case 'newer': return [...restore, ...tail];
     case 'shrunk': return ['openAnyway', ...restore, ...tail];
-    case 'locked': case 'unreadable': return ['retry', ...tail];
+    case 'locked': case 'unreadable': case 'host-silent': return ['retry', ...tail];
     case 'backup-failed': return ['retry', 'openAnyway', ...tail];
     case 'restore-failed': return ['openAnyway', ...(some.length > 1 ? ['chooseBackup' as const] : []), ...tail];
   }
@@ -31,7 +31,7 @@ export function exitsFor(r: RecoveryReport): RecoveryAction[] {
 
 const when = (ms: number): string => new Date(ms).toLocaleString();
 
-export const detailsText = (r: RecoveryReport): string => [
+export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silent' ? [C.kinds[r.kind].title, C.kinds[r.kind].reason, `Reported: ${r.detail}`, `Data folder: ${r.dataDir}`].join('\n') : [
   C.kinds[r.kind].title, C.kinds[r.kind].reason, `Check: ${r.detail}`, `File: ${r.file} (${r.bytes} bytes, schema ${r.schema ?? 'unknown'}, this build knows ${r.appSchema})`,
   `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes${b.usable ? '' : ', not readable'})`).join('; ')}`,
 ].join('\n');
@@ -115,7 +115,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           fixBody={sub}
           extra={(
             <>
-              <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes)) : C.screen.noBackups}</p>
+              {report.kind === 'host-silent' ? null : <p data-testid="recovery-backup" className="text-xs text-muted-foreground">{newest ? C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes)) : C.screen.noBackups}</p>}
               {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
               <p className="text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
             </>

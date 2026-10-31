@@ -1,9 +1,14 @@
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { ProjectService } from '../src/projects/project-service.js';
 import { retitleUntitledChats } from '../src/projects/chat-titles.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
+
+// IDX-707: these tests create sandboxes, and every sandbox runs a real `git init` (product behaviour, asserted below). It takes
+// ~60 ms idle but several seconds when the Mac is saturated (a parallel build, other test files), over the 5 s default. A hang here
+// is forever, so a 30 s bound still catches one and ends the false failures.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let env: TestEnv;
 afterEach(() => env.cleanup());

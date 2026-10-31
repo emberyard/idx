@@ -55,6 +55,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
+import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
@@ -74,6 +75,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
+  /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
+  readonly shellBaseEnv?: NodeJS.ProcessEnv | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
@@ -391,6 +394,7 @@ export class SessionService {
       emit: (sessionId, event) => { this.emit(sessionId, event); },
       now: () => deps.now(),
       log: deps.log,
+      baseEnv: deps.shellBaseEnv,
       enabled: () => deps.settings?.get().shellMode !== false,
       approvalWaiting: (sessionId) => this.store.pendingPermissions(sessionId).some((p) => !(p.isQuestion === true || p.tool === 'AskUserQuestion')),
       folder: (sessionId) => deps.projects.get(this.get(sessionId).projectId).path,
@@ -661,8 +665,15 @@ export class SessionService {
 
   /** Full-text search over message text (⌘K, audit Later). */
   search(query: string, limit?: number): SessionSearchHit[] {
-    return this.store.searchMessages(query, { limit: limit ?? SEARCH.defaultLimit, radius: SEARCH.snippetRadiusChars });
+    const n = limit ?? SEARCH.defaultLimit;
+    // IDX-700: the index answers once it is switched on and filled; until then (or switched off) the old scan does, on the words alone.
+    if (this.store.search.ready()) return this.store.search.search(query, { limit: n });
+    const text = parseSearchQuery(query).text;
+    return text.length < SEARCH.minQueryChars ? [] : this.store.searchMessages(text, { limit: n, radius: SEARCH.snippetRadiusChars });
   }
+
+  /** IDX-700: the search index (Settings > Data, ⌘K's "still building" line). */
+  searchIndex(): ChatSearchIndex { return this.store.search; }
 
   messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
