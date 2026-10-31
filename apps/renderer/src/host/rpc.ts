@@ -14,8 +14,9 @@ import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextRecord, ForkLinks, ForkPack };
-import type { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Snooze };
+import type { Annotation, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
+export type { Annotation, Snooze };
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
 export type { ChatMeasured };
@@ -356,6 +357,11 @@ export interface RpcMap {
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
+  /** ticket 516: comments on Browser pages (Labs Annotate), kept per page address by the host. */
+  'annotate.list': { params: { projectId: string; pageKey?: string }; result: Annotation[] };
+  'annotate.add': { params: { projectId: string; url: string; title: string; kind: AnnotationKind; note: string; target: AnnotationTarget }; result: Annotation };
+  'annotate.resolve': { params: { id: string; resolved: boolean }; result: Annotation };
+  'annotate.remove': { params: { id: string }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */

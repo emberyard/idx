@@ -16,6 +16,7 @@ import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -649,6 +650,11 @@ export const methods = {
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
   'snooze.wake': { params: z.object({ sessionId: Id, quiet: z.boolean().optional() }), result: Ok },
+  /** IDX-516: comments the person left on a page of the Browser panel (Labs ▸ Annotate), kept per page address. `add` returns the new row; refused while the switch is Off. */
+  'annotate.list': { params: AnnotateListParams, result: z.array(Annotation) },
+  'annotate.add': { params: AnnotateAddParams, result: Annotation },
+  'annotate.resolve': { params: AnnotateResolveParams, result: Annotation },
+  'annotate.remove': { params: AnnotateRemoveParams, result: Ok },
 
   'window.register': {
     params: z.object({

@@ -1,6 +1,6 @@
-import { BrowserWindow, WebContentsView, session, type WebContents } from 'electron';
+import { BrowserWindow, WebContentsView, nativeImage, session, type WebContents } from 'electron';
 import { ENV_HIDE_WINDOWS, VIEW_WINDOW } from '@idx/protocol/config-desktop';
-import { BROWSER, BROWSER_ATTACH, BROWSER_LOAD, BROWSER_THROTTLE } from '@idx/protocol/config';
+import { ANNOTATE, BROWSER, BROWSER_ATTACH, BROWSER_LOAD, BROWSER_THROTTLE } from '@idx/protocol/config';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
 import type { Rect } from '../windows/bounds';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
@@ -182,6 +182,21 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     selection: async () => {
       const r: unknown = await wc.executeJavaScriptInIsolatedWorld(BROWSER_LOAD.blankWorldId, [{ code: 'String(window.getSelection() || "")' }]);
       return typeof r === 'string' ? r.slice(0, BROWSER_ATTACH.selectionChars * 2) : '';
+    },
+    // IDX-516: the Annotate script lives in its own isolated world (shares the DOM, not the page's variables).
+    annotate: async (code) => String(await wc.executeJavaScriptInIsolatedWorld(ANNOTATE.worldId, [{ code }])),
+    captureRect: async (v) => {
+      const full = nativeImage.createFromBuffer(await handle.capture());
+      const size = full.getSize();
+      const k = v.vw > 0 ? size.width / v.vw : 1; // image pixels per CSS px (device pixel ratio, page zoom and device mode all fold in)
+      const pad = ANNOTATE.limits.cropPadPx;
+      const x = Math.max(0, Math.floor((v.x - pad) * k)), y = Math.max(0, Math.floor((v.y - pad) * k));
+      const w = Math.min(size.width - x, Math.ceil((v.w + 2 * pad) * k)), h = Math.min(size.height - y, Math.ceil((v.h + 2 * pad) * k));
+      if (w <= 0 || h <= 0) throw new Error('nothing to crop');
+      let img = full.crop({ x, y, width: w, height: h });
+      const longest = Math.max(w, h);
+      if (longest > ANNOTATE.limits.cropMaxPx) img = img.resize({ width: Math.round((w * ANNOTATE.limits.cropMaxPx) / longest), quality: 'good' });
+      return img.toPNG();
     },
     setBounds: (r: Rect, dt: Rect | null) => {
       page.setBounds(r);

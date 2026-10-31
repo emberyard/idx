@@ -445,7 +445,7 @@ async function main(): Promise<void> {
         void host.viewList().then((all) => { const v = all.find((x) => x.kind === 'browser' && x.ref.tabId === tabId); if (v) void views.dock(v.id); });
         return;
       }
-      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close' && action !== 'allTabs' && action !== 'maximize') return;
+      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close' && action !== 'allTabs' && action !== 'maximize' && action !== 'annotate') return;
       const targets = new Set<string>();
       const wid = windows.windowOf(projectId);
       if (wid) targets.add(wid);
@@ -791,6 +791,7 @@ async function main(): Promise<void> {
       resetSavedKeys: () => secretsProvider.reset(),
       permissions: createPermissions({ systemPreferences, app, Notification, openExternal: (url) => shell.openExternal(url), home: homedir(), flavor: FLAVOR, env: process.env, userData }),
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
+      annotateShot: (tabId, view) => saveClipboardImageTo(clipboardImageDir, () => browser.annotateShot(tabId, view)),
       captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
       browserViewWindow,
       closeWindow: (wid) => { factory.browserWindow(wid)?.close(); },

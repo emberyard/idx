@@ -33,6 +33,9 @@ export const IPC = {
   browserCommand: 'idx:browser:command',
   browserConsole: 'idx:browser:console',
   browserSelection: 'idx:browser:selection',
+  /** IDX-516: Annotate (start / take / resume / stop) and the cropped screenshot of a pick. */
+  browserAnnotate: 'idx:browser:annotate',
+  browserAnnotateShot: 'idx:browser:annotate-shot',
   browserCaptureFull: 'idx:browser:capture-full',
   browserSnapshot: 'idx:browser:snapshot',
   browserDevServers: 'idx:browser:dev-servers',
