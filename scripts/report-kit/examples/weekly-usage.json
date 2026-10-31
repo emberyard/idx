@@ -1,0 +1,69 @@
+{
+  "title": "Weekly usage review",
+  "subtitle": "Sample data: shows every block the report kit can draw",
+  "generated": "Sample report, figures are made up",
+  "tldr": [
+    "Agent time grew for the third week in a row while cost per finished chat fell.",
+    "Two projects account for most of the waiting time; both wait on approvals, not on the agent.",
+    "Cache hit rate is the one number to watch: it dropped on Thursday."
+  ],
+  "kpis": [
+    { "label": "Chats finished", "value": "128", "trend": "up", "note": "+14 vs last week", "good": true },
+    { "label": "Agent time", "value": "31 h", "trend": "up", "note": "+3 h" },
+    { "label": "Waiting on you", "value": "4.2 h", "trend": "down", "note": "-0.8 h", "good": true },
+    { "label": "Cost per chat", "value": "$0.41", "trend": "flat" }
+  ],
+  "sections": [
+    {
+      "title": "Where the time went",
+      "blocks": [
+        { "type": "text", "body": "Most agent time was spent in two projects.\n\nThe rest was spread thinly over small chats." },
+        {
+          "type": "chart", "kind": "bar", "title": "Agent hours by project", "unit": "h", "source": "Time ledger, sample", "confidence": "high",
+          "points": [
+            { "label": "Project Alpha", "value": 12.5 },
+            { "label": "Project Beta", "value": 9 },
+            { "label": "Project Gamma with a rather long name to check wrapping", "value": 5.25 },
+            { "label": "Everything else", "value": 4.25 }
+          ]
+        },
+        {
+          "type": "chart", "kind": "line", "title": "Chats finished per day", "source": "Usage ledger, sample", "confidence": "medium",
+          "labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+          "series": [
+            { "name": "This week", "values": [22, 25, 30, 18, 20, 6, 7] },
+            { "name": "Last week", "values": [18, 21, 24, 22, 19, 4, 6] }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Projects",
+      "blocks": [
+        {
+          "type": "table", "title": "Projects this week", "source": "Time ledger and usage ledger, sample", "confidence": "medium",
+          "columns": [
+            { "key": "project", "label": "Project" },
+            { "key": "chats", "label": "Chats", "type": "number" },
+            { "key": "hours", "label": "Agent hours", "type": "number" },
+            { "key": "wait", "label": "Waiting (h)", "type": "number" },
+            { "key": "note", "label": "Note" }
+          ],
+          "rows": [
+            { "project": "Project Alpha", "chats": 52, "hours": 12.5, "wait": 1.9, "note": "Approvals pile up on Mondays" },
+            { "project": "Project Beta", "chats": 31, "hours": 9, "wait": 1.4, "note": "" },
+            { "project": "Project Gamma", "chats": 17, "hours": 5.25, "wait": 0.3, "note": "Mostly short chats" },
+            { "project": "Scratch", "chats": 28, "hours": 4.25, "wait": 0.6, "note": "Cleaned up on Friday" }
+          ]
+        },
+        { "type": "callout", "title": "Not measured", "body": "Cost for subscription accounts is not reported by the CLI, so it is left out rather than shown as zero." }
+      ]
+    },
+    {
+      "title": "Next",
+      "blocks": [
+        { "type": "list", "items": ["Look at the Thursday cache drop.", "Try one approval batch per hour on Project Alpha.", "Re-run this report next Monday."] }
+      ]
+    }
+  ]
+}

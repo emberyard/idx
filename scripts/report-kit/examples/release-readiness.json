@@ -1,0 +1,65 @@
+{
+  "title": "Release readiness",
+  "subtitle": "Sample data: a go / no-go page for a made-up release",
+  "lang": "en",
+  "generated": "Sample report, figures are made up",
+  "tldr": [
+    "Ready to ship once the two open live checks pass on the Mac.",
+    "No data format change in this release, so rollback needs no restore."
+  ],
+  "kpis": [
+    { "label": "Open blockers", "value": "2", "trend": "down", "note": "from 5", "good": true },
+    { "label": "CI checks green", "value": "7 / 7", "good": true },
+    { "label": "Live suites passed", "value": "9 / 11", "trend": "up", "note": "2 left", "good": false },
+    { "label": "Changelog entries", "value": "14" },
+    { "label": "Days since last release", "value": "6" }
+  ],
+  "sections": [
+    {
+      "title": "Checks",
+      "blocks": [
+        {
+          "type": "table", "title": "Live suites", "source": "Live-run logs, sample", "confidence": "high",
+          "columns": [
+            { "key": "suite", "label": "Suite" },
+            { "key": "state", "label": "State" },
+            { "key": "secs", "label": "Seconds", "type": "number" }
+          ],
+          "rows": [
+            { "suite": "switch", "state": "passed", "secs": 412 },
+            { "suite": "layout", "state": "passed", "secs": 655 },
+            { "suite": "display", "state": "waiting to run", "secs": null },
+            { "suite": "approvals", "state": "passed", "secs": 190 },
+            { "suite": "terminals", "state": "waiting to run", "secs": null }
+          ]
+        },
+        {
+          "type": "chart", "kind": "bar", "title": "Suite run time", "unit": "s", "source": "Live-run logs, sample", "confidence": "high",
+          "points": [
+            { "label": "layout", "value": 655 },
+            { "label": "switch", "value": 412 },
+            { "label": "approvals", "value": 190 }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Risks",
+      "blocks": [
+        { "type": "callout", "title": "Low confidence", "body": "The terminal suite has not run on this build; the estimate is from the previous release." },
+        {
+          "type": "table", "title": "Risk register", "source": "Release notes, sample", "confidence": "low",
+          "columns": [
+            { "key": "risk", "label": "Risk" },
+            { "key": "impact", "label": "Impact (1-5)", "type": "number" },
+            { "key": "owner", "label": "Owner" }
+          ],
+          "rows": [
+            { "risk": "Terminal restore after crash", "impact": 4, "owner": "Release agent" },
+            { "risk": "Updater feed lag", "impact": 2, "owner": "Release agent" }
+          ]
+        }
+      ]
+    }
+  ]
+}
