@@ -34,6 +34,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     headlines: ['Bypass now still asks before publishing, deploying, spending, force-pushing main or deleting outside the project.'],
     fixed: [
       'Bypass used to run everything except a secret leaving the Mac. Now publishing, deploys, spending, force-pushing main, deleting outside the project, admin rights, killing processes by name, changing safeguards or shell start-up files and running downloaded scripts wait for you, and the card says why. Everything else keeps running without a card. After you allow the same kind 3 times in a project, it offers once to stop asking there (never for spending, secrets or deletes outside the project). The list is in Settings > Trust & permissions.',
+      'Bypass now also asks before deleting a path it cannot work out (for example rm -rf $X/) and before running a script that curl or wget just downloaded in the same command.',
     ],
   },
   {
