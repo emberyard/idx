@@ -140,7 +140,7 @@ try {
   const side = await sideIds(C);
   check('1 the sidebar lists the open projects except the one in front, in the strip order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
   check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
-  check('1 the section is named Open projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Open projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && [...document.querySelectorAll('button')].some((b) => /^Projects/.test(b.innerText.trim()))`));
+  check('1 the section is named Other projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Other projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && [...document.querySelectorAll('button')].some((b) => /^Projects\\s+\\d/.test(b.innerText.trim()))`));
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
@@ -246,7 +246,7 @@ try {
   // 4. live reorder: sidebar projects (vertical)
   const rowSel = (id) => `[data-project-row="${id}"] [data-project-open]`;
   const sideBefore = await sideIds(C);
-  const rowItems = '[data-sidebar-section=other-projects] ul[aria-label="Open projects"] > li';
+  const rowItems = '[data-sidebar-section=other-projects] ul[aria-label="Other projects"] > li';
   const rect = await C.eval(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(sideBefore[0]))}).getBoundingClientRect(); const l = document.querySelector(${JSON.stringify(rowSel(sideBefore.at(-1)))}).getBoundingClientRect(); return { dy: l.top - r.top + 4 }; })()`);
   const mid = await dragOpen(C, rowSel(sideBefore[0]), rowItems, 'y', [[0, rect.dy / 3], [0, (rect.dy * 2) / 3], [0, rect.dy]]);
   check('4 mid-drag (sidebar projects, ticket 421) NO row slides: no neighbour transform or transition, the dragged row is lifted, exactly one insertion line shows at the landing place, nothing moved at pick-up', mid.n >= 3 && mid.moved === 0 && mid.transitioned === 0 && mid.dragged === 1 && mid.lines === 1 && mid.lift !== '' && mid.lineBelowLast !== null && mid.lineBelowLast < 6 && mid.pickShift < 0.5, mid);

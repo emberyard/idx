@@ -29,7 +29,9 @@ describe('Sidebar (ticket 66): project-first', () => {
   it('New chat, Home (ticket 727) and Projects first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, attention: [] } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('button', { name: /^Projects/ })).not.toHaveAttribute('aria-current');
+    const projectsBtn = screen.getByRole('button', { name: /^Projects/ });
+    expect(projectsBtn).not.toHaveAttribute('aria-current');
+    expect(projectsBtn.textContent).toMatch(/Projects \d/);
     expect(screen.getByRole('button', { name: /^Home/ })).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });
