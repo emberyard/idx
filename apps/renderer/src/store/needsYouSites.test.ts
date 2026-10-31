@@ -24,6 +24,7 @@ const NOT_A_COUNT: Record<string, string> = {
   'sidebar/SessionRow.tsx': 'row text colour for one chat',
   'palette/CommandPalette.tsx': 'the palette\'s "running" mark, not a Needs-you count',
   'store/actions.ts': 'a mid-turn guard for one chat (midTurn)',
+  'chat/MeasuredChip.tsx': 'ticket 755: this one chat\'s header clock keeps running while the chat waits; it does not count chats',
 };
 
 const SELF_COUNT = [

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Part } from '../src/schemas/index.js';
 import { TURN_ACTUALS } from '../src/config.js';
-import { chatMeasure, measuredContext, measuredTitle, measureFigures, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
+import { chatClockLabel, chatMeasure, chatWallMs, measuredContext, measuredTitle, measureFigures, openTurnStartedAt, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
 
 const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({ type: 'usage', inputTokens: 1000, outputTokens: 12_400, durationMs: 833_000, costUsd: 0, totalCostUsd: 0, totalTokens: 0, ...o });
 const sys = (...parts: Part[]) => ({ role: 'system', parts });
@@ -9,6 +9,8 @@ const sys = (...parts: Part[]) => ({ role: 'system', parts });
 describe('IDX-662 measured figures', () => {
   it('a turn: IDX clock time, steps from worked, tokens and cost only where reported', () => {
     expect(turnMeasure(sys({ type: 'worked', durationMs: 833_000, toolCount: 48 }, usage({ costUsd: 0.42, cliDurationMs: 830_000 })))).toEqual({ ms: 833_000, steps: 48, outTokens: 12_400, costUsd: 0.42, cliMs: 830_000 });
+    // IDX-755: when the CLI's duration and IDX wall time disagree, the worked part is the one clock.
+    expect(turnMeasure(sys({ type: 'worked', durationMs: 360_000, toolCount: 2 }, usage({ durationMs: 277_000 })))?.ms).toBe(360_000);
     // Cursor: no usage at all, a worked part with no tools still carries the time
     expect(turnMeasure(sys({ type: 'worked', durationMs: 4_000, toolCount: 0 }))).toEqual({ ms: 4_000, steps: 0 });
     expect(turnMeasure(sys({ type: 'files_changed', files: [] }))).toBeNull();
@@ -46,6 +48,29 @@ describe('IDX-662 measured figures', () => {
     const chat = sumMeasures([{ ms: 833_000, steps: 48, cliMs: 830_000 }]);
     expect(measuredTitle(chat, 'Claude')).toContain('This chat, measured by IDX: 13m 53s, 48 steps over 1 turn.');
     expect(measuredTitle(chat, 'Claude')).toContain('Claude itself reported 13m 50s for the same turns.');
+  });
+});
+
+describe('IDX-755 one clock for a chat', () => {
+  it('adds the open turn once, and the header uses one phrase for each state', () => {
+    expect(chatWallMs(360_000, null)).toBe(360_000);
+    expect(chatWallMs(360_000, { startedAt: 1_000, now: 61_000 })).toBe(420_000);
+    expect(chatWallMs(0, { startedAt: 5_000, now: 4_000 })).toBe(0);
+    expect(chatClockLabel(3_720_000, false)).toBe(TURN_ACTUALS.measured.chip('1h 2m'));
+    expect(chatClockLabel(65_000, true)).toBe(TURN_ACTUALS.measured.workingFor('1m 5s'));
+    expect(TURN_ACTUALS.measured.chip('1h 2m')).toBe('Worked 1h 2m');
+    expect(TURN_ACTUALS.measured.workingFor('1m 5s')).toBe('Working for 1m 5s');
+  });
+  it('the open turn starts at the first message after the last summary, and a queued message does not start it', () => {
+    const summary = { role: 'system', ts: 50, parts: [{ type: 'worked' }] };
+    expect(openTurnStartedAt([
+      { role: 'user', ts: 10, parts: [{ type: 'text' }] },
+      summary,
+      { role: 'user', ts: 80, queued: true, parts: [{ type: 'text' }] },
+      { role: 'assistant', ts: 90, parts: [{ type: 'text' }] },
+    ])).toBe(90);
+    expect(openTurnStartedAt([{ role: 'user', ts: 10, parts: [] }, summary])).toBeNull();
+    expect(openTurnStartedAt([{ role: 'user', ts: 10, parts: [] }])).toBe(10);
   });
 });
 
