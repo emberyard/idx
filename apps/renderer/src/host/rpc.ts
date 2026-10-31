@@ -8,7 +8,8 @@ import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+import type { CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult } from '@idx/protocol/schemas';
+export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult } from '@idx/protocol/schemas';
@@ -265,6 +266,12 @@ export interface RpcMap {
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
+  'compare.list': { params: { projectId?: string }; result: CompareListResult };
+  'compare.start': { params: CompareStartParams; result: CompareRun };
+  'compare.get': { params: { id: string }; result: CompareRun };
+  'compare.runTests': { params: { id: string; n: number }; result: CompareRun };
+  'compare.keep': { params: { id: string; n: number }; result: CompareRun };
+  'compare.discard': { params: { id: string; n: number }; result: CompareRun };
   /** ticket 726 / 627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
   'jira.status': { params: Empty; result: JiraStatus };
   'jira.save': { params: { site: string; email: string; token?: string }; result: JiraStatus };

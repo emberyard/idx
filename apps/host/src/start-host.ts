@@ -61,6 +61,8 @@ import { MacPresence } from './phone/mac-presence.js';
 import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { FoundFoldersService } from './found/found-service.js';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { LinksService } from './links/links-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
@@ -419,6 +421,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   history.recover(now());
   const sessions = new SessionService({
     jobHistory: history,
+    laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     ...deps, spendGate: () => {
       if (!labs.allows(SPEND_ALERTS.labId)) return null;
       try {
@@ -452,6 +455,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lifecycle,
   });
   sessionsRef = sessions;
+  // IDX-597: Try it N ways (Labs, ships Off). Constructing it does nothing; every action asks the switch first.
+  const compare = new CompareService({
+    db, now, log, root: paths.root, labs, projects,
+    sessions: {
+      create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
+      measured: (id) => sessions.measured(id),
+      lastAnswer: (id) => {
+        const rows = sessions.messages(id, { limit: TRY_N_WAYS.answerScan }).messages.filter((m) => m.role === 'assistant' && !m.queued);
+        const last = rows[rows.length - 1];
+        const text = last ? last.parts.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('\n').trim() : '';
+        return text || null;
+      },
+    },
+  });
   // IDX-726 / IDX-627: Jira and the chat's PR, read-only, behind Labs `integrations.jira-pr`. Constructing it reads and runs nothing.
   const links = new LinksService({
     db, now, log, labs, secrets,
@@ -498,7 +515,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, links, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, presence: macPresence, outside, safety, labs, projectCards, foundFolders, compare, links, memory, keepAwake, snooze, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });

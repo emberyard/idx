@@ -47,6 +47,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
       'Next-step chips (Settings > Labs > Next-step chips, Off): after a Claude turn, the CLI\'s guess at your next message shows above the box. Tab puts it in the box, or click it; nothing is ever sent for you. Other CLIs show nothing because they offer no suggestions.',
       'Spend alerts: an API-key account tells you when a day, the month or one chat passes your dollar line (new installs: $10 a day, $50 a month; Settings > General > Spend alerts), and at the month line you can choose to be told or to stop new API-key chats. Chats already running are never cut off.',
+      'Try it N ways (Settings > Labs, off by default): send one task to 2 to 4 agents, any mix of CLIs and accounts. In code mode each run gets its own copy of the project (a git worktree on the same starting commit; your folder is not touched); in research mode there is no copy and you compare the answers. A compare view shows each run\'s answer, changes, tests, time, cost and risk notes side by side. You keep one; discarding a copy saves its work to its branch first and keeps the branch. Open it from ⌘K.',
       'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'Type a Jira ticket key in New chat to load its title and description from Jira, read-only (Settings > Labs > Jira and PR beside the chat).',
       'A chat shows its ticket and the pull request of its branch, with the state of its checks, in the header.',
@@ -69,7 +70,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
-    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course'],
+    switches: ['Limit card', 'Jira and PR beside the chat', 'Phone app v2', 'Keep usage up to date', 'Next-step chips', 'Spend alerts', 'Correct course', 'Try it N ways'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
