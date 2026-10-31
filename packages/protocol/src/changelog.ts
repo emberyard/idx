@@ -53,6 +53,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
       'The chat header\'s time shows one more line on hover: your time, the agent\'s time and how long it waited on you in that chat.',
+      'Phone: a finished answer ends with a short result card: its first sentence or two (taken from the answer, never rewritten), the files it changed, and See changes, a read-only view of the diff. Home lists what finished while you were away, with Clear.',
+      'Phone alerts stay quiet while you are using this Mac. If a chat still waits on you when you step away (2 minutes without keyboard or pointer, or the screen locked), the alert arrives then.',
     ],
     improved: [
       'Every Mode menu lists all six modes for every CLI. A mode that CLI does not have stays in the list, dimmed, with the reason. Auto carries a Caution tag.',

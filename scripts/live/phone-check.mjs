@@ -15,6 +15,9 @@
 // per-kind switch off; a push delivered through the real service worker shows a notification; a tap (the worker's open path,
 // reached over CDP) opens that chat; New reply marks on Home and the project, cleared by reading the chat; the phone asleep
 // (page frozen) while the gateway restarts reconnects on wake and shows what it missed; Remove deletes the subscription.
+// IDX-674 P0 (results, quiet): a finished answer's result card (spoken-length summary, files) and its read-only changes view; the
+// catch-up list on Home and Clear; alerts held while you are at the Mac (desktop presence overridden through IDX_TEST_POWER_HOOK, so the
+// real idle time of this Mac never decides a check) and sent when you step away, only if they still apply.
 // Screenshots (PNG, 3x) go to outDir. Exit 0 only when every check passes.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -69,8 +72,14 @@ try {
   if (!existsSync(join(process.cwd(), 'apps/phone/dist/index.html')) && !existsSync(new URL('../../apps/phone/dist/index.html', import.meta.url))) throw new Error('build first: pnpm build (apps/phone/dist missing)');
   if (!existsSync(CHROME)) throw new Error(`needs Google Chrome at ${CHROME} (run headless; never shown)`);
   pushSvc = await startFakePush(receiver);
-  run = await launch(DIR, PORTS, { IDX_PHONE_LOOPBACK_PAIRING: '1', IDX_PHONE_PUSH_TEST_ORIGIN: pushSvc.origin });
+  run = await launch(DIR, PORTS, { IDX_PHONE_LOOPBACK_PAIRING: '1', IDX_PHONE_PUSH_TEST_ORIGIN: pushSvc.origin, IDX_TEST_POWER_HOOK: '1' });
   const host = await hostRpc(DIR);
+  // IDX-674 P0: alerts stay quiet while someone is at the Mac. This scratch app would report the REAL idle time of this Mac, so the
+  // presence is pinned to "away" (an hour idle) for every alert check, and set to "at the Mac" only for the quiet check below.
+  await until('presence hook', () => run.main.eval('typeof globalThis.__idxPresence === "object"'), 10000);
+  const presence = (o) => run.main.eval(`__idxPresence.override(${JSON.stringify(o)})`);
+  const AWAY = { idleMs: 60 * 60_000, locked: false, asleep: false };
+  await presence(AWAY);
 
   // Projects: alpha is a project; beta and gamma sit next to it (the phone may add them).
   const code = join(DIR, 'home', 'code');
@@ -320,6 +329,62 @@ try {
   await shot('s2-5-after-wake');
   const devNow = (await host.call('phone.status', {})).devices[0];
   check('S2: the reconnected phone is listed as connected again', devNow?.connected > 0, devNow?.connected);
+
+  // IDX-674 P0: the result card and its read-only changes. A turn that edits a file ends with a summary row and a kept diff.
+  const sR = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Notes edit' });
+  await host.call('session.send', { id: sR.id, input: { text: 'edit notes.md' } });
+  const resR = await until('result on the Mac', async () => { const r = await host.call('session.result', { id: sR.id }); return r?.files.count > 0 && r.files.diff ? r : null; }, 15000).catch(() => null);
+  check('P0: a finished answer has a spoken-length summary and its files on the Mac (session.result)', !!resR && typeof resR.spokenSummary === 'string' && resR.spokenSummary.length > 0 && resR.spokenSummary.length <= 240 && resR.files.count === 1, resR);
+  await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sR.id)}` });
+  const card = await until('result card', () => P.eval(`document.querySelector('[data-testid=result-summary]')?.innerText ?? null`), 10000).catch(() => null);
+  check('P0: the chat shows the result card with that summary', !!card && card === resR?.spokenSummary, card);
+  await shot('p0-1-result');
+  await tap('[data-testid=see-changes]');
+  const diffShown = await until('changes view', () => P.eval(`(() => { const f = document.querySelector('[data-testid=diff-file]'); if (!f) return null; f.open = true; return f.innerText; })()`), 10000).catch(() => null);
+  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /\+fake edit/.test(diffShown), diffShown?.slice(0, 200));
+  check('P0: the changes view offers no revert or undo', await P.eval(`![...document.querySelectorAll('button')].some((b) => /revert|undo/i.test(b.innerText))`));
+  await shot('p0-2-changes');
+
+  // IDX-674 P0: the catch-up list on Home (what finished while you were away), and Clear.
+  await P.send('Page.navigate', { url: `${base}/#/` });
+  const caught = await until('catch-up list with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=catch-up]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
+    .catch(() => P.eval(`document.querySelector('[data-testid=catch-up]')?.innerText ?? null`));
+  check('P0: Home lists what finished while you were away, with its summary', !!caught && caught.includes('Notes edit') && caught.includes(resR?.spokenSummary ?? '\u0000'), caught?.slice(0, 200));
+  await shot('p0-3-catch-up');
+  await tap('[data-testid=catch-up-clear]');
+  await until('catch-up cleared', async () => !(await has('[data-testid=catch-up]')), 5000);
+  const since = await P.eval(`localStorage.getItem('idx.phone.catchUpSince')`);
+  // Home reads the list again each time it shows: away and back must not bring the cleared rows back.
+  await P.send('Page.navigate', { url: `${base}/#/alerts` });
+  await until('alerts screen again', () => has('[data-testid=alerts-test], [data-testid=alerts-on]'), 10000);
+  await P.send('Page.navigate', { url: `${base}/#/` });
+  await until('home again', () => has('[data-testid=projects]'), 10000);
+  await sleep(800);
+  check('P0: Clear empties the catch-up list, remembers when, and Home shown again stays empty', !!since && !(await has('[data-testid=catch-up]')), since);
+
+  // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.
+  await presence({ idleMs: 0, locked: false, asleep: false });
+  const quietFrom = pushSvc.pushes.length;
+  const sD = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Quiet while here', permissionMode: 'ask' }); // alpha confirmed Bypass above: ask explicitly
+  const sE = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Answered on the Mac', permissionMode: 'ask' });
+  await host.call('session.send', { id: sD.id, input: { text: '!permission rm -rf build' } }); // SERIOUS: never answered by the smart approvals
+  await host.call('session.send', { id: sE.id, input: { text: '!permission rm -rf out' } });
+  await until('both waiting', async () => (await host.call('attention.list', {})).filter((a) => (a.sessionId === sD.id || a.sessionId === sE.id) && a.kind === 'permission').length === 2, 15000);
+  await sleep(1500);
+  check('P0: while you are at the Mac a waiting chat sends no phone alert', pushSvc.pushes.slice(quietFrom).every((x) => x.payload.sessionId !== sD.id && x.payload.sessionId !== sE.id), pushSvc.pushes.slice(quietFrom).map((x) => x.payload.kind));
+  const pendQE = (await host.call('session.messages', { id: sE.id })).pendingPermissions[0];
+  if (pendQE) await host.call('session.answerPermission', { id: sE.id, permissionId: pendQE.id, decision: 'allow' });
+  await until('E answered', async () => !(await host.call('attention.list', {})).some((a) => a.sessionId === sE.id && a.kind === 'permission'), 10000);
+  await presence(AWAY);
+  const late = await until('held alert after stepping away', () => pushSvc.pushes.slice(quietFrom).find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sD.id), 15000).catch(() => null);
+  check('P0: stepping away sends the held alert for the chat still waiting', !!late && /Waiting for you$/.test(late.payload.body), late?.payload ?? {
+    pushes: pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sD.id ? 'D' : x.payload.sessionId === sE.id ? 'E' : 'other'}`),
+    attention: (await host.call('attention.list', {})).filter((x) => x.sessionId === sD.id).map((x) => x.kind), sample: await run.main.eval('__idxPresence.sample()'),
+  });
+  await sleep(800);
+  check('P0: the approval answered on the Mac meanwhile is never alerted', pushSvc.pushes.slice(quietFrom).every((x) => !(x.payload.sessionId === sE.id && x.payload.kind === 'approval')), pushSvc.pushes.slice(quietFrom).map((x) => `${x.payload.kind}:${x.payload.sessionId === sE.id ? 'E' : 'other'}`));
+  const pendQD = (await host.call('session.messages', { id: sD.id })).pendingPermissions[0];
+  if (pendQD) await host.call('session.answerPermission', { id: sD.id, permissionId: pendQD.id, decision: 'deny' });
 
   // 5. New project from a folder next to alpha, and a new sandbox.
   await P.send('Page.navigate', { url: `${base}/#/new-project` });

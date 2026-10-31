@@ -59,8 +59,9 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
 import { ChatRecapReader } from '../recap/chat-recap.js';
+import { ChatResultReader } from '../recap/chat-result.js';
 import { transcriptFilePath } from './transcript-file.js';
-import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { BackgroundJobs } from './background-jobs.js';
@@ -69,7 +70,7 @@ import { summarizeTool } from '@idx/protocol/approvals';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
-import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, CONTEXT_MAP, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
@@ -329,6 +330,7 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
 export class SessionService {
   private readonly store: SessionStore;
   private readonly recapReader: ChatRecapReader;
+  private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
@@ -400,6 +402,7 @@ export class SessionService {
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
+    this.resultReader = new ChatResultReader(deps.db);
     this.labeler = new ChatLabeler({
       getSession: (id) => this.store.getSession(id),
       messages: (id, first, last) => this.store.messagesForLabels(id, first, last),
@@ -709,6 +712,17 @@ export class SessionService {
       } catch { /* no project or folder: no path, never a guess */ }
     }
     return this.recapReader.recap(session, transcriptPath);
+  }
+
+  /** IDX-674 P0: the chat's latest finished answer (summary, files, diff id); stored rows only. */
+  result(id: string): ChatResult | null {
+    return this.resultReader.result(this.get(id));
+  }
+
+  /** IDX-674 P0: what finished since `since` (default: a day ago), newest first. */
+  results(p: ChatResultsParams): ChatResult[] {
+    const since = p.since ?? this.deps.now() - PHONE_REMOTE.results.catchupDefaultMs;
+    return this.resultReader.results(this.list({ includeArchived: false }), since, p.limit ?? PHONE_REMOTE.results.catchupMax);
   }
 
   /** IDX-705 O2: New chat suggestions (ticket, branch, then words via the IDX-700 index). */

@@ -50,6 +50,7 @@ import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { TICKET_KEY, UsageLedger } from './usage/usage-ledger.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { MacPresence } from './phone/mac-presence.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
@@ -399,6 +400,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exportDir: options.timeExportDir ?? (() => join(homedir(), TIME_LEDGER.exportDir)),
   });
   attention.onDismiss = (id) => { time.noteDismiss(id); };
+  // IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then), from the same presence samples as the time ledger.
+  const macPresence = new MacPresence(now);
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
@@ -407,7 +410,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, time, outside, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, time, presence: macPresence, outside, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -454,11 +457,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         }
       },
       badge: () => attention.list().length,
+      atMac: () => macPresence.atMac(),
       ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
   });
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); };
+  // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
+  macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
+  macPresence.start();
   server.handle('phone.status', () => phone.status(true));
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
@@ -562,6 +569,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       snooze.stop();
       outside.stop();
       time.close();
+      macPresence.stop();
       await phone.close();
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);

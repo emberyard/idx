@@ -777,6 +777,9 @@ export const PHONE_REMOTE = {
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
     // IDX-698: the phone shows snoozed chats and can Wake one (snoozing itself stays on the Mac).
     'snooze.list', 'snooze.wake',
+    // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
+    // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
+    'session.result', 'session.results', 'session.diff',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -852,6 +855,41 @@ export const PHONE_REMOTE = {
       lastSent: 'Last alert',
       endpoint: 'This is not a push service this Mac sends alerts to.',
     },
+  },
+  /**
+   * IDX-674 P0: alerts stay quiet while you are at this Mac (keyboard or pointer input within `idleMs`, screen not locked, Mac awake;
+   * desktop main's presence sample, the same one the time ledger reads). A quiet alert is held, not dropped: when you step away it is
+   * sent then, if it still applies (the chat still waits on you, or the reply is still unread). No presence yet (no desktop app) = not at the Mac.
+   */
+  quiet: {
+    idleMs: 2 * 60_000,
+    /** A presence sample older than this says nothing (the desktop app quit or the Mac slept without saying so). */
+    staleMs: 60_000,
+    /** How often the host looks again without a new sample (idle growing past the limit, a sample going stale). */
+    checkMs: 15_000,
+    /** A held "finished" or "stopped" alert older than this is dropped instead of sent late (the catch-up list still shows it). */
+    holdMs: 6 * 60 * 60_000,
+  },
+  /**
+   * IDX-674 P0: a finished answer as the phone shows it (and the native app will read aloud): a short spoken-length summary taken from the
+   * reply by rules (first sentences, markdown, code and links removed; never a model call), the files the turn changed and its diff.
+   */
+  results: {
+    spoken: {
+      /** At most this many sentences, and the second only when the first is shorter than `shortChars`. */
+      maxSentences: 2,
+      shortChars: 80,
+      maxChars: 240,
+      /** Abbreviations whose dot does not end a sentence (lower case, without the dot). */
+      abbreviations: ['e.g', 'i.e', 'etc', 'vs', 'cf', 'approx', 'no', 'mr', 'mrs', 'ms', 'dr', 'st', 'fig'] as readonly string[],
+    },
+    /** `session.results` (catch-up): at most this many, and without a `since` this far back. */
+    catchupMax: 30,
+    catchupDefaultMs: 24 * 60 * 60_000,
+    /** A result names at most this many files; the count is always the full one. */
+    filesMax: 40,
+    /** The changes view shows this many lines of each file's patch; the rest is on the Mac. */
+    diffLinesMax: 200,
   },
   tailscale: {
     /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
@@ -997,6 +1035,21 @@ export const PHONE_REMOTE = {
     alertsReset: 'Reset to default',
     /** When the page comes back (the phone woke up), the socket must answer a ping this fast, or it is replaced. */
     resumePingMs: 2500,
+    /** IDX-674 P0: the result card, the changes view and the catch-up list. */
+    result: 'Result',
+    noSummary: 'Finished without a written answer.',
+    seeChanges: 'See changes',
+    changesTitle: 'Changes',
+    changesReadOnly: 'Read only. Undo and revert are on your Mac.',
+    noChanges: 'No changes to show for this answer.',
+    changesUnavailable: 'The changes for this answer are not kept any more.',
+    moreOnMac: (n: number): string => `${n} more line${n === 1 ? '' : 's'}. See the rest on your Mac.`,
+    binaryFile: 'Binary file: not shown.',
+    tooLargeFile: 'Too large to show here.',
+    catchUp: 'While you were away',
+    catchUpClear: 'Clear',
+    catchUpFailed: 'Stopped with an error',
+    filesCount: (n: number): string => `${n} file${n === 1 ? '' : 's'}`,
     /** One line per tool step: the verb, then the file, command or query. Unknown tools show their own name. */
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
