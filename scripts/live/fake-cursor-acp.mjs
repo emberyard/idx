@@ -243,6 +243,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const text = String(textBlocks.at(-1)?.text ?? '');
       log({ event: 'prompt', blocks: blocksOf(p.prompt), text: text.slice(0, 80), model: s?.model, images: (p.prompt ?? []).filter((b) => b?.type === 'image').length });
       if (text.startsWith('!crash')) process.exit(3);
+      // IDX-728: `!quota` fails the prompt the way a Cursor account over its usage does (matched by classifyCursorError as plan_blocked).
+      if (text.startsWith('!quota')) { log({ event: 'quota' }); send({ id: m.id, error: { code: -32603, message: 'Internal error: You have hit your usage limit. Upgrade your plan to continue.' } }); break; }
       const store = readStore(s.chatId);
       let stop = 'end_turn';
       if (text.startsWith('!hold')) {
