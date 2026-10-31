@@ -309,10 +309,14 @@ function modelName(model: string | undefined, list: readonly ModelInfo[]): strin
   return name ?? geminiModelName(model)?.label ?? hit?.displayName ?? model;
 }
 
-/** Ticket 499: the options a new chat of this CLI keeps: Claude's three, Grok's effort only; none for the others. */
+/** Ticket 499 / IDX-557: Claude's three, Grok's effort and context window; none for the others. */
 const chatOptionsFor = (kind: string, o: ChatOptions | undefined): ChatOptions | undefined => {
   if (!o) return undefined;
-  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' && o.effort !== undefined ? { effort: o.effort } : {};
+  const grok: ChatOptions = {
+    ...(o.effort !== undefined ? { effort: o.effort } : {}),
+    ...(o.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}),
+  };
+  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' ? grok : {};
   return Object.keys(kept).length > 0 ? kept : undefined;
 };
 
