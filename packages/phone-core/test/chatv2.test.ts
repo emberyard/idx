@@ -18,7 +18,7 @@ describe('IDX-746 P6: risk on the phone', () => {
     expect(needsHold(perm())).toBe(false);
   });
   it('no phone copy offers "always allow" and the hold is a real wait', () => {
-    const words = Object.values(PHONE_CHAT_V2.copy).filter((v): v is string => typeof v === 'string');
+    const words = (Object.values(PHONE_CHAT_V2.copy) as unknown[]).filter((v): v is string => typeof v === 'string');
     // The only mention is the sentence that says it is never offered.
     expect(words.filter((w) => /always allow/i.test(w))).toEqual([PHONE_CHAT_V2.copy.highNote]);
     expect(PHONE_CHAT_V2.holdMs).toBeGreaterThanOrEqual(1000);

@@ -33,10 +33,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT
   {
     version: '0.1.60', date: '2026-10-31',
-    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.'],
+    headlines: ['A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.', 'iPhone app (Settings > Labs > Phone chat v2): approvals show how risky they are, and the risky ones need a press and hold.'],
+    new: [
+      'iPhone app, Settings > Labs > Phone chat v2 (Off): the new Chat screen. Each step is a card you can open to read the change or the end of its output, the waiting approval stays above the message box, Low and Medium risk answer with one tap, High risk needs a press and hold and never offers always allow, and one sheet shows the model and switches the mode, with Stop and Continue.',
+    ],
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
+    switches: ['Phone chat v2'],
   },
   {
     version: '0.1.59', date: '2026-10-31',
