@@ -122,6 +122,7 @@ describe('chat menus agree (ticket 529)', () => {
     const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
     const found: string[] = [];
     for (const id of ACTION_IDS.filter((x) => ROW[x]!.on.includes('palette'))) {
+      if (id === 'forkTo') continue; // ticket 460 A3: only while Labs ▸ Chat memory record allows the project (forkTo.test.tsx)
       if (id === 'stop' || id === 'runShell' || id === 'markHandled') continue; // ticket 632: left out unless it can work (Stop while live, Mark as handled while the chat waits on you, Run last shell command with one to run)
       if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'clearComeBack' || id === 'unpark' || id === 'wakeChat') continue; // the other state of pin / pop out / show terminal / come back / park
       await user.clear(input);

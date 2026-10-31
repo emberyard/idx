@@ -452,7 +452,7 @@ Safety prefs (ticket 412, audit S6, migration v26 `safety_prefs`, standing): a p
 
 ## Time ledger (IDX-732)
 
-IDX's own time spans in `time_spans` (migration v33), local only, ids and times, never content. Same switch as the usage ledger (`usageTracking`); Settings > Diagnostics > Time ledger has Export (JSON, CSV) and Reset; Settings > Time ("Where did my time go", also the clock in the sidebar footer and ⌘K) shows a day or a week. Words and limits: `TIME_LEDGER` in `packages/protocol/src/config-time-ledger.ts`; arithmetic (clip, split at local midnight, groups, swimlanes) in `packages/protocol/src/time-ledger.ts`.
+IDX's own time spans in `time_spans` (migration v34), local only, ids and times, never content. Same switch as the usage ledger (`usageTracking`); Settings > Diagnostics > Time ledger has Export (JSON, CSV) and Reset; Settings > Time ("Where did my time go", also the clock in the sidebar footer and ⌘K) shows a day or a week. Words and limits: `TIME_LEDGER` in `packages/protocol/src/config-time-ledger.ts`; arithmetic (clip, split at local midnight, groups, swimlanes) in `packages/protocol/src/time-ledger.ts`.
 
 | Span | Rule | Source |
 |---|---|---|
@@ -583,6 +583,22 @@ Status on 31 Oct 2026: three rows, all shipping Off: `chats.auto-park` (Auto-par
 | Labs ▸ Reopen cost hint (`chats.reopen-cost`, Off) | On the recap only: "≈N tokens re-read to continue, cache cold" when idle > 1 h; Fresh with hand-off becomes primary at ≥ 200k tokens. A CLI with no usage row says "Size not reported by <CLI>". |
 
 Tests: `apps/host/test/chat-recap.test.ts`, `chat/recap.test.tsx`, `newchat/ChatSuggestions.test.tsx`, `sidebar/autoPark.test.ts`, `settings/LabsSettings.test.tsx` (preview + confirm). Live: `pnpm build && scripts/live/live-lock.sh recap pnpm live:recap [outDir]` (hidden scratch app, seeded old chats: recap on reopen, cost hint, hand-off draft, suggestions while typing and the chip send, auto-park preview, confirm, park, activity brings back, Undo, needs-you and pinned never parked). Not covered: a PR merged outside the chat (IDX reads no GitHub state), and the branch tier only matches a branch written in the chat (sessions store no git branch).
+
+## Chat memory record: What IDX knows (IDX-460 A1/A2)
+
+IDX's own record of what a chat is about, built ONLY from rows the host already stores. No model, no network. Words and caps: `CHAT_MEMORY` in config.ts. Labs ▸ Chat memory record (`chats.memory-record`, ships Limited = projects).
+
+| Part | How |
+|---|---|
+| Rules | `apps/host/src/context/context-extract.ts` (pure): goal = first real ask + the latest (verbatim; "ok", slash commands skipped), decisions = answered approvals (plan accepted/rejected, allowed/denied; never cancelled, questions or forms), open = unfinished checklist (`@idx/protocol/checklist`, the same reader as the chat), running tasks, waiting approvals/questions, a failed last step, a rejected limit; files = `files_changed` summed per path; commands = `CHAT_MEMORY.notableCommand` Bash calls with ok/failed/no result; links = ticket keys, PR URLs, the IDX-702 branch label; state = the last reply's tail. One set of rules for every CLI (their drivers write Claude-shaped parts). |
+| Sources | Every line has `source {kind, id, messageId?, role?, ts}`: a message, a tool call, an approval, a label (git branch / title ticket) or `you`. A line without a source is never built. |
+| Store | Table `context_entries` (migration v34); `key` per fact per chat makes a rebuild idempotent. `origin` observed / user / edited; an edited, typed or deleted (`deleted = 1` tombstone) line is never rewritten or brought back; a pinned one stays when the chat no longer shows it. |
+| When | `ContextLedger.schedule` after a turn ends (status leaves working), debounced `CHAT_MEMORY.debounceMs`; `labs.allows` checked at the moment of each rebuild. One transaction; any failure is logged and dropped (`dropped` counter), the chat never sees it. |
+| API (IDX-625 interface) | `context.read {chatId}` or `{projectId}` (roll-up: newest first, a file / link / open item once), `context.append` (origin user, optional `messageId` of that chat), `context.update` (text or pin), `context.remove`, `context.refresh`; event `context.changed`. |
+| View | Details ▸ What IDX knows (`details/MemoryView.tsx`, only while the switch allows the project): groups in `CHAT_MEMORY.kinds` order, source words, age, Show in chat (`revealMessage`), pin / edit ("edited by you") / delete; This chat / Project. |
+| Fork to another CLI (A3) | `CHAT_ACTIONS.forkTo` (header, sidebar, ⌘K; only while the switch allows the project) opens `chat/ForkToCli.tsx`: an account (every chat-view CLI; Antigravity is terminal-only) and a model. `context.pack` (`apps/host/src/context/fork-pack.ts`, pure) = heading with the parent's CLI, title and id, transcript path (Claude; others say it is not readable), record lines per kind with their source words and UTC time, then the newest `CHAT_FORK.turns` turns verbatim that fit in `CHAT_FORK.budgetChars` (left-out turns are counted). The renderer opens a New chat draft on that account and model with the pack in the box (`composerPut`) and sets `forkPending`; the first send creates the chat and calls `context.linkFork` (table `chat_forks`, v35, plus a "Forked to / from" line in both records). `context.forks` lists both directions; What IDX knows shows them as links. Claude to Claude offers the native Fork chat instead. Live: `pnpm live:fork`. |
+
+Tests: `apps/host/test/context-extract.test.ts` (one transcript per CLI shape, Gemini/Grok/Cursor parts made by each adapter's own mapping functions), `context-ledger.test.ts` (after the turn, idempotent, edits win, roll-up, Labs Off, failing writes), `details/memory.test.tsx`. Live: `pnpm build && scripts/live/live-lock.sh memory pnpm live:memory [outDir]`.
 
 ## Rollback kit: Install previous version (IDX-708)
 

@@ -594,6 +594,11 @@ export class SessionStore {
     return this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' LIMIT 1`).get(sessionId) !== undefined;
   }
 
+  /** IDX-460: every approval of a chat, answered or not, oldest first (what the memory record reads its decisions from). */
+  permissionsOf(sessionId: string): Permission[] {
+    return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
+  }
+
   pendingPermissions(sessionId: string): Permission[] {
     return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? AND resolved_as IS NULL ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
   }
