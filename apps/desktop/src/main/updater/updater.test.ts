@@ -51,6 +51,27 @@ describe('UpdaterController', () => {
     expect(u.checkForUpdates).toHaveBeenCalledOnce();
   });
 
+  it('IDX-708: paused for Install previous version: no checks, no installs, and its events are ignored until resume', async () => {
+    const { c, u, statuses } = setup();
+    c.start();
+    c.pause();
+    expect(c.isPaused).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    c.check({ manual: true });
+    expect(u.checkForUpdates).not.toHaveBeenCalled();
+    const before = statuses.length;
+    u.emit('update-available', { version: '0.0.9' });
+    u.emit('update-downloaded', { version: '0.0.9' });
+    expect(statuses.length).toBe(before);
+    await c.install();
+    expect(u.quitAndInstall).not.toHaveBeenCalled();
+    c.resume();
+    c.check({ manual: true });
+    expect(u.checkForUpdates).toHaveBeenCalledOnce();
+    u.emit('update-downloaded', { version: '0.2.0' });
+    expect(statuses.at(-1)).toMatchObject({ phase: 'ready', version: '0.2.0' });
+  });
+
   it('tracks phases through download', () => {
     const { c, u, statuses } = setup();
     c.start();

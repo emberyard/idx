@@ -8627,3 +8627,130 @@ export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
 export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// IDX-708 "Don't break my main tool": Settings ▸ Labs and the rollback kit.
+
+/** IDX-708: the three positions of every Labs switch. Limited = only the chosen projects, or up to a cap (the feature says which). */
+export const LAB_STATES = ['off', 'limited', 'on'] as const;
+export type LabState = (typeof LAB_STATES)[number];
+/** What Limited means for one feature: a list of projects the person picks, or a number (for example "2 children at once"). */
+export type LabLimit =
+  | { readonly kind: 'projects' }
+  | { readonly kind: 'cap'; readonly unit: string; readonly default: number; readonly min: number; readonly max: number };
+/**
+ * One big feature behind a switch (IDX-706 roadmap §2: anything that writes outside the IDX database, changes a chat's folder,
+ * starts processes, acts on its own or talks to a new host). Register ONLY a real feature, in the same PR that builds it.
+ * `id` is stable and never reused (it is the stored key). A retired feature keeps its row with `retired` set, so an old
+ * changelog line and a stored state still resolve.
+ */
+export interface LabFeature {
+  readonly id: string;
+  /** The switch's name in Settings ▸ Labs and in the release notes ("Switch: Settings ▸ Labs ▸ <name>"). */
+  readonly name: string;
+  /** One line: what it does. */
+  readonly what: string;
+  /** One line: what it writes, starts or talks to (shown on the row, required by the policy). */
+  readonly writes: string;
+  /** The version it first shipped in. */
+  readonly since: string;
+  /** Where a new install starts: Off or Limited (policy); promoted to On by a later release after 3 days of daily use. */
+  readonly ships: LabState;
+  readonly limited: LabLimit;
+  readonly retired?: true;
+}
+
+export const LABS = {
+  section: 'Labs',
+  /**
+   * The registry. Empty on purpose: register a feature here in the PR that builds it (no sample rows). As of IDX-708
+   * (31 Oct 2026) no switchable feature has landed on main. Snooze (IDX-698) landed first without a switch: it writes
+   * only to the IDX database and acts only on the person's own choice (their wake time), which the policy lists as
+   * "no flag needed". IDX-705 P4 auto-park (acts on its own) is the first planned entry.
+   */
+  features: [] as readonly LabFeature[],
+  states: LAB_STATES,
+  /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
+  settingsKeyPrefix: 'lab:',
+  idPattern: /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/,
+  idMaxChars: 64,
+  maxProjects: 200,
+  copy: {
+    intro: 'New features that write outside IDX, start processes, act on their own or talk to a new service arrive here first, Off or Limited. Off takes effect at once, without a restart, and keeps everything the feature made.',
+    empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
+    stateLabels: { off: 'Off', limited: 'Limited', on: 'On' } as Record<LabState, string>,
+    writes: 'Writes',
+    since: (v: string) => `Since ${v}`,
+    shipsAs: (s: string) => `Ships ${s}`,
+    limitedProjects: 'Limited to these projects',
+    limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
+    limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
+    choose: 'Projects',
+    saveFailed: 'Could not change that switch. Nothing changed.',
+    unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
+    keepsData: 'Turning it Off keeps what it made.',
+  },
+} as const;
+
+/**
+ * IDX-708 rollback kit: Settings ▸ About ▸ Install previous version. Reads the same public feed the updater uses
+ * (`emberyard/idx-releases`: `releases.atom`, then the tag's `latest-mac.yml`).
+ */
+export const ROLLBACK = {
+  /** The oldest release a rollback may go to: the first with pre-migration backups and the restore request (IDX-549). */
+  minTarget: '0.1.43',
+  feed: { base: 'https://github.com', owner: 'emberyard', repo: 'idx-releases', atom: 'releases.atom', yml: 'latest-mac.yml', timeoutMs: 15_000, maxBytes: 2_000_000 },
+  /** Dev flavor only (live checks): points the feed at a local fake. A packaged prod build ignores it. */
+  testFeedEnv: 'IDX_ROLLBACK_FEED_URL',
+  /**
+   * Database schema (`migrations.length`) of every shipped release from minTarget to 0.1.55, read from each tag's
+   * `apps/host/src/db/migrations.ts` on 31 Oct 2026. Frozen: from 0.1.56 the host records the schema of every version it
+   * runs in `<data>/version-schemas.json`, so new releases need no entry here.
+   */
+  knownSchemas: {
+    '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
+    '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
+  } as Readonly<Record<string, number>>,
+  /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
+  versionSchemasFile: 'version-schemas.json',
+  /** Chat titles named in the confirm (the rest are counted). */
+  lossTitlesMax: 8,
+  copy: {
+    row: 'Install previous version',
+    checking: 'Looking for the previous version…',
+    none: 'No earlier release to go back to.',
+    unavailableDev: 'A development build does not install releases.',
+    feedFailed: (why: string) => `Could not read the release list: ${why}`,
+    describe: (v: string, date: string) => `Version ${v}${date ? `, released ${date}` : ''}.`,
+    button: (v: string) => `Install ${v}…`,
+    dmgButton: (v: string) => `Download ${v} (DMG)`,
+    // The confirm dialog (severity danger).
+    title: (v: string) => `Install version ${v}?`,
+    noRestore: (v: string) => `Version ${v} uses the same data format as this one, so your data stays as it is. ${PRODUCT_NAME} restarts into ${v}.`,
+    restore: (v: string, when: string) => `Version ${v} cannot open data saved by this version. Before it starts, ${PRODUCT_NAME} puts back the backup taken ${when}, just before this version changed the data.`,
+    lostHeading: 'What is lost',
+    lostChats: (n: number) => (n === 1 ? '1 chat started since then' : `${n} chats started since then`),
+    lostMessages: (n: number) => (n === 1 ? 'new messages in 1 other chat' : `new messages in ${n} other chats`),
+    lostNothing: 'Nothing: no chat was started or written to since that backup.',
+    lostUnknown: 'Could not count the chats since then; everything after that backup is lost.',
+    lostSettings: 'Settings changed since then go back to how they were.',
+    keptAside: (name: string) => `The current file is kept beside it (idx.db.replaced-…), never deleted. Backup used: ${name}.`,
+    noBackup: (v: string) => `There is no backup ${v} can open (backups are kept for a limited number of days). Going back would leave ${v} unable to start, so it is not offered.`,
+    unknownSchema: (v: string) => `${PRODUCT_NAME} does not know which data format ${v} uses, so it cannot tell whether a restore is needed. Download it by hand only if you know it matches.`,
+    confirm: (v: string) => `Install ${v}`,
+    cancel: 'Cancel',
+    // Progress and the fallback.
+    downloading: (v: string, pct: number) => `Downloading ${v}… ${pct}%`,
+    installing: (v: string) => `Restoring and restarting into ${v}…`,
+    updaterFailed: (why: string) => `The built-in updater could not install it (${why}). Use the DMG instead.`,
+    fallbackTitle: (v: string) => `Install ${v} by hand`,
+    fallbackSteps: (v: string) => [
+      `Download ${v} (the DMG opens in your browser).`,
+      `Press Restore and quit below: ${PRODUCT_NAME} puts back the backup and quits.`,
+      `Open the DMG and drag ${PRODUCT_NAME} into Applications, replacing this one.`,
+      `Open ${PRODUCT_NAME}. macOS checks the signature as usual.`,
+    ],
+    fallbackRestore: 'Restore and quit',
+    fallbackNoRestore: 'Quit',
+  },
+} as const;

@@ -73,6 +73,11 @@ export const IPC = {
   updateInstall: 'idx:update:install',
   updateSkip: 'idx:update:skip',
   updateGetStatus: 'idx:update:get-status',
+  /** IDX-708: Install previous version. */
+  rollbackInfo: 'idx:rollback:info',
+  rollbackInstall: 'idx:rollback:install',
+  rollbackOpenDmg: 'idx:rollback:open-dmg',
+  rollbackRestoreAndQuit: 'idx:rollback:restore-and-quit',
   viewPopOut: 'idx:view:pop-out',
   viewDock: 'idx:view:dock',
   viewDockWindow: 'idx:view:dock-window',
@@ -106,6 +111,7 @@ export const IPC = {
   browserReportsChanged: 'idx:browser:reports-changed',
   browserUi: 'idx:browser:ui',
   updateStatus: 'idx:update:status',
+  rollbackProgress: 'idx:rollback:progress',
   viewDocked: 'idx:view:docked',
   obsNotice: 'idx:obs:notice',
   /** IDX-549: the Recovery screen's report (or null: it is over). */
