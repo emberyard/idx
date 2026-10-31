@@ -4,7 +4,7 @@ import { correctionPlan, correctionState, isCorrection } from '@idx/protocol/con
 import { useIdx } from '../store/context';
 
 /**
- * IDX-507: the delivery state of a sent correction (Queued, Seen, Applied), beside the bubble. It reads only what the window
+ * ticket 507: the delivery state of a sent correction (Queued, Seen, Applied), beside the bubble. It reads only what the window
  * already holds: the row's queued / delivered flags and whether the agent produced anything after it. Shown only for a message
  * that starts with the correction brief, so an ordinary message is untouched.
  */

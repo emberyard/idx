@@ -430,7 +430,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
-  // IDX-507: Correct course (Labs, Limited): shown while a turn runs and something is typed. The method is the strongest SAFE one for this
+  // ticket 507: Correct course (Labs, Limited): shown while a turn runs and something is typed. The method is the strongest SAFE one for this
   // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
   const correctLab = useLab(CORRECT_COURSE.labId);
   const correctPlan = correctionPlan(kind);
@@ -476,7 +476,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
-    // IDX-507: Correct course sends the short brief made from the typed text (never a model); everything else about the send is unchanged.
+    // ticket 507: Correct course sends the short brief made from the typed text (never a model); everything else about the send is unchanged.
     const message = att.compose(correction ? composeBrief(body) : body);
     const snapshot = att.items;
     clearAttachments();
