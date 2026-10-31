@@ -32,6 +32,7 @@ import { LabsSettings } from './LabsSettings';
 import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
+import { TuningSettings } from './TuningSettings';
 import { ChatListSettings } from './ChatListSettings';
 import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
 import { SpendSettings } from './SpendSettings';
@@ -439,6 +440,7 @@ function General() {
       <FileOpenSettings />
       <LinkSettings />
       <BrowserSettings />
+      <TuningSettings />
       <ChatListSettings />
       <SidebarSettings />
       <UsageStripSetting />
@@ -516,6 +518,7 @@ function SimplerGeneral() {
         <PhoneAccessDefaultRow />
         <FileOpenSettings />
         <BrowserSettings />
+      <TuningSettings />
         <AgentProgressLines />
         <SandboxCleanup />
         <TidyEmptyChats />

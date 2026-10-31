@@ -177,6 +177,16 @@ try {
   await pressKey('Escape', 'Escape', 27);
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
   check('747: switching the lab Off brings the strip back and removes the bar', (await until('strip back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null && (await q('[data-testid=thin-usage-bar]')) === null);
+  // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
+  await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
+  const hs = await host.call('health.summary', { window: 'hour' });
+  check('521: Log health answers with groups; each is a warning or error with a count and first/last times', Array.isArray(hs.groups) && hs.groups.every((g) => (g.level === 'warn' || g.level === 'error') && g.count > 0 && g.firstTs <= g.lastTs), JSON.stringify(hs).slice(0, 200));
+  const c521 = await chat();
+  await send(c521, 'timeline probe 521');
+  await calm(c521);
+  const tl = await host.call('session.timeline', { id: c521.id });
+  check('521: the timeline starts with Started, then a turn, and carries names and times only (no message text)', tl.events[0]?.kind === 'start' && tl.events.some((e) => e.kind === 'turn') && !/probe/.test(JSON.stringify(tl)), JSON.stringify(tl).slice(0, 200));
+  await host.call('labs.set', { id: 'diagnostics.health', state: 'off' });
   // Prompt-cache countdown.
   const c5 = await chat();
   await openChat(c5.id);

@@ -1,6 +1,7 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
 import { judgeSegment, judgeTool, secretSend, splitCommand, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+import { splitSteps } from './command-steps.js';
 
 /**
  * IDX-739: the ONE Bypass classifier. Pure: a tool request in, "held or allowed" out, for every chat CLI. Bypass runs everything
@@ -96,7 +97,10 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
     if (v.held) return v;
     noteDownloads(seg, downloads);
     const j = judgeSegment(seg, ctx);
-    if (!worst || rank(j.level) > rank(worst.level)) worst = j;
+    // A kill the policy rewrote (liveness check, or a pid) must not stay "changes system settings".
+    const pick: Judgement = v.ruleId === 'kill.pid' || (v.ruleId === 'read.safe' && j.ruleId === 'system.settings')
+      ? { level: v.level, ruleId: v.ruleId, reason: v.reason } : j;
+    if (!worst || rank(pick.level) > rank(worst.level)) worst = pick;
   }
   // `$( … )` and back-ticks run too: each one is judged as a line of its own.
   for (const inner of substitutions(command)) {
@@ -165,6 +169,103 @@ const rank = (l: ApprovalLevel): number => (l === 'safe' ? 0 : l === 'caution' ?
 
 function subst(word: string, vars: ReadonlyMap<string, string>): string {
   return word.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, a: string | undefined, b: string | undefined) => vars.get((a ?? b)!) ?? m);
+}
+
+/**
+ * ticket 753: steps of a shell line that Bypass holds, each with the reason for that step.
+ * The card pins these. `cwd` / `home` only matter for path rules; a kill does not use them.
+ */
+export function heldShellSteps(command: string, ctx: BypassContext): { text: string; reason: string }[] {
+  const out: { text: string; reason: string }[] = [];
+  for (const s of splitSteps(command)) {
+    const v = bypassVerdict('Bash', { command: s.text }, ctx);
+    if (v.held) out.push({ text: s.text, reason: v.reason });
+  }
+  return out;
+}
+
+const PID_TOKEN = /^(\d+|%\d+|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|"?\$[A-Za-z_][A-Za-z0-9_]*"?)$/;
+
+/** Join words that a naive split broke inside `$( … )` or backticks (`$(cat` + `file)` → `$(cat file)`). */
+function groupSubs(words: readonly string[]): string[] {
+  const out: string[] = [];
+  let buf = '';
+  const open = (s: string): boolean => {
+    let paren = 0;
+    let tick = false;
+    let quote: string | null = null;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i]!;
+      if (quote) { if (c === quote) quote = null; continue; }
+      if (c === '\\') { i++; continue; }
+      if (c === '\'' || c === '"') { quote = c; continue; }
+      if (c === '`') { tick = !tick; continue; }
+      if (tick) continue;
+      if (c === '(') paren++;
+      else if (c === ')') paren = Math.max(0, paren - 1);
+    }
+    return paren > 0 || tick;
+  };
+  for (const w of words) {
+    buf = buf === '' ? w : `${buf} ${w}`;
+    if (!open(buf)) { out.push(buf); buf = ''; }
+  }
+  if (buf !== '') out.push(buf);
+  return out;
+}
+
+/** `$(cat FILE)`, `$(<FILE)` or `` `cat FILE` `` → FILE. A glob, a pipe or any other command is not a pid file. */
+function pidFile(arg: string): string | null {
+  const sub = /^\s*\$\(\s*([\s\S]*?)\s*\)\s*$/.exec(arg);
+  const tick = /^\s*`\s*([\s\S]*?)\s*`\s*$/.exec(arg);
+  const body = sub?.[1] ?? tick?.[1];
+  if (body === undefined) return null;
+  const cat = /^\s*cat\s+(\S+)\s*$/.exec(body);
+  const redir = /^\s*<\s*(\S+)\s*$/.exec(body);
+  const file = (cat?.[1] ?? redir?.[1])?.replace(/^["']|["']$/g, '');
+  if (!file || /[*?[\s$`;&|<>]/.test(file)) return null;
+  return file;
+}
+
+/** Signal 0 (`kill -0`, `kill -s 0`) checks that a pid exists and sends nothing. */
+function killSignalZero(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i]!;
+    if (w === '-0' || w === '-s0' || w === '-n0' || w === '--signal=0' || w === '--signal=SIGZERO') return true;
+    if ((w === '-s' || w === '-n' || w === '--signal') && (args[i + 1] === '0' || args[i + 1] === 'SIGZERO')) return true;
+  }
+  return false;
+}
+
+/** Drop the signal (`-9`, `-TERM`, `-s TERM`, `-l`). What remains names the processes. */
+function killTargets(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i]!;
+    if (w === '-s' || w === '-n' || w === '--signal') { i++; continue; }
+    if (/^-\d+$/.test(w) || /^--signal=/.test(w) || /^-(SIG)?[A-Za-z][A-Za-z0-9]*$/.test(w) || w === '-l' || w === '-L') continue;
+    if (/^(SIG)?[A-Z][A-Z0-9+]*$/.test(w)) continue;
+    out.push(w);
+  }
+  return out;
+}
+
+/**
+ * ticket 753: `kill -0 <anything>` is read-only. `kill` of a pid, `%n`, `$VAR`, or the id in a file
+ * (`$(cat FILE)`, `$(<FILE)`, `` `cat FILE` ``) is a pid kill. `$(pgrep…)`, `$(pidof…)`, `$(ps … | grep …)`,
+ * `%name` and globs stay held. `pkill` / `killall` are held by the caller.
+ */
+function killVerdict(rest: readonly string[], j: Judgement): BypassVerdict {
+  const args = groupSubs(rest);
+  if (killSignalZero(args)) return allowed({ level: 'safe', ruleId: 'read.safe', reason: 'Only checks whether a process is running' });
+  const targets = killTargets(args);
+  const files = targets.map(pidFile);
+  if (targets.some((w, i) => /[*?[]/.test(w) || (files[i] === null && !PID_TOKEN.test(w)))) {
+    return held('system', 'kill by name', 'Stops processes chosen by a pattern, not by id', j);
+  }
+  const file = files.find((f): f is string => f !== null);
+  if (file) return allowed({ ...j, level: 'caution', ruleId: 'kill.pid', reason: `Stops a process by the id in ${file}` });
+  return allowed({ ...j, level: 'caution', ruleId: 'kill.pid', reason: 'Stops a process by its id' });
 }
 
 /** The text inside each top-level `$( … )` and `` `…` `` (nesting followed by counting parentheses). */
@@ -263,12 +364,7 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
     return new RegExp(C.keychainChange).test(pos[0] ?? '') ? held('system', `security ${pos[0]}`, `security ${pos[0]}: changes the keychain`, { ruleId: 'keychain', level: 'serious' }) : allowed(j);
   }
   if (j.ruleId === 'sudo') return held('system', cmd, `${cmd}: runs with admin rights`, j);
-  if (cmd === 'kill') {
-    // `kill <PID>` (and job ids, signals, $VAR pids) is allowed; anything else names processes some other way.
-    const args = rest.filter((w) => !/^-(\d+|[A-Z]+|s|l|SIG[A-Z]+)$/.test(w) && !/^(SIG)?[A-Z]+$/.test(w));
-    if (args.every((w) => /^(\d+|%\d+|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|"?\$[A-Za-z_][A-Za-z0-9_]*"?)$/.test(w))) return allowed({ ...j, level: 'caution', ruleId: 'kill.pid', reason: 'Stops a process by its id' });
-    return held('system', 'kill by name', 'Stops processes chosen by a pattern, not by id', j);
-  }
+  if (cmd === 'kill') return killVerdict(rest, j);
   if (cmd === 'pkill' || cmd === 'killall') return held('system', cmd, `${cmd}: stops every process whose name matches`, j);
   if (j.ruleId === 'system.settings') {
     const reads = C.systemReadSubs[cmd];

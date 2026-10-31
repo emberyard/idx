@@ -29,6 +29,11 @@ class FakeView implements ViewHandle {
   stops = 0;
   stop(): void { this.stops += 1; }
   selected = '';
+  scripts: string[] = [];
+  answer = '{"alive":true,"pick":null}';
+  annotate(code: string): Promise<string> { this.scripts.push(code); return Promise.resolve(this.answer); }
+  rects: Array<{ x: number; y: number; w: number; h: number; vw: number }> = [];
+  captureRect(r: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer> { this.rects.push(r); return this.png instanceof Error ? Promise.reject(this.png) : Promise.resolve(Buffer.from('crop')); }
   selection(): Promise<string> { return Promise.resolve(this.selected); }
   zoom = 1;
   setZoom(f: number): void { this.zoom = f; }
@@ -295,6 +300,29 @@ describe('IDX-65 controls', () => {
     views[0]!.still = { page: 'data:image/jpeg;base64,cA==', devtools: null };
     expect(await bm.still(id)).toBeNull(); // hidden: nothing on screen to stand in for
     expect(await bm.still('nope')).toBeNull();
+  });
+  it('IDX-516: annotate runs the page script, reports a gone script or a failing read as not alive, and the shot hides the overlay around the crop', async () => {
+    const { bm, views } = setup();
+    bm.setPanel('w1', 'p1', { x: 0, y: 0, width: 700, height: 900 });
+    const id = bm.openTab('p1', 'http://localhost:3000');
+    const v = views[0]!;
+    expect(await bm.annotate(id, 'start')).toEqual({ alive: true, pick: null });
+    expect(v.scripts.at(-1)).toContain('data-idx-annotate');
+    v.answer = JSON.stringify({ alive: true, pick: { view: { x: 1, y: 2, w: 3, h: 4 } }, esc: true });
+    expect(await bm.annotate(id, 'take')).toMatchObject({ alive: true, esc: true, pick: { view: { x: 1, y: 2, w: 3, h: 4 } } });
+    v.answer = '{"alive":false,"pick":null}';
+    expect((await bm.annotate(id, 'take')).alive).toBe(false);
+    v.answer = 'not json';
+    expect(await bm.annotate(id, 'take')).toEqual({ alive: false, pick: null });
+    expect(await bm.annotate('nope', 'take')).toEqual({ alive: false, pick: null });
+    v.scripts.length = 0;
+    const box = { x: 5, y: 6, w: 70, h: 80, vw: 900 };
+    expect((await bm.annotateShot(id, box))?.toString()).toBe('crop');
+    expect(v.rects).toEqual([box]);
+    expect(v.scripts.map((c) => (c.includes('setVisible(false)') ? 'hide' : c.includes('setVisible(true)') ? 'show' : '?'))).toEqual(['hide', 'show']);
+    v.png = new Error('no frame');
+    expect(await bm.annotateShot(id, box)).toBeNull();
+    expect(v.scripts.at(-1)).toContain('setVisible(true)'); // the overlay always comes back
   });
   it('IDX-559: selectionOf reads the page selection; an unknown tab, no view or a failing read is empty', async () => {
     const { bm, views } = setup();

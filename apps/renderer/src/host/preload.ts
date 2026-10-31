@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
@@ -16,7 +16,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo };
-export type { StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -171,6 +171,10 @@ export interface IdxPreload {
     command(tabId: string, cmd: BrowserCommand): Promise<void>;
     console(tabId: string): Promise<ConsoleEntry[]>;
     selection(tabId: string): Promise<string>;
+    /** ticket 516: Annotate. start / take (the pick, and whether the page script is still there) / resume / stop. */
+    annotate(tabId: string, op: 'start' | 'take' | 'resume' | 'stop'): Promise<AnnotateTake>;
+    /** ticket 516: the cropped screenshot of a pick, saved as an attachable file (null = failed). */
+    annotateShot(tabId: string, view: AnnotateView): Promise<string | null>;
     captureFull(tabId: string): Promise<string | null>;
     captureTab(tabId: string): Promise<string | null>;
     /** ticket 556: a still of the tab as on screen now, to stand in for it under a menu or dialog (null = none). */
@@ -348,6 +352,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       command: (tabId, cmd) => b.browser.command(tabId, cmd),
       console: (tabId) => b.browser.console(tabId),
       selection: (tabId) => b.browser.selection(tabId),
+      annotate: (tabId, op) => b.browser.annotate(tabId, op),
+      annotateShot: (tabId, view) => b.browser.annotateShot(tabId, view),
       captureFull: (tabId) => b.browser.captureFull(tabId),
       captureTab: (tabId) => b.browser.capture(tabId),
       snapshot: (tabId) => b.browser.snapshot(tabId).catch(() => null),

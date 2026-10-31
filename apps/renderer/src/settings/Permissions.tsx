@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { create } from 'zustand';
 import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
 import { preload, type PermissionState } from '../host/preload';
@@ -216,6 +217,7 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
 /** First run: one calm screen offering the walk. Skipping, finishing or stopping is remembered; it never returns unless asked. */
 export function PermissionsIntro() {
   const seen = usePrefs((p) => p.permissionsIntroSeen);
+  const firstRun = useFirstRunPending();
   const loaded = usePermissions((s) => s.loaded);
   const states = usePermissions((s) => s.states);
   const steps = useMemo(() => setupSteps(states), [states]);
@@ -223,7 +225,7 @@ export function PermissionsIntro() {
   const skip = useRef<HTMLButtonElement>(null);
   const S = PERMISSIONS.setup;
   const hasMac = useMemo(() => steps.length > 0, [steps]);
-  if (seen || !loaded || (!hasMac && !walking)) return null;
+  if (seen || firstRun || !loaded || (!hasMac && !walking)) return null;
   if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>

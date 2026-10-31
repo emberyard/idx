@@ -17,7 +17,7 @@ import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './ado
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
-import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
+import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
@@ -1345,7 +1345,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 108: one word per kind. A sandbox is discarded to the Archive (deleted only from Settings ▸ Archive).
         title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
         description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good from the Archive page.' : 'Hidden from your lists. The folder is kept.',
-        durationMs: RENDERER.archiveToastMs,
+        durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
@@ -1391,7 +1391,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       toast({
         title: PROJECT_CLOSE.copy.toast(p ? projectLabel(p) : 'project'),
         description: PROJECT_CLOSE.copy.toastDetail,
-        durationMs: PROJECT_CLOSE.undoToastMs,
+        durationMs: tuned('undoToastMs'),
         action: {
           label: 'Undo',
           onClick: () => {
@@ -1556,12 +1556,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
       // ticket 217: an archived chat in a column closes that column (the neighbour takes focus) instead of leaving a blank one.
       if (wasActive && !closeColumnOf(sess.projectId, sessionId)) selectSession(sess.projectId, null);
-      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.archiveToastMs);
+      const timer = setTimeout(() => void commitArchive(sessionId), tuned('archiveToastMs'));
       pendingArchives.set(sessionId, timer);
       toast({
         title: `Archived “${sessionLabel(sess)}”`,
         description: 'Hidden, not deleted. Find it under Archive at the bottom of the sidebar.',
-        durationMs: RENDERER.archiveToastMs,
+        durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
         action: {
           label: 'Undo',

@@ -4,6 +4,7 @@ import { cn } from '../lib/cn';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { draftMemory } from '../store/restoreMemory';
 import { useActions, useIdx } from '../store/context';
+import { useFrecencyScores } from '../store/frecency';
 import { projectLabel, stripProjectIds } from '../store/selectors';
 import { Truncate } from '../ui';
 
@@ -16,9 +17,12 @@ export function InRow() {
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
+  // ticket 539: with Labs ▸ Frecency on, the projects you open most (and lately) come first; Off keeps most recently opened.
+  const fre = useFrecencyScores();
   const open = useMemo(
-    () => stripProjectIds(here, projects).map((id) => projects[id]!).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, RENDERER.projects.inRowMax),
-    [here, projects],
+    () => stripProjectIds(here, projects).map((id) => projects[id]!)
+      .sort((a, b) => (fre ? (fre.project[b.id] ?? 0) - (fre.project[a.id] ?? 0) : 0) || b.lastOpenedAt - a.lastOpenedAt).slice(0, RENDERER.projects.inRowMax),
+    [here, projects, fre],
   );
   const pick = (projectId: string) => {
     // What is typed here moves with the choice: the composer keeps one draft per place.
