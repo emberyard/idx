@@ -204,7 +204,7 @@ export function CommandPalette() {
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
-      // IDX-747: the Usage page (Labs `usage.page`).
+      // ticket 747: the Usage page (Labs `usage.page`).
       ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openSettings('usage'))] : []),
       // ticket 737: the one-click way back to the old layout, while it is offered (SIMPLER.wayBackDays).
       ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),

@@ -288,7 +288,7 @@ export interface RpcMap {
   'smoke.last': { params: Empty; result: SmokeStatus };
   'usage.daily': { params: { days?: number }; result: UsageDailyRow[] };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
-  /** IDX-747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
+  /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
   'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };

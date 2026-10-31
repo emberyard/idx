@@ -11,7 +11,7 @@ export type ChatWidth = ChatWidthId;
 export type ChatSurface = 'chat' | 'terminal';
 /** ticket 293: how new chats open: a fixed surface, or `last` = the one last used in that project. */
 export type OpenMode = OpenModeId;
-/** IDX-747: `Prefs.usageCredit`; anything that is not a positive amount with a time is dropped. */
+/** ticket 747: `Prefs.usageCredit`; anything that is not a positive amount with a time is dropped. */
 function parseUsageCredit(v: unknown): Prefs['usageCredit'] {
   const out: Prefs['usageCredit'] = {};
   if (typeof v !== 'object' || v === null) return out;
@@ -151,7 +151,7 @@ export interface Prefs {
   observerOn: string[];
   /** ticket 626: Settings ▸ General ▸ Usage strip: where the always-visible usage strip lives (sidebar footer, top bar, off). */
   usageStrip: 'sidebar' | 'topbar' | 'off';
-  /** IDX-747: Settings ▸ Usage: what a key-billed account's balance was when the person started counting (dollars) and when. Local only; Clear removes it. */
+  /** ticket 747: Settings ▸ Usage: what a key-billed account's balance was when the person started counting (dollars) and when. Local only; Clear removes it. */
   usageCredit: Record<string, { amount: number; since: number }>;
   /** ticket 617: chats the person parked ("Done with this"), by id, with the time. Local only; a chat that needs you or starts working is unparked. */
   parked: Record<string, number>;
