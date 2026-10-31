@@ -679,7 +679,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept) } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
-    deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
+    deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));

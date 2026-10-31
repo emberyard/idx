@@ -168,7 +168,7 @@ export class TranscriptMapper {
       const part = blockToPart(block);
       if (part === undefined) continue;
       added.push(part);
-      if (part.type === 'tool_use') extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input });
+      if (part.type === 'tool_use') { extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input }); this.#activity.workflowCall(part.id, part.name, part.input); }
       if (part.type === 'text') extra.push({ kind: 'assistantText', text: part.text });
     }
     if (added.length === 0) return [...events, ...extra];
@@ -224,6 +224,8 @@ export class TranscriptMapper {
         kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined,
         ...(parent === null ? {} : { sub: true as const }),
       });
+      // IDX-237: a Workflow launch answered: its run id, transcripts folder and script path join the task row.
+      if (parent === null && blocks.length === 1 && !b.isError) events.push(...this.#activity.workflowResult(b.id, msg.tool_use_result));
     }
     return events;
   }

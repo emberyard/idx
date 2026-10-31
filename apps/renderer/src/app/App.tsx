@@ -17,6 +17,7 @@ import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
+import { TilesView } from '../shell/TilesView';
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { HomePage } from '../home/HomePage';
 import { BrowserView } from '../panel/BrowserView';
@@ -205,7 +206,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatColumns /><TerminalDrawer /></>}
+        main={view === 'settings' ? <SettingsView /> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : view === 'tiles' ? <TilesView /> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (

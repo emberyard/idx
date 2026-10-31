@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude-support-gaps live check (tickets 198, 234, 201, 202, 200, 243): live, hidden, scratch. Run after `pnpm build`:
+// Claude-support-gaps live check (tickets 198, 234, 201, 202, 200, 243, IDX-237): live, hidden, scratch. Run after `pnpm build`:
 //
 //   node scripts/live/gaps-check.mjs      (pnpm live:gaps)
 //
@@ -395,6 +395,32 @@ try {
   await pressKey('Escape', 'Escape', 27);
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
   check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
+  });
+
+  // IDX-237: Labs ▸ Workflow rows. Off: no row. On: one collapsed row; opened it lists the declared phases and says "Not reported" for
+  // the current phase, agents and cost (no event carries them). The folder button is only looked at, never clicked (it would open Finder).
+  await section('237', async () => {
+  const k = await chat();
+  await openChat(k.id);
+  await send(k, '!workflow');
+  await calm(k);
+  check('237: with the switch Off there is no workflow row', !(await M.eval(`!!document.querySelector('[data-workflow-row]')`)));
+  await host.call('labs.set', { id: 'chats.workflow-rows', state: 'on' });
+  await sleep(600);
+  const name = await until('workflow row', () => q('[data-workflow-row] [data-workflow-name]'), 8000).catch(() => null);
+  check('237: one row, named from the CLI', name === 'review-changes' && (await M.eval(`document.querySelectorAll('[data-workflow-row]').length`)) === 1, name);
+  check('237: collapsed by default (no details)', !(await M.eval(`!!document.querySelector('[data-workflow-details]')`)));
+  check('237: the summary has the tokens and steps it was told', /1\.5k|1,500|1500/.test((await q('[data-workflow-summary]')) ?? '') && /4 steps/.test((await q('[data-workflow-summary]')) ?? ''), await q('[data-workflow-summary]'));
+  await M.eval(`document.querySelector('[data-workflow-toggle]').click()`);
+  const phases = await until('phases', () => q('[data-workflow-phases]'), 4000).catch(() => null);
+  check('237: opened, it lists the declared phases', !!phases && /Review/.test(phases) && /Verify/.test(phases), phases);
+  for (const key of ['current', 'agents', 'cost']) check(`237: ${key} reads Not reported (never guessed)`, /Not reported by Claude Code/.test((await q(`[data-workflow-${key}]`)) ?? ''));
+  check('237: a transcripts folder button is offered', await M.eval(`!!document.querySelector('[data-workflow-folder]')`));
+  const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'task' && p.taskType === 'local_workflow');
+  check('237: the stored task row carries run id, folder and phases', stored.length > 0 && stored.at(-1).workflow?.runId === 'run-1' && stored.at(-1).workflow?.transcriptDir === '/tmp/idx-fake-workflow/wf1' && stored.at(-1).workflow?.phases?.length === 2, JSON.stringify(stored.at(-1)?.workflow));
+  await host.call('labs.set', { id: 'chats.workflow-rows', state: 'off' });
+  await sleep(600);
+  check('237: switched Off again, the row is gone at once (no restart)', !(await M.eval(`!!document.querySelector('[data-workflow-row]')`)));
   });
 
   await section('401', async () => {

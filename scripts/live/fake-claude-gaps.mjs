@@ -170,6 +170,21 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     log({ event: 'task-started', sessionId });
     return;
   }
+  // IDX-237: `!workflow` runs a Workflow like SDK 0.3.314 documents it (sdk-tools.d.ts WorkflowInput/WorkflowOutput, task_started.workflow_name):
+  // the call carries a pure-literal `meta` with phases, the result (async_launched) names the run, transcripts folder and script, then
+  // task_started (local_workflow) and ONE task_progress with aggregate usage only. No phase, per-agent or cost event is sent, because none exists.
+  if (prompt.startsWith('!workflow')) {
+    const id = `toolu_wf_${randomUUID().slice(0, 8)}`;
+    const script = "export const meta = { name: 'review-changes', description: 'Review', phases: [{ title: 'Review', detail: 'Each dimension' }, { title: 'Verify' }] }\nawait phase('Review')";
+    send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'tool_use', id, name: 'Workflow', input: { script } }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    send({ type: 'system', subtype: 'task_started', task_id: 'wf1', tool_use_id: id, description: 'review-changes', task_type: 'local_workflow', workflow_name: 'review-changes', run_id: 'run-1', is_backgrounded: true, uuid: randomUUID(), session_id: sessionId });
+    send({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'Workflow launched in the background' }] }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+      tool_use_result: { status: 'async_launched', taskId: 'wf1', taskType: 'local_workflow', workflowName: 'review-changes', runId: 'run-1', transcriptDir: '/tmp/idx-fake-workflow/wf1', scriptPath: '/tmp/idx-fake-workflow/wf1.js' } });
+    send({ type: 'system', subtype: 'task_progress', task_id: 'wf1', description: 'review-changes', usage: { total_tokens: 1500, tool_uses: 4, duration_ms: 5000 }, uuid: randomUUID(), session_id: sessionId });
+    log({ event: 'workflow-sent', sessionId });
+    finish('the workflow runs in the background');
+    return;
+  }
   // ticket 371: `!ask` makes the agent ask a question (AskUserQuestion), `!approve` ask permission for a Bash command, and finish only when
   // the host answers (a real can_use_tool control request). The answer is logged. Kill this process first and the request is dead.
   if (prompt.startsWith('!ask') || prompt.startsWith('!approve')) {

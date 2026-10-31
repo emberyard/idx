@@ -6,6 +6,7 @@ import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
+import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
 import { LiveStatusLine } from './LiveStatusLine';
 import { LiveItemsContext } from './liveItems';
@@ -146,6 +147,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRows outKey={sessionId} sessionId={sessionId} />
         <BackgroundWork sessionId={sessionId} />
+        <WorkflowRows sessionId={sessionId} />
         <ScheduledWork sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
