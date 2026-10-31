@@ -187,14 +187,31 @@ try {
 
   const cursorChip = await until('Cursor model chip is Auto', () => M.eval(`(() => { const l = document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null; return l === 'Model: Auto · included' ? l : null; })()`), 10_000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null`));
   check('IDX-470: the Cursor chat\'s model chip reads "Model: Auto · included"', cursorChip === 'Model: Auto · included', cursorChip);
-  const cursorMenu = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 400)); const t = document.querySelector('[role=menu]')?.textContent ?? ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
-  check('IDX-470: the Cursor model menu has the two groups, included first', cursorMenu.includes('Included in your plan') && cursorMenu.includes('Billed per token') && cursorMenu.indexOf('Included in your plan') < cursorMenu.indexOf('Billed per token'), cursorMenu.slice(0, 200));
-  // ticket 472: a billed model asks once per project; Cancel changes nothing.
-  const billedAsk = await M.eval(`(async () => {
+  // IDX-710: Latest first. The main list is Auto, a Latest group (each featured family's newest row; billed ones keep the Billed tag),
+  // then "More models (N)", which holds the rest in the IDX-470 groups: Included in your plan first, then Billed per token.
+  const cursorMenu = await M.eval(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim());
     document.querySelector('[data-picker=model]').click(); await wait(400);
-    const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => /^gpt-5\\.3-codex/.test(e.innerText));
-    if (!row) return { error: 'no billed row' };
+    const top = { text: document.querySelector('[role=menu]')?.textContent ?? '', rows: rows() };
+    const more = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => /^More models \\(\\d+\\)/.test(e.innerText));
+    more?.click(); await wait(300);
+    const sub = more ? { text: document.querySelector('[role=menu]')?.textContent ?? '', rows: rows() } : null;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200);
+    return { top, sub };
+  })()`);
+  const G = { inc: 'Included in your plan', bill: 'Billed per token' };
+  const billedTop = cursorMenu.top.rows.filter((r) => /^(claude|gpt|gemini)-/.test(r));
+  check('IDX-710: the Cursor model menu has Latest, billed rows there keep the Billed tag, included ones have none', /Latest/.test(cursorMenu.top.text) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)), cursorMenu.top.rows);
+  check('IDX-470 + IDX-710: More models keeps the two groups, included first', !!cursorMenu.sub && cursorMenu.sub.text.includes(G.inc) && cursorMenu.sub.text.includes(G.bill) && cursorMenu.sub.text.indexOf(G.inc) < cursorMenu.sub.text.indexOf(G.bill) && cursorMenu.sub.rows.some((r) => /^gpt-5\.3-codex.*Billed/.test(r)), cursorMenu.sub);
+  // ticket 472: a billed model asks once per project; Cancel changes nothing. Both ways in: a Latest row and a row under More.
+  const billedAsk = (rowRe, viaMore) => M.eval(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const find = (re) => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => re.test(e.innerText));
+    document.querySelector('[data-picker=model]').click(); await wait(400);
+    if (${viaMore}) { find(/^More models \\(\\d+\\)/)?.click(); await wait(300); }
+    const row = find(new RegExp(${JSON.stringify(rowRe)}));
+    if (!row) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { error: 'no billed row' }; }
     row.click(); await wait(500);
     const d = document.querySelector('[role=dialog]');
     const out = { dialog: d ? d.innerText : null, chip: document.querySelector('[data-picker=model]')?.getAttribute('aria-label') };
@@ -202,7 +219,11 @@ try {
     out.closed = !document.querySelector('[role=dialog]'); out.chipAfter = document.querySelector('[data-picker=model]')?.getAttribute('aria-label');
     return out;
   })()`);
-  check('ticket 472: picking a billed model asks first (per-token cost, included stays free); Cancel keeps the model', /bills per token/.test(billedAsk.dialog ?? '') && /Included in your plan/.test(billedAsk.dialog ?? '') && billedAsk.closed === true && billedAsk.chipAfter === billedAsk.chip, billedAsk);
+  const asked = (a) => /bills per token/.test(a.dialog ?? '') && /Included in your plan/.test(a.dialog ?? '') && a.closed === true && a.chipAfter === a.chip && a.chip === 'Model: Auto · included';
+  const askLatest = await billedAsk('^claude-opus-5-thinking-high', false);
+  check('ticket 472: picking a billed model in Latest asks first (per-token cost, included stays free); Cancel keeps the model', asked(askLatest), askLatest);
+  const askMore = await billedAsk('^gpt-5\\.3-codex', true);
+  check('ticket 472: picking a billed model under More models asks first too; Cancel keeps the model', asked(askMore), askMore);
   M.close();
 
   // ---- signed out
