@@ -49,6 +49,7 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { UsageLedger } from './usage/usage-ledger.js';
+import { ProjectCardService } from './projects/project-cards-service.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
@@ -335,6 +336,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   let sessionsRef: SessionService | null = null;
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
+  const projectCards = new ProjectCardService({ db, now, log, projects });
   const keepAwake = new KeepAwakeService({
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
@@ -373,7 +375,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, keepAwake, snooze, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, safety, labs, projectCards, keepAwake, snooze, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
@@ -518,6 +520,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (closed) return;
       closed = true;
       keepAwake.stop();
+      projectCards.dispose();
       await eagerResume;
       // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
       await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);

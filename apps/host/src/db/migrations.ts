@@ -537,7 +537,16 @@ export const migrations: readonly string[] = [
     DELETE FROM chat_fts_map WHERE message_id = OLD.id;
   END;
   `,
-  // v31 (IDX-702): rule-derived chat labels (ticket, branch, areas, PR, files/lines changed) cached on the chat as JSON. Additive: one nullable column.
+  // v31 (IDX-706): the "what is this" card cache. Facts read from files and git (JSON), keyed by project; no foreign key (a card is only a cache and is dropped with its project).
+  `
+  CREATE TABLE project_cards (
+    project_id TEXT PRIMARY KEY,
+    path TEXT NOT NULL,
+    facts TEXT NOT NULL,
+    computed_at INTEGER NOT NULL
+  );
+  `,
+  // v32 (IDX-702): rule-derived chat labels (ticket, branch, areas, PR, files/lines changed) cached on the chat as JSON. Additive: one nullable column.
   // NULL = not read yet or nothing found; the host rewrites it only when a fact changed, and a failed read leaves it as it was.
   `
   ALTER TABLE sessions ADD COLUMN labels TEXT;

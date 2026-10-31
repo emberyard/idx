@@ -13,6 +13,7 @@ export * from './config-start-failure.js';
 export * from './config-approval-card.js';
 export * from './command-steps.js';
 export * from './config-db-safety.js';
+export * from './config-project-cards.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).
 export { AttentionKind, ChatOptions, EffortId, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';
