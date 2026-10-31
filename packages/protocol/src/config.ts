@@ -833,6 +833,8 @@ export const PHONE_REMOTE = {
       pairing: 'Pairing…',
       /** A Mac whose IDX predates the native app refuses its pairing request outright. */
       pairOutdated: 'Couldn\'t pair. Update IDX on your Mac, then try again.',
+      /** IDX-746: the Mac is newer than this app can talk to. */
+      pairAppOutdated: 'Couldn\'t pair. Update this app, then try again.',
       keychainFailed: 'Paired, but this iPhone could not keep the key in its Keychain. Try again.',
       cancel: 'Cancel',
       inbox: 'Inbox',
@@ -851,7 +853,7 @@ export const PHONE_REMOTE = {
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       pairErrorTitle: {
         wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
-        outdated: 'Update IDX on your Mac', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+        outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
       },
       loading: 'Loading your chats…',
       emptyTitle: 'No chats yet',
@@ -877,7 +879,7 @@ export const PHONE_REMOTE = {
   wsCloseHostGone: 1011,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
-    'host.ping', 'host.version', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
+    'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
@@ -888,6 +890,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // IDX-746: read-only, so the phone can tell whether the Mac turned the v2 shell on (Settings ▸ Labs ▸ Phone app v2). `labs.set` stays Mac-only.
+    'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -2747,6 +2751,30 @@ export const resolveAboutChars = (raw: number | null | undefined): number =>
  * It reads only what the CLI already reported (the changed-files report, tool results, task events); a part with nothing to say is left out,
  * and nothing is guessed or asked of a model. The thresholds are Settings ▸ General ▸ End-of-turn summary, each with Reset.
  */
+/**
+ * IDX-401 / IDX-241: next-step chips. A CLI's own "predicted next message" (Claude SDK `prompt_suggestion`, needs the
+ * `promptSuggestions` option) shown above the message box after a turn. Only a CLI whose stream offers suggestions gets
+ * chips (`clis`); Gemini, Grok, Cursor and Antigravity report none, so they show nothing. Labs `chats.next-step-chips`, Off.
+ */
+export const NEXT_STEPS = {
+  labId: 'chats.next-step-chips',
+  /** CLIs whose stream carries suggestions. A new CLI that does adds its id here and maps the event in its driver. */
+  clis: ['claude'] as readonly string[],
+  /** Most chips shown at once. */
+  maxChips: 3,
+  /** A suggestion longer than this is dropped: a prediction that long is not a next message, and a chip stays short. */
+  maxChars: 280,
+  copy: {
+    label: 'Next step',
+    group: 'Suggested next messages',
+    /** Hover text of a chip. */
+    chipTitle: (text: string): string => `${text}\n\nClick to put this in the message box. Nothing is sent.`,
+    tabHint: 'Tab',
+    tabTitle: 'Press Tab in the empty message box to use the first one',
+    dismiss: 'Hide suggestions',
+  },
+} as const;
+
 export const END_OF_TURN = {
   /** A turn gets the card when it ran at least this many seconds OR took at least this many tool steps (and has something to show). */
   minSeconds: 120,
@@ -3053,6 +3081,45 @@ export const PASTE_CHIP = {
   showLess: 'Show less',
   /** File chip: "name \u00b7 4.2 KB \u00b7 PDF". */
   revealFile: (name: string): string => `Show ${name} in Finder`,
+} as const;
+
+/**
+ * IDX-235: scheduled work. Claude's /loop, CronCreate and ScheduleWakeup (https://code.claude.com/docs/en/scheduled-tasks) keep a job
+ * inside the running CLI: it fires only while that CLI is up, so the idle stop must never end a chat that waits for its next fire (the
+ * guard, always on, no switch). The list per chat (next fire, prompt, Cancel) is Settings ▸ Labs ▸ Scheduled work (`labId`, ships On).
+ * Read from the chat's own tool calls and results (`@idx/protocol/scheduled`); nothing is polled and nothing is written. Cancel is the
+ * CLI's own cancel (CronDelete / ScheduleWakeup stop) sent as a message the person clicked.
+ */
+export const SCHEDULED_WORK = {
+  labId: 'chats.scheduled-work',
+  /** The tools that make or end a job (Claude Code names; /loop schedules through these). */
+  tools: { create: 'CronCreate', remove: 'CronDelete', wakeup: 'ScheduleWakeup' },
+  /** A recurring cron job fires one last time and is deleted this long after it was made (docs: 7 days). */
+  recurringExpiryMs: 7 * 24 * 60 * 60 * 1000,
+  /** A job fires only when the CLI is idle, so it may be late: still counted this long after its time. */
+  fireGraceMs: 30 * 60 * 1000,
+  /** How far ahead a cron expression is searched for its next match (a pinned date in the next year). */
+  searchDays: 366,
+  /** The list's "next time" clock ticks this often. */
+  clockTickMs: 60_000,
+  /** Rows shown in the chat list before "N more". */
+  maxRows: 5,
+  /** Prompt text shown per row; the full text is the hover title. */
+  promptChars: 120,
+  copy: {
+    title: 'Scheduled work',
+    count: (n: number) => (n === 1 ? '1 job' : `${n} jobs`),
+    next: (when: string) => `Next ${when}`,
+    nextUnknown: 'Next time not known',
+    repeats: 'Repeats',
+    once: 'Once',
+    wakeup: 'Wake-up',
+    cancel: 'Cancel',
+    cancelHint: 'Asks the CLI to cancel this job with its own command. Nothing else changes.',
+    more: (n: number) => `${n} more`,
+    busy: 'scheduled work waiting',
+    cancelMessage: (id: string | null) => (id ? `Cancel the scheduled job ${id} (use CronDelete). Do nothing else.` : 'Cancel the scheduled wake-up (call ScheduleWakeup with stop true). Do nothing else.'),
+  },
 } as const;
 
 /**
@@ -4164,7 +4231,8 @@ export const ABOUT = {
  */
 export const HARNESS_VERIFIED = {
   claudeCode: { min: '2.1.283', max: '2.1.296' },
-  agy: '1.4.2',
+  /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
+  agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
   grok: '1.0.70',
   cursor: '2026.10.22-27dcf5f',
@@ -4249,6 +4317,37 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
  * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
  */
+/**
+ * IDX-747: opt-in plan-usage readers. Absent or false in host settings = off (a new install).
+ * Each reader is a CLI command only. See docs/adapters/agy.md, grok.md, cursor.md.
+ */
+export const USAGE_READERS = {
+  timeoutMs: 10_000,
+  /** Largest CLI output read (bytes); a reason shown to the user is cut to this many characters; percent is kept to one decimal. */
+  maxOutputBytes: 1_000_000,
+  reasonMaxChars: 180,
+  /** Percent kept to one decimal: round(x * pctScale) / pctScale. */
+  pctScale: 10,
+  agy: {
+    setting: 'readAgyUsage',
+    label: 'Read Antigravity usage',
+    hint: 'Off until you turn it on. When on, IDX runs agy -p "/usage" --output-format json (10 seconds) and shows the weekly and 5-hour limits Antigravity reports. It does not read sign-in files.',
+    bin: 'agy',
+    args: ['-p', '/usage', '--output-format', 'json', '--print-timeout', '10s'] as readonly string[],
+    source: 'agy /usage',
+  },
+  grok: {
+    setting: 'readGrokUsage',
+    label: 'Read Grok usage',
+    hint: 'Off until you turn it on. The Grok CLI prints tokens for one past session (grok usage) and does not report the plan window. A check says so. IDX does not call Grok billing with the saved sign-in.',
+  },
+  cursor: {
+    setting: 'readCursorUsage',
+    label: 'Read Cursor usage',
+    hint: 'Off until you turn it on. cursor-agent status and about show that you are signed in and the plan name, not how much of the plan is used. A check says so. IDX does not read the Cursor sign-in.',
+  },
+} as const;
+
 export const AGY_CHAT = {
   binaryName: 'agy',
   /** Explicit path override for the host process (mirrors IDX_GEMINI_PATH). */
@@ -4484,6 +4583,12 @@ export const GROK_CLI = {
    */
   setConfigMethod: 'session/set_config_option',
   configIds: { model: 'model', effort: 'reasoning_effort' },
+  /**
+   * IDX-557: `session/new` and `session/load` `_meta.contextWindow` (grok 1.0.70 binary, `parse_context_window_meta`:
+   * a positive integer; a bad value is ignored). Not a `configOptions` id and not a CLI flag (`grok --help` 1.0.70).
+   * The terminal sets the same choice with `/context-window`. 256000 is what every model advertises as `totalContextTokens`.
+   */
+  contextMetaKey: 'contextWindow',
   /** Terminal flags (`grok --help`, 1.0.67): `-m, --model <MODEL>` and `--reasoning-effort <EFFORT>` (alias `--effort`). */
   terminalFlags: { model: '-m', effort: '--reasoning-effort' },
   /**
@@ -5504,6 +5609,7 @@ export const SHORTCUTS = [
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
   { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
+  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (Settings > Labs > Next-step chips; never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
@@ -5606,7 +5712,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
-  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
+  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
@@ -6634,6 +6740,32 @@ export const LIMIT_REACHED = {
     notifyTitle: (account: string) => `${account} is available again`,
     notifyBody: (window: string) => `Your ${window.toLowerCase()} limit has reset. Open ${PRODUCT_NAME} to carry on.`,
     dismiss: 'Dismiss',
+  },
+} as const;
+
+/**
+ * IDX-728: the limit card. One calm card in the chat when a CLI says a usage limit or quota is reached: Wait (with the reset time when the
+ * CLI gave one), Switch account (same CLI, another sign-in) and Continue in another CLI (the IDX-460 hand-off pack as a draft, never
+ * sent). Every press is the person's; nothing is automatic. Switch: Settings ▸ Labs ▸ Limit card (`labId`, ships On).
+ *
+ * What each CLI's limit signal is, as its driver reports it (the `failure` event's `code`, set by `classify*Error` in packages/adapter-*):
+ * Claude has its own `rate_limit_event` (a `limit` notice, ticket 314); Gemini and Grok report `quota`; Cursor `rate_limit` or
+ * `plan_blocked`. Antigravity and a terminal chat show no signal IDX can read, so they are "not detected": no card, no guess.
+ */
+export const LIMIT_CARD = {
+  labId: 'chats.limit-card',
+  /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'] } as Readonly<Record<string, readonly string[]>>,
+  /** Where no limit signal is read: said in the PR, never guessed. */
+  notDetected: ['antigravity', 'terminal chats (any CLI)', 'shell'] as const,
+  /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
+  noticeTitle: 'Usage limit reached',
+  /** The CLI's own words are kept this long in the notice's detail. */
+  detailChars: 300,
+  copy: {
+    next: (cli: string, resets: string | null) => `Sending still works, but ${cli} may refuse until ${resets ? 'the limit resets' : 'you switch account or the limit resets'}.${resets ? '' : ` ${cli} did not say when.`}`,
+    continueElsewhere: 'Continue in another CLI…',
+    continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
   },
 } as const;
 
@@ -7928,6 +8060,166 @@ export const OBSERVABILITY = {
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
 
 /**
+ * IDX-747 P3: the thin usage bar (lab variant A1) and its panel, behind Labs "Usage bar". It replaces the usage strip while on (the strip
+ * and its Settings row stay and come back when the switch is Off). Everything shown is a provider report or a stored reading; unknown is
+ * "Not reported", never 0. Words live here.
+ */
+export const USAGE_BAR = {
+  labId: 'usage.bar',
+  /** Accounts shown on the bar itself (fullest window each); the panel lists all. */
+  maxItems: 6,
+  /** The bar's height is a design token (`--idx-usage-bar-h`); only the label is here. */
+  copy: {
+    barAria: 'Usage',
+    open: 'Show usage for every account',
+    used: 'Used',
+    more: (n: number) => `+${n} more`,
+    nothingYet: 'Usage not read yet',
+    recheckAll: 'Re-check all',
+    recheckOne: (name: string) => `Re-check ${name}`,
+    rechecking: 'Checking…',
+    panelTitle: 'Usage · all accounts',
+    notChecked: 'Not checked yet',
+    reported: (time: string) => `Reported ${time}`,
+    nextCheck: (time: string) => `next check ${time}`,
+    bestNow: (name: string, free: number, window: string) => `Best now: ${name} (${free}% free in ${window})`,
+    frees: (name: string, when: string) => `${name} frees ${when}`,
+    checkFailed: 'check failed',
+    couldNotCheck: (why: string) => `Could not check: ${why}`,
+    noWindows: 'No plan limits to show for this account.',
+    autoNote: 'Re-check always works. Turn on Settings > Labs > Keep usage up to date to refresh every 5 minutes.',
+    autoOn: 'Refreshes about every 5 minutes while IDX is open.',
+    measured: 'Reported by Claude',
+    estimated: 'Worked out by IDX',
+    label: 'Usage bar',
+  },
+} as const;
+
+/**
+ * IDX-747 P1: usage readings. Every report of an account's plan windows is kept as `usage_samples` rows (source + time + measured/estimated),
+ * and "Re-check" asks the provider again. Tags: `measured` = the provider said it; `estimated` = IDX worked it out (nothing writes it yet).
+ * Sources: `chat-event` = Claude's own rate_limit_event inside an IDX chat; `sdk-usage` = the Agent SDK's experimental usage call
+ * (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, SDK 0.3.302; unstable by the SDK's own words, so any failure is a plain "Could not check").
+ */
+export const USAGE_SAMPLES = {
+  sources: ['chat-event', 'sdk-usage'] as const,
+  basis: ['measured', 'estimated'] as const,
+  /** Poll while IDX is open, per account, one account at a time (plan: 5 minutes). */
+  pollMs: 5 * 60 * 1000,
+  /** The poll wakes this often and reads only the accounts that are due. */
+  tickMs: 30 * 1000,
+  /** First automatic reading after the host starts. */
+  firstReadDelayMs: 20 * 1000,
+  /** After a rate-limited or failed reading the wait doubles, up to this. */
+  backoffMaxMs: 60 * 60 * 1000,
+  backoffFactor: 2,
+  /** An account whose plan has no windows to read (API key) is asked again this rarely. */
+  notAvailableRetryMs: 60 * 60 * 1000,
+  /** Re-check pressed twice within this reads once. */
+  recheckGapMs: 10 * 1000,
+  /** One reading may take this long (the CLI starts, answers, and is closed). */
+  readTimeoutMs: 30 * 1000,
+  /** An identical figure for the same window is stored once per this long. */
+  dedupeMs: 60 * 1000,
+  /** Samples older than this are pruned. */
+  keepDays: 90,
+  listMax: 2000,
+  /** A failed reading's message is cut to this long in the log. */
+  logMax: 200,
+  /** Labs row id: the 5-minute poll is automatic, so it is a switch (Re-check by hand always works). */
+  labId: 'usage.readings',
+  copy: {
+    /** `reason` kinds a failed check carries, with the plain words shown to the person. */
+    failure: {
+      not_available: 'This account has no plan limits to read (it is billed per token or does not report them).',
+      rate_limited: 'Claude asked for a pause. IDX will try again later.',
+      timeout: 'Claude did not answer in time.',
+      no_reader: 'This Mac cannot read usage for this account right now.',
+      failed: 'Could not check. The last figures stay as they were.',
+    } as Readonly<Record<string, string>>,
+    checkedAgo: (minutes: number) => (minutes < 1 ? 'Checked just now' : minutes === 1 ? 'Checked 1 min ago' : `Checked ${minutes} min ago`),
+  },
+} as const;
+export type UsageSampleSource = (typeof USAGE_SAMPLES.sources)[number];
+export type UsageFailureKind = keyof typeof USAGE_SAMPLES.copy.failure;
+
+/**
+ * IDX-747 P4: the Usage page (Settings > Usage; plan B1 account cards + B3 "what ate it"). Reads the stored readings (`usage.samples`),
+ * the usage ledger (tokens and cost per chat) and the time ledger (agent time per chat). Every figure that IDX works out is marked
+ * "Estimated"; unknown is "Not reported", never 0.
+ */
+export const USAGE_PAGE = {
+  labId: 'usage.page',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: 'This week', days: 7 }, { id: 'month', label: 'This month', days: 30 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month',
+  /** The weekly window the "what ate it" split is worked out for (Claude's id). */
+  shareWindowId: 'seven_day',
+  /** Rows shown before "Show all". */
+  eatersTop: 8,
+  /** The run-out projection looks at readings this far back, in the same window, and needs two at least this far apart. */
+  projectionLookbackMs: 24 * 60 * 60 * 1000,
+  projectionMinSpanMs: 30 * 60 * 1000,
+  /** Re-draw the clock-driven parts this often. */
+  tickMs: 30 * 1000,
+  /** Days of the daily rollup the page loads (a month plus a margin). */
+  dailyDays: 31,
+  /** Seven-day average for the credit run-out date. */
+  creditAverageDays: 7,
+  copy: {
+    section: 'Usage',
+    title: 'Usage',
+    paletteCommand: 'Open Usage',
+    lead: 'What each account has used, when it resets and how fast you are going. Only what the CLI reports, plus a few figures IDX works out (marked Estimated).',
+    recheckAll: 'Re-check all',
+    recheck: 'Re-check',
+    rechecking: 'Checking…',
+    loading: 'Loading…',
+    nothing: 'No accounts yet. Add one in Settings > Accounts.',
+    measured: 'Reported',
+    estimated: 'Estimated',
+    notReported: 'Not reported',
+    notReportedBy: (cli: string) => `${cli} does not report usage limits to IDX.`,
+    countOnly: (cli: string) => `${cli} reports tokens, not a limit. Nothing is shown as a percentage.`,
+    resets: (when: string, left: string) => `resets ${when} (in ${left})`,
+    resetUnknown: 'reset time not reported',
+    paceAhead: (n: number) => `${n} points ahead of an even pace`,
+    paceUnder: (n: number) => `${n} points under an even pace`,
+    paceOn: 'on an even pace',
+    paceUnknown: 'pace not known',
+    runsOut: (when: string) => `At this pace: limit about ${when}`,
+    fine: 'At this pace: fine until it resets',
+    projectionUnknown: 'Too little history for a projection yet',
+    projectionNote: 'Worked out from the readings of the last 24 hours.',
+    limitReached: 'Limit reached',
+    failedKept: (why: string) => `${why} The last figures are kept.`,
+    updated: (ago: string) => `Updated ${ago}`,
+    neverRead: 'Not read yet',
+    apiTitle: 'Billed per token',
+    spentToday: 'Spent today',
+    spentMonth: 'This month',
+    creditLeft: 'Credit left',
+    creditHelp: 'Type what your balance was when you started counting. IDX subtracts the cost the CLI reported since, so this is an estimate: it knows nothing about use outside IDX.',
+    creditInput: 'Starting balance ($)',
+    creditSet: 'Set',
+    creditClear: 'Clear',
+    creditRunsOut: (when: string, perDay: string) => `Runs out about ${when} at the 7-day average of ${perDay} a day`,
+    costNone: 'cost not reported',
+    ledgerOff: 'Usage recording is off (Settings > Diagnostics), so chats and costs are not listed.',
+    eatTitle: 'What used it',
+    eatLead: 'Chats that ran in this period, by tokens. Claude reports the account\'s percent, not each chat\'s, so a share of the week is split from each change in percent by the tokens that ran in between.',
+    eatEmpty: 'No chats recorded in this period.',
+    colChat: 'Chat', colAccount: 'Account', colShare: 'Share of week', colTokens: 'Tokens', colTime: 'Agent time', colCost: 'Cost',
+    plan: 'plan',
+    unassigned: (n: number) => `${n}% of the week went in stretches with no chat recorded (other tools, terminal chats or before IDX was open).`,
+    showAll: (n: number) => `Show all ${n}`,
+    showFewer: 'Show fewer',
+    deletedChat: 'Deleted chat',
+    tokens: (n: string) => `${n} tokens`,
+  },
+} as const;
+export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
+
+/**
  * IDX-496 usage ledger: one append-only row per turn (and per feature event) in the host database. Local only: nothing
  * here leaves the Mac. Counts, ids and names only, never content. Ids are stable and the rows hold no local paths, so a
  * later sync can copy them as they are.
@@ -9042,6 +9334,22 @@ export const GROK_START = {
   settingsWord: 'Settings',
 } as const;
 
+/**
+ * IDX-557: the context window a new Grok chat asks for. Grok 1.0.70 advertises `[256000, 500000]` and starts at 256000.
+ * Passed as `session/new` `_meta.contextWindow` (`GROK_CLI.contextMetaKey`).
+ */
+export const GROK_CONTEXT = {
+  windows: [256_000, 500_000] as const,
+  default: 256_000 as const,
+  labels: { 256000: '256k', 500000: '500k' } as Readonly<Record<256000 | 500000, string>>,
+  settingLabel: 'Context window',
+  hint: 'New Grok chats. 256k is what Grok starts on. 500k is the other size it advertises (the terminal command is /context-window). On the public API, a prompt of 200k tokens or more is billed at the higher rate for the whole request. Whether a grok.com subscription meters 500k the same way is not confirmed.',
+} as const;
+export type GrokContextWindow = (typeof GROK_CONTEXT.windows)[number];
+export function grokContextWindow(v: unknown): GrokContextWindow {
+  return (GROK_CONTEXT.windows as readonly unknown[]).includes(v) ? (v as GrokContextWindow) : GROK_CONTEXT.default;
+}
+
 export const NEW_CHAT_CLI = {
   ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly StartCliId[],
   default: 'last' as StartCliId,
@@ -9290,6 +9598,8 @@ export const RECAP = {
   /** The last reply: at most this many lines and characters, verbatim. */
   replyLines: 2,
   replyChars: 240,
+  /** The card is a few short lines: done, files, decisions, still open, then idle or state if there is room. */
+  maxLines: 5,
   pathsMax: 50,
   /** A ticket key such as IDX-705 (the same shape Jira and Linear use). */
   ticketPattern: /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g,
@@ -9306,6 +9616,11 @@ export const RECAP = {
     started: 'Started',
     lastAsked: 'Last you asked',
     lastReply: 'Last reply',
+    doneLine: 'Done',
+    decisions: 'Decisions',
+    stillOpen: 'Still open',
+    /** A pull request the chat named and did not merge. */
+    prOpen: 'not merged',
     changed: 'Changed',
     state: 'State',
     idle: 'Idle for',
@@ -9701,6 +10016,7 @@ export const SETTINGS_RESET = {
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },
       { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
+      { keys: ['grokContextWindow'], label: GROK_CONTEXT.settingLabel, show: (v) => GROK_CONTEXT.labels[grokContextWindow(v.grokContextWindow)] },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
@@ -9721,7 +10037,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
@@ -9731,6 +10047,7 @@ export const SETTINGS_RESET = {
       archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
+      usage: 'Usage: a balance you typed has its own Clear; the rest is read-only.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
@@ -9981,6 +10298,32 @@ export const LABS = {
    */
   features: [
     {
+      id: 'phone.v2', name: 'Phone app v2',
+      what: 'Gives the iPhone app four tabs (Inbox, Projects, Search, Activity), an Inbox with Needs you, Running and Done, a risk chip on each approval and swipe to allow a low or medium risk request. Off keeps the single Inbox screen.',
+      writes: 'Nothing on the Mac. A swipe to allow answers that chat\'s approval exactly as the Allow button in the chat does.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      id: 'usage.bar', name: 'Usage bar',
+      what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
+      writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-747 P4: a read-only page over data IDX already keeps; ships On.
+      id: 'usage.page', name: 'Usage page',
+      what: 'Settings > Usage: one card per account (5-hour and weekly windows, resets, pace, when it would run out), money for key-billed accounts, and which chats used the most.',
+      writes: 'Nothing. It reads the usage readings and ledgers IDX already keeps on this Mac. A balance you type is saved in this app\'s settings only.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-747: starts a CLI process on its own every few minutes, so it is a Labs feature. Re-check by hand needs no switch.
+      id: 'usage.readings', name: 'Keep usage up to date',
+      what: 'While IDX is open, asks each Claude plan account for its current usage every 5 minutes (slower when Claude asks for a pause), so the figures are fresh between chats. Re-check always works by hand without this.',
+      writes: 'Only IDX\'s own usage history on this Mac. It starts Claude briefly with no prompt (no tokens) and reads the plan windows; it never signs in.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
       writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
@@ -9994,11 +10337,60 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, retired: true,
     },
     {
+      // IDX-401 / IDX-241: asks the Claude CLI for one extra (cached) model call after each turn, so it is a Labs feature.
+      id: NEXT_STEPS.labId, name: 'Next-step chips',
+      what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
+      writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-235: a read-only list of the chat's own jobs; the idle-stop guard is not behind this switch.
+      id: 'chats.scheduled-work', name: 'Scheduled work',
+      what: 'Lists the jobs a chat scheduled with /loop, CronCreate or ScheduleWakeup (next time, prompt) and lets you cancel one with the CLI\'s own cancel command.',
+      writes: 'Nothing. It reads the chat\'s tool calls; Cancel sends one message you clicked.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-728: ships On (the person asked for it); every action on the card is a press, nothing runs by itself.
+      id: 'chats.limit-card', name: 'Limit card',
+      what: 'When a chat\'s CLI reports a usage limit or quota, shows one calm card with Wait, Switch account and Continue in another CLI (a hand-off draft, never sent).',
+      writes: 'A quiet "limit reached" note row in that chat (IDX database). Nothing else; it never switches account or sends by itself.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
+      id: 'usage.spend-alerts', name: 'Spend alerts',
+      what: 'Warns when an API-key account passes your daily, monthly or per-chat dollar line (new installs: $10 a day, $50 a month), says when a plan limit will run out at the current pace, and can stop new API-key chats at the month line.',
+      writes: 'Only your alert amounts on this Mac. It reads the cost figures the CLIs already reported in the usage ledger; it spends nothing and never cuts off a chat that is running.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-507: delivers a message into a running turn, so it is a Labs feature (Limited to the projects the person picks).
+      id: 'chats.correct-course', name: 'Correct course',
+      what: 'While a chat works, a Correct course button turns what you typed into a short correction (what to stop, what to do instead) and sends it the strongest safe way for that CLI: Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends. The sent message shows Queued, Seen, then Applied. It never stops a running tool; Redirect stays your own choice.',
+      writes: 'Only a message in that chat, like Send. Nothing is stopped, killed or changed in your folders.',
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-522: writes only to the IDX database and only when the person saves a lesson, but it is a new ledger, so it ships Off.
+      id: 'lessons.ledger', name: 'Lessons',
+      what: 'A ledger of issues, errors and fixes you save from a chat answer. Search it from the command palette (Lessons…) or the host call lesson.search. Nothing is ever added to a chat by itself.',
+      writes: 'Only a lessons table in the IDX database, when you save one. Entries are never deleted; a wrong one is marked false, an outdated one superseded.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
       id: 'approvals.away-answer', name: 'Answer for me when away',
       what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
       writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
       since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-597: makes git worktrees and branches and starts several chats at once, so it is a Labs feature.
+      id: 'chats.try-n-ways', name: 'Try it N ways',
+      what: 'Sends one task to 2 to 4 agents (any CLI, model and account mix), each in its own copy of the project (a git worktree on the same starting commit) or, for research, with no copy. A compare view shows the answers, changes, tests, time, cost and risk notes side by side. You keep one and discard the others.',
+      writes: 'Makes git worktrees and branches named idx/try-… for the runs, under IDX\'s data folder, and starts one chat per run. Your project folder and its current branch are not touched. Discard removes a copy after saving its work to its branch; the branch stays.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
       id: 'projects.found-folders', name: 'Found folders',
@@ -10025,6 +10417,13 @@ export const LABS = {
       what: 'Saves the project folder at the start and end of every turn, for every CLI, so "Restore files to before this turn" works in any chat and can itself be undone. Says so when a second chat starts editing a folder another chat is working in.',
       writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
       since: '0.1.59', ships: 'limited', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-726 + IDX-627: JIRA_LINKS.labId (config-jira.ts). Read-only on both sides.
+      id: 'integrations.jira-pr', name: 'Jira and PR beside the chat',
+      what: 'Type a ticket key like IDX-123 in New chat to load its title and description from Jira into the message box. The chat keeps the key as a chip in its header, and shows the pull request of its branch with the state of its checks.',
+      writes: `Reads from your Jira site with a token you paste (sealed in ${PRODUCT_NAME}'s own database) and runs your own gh command in the chat's folder. Never writes to Jira or GitHub; the only things saved are the site, the email, the sealed token and each chat's ticket key.`,
+      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
     },
     {
       // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
@@ -10110,7 +10509,7 @@ export const SIMPLER = {
     { id: 'general', label: 'General', holds: ['general'] },
     { id: 'chats', label: 'Chats', holds: ['chats'] },
     { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
-    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections'] },
+    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
@@ -10206,3 +10605,40 @@ export const ROLLBACK = {
 export function fallbackShellFor(platform: string): string {
   return platform === 'darwin' ? CLAUDE_CLI.fallbackShell : CLAUDE_CLI.fallbackShellOther;
 }
+
+/**
+ * IDX-522 Lessons ledger (first slice). A local, CLI-independent ledger of issues, errors and fixes the person chose to keep: title, symptom,
+ * fix, project, CLI, date, status and evidence links. Entries are never deleted (a wrong one is marked `false`, an outdated one `superseded`,
+ * one a newer entry contradicts becomes `disputed`). Searched on demand only (⌘K "Lessons", the host RPC `lesson.search`); nothing is ever
+ * injected into a chat by itself, and no model is called. Switch: Settings ▸ Labs ▸ Lessons (`labId`, ships Off).
+ */
+export const LESSONS = {
+  labId: 'lessons.ledger',
+  statuses: ['active', 'disputed', 'superseded', 'false'] as const,
+  limits: { title: 160, symptom: 4_000, fix: 4_000, evidence: 8, evidenceLabel: 120, evidenceRef: 400, maxRows: 10_000, listDefault: 50, listMax: 200, queryChars: 200, contradicts: 20, queryWords: 12, searchDebounceMs: 120 },
+  evidenceKinds: ['message', 'file', 'link', 'commit', 'note'] as const,
+  copy: {
+    title: 'Lessons',
+    palette: 'Lessons…',
+    paletteHint: 'Issues, errors and fixes you saved',
+    saveAs: 'Save as lesson',
+    saveTip: 'Save this answer as a lesson: a short note of the problem and the fix, searchable later',
+    saved: 'Saved as a lesson',
+    dialogSave: 'Save as lesson',
+    description: 'Kept on this Mac only. Never added to a chat by itself: you or an agent look it up when needed.',
+    searchPlaceholder: 'Search lessons',
+    empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
+    noMatch: 'No lesson matches.',
+    off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
+    fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts' },
+    statusLabel: { active: 'Active', disputed: 'Disputed', superseded: 'Superseded', false: 'False' },
+    disputedBy: (title: string) => `Disputed by a newer lesson: ${title}`,
+    markFalse: 'Mark false',
+    markSuperseded: 'Mark superseded',
+    markActive: 'Mark active',
+    save: 'Save',
+    cancel: 'Cancel',
+    close: 'Close',
+    noProject: 'No project',
+  },
+} as const;

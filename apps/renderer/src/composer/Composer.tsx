@@ -1,12 +1,15 @@
-import { CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { useChatLimit } from '../accounts/limit';
+import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
-import { ArrowUp, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
+import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
+import { useLab } from '../store/labs';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -58,6 +61,7 @@ import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 import { ShellFirstUse } from './ShellFirstUse';
 import { EditingNote, StashNote } from './DraftNotes';
+import { NextStepChips } from './NextStepChips';
 import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
@@ -166,6 +170,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const working = status === 'working';
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
+  // ticket 401: the CLI's predicted next messages (Labs ▸ Next-step chips); shown only for an idle chat with an empty box.
+  const nextStepsLab = useLab(NEXT_STEPS.labId);
+  const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
+  const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
+  const takeStep = (t: string): void => { setText(t); textRef.current = t; focusBox(); };
   // ticket 458: Gemini, Grok and Cursor all take no message while a turn runs: the message is held and sent when the turn ends.
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
@@ -428,7 +437,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
-  const submit = async (mode: SendMode, confirmed = false) => {
+  // ticket 507: Correct course (Labs, Limited): shown while a turn runs and something is typed. The method is the strongest SAFE one for this
+  // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
+  const correctLab = useLab(CORRECT_COURSE.labId);
+  const correctPlan = correctionPlan(kind);
+  const canCorrect = correctLab.allows({ projectId }) && midTurn && !shell && correctPlan.ok && (text.trim() !== '' || att.items.length > 0);
+  const submit = async (mode: SendMode, confirmed = false, correction = false) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
@@ -469,7 +483,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
-    const message = att.compose(body);
+    // ticket 507: Correct course sends the short brief made from the typed text (never a model); everything else about the send is unchanged.
+    const message = att.compose(correction ? composeBrief(body) : body);
     const snapshot = att.items;
     clearAttachments();
     const key = draftKey.current;
@@ -568,6 +583,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         if (runningShell && sessionId) void actions.stopShell(sessionId, runningShell); else leaveShell();
         return;
       }
+    }
+    // ticket 401: Tab in the empty box puts the first suggested next message in it (never sends); a click on a chip does the same.
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing && steps.length > 0 && !search && !menuOpen) {
+      e.preventDefault();
+      takeStep(steps[0] ?? '');
+      return;
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
@@ -708,11 +729,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           )
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
+      <SpendBanner profileId={accountId} sessionId={sessionId} />
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
+      {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
@@ -839,6 +862,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => { if (sessionId) askStop(sessionId); }}><Square /></IconButton>
+            </Tooltip>
+          ) : null}
+          {canCorrect && correctPlan.ok ? (
+            <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
+              <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat}
+                onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
             </Tooltip>
           ) : null}
           {midTurn && !shell && words.noNow === undefined && (text.trim() || att.items.length > 0) ? (

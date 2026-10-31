@@ -21,7 +21,7 @@ function service(labsOn = true) {
 }
 const add = (svc: AnnotationService, url: string, note = 'n') => svc.add({ projectId: 'p1', url, title: 'T', kind: 'comment', note, target });
 
-describe('migration v39 (IDX-516)', () => {
+describe('migration v42 (IDX-516)', () => {
   it('adds page_annotations and nothing else', () => {
     const db = new Database(':memory:');
     const last = migrations.length - 1;

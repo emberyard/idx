@@ -1,4 +1,4 @@
-import { USAGE_STRIP } from '#config';
+import { USAGE_BAR, USAGE_STRIP } from '#config';
 import { Gauge } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, useAccountMeta, whenText } from '../accounts/meta';
@@ -7,13 +7,14 @@ import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
+import { useLab } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
 
 const C = USAGE_STRIP.copy;
 
 /** A window's bar with the "even pace" tick: where usage would stand if spread evenly over the window. */
-function Bar({ w, className }: { w: StripWindow; className?: string }) {
+export function Bar({ w, className }: { w: StripWindow; className?: string }) {
   const p = Math.min(100, w.percent ?? 0);
   return (
     <span role="meter" aria-label={`${w.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.percent === undefined ? undefined : p}
@@ -56,8 +57,9 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   const now = useNow(USAGE_STRIP.tickMs);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
+  const barOn = useLab(USAGE_BAR.labId).state !== 'off'; // ticket 747: the Usage bar (Labs) replaces this strip while it is on
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  if (where !== place || accounts.length === 0) return null;
+  if (barOn || where !== place || accounts.length === 0) return null;
   const shown = accounts.filter((a) => a.reported).slice(0, USAGE_STRIP.stripAccounts);
   const more = accounts.length - shown.length;
   const top = shown[0]?.windows[0];

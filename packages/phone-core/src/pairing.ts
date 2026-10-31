@@ -52,8 +52,11 @@ export function pairTargetFromTyped(address: string, rawCode: string): PairTarge
 
 export const socketUrlOf = (origin: string): string => `${origin.replace(/^http/, 'ws')}/ws`;
 
-/** `outdated`: the Mac refused the request itself (403 `failed`): an IDX from before the native app checks a browser Origin first. */
-export type PairError = 'wrong' | 'expired' | 'limited' | 'full' | 'failed' | 'outdated';
+/**
+ * `outdated`: the Mac is too old (it refused the request itself with a 403 the Mac did not explain: an IDX from before the native app checks a
+ * browser Origin first; or its protocol is below ours). `appOutdated` (IDX-746): the Mac is newer than this app can talk to.
+ */
+export type PairError = 'wrong' | 'expired' | 'limited' | 'full' | 'failed' | 'outdated' | 'appOutdated';
 const HOST_ERRORS = new Set<string>(['wrong', 'expired', 'limited', 'full']);
 
 /** The pairing reply, by status and body (the same statuses the web pairing page reads). */
@@ -63,10 +66,12 @@ export function pairOutcome(status: number, body: unknown): { ok: true; token: s
     const b = body as { token?: unknown; deviceId?: unknown };
     if (typeof b.token === 'string' && /^[0-9a-f]{64}$/.test(b.token) && typeof b.deviceId === 'string') return { ok: true, token: b.token, deviceId: b.deviceId };
   }
-  // The Mac's own reason wins: a 403 is a wrong code only when the Mac says so.
+  // The Mac's own reason wins: "wrong" is shown only when the Mac says `wrong` (IDX-746 F3).
   const said = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
   if (typeof said === 'string' && HOST_ERRORS.has(said)) return { ok: false, error: said as PairError };
-  if (status === H.forbidden && said === 'failed') return { ok: false, error: 'outdated' };
-  const error: PairError = status === H.tooMany ? 'limited' : status === H.gone ? 'expired' : status === H.conflict ? 'full' : status === H.forbidden ? 'wrong' : 'failed';
+  // A 403 the Mac did not explain (an IDX from before the native app refuses the request itself, before it reads the body; a proxy may
+  // rewrite or drop the body): the Mac is too old, not the code wrong.
+  if (status === H.forbidden) return { ok: false, error: 'outdated' };
+  const error: PairError = status === H.tooMany ? 'limited' : status === H.gone ? 'expired' : status === H.conflict ? 'full' : 'failed';
   return { ok: false, error };
 }

@@ -4,6 +4,7 @@ import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, 
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
+import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 
 /**
@@ -31,6 +32,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('activity'), activity: Activity }),
   /** IDX-404: tokens the CLI has reported so far for the running turn; never persisted, cleared when the chat stops working. */
   z.object({ type: z.literal('turn_usage'), usage: LiveUsage }),
+  /** IDX-401: the CLI's predicted next messages for the turn that just ended (Labs: Next-step chips); never persisted, an empty list clears. */
+  z.object({ type: z.literal('next_steps'), suggestions: z.array(z.string()) }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
@@ -52,6 +55,7 @@ export const events = {
   'attention.changed': z.object({ items: z.array(Attention) }),
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
   'snooze.changed': z.object({ items: z.array(Snooze) }),
+  'lessons.changed': z.object({ lesson: Lesson }),
   /** IDX-699: how much work is running (chats Working, tracked background jobs) and the keep-awake choice. Sent on change, and every KEEP_AWAKE.pollMs while work runs. */
   'power.keepAwake': KeepAwakeWorkSchema,
   'project.changed': z.object({ project: Project }),

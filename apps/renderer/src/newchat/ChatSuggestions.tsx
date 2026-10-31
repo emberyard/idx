@@ -7,6 +7,7 @@ import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxStore } from '../store/store';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
+import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 
@@ -61,15 +62,16 @@ export function ChatSuggestions() {
           const x = sessions[h.sessionId]!;
           const label = SUGGEST.copy.chip(sessionLabel(x));
           const where = projectId ? '' : ` · ${placeOf(projects[h.projectId])}`;
+          const tip = blocked ? SUGGEST.copy.attachmentsBlock : `${SUGGEST.copy.chipHelp}\n${SUGGEST.copy.tier[h.tier]}: ${h.matched.join(', ')}`;
           return (
             <li key={h.sessionId} className="min-w-0 max-w-full">
               <button type="button" data-suggestion={h.sessionId} data-suggestion-tier={h.tier} disabled={blocked}
-                title={blocked ? SUGGEST.copy.attachmentsBlock : `${SUGGEST.copy.chipHelp}\n${SUGGEST.copy.tier[h.tier]}: ${h.matched.join(', ')}`}
+                title={stripInlineMarkdown(tip)} aria-label={stripInlineMarkdown(`${label}. ${tip}`)}
                 onClick={() => { void continueInChat(actions, store, h, draftKey, live.text); }}
                 className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-control border border-border bg-popover px-2.5 py-1 text-left text-xs transition-quick hover:bg-hover',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)',
                   h.tier === 'words' ? 'text-muted-foreground' : 'text-foreground')}>
-                <span className="min-w-0 truncate">{label}</span>
+                <span className="min-w-0 truncate"><InlineMarkdown text={label} /></span>
                 <span className="shrink-0 text-muted-foreground">{SUGGEST.copy.tier[h.tier]} · {formatAge(now - h.lastAt)}{where}</span>
               </button>
             </li>
