@@ -37,7 +37,9 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
   extra?: ReactNode;
   className?: string | undefined;
 }) {
-  const info = copy ?? START_FAILURE.kinds[kind];
+  // Ticket 551: a CLI that never spoke: the host's own sentence is the reason, and the CLI's last lines are open, not folded away.
+  const spoken = kind === 'hung' || kind === 'garbage' || kind === 'silent-exit';
+  const info = copy ?? (spoken ? { ...START_FAILURE.kinds[kind], reason: message.split('\n')[0]?.replace(/^(Start|Resume|Send) failed:\s*/, '') || START_FAILURE.kinds[kind].reason } : START_FAILURE.kinds[kind]);
   const C = START_FAILURE.copy;
   const retryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -69,9 +71,9 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
         {back ? <Button size="sm" variant="ghost" data-exit="back" onClick={back}>{C.back}</Button> : null}
         <Button size="sm" variant="ghost-muted" data-exit="copy" onClick={() => void copyText(text, C.copied)}>{C.copyDetails}</Button>
       </div>
-      <details className="max-w-full text-2xs text-muted-foreground">
+      <details open={spoken && message.includes('\n')} className="max-w-full text-2xs text-muted-foreground">
         <summary className="cursor-pointer select-none">{C.details}</summary>
-        <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text [overflow-wrap:anywhere]">{message}</p>
+        <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{message}</p>
       </details>
       {extra}
       {hideKeys ? null : <p className="text-2xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}

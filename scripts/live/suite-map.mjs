@@ -57,7 +57,7 @@ export const ROWS = [
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },
   { id: 'root-and-deps', suites: 'full', globs: ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', '**/package.json', '**/tsconfig*.json', '.npmrc'] },
   { id: 'phone-remote', suites: ['phone'], note: 'IDX-624 phone gateway, Settings > Phone and the phone app', globs: ['apps/phone/**', 'apps/host/src/phone/**', 'apps/renderer/src/settings/PhoneSettings.tsx', 'scripts/live/phone-check.mjs'] },
-  { id: 'db-recovery', suites: ['dbrecovery'], note: 'IDX-549 database backup, startup check and Recovery screen', globs: ['apps/host/src/db/safety.ts', 'apps/host/src/db/recovery-files.ts', 'apps/host/src/db-recovery.ts', 'apps/host/src/startup-failure.ts', 'apps/desktop/src/main/recovery.ts', 'packages/protocol/src/config-db-safety.ts', 'apps/renderer/src/startfailure/RecoveryScreen.tsx', 'apps/renderer/src/settings/BackupsCard.tsx', 'scripts/live/db-recovery-check.mjs'] },
+  { id: 'db-recovery', suites: ['dbrecovery', 'hoststart'], note: 'IDX-549 database backup, startup check and Recovery screen; IDX-550 silent-host screen', globs: ['apps/host/src/db/safety.ts', 'apps/host/src/db/recovery-files.ts', 'apps/host/src/db-recovery.ts', 'apps/host/src/startup-failure.ts', 'apps/desktop/src/main/recovery.ts', 'apps/desktop/src/main/startup.ts', 'packages/protocol/src/config-db-safety.ts', 'apps/renderer/src/startfailure/RecoveryScreen.tsx', 'apps/renderer/src/settings/BackupsCard.tsx', 'scripts/live/db-recovery-check.mjs'] },
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
@@ -106,11 +106,11 @@ export const ROWS = [
   { id: 'host-yantra', suites: ['consistency', 'openprojects'], globs: ['apps/host/src/yantra-import/**'] },
 
   // ---- adapters ----
-  { id: 'adapter-claude', suites: ['transcript', 'sendnow', 'gaps', 'stopchat', 'stopped', 'startover', 'rewind', 'status', 'draft', 'titles', 'lifecycle', ...PERMS], globs: ['packages/adapter-claude/**'] },
-  { id: 'adapter-gemini', suites: ['switchcarry', 'draft', 'lifecycle', 'approvalcard'], globs: ['packages/adapter-gemini/**'] },
-  { id: 'adapter-cursor', suites: ['cursor', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-cursor/**'] },
-  { id: 'adapter-grok', suites: ['grok', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-grok/**'] },
-  { id: 'acp', suites: ['grok', 'cursor'], globs: ['packages/acp/**'] },
+  { id: 'adapter-claude', suites: ['startfault', 'transcript', 'sendnow', 'gaps', 'stopchat', 'stopped', 'startover', 'rewind', 'status', 'draft', 'titles', 'lifecycle', ...PERMS], globs: ['packages/adapter-claude/**'] },
+  { id: 'adapter-gemini', suites: ['startfault', 'switchcarry', 'draft', 'lifecycle', 'approvalcard'], globs: ['packages/adapter-gemini/**'] },
+  { id: 'adapter-cursor', suites: ['startfault', 'cursor', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-cursor/**'] },
+  { id: 'adapter-grok', suites: ['startfault', 'grok', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-grok/**'] },
+  { id: 'acp', suites: ['startfault', 'grok', 'cursor'], globs: ['packages/acp/**'] },
   { id: 'tokens', suites: VISUAL_D, globs: ['packages/tokens/**'] },
   { id: 'salvage-pty', suites: TERMINAL, globs: ['packages/salvage/**'] },
 
@@ -141,7 +141,7 @@ export const ROWS = [
   { id: 'r-shell', suites: ['switch', 'sidebar', 'openprojects', 'menus', 'newbyfocus', 'folderdrop', 'dock', 'termattn', 'consistency', 'attnsurfaces', 'rollup'], globs: ['apps/renderer/src/shell/**'] },
   { id: 'snooze', suites: ['snooze', 'sidebar', 'consistency', 'menus', 'phone'], note: 'IDX-698 Snooze: the host service, the Snooze menu rows, the picker and the N snoozed fold', globs: ['apps/host/src/snooze/**', 'apps/renderer/src/chat/SnoozePicker.tsx', 'apps/renderer/src/lib/snoozeTime.ts', 'apps/renderer/src/store/useSnooze.ts'] },
   { id: 'r-sidebar', suites: ['sidebar', 'calm', 'turn', 'observer', 'openprojects', 'archive', 'titles', 'consistency', 'stopchat', 'rollup', 'activitysort', 'snooze'], globs: ['apps/renderer/src/sidebar/**'] },
-  { id: 'r-startfailure', suites: ['startfail', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
+  { id: 'r-startfailure', suites: ['startfail', 'startfault', 'termstart', 'newchat'], note: 'IDX-531 failed-start screen and its exits', globs: ['apps/renderer/src/startfailure/**'] },
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
   // IDX-556: anything that floats over the app decides whether the native browser page is frozen.
   { id: 'r-overlay', suites: ['browseroverlay'], globs: ['apps/renderer/src/ui/overlay.ts', 'apps/renderer/src/ui/DropdownMenu.tsx', 'apps/renderer/src/ui/Dialog.tsx', 'apps/renderer/src/ui/Tooltip.tsx', 'apps/renderer/src/ui/Toast.tsx', 'apps/renderer/src/ui/Portal.tsx'] },

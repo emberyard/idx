@@ -11,6 +11,7 @@ import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, miss
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
 import type { SecretStore } from '../secrets/secret-store.js';
+import { parseColumn } from '../util/tolerant.js';
 
 /**
  * What `profiles.env` (and a secret field of `profiles.config`) holds per variable. Since IDX-34 every value is a
@@ -38,7 +39,8 @@ const MIN_HINT_LENGTH = 8;
 export const maskEnvValue = (v: string): string => (v.length >= MIN_HINT_LENGTH ? `${REDACTED}${v.slice(-2)}` : REDACTED);
 
 const isRef = (v: StoredEnvValue): v is { kind: 'secret'; ref: string } => typeof v === 'object' && v !== null && v.kind === 'secret';
-const parseEnv = (json: string): StoredEnv => JSON.parse(json) as StoredEnv;
+// IDX-550: an env/config column that cannot be read counts as empty (and is logged); the account still lists and starts.
+const parseEnv = (json: string): StoredEnv => { const v = parseColumn<unknown>(json, {}, { table: 'profiles', id: '?', column: 'env/config' }); return (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : {}) as StoredEnv; };
 const isSecretField = (k: string): boolean => ACCOUNTS.secretFields.includes(k);
 const CONFIG_KEYS = new Set<string>([
   'configDir', 'secureStorageDir', 'geminiHome', 'apiKey', 'awsProfile', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken',

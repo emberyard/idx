@@ -101,4 +101,12 @@ describe('ViewService (IDX-7)', () => {
     }
     expect(views.list()).toHaveLength(1);
   });
+
+  it('IDX-550: a view row with unreadable ref JSON is skipped; the others still list', () => {
+    env = makeTestEnv();
+    const views = new ViewService(env.deps);
+    const good = views.open({ spec: chat, windowId: 'vw1', homeWindowId: 'w1' }).view;
+    env.deps.db.prepare("INSERT INTO views (id, kind, project_id, ref, target_key, window_id, home_window_id, created_at) VALUES ('bad', 'session', 'p1', '{nope', 'session:bad', 'vw9', NULL, 2)").run();
+    expect(views.list()).toEqual([good]);
+  });
 });

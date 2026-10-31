@@ -37,6 +37,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Narrow a search by typing in:project or cli:grok before or after your words.',
       'Settings > Data: "Index chat text for search" (on by default) and Rebuild index. The index lives only on this Mac, holds what you and the agent wrote (not tool output), and is built quietly in the background the first time.',
     ],
+    fixed: [
+      'A chat on a CLI that never answered waited 30 seconds and then said "timed out". It now stops after 15 seconds and says which CLI did not answer.',
+      'A CLI that printed text IDX could not read, or closed at once without a word, showed a vague error. The failed-start screen now names the cause and shows the CLI\'s last lines, with Retry, Switch to Terminal, Choose another CLI and Copy details.',
+      'One damaged saved window or popped-out view could leave the background service half started, so no windows came back and nothing said why. The damaged item is now skipped and noted quietly under Diagnostics, and everything else starts.',
+      'If the background service does not report ready in time, you now get the Recovery screen with its last output, Retry, Open data folder and Copy details instead of a bare dialog.',
+    ],
   },
   {
     version: '0.1.55', date: '2026-10-28',

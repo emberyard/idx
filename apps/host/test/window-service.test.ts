@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { AppWindow, PanelLayout } from '@idx/protocol/schemas';
 import { WindowService } from '../src/windows/window-service.js';
+import { clearRowProblems, rowProblems } from '../src/util/tolerant.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
 
 let env: TestEnv;
@@ -88,5 +89,20 @@ describe('WindowService', () => {
     // A later save of only other keys replaces the layout object as sent (the renderer always sends the whole layout).
     windows.saveLayout({ id: 'w1', projectIds: ['p1', 'p2'] });
     expect(new WindowService(env.deps).list()[0]?.layout).toEqual(layout);
+  });
+
+  it('IDX-550: a row with unreadable JSON is skipped and recorded; the others still list; the raw value stays in the database', () => {
+    env = makeTestEnv();
+    clearRowProblems();
+    const windows = new WindowService(env.deps);
+    windows.register({ id: 'good', bounds, projectIds: ['p1'], activeProjectId: 'p1', layout: {} });
+    const ins = env.deps.db.prepare('INSERT INTO windows (id, bounds, project_ids, active_project_id, layout, updated_at) VALUES (?, ?, ?, ?, ?, 1)');
+    ins.run('bad-json', '{oops', '[]', null, '{}');
+    ins.run('bad-shape', '"just a string"', '[]', null, '{}');
+    ins.run('bad-ids', '{"x":0}', '{"not":"a list"}', null, '{}');
+    expect(windows.list().map((w) => w.id)).toEqual(['good']);
+    expect(rowProblems().map((p) => p.id).sort()).toEqual(['bad-ids', 'bad-json', 'bad-shape']);
+    expect(rowProblems().every((p) => p.table === 'windows')).toBe(true);
+    expect((env.deps.db.prepare("SELECT bounds FROM windows WHERE id = 'bad-json'").get() as { bounds: string }).bounds).toBe('{oops');
   });
 });
