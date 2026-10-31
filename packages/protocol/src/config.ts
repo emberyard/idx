@@ -888,6 +888,9 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // IDX-746 P7: read-only. Usage = each account's last plan windows as the CLI reported them (percent, reset time, never a token);
+    // models = the names an account offers for the New chat sheet; labs.get = whether the new phone screens are switched on (labs.set stays on the Mac).
+    'account.usage', 'account.models', 'labs.get',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] as const,
@@ -998,6 +1001,28 @@ export const PHONE_REMOTE = {
     filesMax: 40,
     /** The changes view shows this many lines of each file's patch; the rest is on the Mac. */
     diffLinesMax: 200,
+    /**
+     * IDX-746 P7: the detailed summary (`session.result` with `detail: true`), by rules from the reply's own words and the turn's
+     * shell calls: what happened, why, what was not done, the checks that ran and the question the agent ended on. Never a model.
+     */
+    detail: {
+      /** Each list keeps at most this many items, each at most `itemChars` long (cut at a word, with an ellipsis). */
+      maxItems: 6,
+      itemChars: 220,
+      /** A sentence that starts with one of these (case-insensitive, regex source) is something the agent did not do. */
+      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining'] as readonly string[],
+      /** A sentence containing one of these (regex source, word-bounded, case-insensitive) says why. */
+      whyMarkers: ['because', 'so that', 'in order to', 'since the', 'to avoid', 'to prevent', 'the cause', 'caused by', 'root cause', 'which meant', 'otherwise'] as readonly string[],
+      /** Shell commands that count as a check, in the order shown. First match names the check; the last run of a kind wins. */
+      checks: [
+        { id: 'tests', label: 'Tests', pattern: '\\b(vitest|jest|pytest|mocha|go test|cargo test|rspec|(?:pnpm|npm|yarn|bun)\\b[^|&;]*\\btest)\\b' },
+        { id: 'types', label: 'Types', pattern: '\\b(tsc|typecheck|mypy|pyright)\\b' },
+        { id: 'build', label: 'Build', pattern: '\\b(?:(?:pnpm|npm|yarn|bun)\\b[^|&;]*\\bbuild|cargo build|go build|vite build|webpack)\\b' },
+        { id: 'lint', label: 'Lint', pattern: '\\b(eslint|biome|prettier|ruff|(?:pnpm|npm|yarn|bun)\\b[^|&;]*\\blint)\\b' },
+      ] as readonly { id: string; label: string; pattern: string }[],
+      /** Rows read per result to find the shell calls (newest first). */
+      rowsMax: 400,
+    },
   },
   tailscale: {
     /** Read-only checks; IDX never installs, signs in or changes Tailscale. */
@@ -1166,6 +1191,101 @@ export const PHONE_REMOTE = {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
       WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
     } as Readonly<Record<string, string>>,
+  },
+  /**
+   * IDX-746 P7: the phone's new screens (Labs ▸ Phone: new screens, `labId`). Words for the New chat sheet, the detailed Result, the Usage
+   * glance and Settings. Usage numbers are only what a CLI reported ("Unknown", never 0%).
+   */
+  v2: {
+    labId: 'phone.new-screens',
+    newChat: {
+      title: 'New chat',
+      cancel: 'Cancel',
+      start: 'Start',
+      starting: 'Starting…',
+      project: 'Project',
+      cli: 'CLI',
+      model: 'Model',
+      modelDefault: 'Default',
+      modelsLoading: 'Reading the models this account offers…',
+      modelsNone: 'This account lists no models. It starts on its default.',
+      mode: 'Mode',
+      prompt: 'What should it do?',
+      templates: 'Start from',
+      noProjects: 'No projects yet. Add one first.',
+      /** Run on several agents: a placeholder until its meaning is decided; never starts anything. */
+      agentsLabel: (n: number): string => `Run on ${n} agents`,
+      agentsHint: 'Coming later. Needs a decision on how the agents share the work.',
+      agentsCount: 2,
+      /** Starter prompts: plain, generic and editable; they fill the box and never send. */
+      templatesList: [
+        { id: 'fix-failing', label: 'Fix the failing check', text: 'Run the project checks, find what fails, fix it, and run the checks again.' },
+        { id: 'review', label: 'Review my changes', text: 'Review the uncommitted changes. List bugs, risks and missing tests. Do not change anything.' },
+        { id: 'explain', label: 'Explain this project', text: 'Explain what this project does, how it is laid out and where to start reading.' },
+        { id: 'tests', label: 'Add missing tests', text: 'Find code with no tests and add focused tests for it. Run them.' },
+      ] as readonly { id: string; label: string; text: string }[],
+    },
+    result: {
+      happened: 'What happened',
+      why: 'Why',
+      notDone: 'Not done',
+      checks: 'Checks',
+      checksNone: 'No checks were run in this turn.',
+      checkPassed: 'Passed',
+      checkFailed: 'Failed',
+      files: 'Files',
+      detailsLoading: 'Reading the full summary…',
+      detailsMissing: 'The full summary is not available from this Mac.',
+      /** The one action at the bottom: reply when it asked something, else review the changes, else mark it read. */
+      nextReply: (q: string): string => `Next: answer its question. “${q}”`,
+      nextReview: 'Next: look through the changes',
+      nextDone: 'Nothing more is waiting on you.',
+      actionReply: 'Reply',
+      actionReview: 'See changes',
+      actionDone: 'Done',
+    },
+    usage: {
+      title: 'Usage',
+      open: 'Usage',
+      fromMac: 'From your Mac, as each CLI last reported it',
+      asOf: (ago: string): string => `Updated ${ago} ago`,
+      subscriptions: 'Subscriptions',
+      billed: 'Billed per token',
+      billedNote: 'Not counted here. Open the Mac to see spend.',
+      unknown: 'Unknown',
+      unknownNote: 'This CLI does not report limits.',
+      noneYet: 'Nothing reported yet. Start a chat on this account and its limits show here.',
+      empty: 'No accounts on this Mac.',
+      resetsIn: (t: string): string => `resets in ${t}`,
+      resetsOn: (t: string): string => `resets ${t}`,
+      reached: 'Limit reached',
+      glance: (label: string, pct: number): string => `${label} ${pct}%`,
+    },
+    settings: {
+      title: 'Settings',
+      open: 'Settings',
+      macs: 'Paired Macs',
+      thisPhone: 'This phone',
+      about: 'About',
+      mac: 'This Mac',
+      status: 'Status',
+      online: 'Online',
+      offline: 'Not reachable right now',
+      connecting: 'Connecting…',
+      address: 'Address',
+      version: 'IDX on the Mac',
+      protocol: 'Protocol',
+      pairAnother: 'Pair another Mac',
+      pairAnotherNote: 'Open Settings > Phone on that Mac, then scan its code. One Mac per app address today.',
+      alerts: 'Alerts',
+      appearance: 'Appearance',
+      themes: { system: 'System default', light: 'Light', dark: 'Dark' } as Readonly<Record<'system' | 'light' | 'dark', string>>,
+      themeKey: 'idx.phone.theme',
+      alertsOn: 'On',
+      alertsOff: 'Off',
+      alertsFootnote: 'Alerts show only the project, the chat name and what happened.',
+      unknownValue: 'Not reported',
+    },
   },
 } as const;
 export type PhoneMode = (typeof PHONE_REMOTE.modes)[number];
@@ -9872,6 +9992,13 @@ export const LABS = {
       what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',
       writes: 'Nothing. It changes only how windows draw. Limited = only windows showing one of the chosen projects.',
       since: '0.1.59', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-746 P7: the phone app's new screens (New chat sheet, detailed Result, Usage, Settings) ship behind one switch; Off keeps the v1 screens.
+      id: 'phone.new-screens', name: 'Phone: new screens',
+      what: 'The phone app gets four redesigned screens: New chat as one sheet (project, CLI, model, mode, templates), a detailed Result (what changed, why, what was not done, checks, files, one next action), a read-only Usage glance, and Settings with the paired Mac. Switch it On and reload the phone app.',
+      writes: 'Nothing. The phone only reads what the Mac already holds (usage the CLIs reported, the models an account offers); the Mac builds the detailed summary from stored messages with no model call.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

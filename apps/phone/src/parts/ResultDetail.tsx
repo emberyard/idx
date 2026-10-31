@@ -1,0 +1,66 @@
+import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import type { ChatResult } from '@idx/protocol/schemas';
+import { hrefOf } from '../app';
+import { nextAction } from '../v2';
+
+const A = PHONE_REMOTE.app;
+const R = PHONE_REMOTE.v2.result;
+
+function List({ title, items, testId }: { title: string; items: readonly string[]; testId: string }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="result-block" data-testid={testId}>
+      <h3>{title}</h3>
+      <ul className="bullets">{items.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+  );
+}
+
+/**
+ * IDX-746 P7 (lab screen 7, variant A): the finished answer as a story. What happened, why, what was not done, the checks that ran, the
+ * files, and one next action at the bottom. Every sentence is the agent's own (the Mac sorts them by rules, never a model); a section with
+ * nothing in it is left out, and the short summary stays when the Mac sent no detail.
+ */
+export function ResultDetail({ result, loading }: { result: ChatResult; loading: boolean }) {
+  const d = result.detail;
+  const next = nextAction(result);
+  const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
+  return (
+    <section className="result result-detail" aria-label={A.result} data-testid="result-detail">
+      <h2 className="result-head">{A.result}</h2>
+      {d ? (
+        <>
+          {d.happened.length > 0 ? <List title={R.happened} items={d.happened} testId="result-happened" /> : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
+          <List title={R.why} items={d.why} testId="result-why" />
+          <List title={R.notDone} items={d.notDone} testId="result-notdone" />
+          <div className="result-block" data-testid="result-checks">
+            <h3>{R.checks}</h3>
+            {d.checks.length === 0 ? <p className="notice">{R.checksNone}</p> : (
+              <ul className="checks">{d.checks.map((c) => <li key={c.id} className={c.ok ? 'check-ok' : 'check-bad'}><span aria-hidden>{c.ok ? '✓' : '✗'}</span> {c.label} <span className="check-word">{c.ok ? R.checkPassed : R.checkFailed}</span></li>)}</ul>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>
+          <p className="notice">{loading ? R.detailsLoading : R.detailsMissing}</p>
+        </>
+      )}
+      {result.files.count > 0 ? (
+        <div className="result-block" data-testid="result-files">
+          <h3>{R.files} · {result.files.count} <span className="notice">+{result.files.add} −{result.files.del}</span></h3>
+          <ul className="files">{result.files.list.map((f) => <li key={f.path}><code>{f.path}</code> <span className="notice">+{f.add} −{f.del}</span></li>)}</ul>
+          {result.files.count > result.files.list.length ? <p className="notice">{A.filesCount(result.files.count - result.files.list.length)} more on the Mac.</p> : null}
+        </div>
+      ) : null}
+      {worked ? <p className="notice">{worked}</p> : null}
+      <div className="result-next" data-testid="result-next">
+        <p className="notice">{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : R.nextDone}</p>
+        {next.kind === 'review' && result.summaryId
+          ? <a className="btn btn-primary btn-wide" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</a>
+          : null}
+        {next.kind === 'reply' ? <button type="button" className="btn btn-primary btn-wide" data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{R.actionReply}</button> : null}
+      </div>
+    </section>
+  );
+}

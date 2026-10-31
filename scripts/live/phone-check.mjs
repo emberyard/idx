@@ -432,6 +432,32 @@ try {
 
   // 7. Settings > Phone on the Mac (hidden window), then Remove: the phone says it is not paired.
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  // IDX-746 P7: Labs > Phone: new screens. Off = the v1 screens and no `detail` on the wire; On (after a reload) = the one-sheet New chat,
+  // the detailed Result, Usage ("Unknown", never 0%) and Settings. NOT yet run on a Mac: written against the unit tests, run live:phone first.
+  const labOff = await P.eval(`(() => { location.hash = '#/'; return !document.querySelector('[data-testid=v2-usage]'); })()`);
+  check('P7: with the switch Off the phone shows no new-screen links', labOff);
+  await host.call('labs.set', { id: 'phone.new-screens', state: 'on' });
+  await P.eval('location.reload()');
+  await until('p7 links', () => has('[data-testid=v2-usage]'), 20000);
+  check('P7: switching it On shows New chat, Usage and Settings after a reload', true);
+  await P.eval(`location.hash = '#/new-chat'`);
+  await until('p7 sheet', () => has('[data-testid=new-chat-sheet]'), 10000);
+  check('P7: New chat is one sheet with project, CLI, model, mode, templates and a disabled "Run on 2 agents"', await P.eval(`(() => ['sheet-project', 'sheet-model', 'sheet-templates'].every((t) => document.querySelector('[data-testid=' + t + ']')) && document.querySelector('[data-testid=sheet-agents]').disabled === true)()`));
+  const chatsBefore = (await host.call('session.list', {})).length;
+  await P.eval(`document.querySelector('[data-testid=template-review]').click()`);
+  check('P7: a template fills the box and starts nothing', (await P.eval(`document.querySelector('[data-testid=first-message]').value`)).length > 10 && (await host.call('session.list', {})).length === chatsBefore);
+  await P.eval(`location.hash = '#/usage'`);
+  await until('p7 usage', () => has('[data-testid=usage-screen]'), 10000);
+  check('P7: Usage lists accounts and never shows 0% for an account that reported nothing', await P.eval(`(() => { const t = document.body.innerText; return /Usage/.test(t) && !/\b0%/.test(t); })()`));
+  await P.eval(`location.hash = '#/settings'`);
+  await until('p7 settings', () => has('[data-testid=settings-screen]'), 10000);
+  check('P7: Settings shows the Mac, its version and System default appearance', await P.eval(`(() => /System default/.test(document.body.innerText) && !!document.querySelector('[data-testid=mac-version]'))()`));
+  await shot('p7-settings');
+  await host.call('labs.set', { id: 'phone.new-screens', state: 'off' });
+  await P.eval(`location.hash = '#/'; location.reload()`);
+  await until('p7 off again', () => has('[data-testid=open-alerts]'), 20000);
+  check('P7: Off again at once hides the new links (v1 screens stay)', !(await has('[data-testid=v2-usage]')));
+
   const C = await rendererFor(PORTS, first.id);
   await C.eval(`window.__idxTest?.setState({ view: 'settings', settingsSection: 'phone' })`);
   await until('settings phone', () => C.eval(`!!document.querySelector('[data-testid=phone-settings]')`), 10000).catch(() => null);

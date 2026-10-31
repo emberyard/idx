@@ -31,6 +31,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    // NEXT (not yet released)
+    version: '0.1.60', date: '2026-11-01',
+    headlines: ['Phone app: New chat as one sheet, Results that tell the whole story, a Usage glance and a Settings screen (Settings > Labs > Phone: new screens).'],
+    new: [
+      'Settings > Labs > Phone: new screens (Off). On the phone: New chat is one sheet (project, CLI, model, mode and starter templates), a finished chat opens a detailed Result (what happened, why, what was not done, checks that ran, files, one next step), Usage shows each account\'s limits as the CLI reported them ("Unknown" when it reports none, never 0%), and Settings shows your Mac, alerts and appearance.',
+    ],
+    switches: ['Phone: new screens'],
+  },
+  {
     version: '0.1.59', date: '2026-10-31',
     headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
     new: [

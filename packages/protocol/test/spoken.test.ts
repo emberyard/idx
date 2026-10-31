@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '../src/config.js';
-import { plainText, sentences, spokenSummary } from '../src/spoken.js';
+import { plainText, resultDetail, sentences, spokenSummary } from '../src/spoken.js';
 
 /** IDX-674 P0: the spoken-length summary of a finished answer, by rules only. */
 describe('spokenSummary', () => {
@@ -50,5 +50,45 @@ describe('spokenSummary', () => {
     expect(spokenSummary('')).toBeNull();
     expect(spokenSummary(null)).toBeNull();
     expect(spokenSummary('```\nls -la\n```')).toBeNull();
+  });
+});
+
+describe('resultDetail (IDX-746 P7)', () => {
+  const reply = [
+    'The hero used `object-fit: cover` with a centre focus.',
+    '',
+    '- It now uses a focal point at 50% / 28% because faces were cut off on phones.',
+    '- Added a test that loads three widths.',
+    '- Not done: the OG image still uses the old crop.',
+    '',
+    'Should I change the OG image too?',
+  ].join('\n');
+
+  it('sorts the reply\'s own sentences into happened / why / not done and keeps the closing question apart', () => {
+    const d = resultDetail(reply);
+    expect(d.notDone).toEqual(['Not done: the OG image still uses the old crop.']);
+    expect(d.why).toEqual(['It now uses a focal point at 50% / 28% because faces were cut off on phones.']);
+    expect(d.happened).toEqual(['The hero used object-fit: cover with a centre focus.', 'Added a test that loads three widths.']);
+    expect(d.question).toBe('Should I change the OG image too?');
+  });
+
+  it('checks: the last run of each kind wins, other commands are not checks, unfinished calls are not passed in', () => {
+    const d = resultDetail('Done.', [
+      { command: 'pnpm test -- --maxWorkers=3', failed: true },
+      { command: 'git status', failed: false },
+      { command: 'pnpm test', failed: false },
+      { command: 'pnpm typecheck', failed: true },
+      { command: 'pnpm --dir apps/x build', failed: false },
+    ]);
+    expect(d.checks).toEqual([{ id: 'tests', label: 'Tests', ok: true }, { id: 'types', label: 'Types', ok: false }, { id: 'build', label: 'Build', ok: true }]);
+    expect(d.question).toBeNull();
+  });
+
+  it('is empty, not invented, for no reply; caps the lists and each item', () => {
+    expect(resultDetail(null)).toEqual({ happened: [], why: [], notDone: [], question: null, checks: [] });
+    const many = Array.from({ length: 20 }, (_, i) => `- Step ${i} done.`).join('\n');
+    expect(resultDetail(many).happened).toHaveLength(PHONE_REMOTE.results.detail.maxItems);
+    const long = resultDetail(`${'word '.repeat(120)}.`).happened[0]!;
+    expect(long.length).toBeLessThanOrEqual(PHONE_REMOTE.results.detail.itemChars);
   });
 });

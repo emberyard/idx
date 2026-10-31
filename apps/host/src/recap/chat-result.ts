@@ -1,6 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { spokenSummary } from '@idx/protocol/spoken';
+import { resultDetail, spokenSummary } from '@idx/protocol/spoken';
 import type { Db } from '../db/database.js';
 import { TEXT_OF_PARTS } from '../search/chat-search-index.js';
 
@@ -25,7 +25,7 @@ export class ChatResultReader {
   constructor(private readonly db: Db) {}
 
   /** The latest finished answer of one chat; null while a turn runs, for a shell, or when nothing was answered since the last ask. */
-  result(session: ResultSession): ChatResult | null {
+  result(session: ResultSession, opts: { detail?: boolean } = {}): ChatResult | null {
     if (session.kind === 'shell' || session.status === 'working') return null;
     // The person's last ask (a user row with text: tool results are stored as user rows too and are not asks).
     const lastAsk = this.db.prepare(`SELECT MAX(ts) AS t FROM (SELECT ts, ${TEXT_OF_PARTS('parts')} AS x FROM messages
@@ -50,7 +50,7 @@ export class ChatResultReader {
     const worked = sp.find((p) => p.type === 'worked');
     const files = Array.isArray(changed?.files) ? (changed.files as Array<{ path?: unknown; add?: unknown; del?: unknown }>).filter((f) => typeof f.path === 'string' && f.path !== '') : [];
     const list = files.map((f) => ({ path: f.path as string, add: num(f.add), del: num(f.del) }));
-    return {
+    const out: ChatResult = {
       sessionId: session.id,
       projectId: session.projectId,
       replyId: reply?.row.id ?? null,
@@ -68,6 +68,27 @@ export class ChatResultReader {
       workedMs: worked ? num(worked.durationMs) : null,
       steps: worked ? num(worked.toolCount) : null,
     };
+    if (opts.detail) out.detail = resultDetail(reply?.text, this.shellRuns(session.id, since));
+    return out;
+  }
+
+  /** IDX-746 P7: the turn's shell calls (any tool whose input has a `command` string) with whether each failed; stored rows only. */
+  private shellRuns(sessionId: string, since: number): Array<{ command: string; failed: boolean }> {
+    const rows = this.db.prepare(`SELECT role, parts FROM messages WHERE session_id = ? AND ts >= ? AND parent_tool_use_id IS NULL AND role IN ('assistant', 'user')
+      ORDER BY ts ASC, rowid ASC LIMIT ?`).all(sessionId, since, R.detail.rowsMax) as Array<{ role: string; parts: string }>;
+    const calls = new Map<string, string>();
+    const order: string[] = [];
+    const failed = new Map<string, boolean>();
+    for (const row of rows) {
+      for (const p of parseParts(row.parts)) {
+        if (p.type === 'tool_use' && typeof p.id === 'string') {
+          const input = p.input as { command?: unknown } | null;
+          if (input && typeof input === 'object' && typeof input.command === 'string') { calls.set(p.id, input.command); order.push(p.id); }
+        } else if (p.type === 'tool_result' && typeof p.id === 'string') failed.set(p.id, p.isError === true);
+      }
+    }
+    // A call with no result yet is not a run (it may still be going, or was cut off).
+    return order.filter((id) => failed.has(id)).map((id) => ({ command: calls.get(id)!, failed: failed.get(id)! }));
   }
 
   /** Catch-up: the latest finished answer of each live chat that finished at or after `since`, newest first, at most `limit`. */

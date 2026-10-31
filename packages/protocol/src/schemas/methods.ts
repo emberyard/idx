@@ -17,7 +17,7 @@ import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safe
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -475,7 +475,7 @@ export const methods = {
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */
   'session.recap': { params: ById, result: ChatRecap },
   /** IDX-674 P0: the chat's latest finished answer (spoken-length summary, files changed, diff id); null = no answer yet or a turn is running. */
-  'session.result': { params: ById, result: ChatResult.nullable() },
+  'session.result': { params: ChatResultParams, result: ChatResult.nullable() },
   /** IDX-674 P0: what finished while you were away: the latest answer of each live chat that finished since `since`, newest first. */
   'session.results': { params: ChatResultsParams, result: z.array(ChatResult) },
   /** IDX-705 O2: up to 3 recent chats that look like the same work as the New chat text (ticket, branch, then words). */
