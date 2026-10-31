@@ -39,6 +39,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     new: [
+      'Antigravity chats now have a Mode menu: Ask first, Accept edits, Auto (Preview), Plan and Bypass (agy\'s skip-permissions). Pick it before you start. On a running chat a change applies the next time Antigravity starts or resumes.',
       'Dev servers in the Browser start page: each one says which chat started it, shows "Left running" once that chat has ended, and has a Stop button. Stop asks first and ends only that server and what it started, never anything else.',
     ],
     improved: [
@@ -60,7 +61,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
       'The model menu shows each CLI\'s newest models first and puts older ones under More models, so nothing is lost. A chat on an older model still shows it, marked Older. Turn it off in Settings > General > Latest models first.',
       'Cursor chats can use Auto: Cursor\'s Smart Auto, where Cursor itself runs safe steps and asks you about the rest. Antigravity\'s Auto mode is passed through too.',
-      'Antigravity chats now have a Mode menu: Ask first, Accept edits, Auto (Preview), Plan and Bypass (agy\'s skip-permissions). Pick it before you start. On a running chat a change applies the next time Antigravity starts or resumes.',
       'Opening a chat you left a while ago (30 minutes by default) shows where it stands at the end: what you first and last asked, the start of the last reply, files changed, whose turn it is, how long it sat, and the ticket or pull request it names. Everything is quoted from the chat; nothing is rewritten by a model.',
       'From that card: Continue, Done with this, or Fresh with hand-off, which opens a new chat in the same project on the same CLI with a hand-off message made from those quotes and where the old transcript is. Nothing is sent until you press Enter.',
       'While you type in New chat, up to 3 chats from the last 14 days that name the same ticket, branch or several of the same words appear under the box. Pick one to send your text there; ignore them to start fresh.',
