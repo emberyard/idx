@@ -34,8 +34,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: '0.1.60', date: '2026-11-01',
     headlines: [
-      'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
       'A reopened chat recap is a few short lines, and bold, italic and code in those lines draw as such.',
+      'When a chat hits a usage limit, one calm card offers Wait, Switch account, or Continue in another CLI with a hand-off ready in the message box.',
+    ],
+    new: [
+      'Limit card: when Claude, Gemini, Grok or Cursor says a usage limit or quota is reached, the chat shows one card with the reset time when the CLI gave one. Wait sets a reminder, Switch account lists your other sign-ins of the same CLI, and Continue in another CLI opens a new chat with a hand-off of this one in the message box. Nothing is switched or sent for you.',
+      'New Grok chats can use the 500k context window (Settings > Grok). 256k stays the default.',
+      'Settings > Grok > Context window: 256k or 500k. New Grok chats ask Grok for that size, and the context meter uses it.',
+      'Behind the scenes: a new check keeps the test stand-ins for Claude, Gemini, Grok and Cursor in step with what the real tools send.',
     ],
     new: [
       'The iPhone app checks your Mac before it sends a pairing code, and asks the Mac its version every time it connects. A Mac that is too old for the app is told apart from a wrong code.',
@@ -43,10 +49,13 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     improved: [
       'If one list from your Mac contains something the iPhone app does not know yet, the app skips that one item instead of showing an empty Inbox, and each part of the Inbox loads on its own.',
       'The practice versions of the coding tools used in our tests are now compared with real recordings on every change, so a test can no longer pass against a shape the real tool never sends.',
+      'Releases are now cut by one script, so a version bump can no longer miss a file.',
+      'Releasing a version is one checked command instead of a hand-edited list of steps.',
     ],
     fixed: [
       'Recap, suggestion and summary lines no longer show raw markdown marks around words.',
     ],
+    switches: ['Limit card'],
   },
   {
     version: '0.1.59', date: '2026-10-31',

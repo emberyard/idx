@@ -306,7 +306,13 @@ export type PermissionMode = z.infer<typeof PermissionMode>;
 export const EffortId = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 export type EffortId = z.infer<typeof EffortId>;
 /** ticket 202: a Claude chat's effort / fast mode / output style (absent = the CLI's own default). */
-export const ChatOptions = z.object({ effort: EffortId.optional(), fastMode: z.boolean().optional(), outputStyle: z.string().min(1).max(100).optional() });
+export const ChatOptions = z.object({
+  effort: EffortId.optional(),
+  fastMode: z.boolean().optional(),
+  outputStyle: z.string().min(1).max(100).optional(),
+  /** IDX-557: Grok only. The window asked for on session/new (`GROK_CONTEXT`). */
+  contextWindow: z.union([z.literal(256_000), z.literal(500_000)]).optional(),
+});
 export type ChatOptions = z.infer<typeof ChatOptions>;
 /** IDX-702: rule-derived facts about one chat. Every field is optional; an empty object is never stored. */
 export const ChatLabels = z.object({
