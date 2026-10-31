@@ -58,7 +58,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
         <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false}
           returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={S.placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={S.placeholder} testID="search-input" />
       </View>
-      <ScrollView testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list}>
+      <ScrollView style={st.scroll} testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list}>
         {chips(S.cli, CFG.clis.map((k) => [`filter-cli-${k}`, AGENT_CHOICE_LABEL[k], f.cli === k, () => set('cli', k)]))}
         {chips(S.state, CFG.states.map((k) => [`filter-state-${k}`, S.stateLabel[k], f.state === k, () => set('state', k as SearchChatState)]))}
         {chips(S.date, CFG.dates.map((d) => [`filter-date-${d.id}`, S.dateLabel[d.id], f.days === d.days, () => set('days', dateDays(d.id))]))}
@@ -95,6 +95,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
 const st = StyleSheet.create({
   box: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   field: { borderWidth: 1, borderRadius: SPACE.sm, paddingHorizontal: SPACE.md, minHeight: SPACE.xxl + SPACE.sm },
+  scroll: { flex: 1 },
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
   chipRow: { paddingLeft: SPACE.lg, gap: SPACE.xs, paddingBottom: SPACE.sm },
   chips: { flexDirection: 'row', gap: SPACE.sm, paddingRight: SPACE.lg },

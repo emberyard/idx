@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Phone app v2: Search results stay above the tab bar, so the last match is not hidden behind it."
+  ]
+}
