@@ -15,7 +15,7 @@ import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { noteSignals } from './liveSignal';
-import { adoptFromMain } from './adoptEcho';
+import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
@@ -262,6 +262,10 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     })),
     client.on('window.changed', ({ window }) => {
       if (window.kind !== 'view') set((s) => ({ openByWindow: { ...s.openByWindow, [window.id]: [...window.projectIds] } }));
+      // ticket 576: this window's own strip is also pushed by main with a sequence number. Drop only an echo whose
+      // seq/rev is older than a change already sent (the project just left). An unnumbered record is a real move (ticket 86).
+      const self = window.id === get().windowId && window.kind !== 'view' && get().windowKind !== 'view';
+      if (self && !shouldAdoptWindowEcho(window)) return;
       adoptFromMain(() => set(applyWindowChanged(get(), window)));
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
     }),

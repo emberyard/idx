@@ -156,6 +156,8 @@ try {
   check('scanning the QR pairs the phone and opens Home', true);
   const st = await until('device listed', async () => { const s = await host.call('phone.status', {}); return s.devices.length === 1 && s.devices[0].connected > 0 ? s : null; }, 10000).catch(() => null);
   check('the Mac lists the phone as connected', !!st, st?.devices);
+  // IDX-746: a phone of this version is compatible, so Settings ▸ Phone shows no update notice for it.
+  check('no update notice for a current phone', !!st && st.devices.every((d) => d.compat === undefined), st?.devices);
   await until('project listed', () => P.eval(`document.body.innerText.includes('alpha')`), 10000);
   await shot('1-home');
   check('paired: a missing file is 404, never the app page', (await P.eval(`fetch('/missing.png', { cache: 'no-store' }).then((r) => r.status)`)) === 404);

@@ -102,7 +102,7 @@ describe('database', () => {
       expect(migrate(db)).toBe(migrations.length);
       expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
       // v29 (IDX-698) adds chat_snoozes and v30 (IDX-700) the search tables (chat_fts and its shadow tables, chat_fts_map, search_state; tested in chat-search-index.test.ts).
-      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes', 'project_cards', 'time_spans', 'time_state', 'job_history', 'release_events', 'found_folders', 'found_ignores', 'context_entries', 'chat_forks', 'orch_children'].sort()); // v33 (IDX-732) adds time_spans and time_state; v38 (IDX-460 A3) chat_forks; v34 job_history and release_events; v36 (IDX-725) found_folders and found_ignores; v37 (IDX-460) context_entries; v39 (IDX-729) orch_children
+      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes', 'project_cards', 'time_spans', 'time_state', 'job_history', 'release_events', 'found_folders', 'found_ignores', 'context_entries', 'chat_forks', 'usage_samples', 'compare_runs', 'compare_lanes', 'lessons', 'orch_children'].sort()); // v39 usage_samples; v40 compare; v41 lessons; v42 orch_children
       // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged. v28 (IDX-653) adds last_activity_at (stripped).
       expect(withoutLater(rowsOf(db, oldTables))).toEqual({ ...before,
         projects: (before['projects'] as object[]).map((r) => ({ ...r, deleted_at: null })),
@@ -187,7 +187,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(39); // IDX-729 adds v39 (orch_children); IDX-460 A3 adds v38 (chat_forks); IDX-460 adds v37 (context_entries); IDX-725 adds v36 (found_folders + found_ignores); IDX-739 adds v35 (messages.delivered, the Delivered chip); IDX-732 P5 adds v34 (job_history + release_events); IDX-732 adds v33 (time_spans + time_state); IDX-702 adds v32 (sessions.labels)
+    expect(migrations.length).toBe(42); // IDX-729 adds v42 (orch_children); IDX-522 v41 (lessons); IDX-597 v40; IDX-747 v39
     expect(cols('time_spans')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'hb_ts', 'basis', 'cause', 'end_cause', 'closed_by_restart'])); // IDX-732 (v33)
     expect(cols('job_history')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'outcome', 'stuck', 'closed_by_restart'])); // IDX-732 P5 (v34)
     expect(cols('messages')).toContain('delivered'); // IDX-739 (v35)

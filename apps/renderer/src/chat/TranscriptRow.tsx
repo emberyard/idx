@@ -5,6 +5,7 @@ import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
+import { isCorrection } from '@idx/protocol/config-correct-course';
 import { splitLongReply } from './longReply';
 import { useRewind } from '../rewind/rewindStore';
 import { DROP_LINE } from '../sidebar/reorder';
@@ -19,6 +20,7 @@ import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { CorrectionChip } from './CorrectionChip';
 import { SummaryRow } from './TurnSummaryCard';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -147,6 +149,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         <SentText text={item.text} muted />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
+        <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
           <span data-queue-reorder className="flex items-center">
             <Tooltip label={SENDING.queue.handle}>
@@ -279,7 +282,8 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        {seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
+        {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
+          : seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );

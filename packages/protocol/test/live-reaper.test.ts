@@ -7,6 +7,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const REAPER = join(new URL('../../../', import.meta.url).pathname, 'scripts/live/reaper.mjs');
+// Same as live-ports: FORCE_COLOR makes console.log(pid) an ANSI-coloured number, so the parent reads NaN. CI is uncoloured.
+const childEnv = () => {
+  const env = { ...process.env };
+  delete env.FORCE_COLOR;
+  env.NO_COLOR = '1';
+  return env;
+};
 const { createGuard, parsePs, MARKER_ENV, TAG_ENV, taggedRows, sweepTag, watchHarness } = (await import(/* @vite-ignore */ REAPER)) as {
   createGuard: (d: Record<string, unknown>) => any; parsePs: (t: string) => { pid: number; pgid: number; command: string }[]; MARKER_ENV: string; TAG_ENV: string;
   taggedRows: (rows: Row[], tag: string, self?: number[]) => Row[]; sweepTag: (tag: string, d: Record<string, unknown>) => Row[]; watchHarness: (pid: number, runId: string, d: Record<string, unknown>) => number[];
@@ -77,10 +84,10 @@ describe('live reaper', () => {
       import { runGuard, MARKER_ENV } from ${JSON.stringify(REAPER)};
       const guard = runGuard('/nonexistent-scratch');
       const app = guard.track(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore', env: { ...process.env, [MARKER_ENV]: guard.runId } }));
-      console.log(app.pid);
+      process.stdout.write(String(app.pid) + '\\n');
       throw new Error('harness blew up before close()');
     `;
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: childEnv() });
     const pid = Number(r.stdout.trim());
     expect(pid).toBeGreaterThan(1);
     expect(r.status).toBe(1);
@@ -166,10 +173,10 @@ describe('IDX-491: tag sweep and watchdog', () => {
       import { runGuard, MARKER_ENV } from ${JSON.stringify(REAPER)};
       const guard = runGuard('/nonexistent-scratch-491');
       const app = guard.track(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore', env: { ...process.env, [MARKER_ENV]: guard.runId } }), { detached: false });
-      console.log(app.pid);
+      process.stdout.write(String(app.pid) + '\\n');
       setTimeout(() => {}, 120000);
     `;
-    const harness = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const harness = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'], env: childEnv() });
     const appPid = await new Promise<number>((r) => harness.stdout.once('data', (b) => r(Number(String(b).trim()))));
     const isAlive = () => { try { process.kill(appPid, 0); } catch { return false; } return true; };
     try {

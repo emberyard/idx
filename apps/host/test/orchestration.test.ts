@@ -7,13 +7,13 @@ import { migrations } from '../src/db/database.js';
 import { OrchestrationService } from '../src/orchestration/orchestration-service.js';
 
 /** IDX-729: Orchestration, the host service on a real database with the rest of the host replaced by a few fakes (no CLI, no spend). */
-describe('migration v39 (IDX-729)', () => {
+describe('migration v42 (IDX-729)', () => {
   it('adds orch_children and nothing else', () => {
     const db = new Database(':memory:');
-    for (let v = 0; v < 38; v++) db.exec(migrations[v]!);
+    for (let v = 0; v < 41; v++) db.exec(migrations[v]!);
     const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((t) => t.name);
     const before = tables();
-    db.exec(migrations[38]!);
+    db.exec(migrations[41]!);
     expect(tables().filter((t) => !before.includes(t))).toEqual(['orch_children']);
     db.close();
   });
