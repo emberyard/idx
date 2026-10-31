@@ -39,6 +39,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'On a busy Mac, going Back or Forward between projects could flash the project you had just left for a moment. It no longer does.',
     ],
     new: [
+      'Settings > Labs > Found folders (Off): lists folders you worked in but never added, from your home folder (to 4 levels, or the folders you choose) and from what each CLI remembers, as a Found folders tab on the Projects page. Each shows what it is, its last activity and which CLIs used it; a repo\'s worktrees are grouped under it and copies of the same repo are flagged. Add as project, Ignore or Show in Finder; nothing is added or changed on disk by itself. It scans only when you ask and then slowly, a little at a time.',
       'A message you send while an agent works now shows a small "Delivered" chip once the agent has it, and it stays after a reload. With Claude Code, if the turn ends and it never replied to that message, IDX asks it once to answer, with a quiet note in the chat.',
       'New working rule "Short and answer-first" (on by default; edit or reset it in Settings > Working rules): result in the first lines, no recap, tables over prose, at most three questions each with a default.',
       'Where did my time go also suggests a worklog for each ticket and day: your time and the agents\' time side by side, a one-line comment, and Copy and Open ticket buttons. Nothing is posted anywhere and no Jira sign-in is needed. The first time you open a ticket it asks where your tickets live.',
@@ -86,7 +87,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
       'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere'],
+    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere', 'Found folders'],
   },
   {
     version: '0.1.56', date: '2026-10-31',

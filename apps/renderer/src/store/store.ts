@@ -22,7 +22,7 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'projects';
-export type ProjectsTab = 'projects' | 'noProject';
+export type ProjectsTab = 'projects' | 'noProject' | 'found';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'phone' | 'shortcuts' | 'archive' | 'data' | 'time' | 'diagnostics' | 'rules' | 'context' | 'labs' | 'about' | 'notices';

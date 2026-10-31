@@ -614,4 +614,25 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE messages ADD COLUMN delivered INTEGER;
   `,
+  // v36 (IDX-725): Found folders (Labs). `found_folders` caches what the last pass saw (path, kind, the worktree's main repo, the card facts as JSON, the CLIs that touched it
+  // and a cheap signature of the folder so an unchanged one is not read again). `found_ignores` holds the folders (or whole parents) the person chose to hide.
+  // Additive: two new tables, nothing existing is touched; a pass never writes anywhere else.
+  `
+  CREATE TABLE found_folders (
+    path TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('repo', 'worktree', 'folder')),
+    main_path TEXT,
+    branch TEXT,
+    facts TEXT,
+    sig TEXT,
+    clis TEXT NOT NULL DEFAULT '[]',
+    read_at INTEGER,
+    seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE found_ignores (
+    path TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('folder', 'parent')),
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
