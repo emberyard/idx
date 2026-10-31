@@ -110,6 +110,8 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         const aborted = held.has(p.sessionId);
         log({ event: 'prompt', sessionId: p.sessionId, text: text.slice(0, 60), abortedPrevious: aborted, blocks: blocksOf(p.prompt) });
         if (aborted) held.get(p.sessionId)('cancelled');
+        // IDX-728: `!quota` answers the prompt with the error shape the real Gemini ACP agent uses for an exhausted quota (a 429 in the message).
+        if (text.startsWith('!quota')) { log({ event: 'quota', sessionId: p.sessionId }); send({ id: m.id, error: { code: -32603, message: 'Internal error: [429 Too Many Requests] Resource has been exhausted (e.g. check quota).' } }); break; }
         if (text.startsWith('!hold')) {
           // A long turn: runs until cancelled (or the next prompt aborts it), or $FAKE_HOLD_MS.
           const timer = setTimeout(() => held.get(p.sessionId)?.('end_turn'), Number(process.env.FAKE_HOLD_MS ?? 20000));

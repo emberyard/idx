@@ -163,7 +163,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
     await waitFor(() => expect(store.getState().sessions.s1?.chatOptions).toEqual({ effort: 'xhigh' }));
     expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ 'p1#grok': { effort: 'xhigh' } });
     expect(chatOptionsForProject('p1')).toBeUndefined();
-    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'xhigh' });
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'xhigh', contextWindow: 256_000 });
   });
 
   it('dimmed with the reason: a model that lists no levels, and a Grok that has not listed its models yet', async () => {
@@ -187,19 +187,21 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
 });
 
 describe('ticket 499: what a new Grok chat starts on (pin > last pick > Settings)', () => {
-  afterEach(() => usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {} }));
+  afterEach(() => usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {}, grokContextWindow: 256_000 }));
   it('Settings is the default; the project\'s last pick beats it; a pin beats both; clearing the pin falls back', () => {
     expect(preferredModel('p1', 'grok')).toBeNull();
-    expect(chatOptionsForProject('p1', 'grok')).toBeUndefined();
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ contextWindow: 256_000 });
     usePrefs.getState().update({ grokStart: { model: 'g-a', effort: 'low' } });
     expect(preferredModel('p1', 'grok')).toBe('g-a');
-    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'low' });
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'low', contextWindow: 256_000 });
     rememberModel('p1', 'g-b-fast', 'grok');
     expect(preferredModel('p1', 'grok')).toBe('g-b-fast');
     setProjectGrokPin('p1', { model: 'g-plain', effort: 'high' });
     expect(preferredModel('p1', 'grok')).toBe('g-plain');
     expect(preferredModel('p2', 'grok')).toBe('g-a'); // another project follows Settings
-    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'high' });
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'high', contextWindow: 256_000 });
+    usePrefs.getState().update({ grokContextWindow: 500_000 });
+    expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'high', contextWindow: 500_000 });
     setProjectGrokPin('p1', { model: null, effort: null });
     expect(usePrefs.getState().grokStartByProject).toEqual({});
     expect(preferredModel('p1', 'grok')).toBe('g-b-fast');

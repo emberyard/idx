@@ -7,7 +7,7 @@ import { Row } from './parts';
 
 const ROWS = [USAGE_READERS.agy, USAGE_READERS.grok, USAGE_READERS.cursor] as const;
 
-/** IDX-747: per-CLI plan-usage switches. Absent in settings is off. */
+/** Ticket 747: per-CLI plan-usage switches. Absent in settings is off. */
 export function UsageReaderRows() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), []);
