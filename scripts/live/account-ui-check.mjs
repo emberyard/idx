@@ -46,7 +46,7 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   await sleep(1500);
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
@@ -71,7 +71,7 @@ try {
   await until('first reply', async () => ['idle', 'done'].includes((await sessOf(chat.id))?.status) && (await host.call('session.messages', { id: chat.id })).messages.some((m) => m.role === 'assistant'), 30000);
   // The window learns of accounts made behind its back at its next load (the wizard refreshes the list itself).
   await M.eval('location.reload()');
-  await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
+  await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
   await openProject(M, project.id); // IDX-419: the reload drops the tab opened above
   await sleep(2500);
   await openChat(chat.id);

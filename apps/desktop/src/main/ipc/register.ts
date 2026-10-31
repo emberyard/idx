@@ -4,7 +4,7 @@ import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/c
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
-import type { DevServer } from '../../shared/bridge';
+import type { DevServer, StopDevServerResult } from '../../shared/bridge';
 import type { ReportsStore } from '../browser/reports';
 import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
@@ -32,6 +32,8 @@ export interface IpcDeps {
   browserViewWindow?(tabId: string): Promise<string | undefined>;
   /** IDX-65: verified dev servers of a project (cached scan). */
   devServers?(projectId: string): DevServer[];
+  /** IDX-735: Stop on a listed dev server of the project. */
+  stopDevServer?(projectId: string, pid: number): Promise<StopDevServerResult>;
   /** IDX-658: the Browser panel's Reports list per project (absent in tests that predate it). */
   reports?: Pick<ReportsStore, 'list' | 'remove'>;
   /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
@@ -228,6 +230,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     d.browser.command(tabId, cmd);
   });
   handle(IPC.browserDevServers, (e, [projectId]) => { own(e, projectId); return d.devServers ? d.devServers(projectId) : []; });
+  handle(IPC.browserStopDevServer, async (e, [projectId, pid]) => { own(e, projectId); return d.stopDevServer ? d.stopDevServer(projectId, pid) : { ok: false as const, reason: 'not-listed' as const }; });
   // IDX-658: the project's Reports list (Browser panel); removing one keeps the file.
   handle(IPC.browserReports, (e, [projectId]) => { own(e, projectId); return d.reports ? d.reports.list(projectId) : []; });
   handle(IPC.browserRemoveReport, (e, [projectId, path]) => { own(e, projectId); d.reports?.remove(projectId, path); });

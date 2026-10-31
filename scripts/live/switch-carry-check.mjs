@@ -59,7 +59,7 @@ try {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   await sleep(3000);
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });

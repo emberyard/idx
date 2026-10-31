@@ -134,11 +134,18 @@ try {
   await host.call('session.send', { id: b.id, input: { text: '!permission rm -rf node_modules' } });
   await statusIs(b.id, 'done');
   check('Bypass: IDX answers by itself (no card) and --force is never passed', (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 0 && events().filter((e) => e.event === 'permission_answer').length === before + 1 && events().filter((e) => e.event === 'start').every((e) => e.force === false), {});
+  // IDX-739: the Bypass held list: a deploy waits on a card that says why; nothing is answered until the person does.
+  await host.call('session.send', { id: b.id, input: { text: '!permission vercel deploy --prod' } });
+  await until('Cursor deploy held on a card', async () => (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 1, 15000);
+  const heldCard = (await host.call('session.messages', { id: b.id })).pendingPermissions[0];
+  check('IDX-739 Bypass: vercel deploy in a Cursor chat is held with its reason, not answered by IDX', heldCard?.held?.key === 'publish:vercel deploy' && events().filter((e) => e.event === 'permission_answer').length === before + 1, heldCard?.held);
+  await host.call('session.answerPermission', { id: b.id, permissionId: heldCard.id, decision: 'deny' });
+  await statusIs(b.id, 'done');
 
   // ---- the real window: the account list and a Cursor chat's account button
   const winId = (await host.call('window.list', {}))[0]?.id;
   const M = await rendererFor(PORTS, winId, 20_000);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`), 20_000);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20_000);
   await openProject(M, project.id);
   const inStore = await until('window knows the Cursor account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'cursor'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
   check('the window lists the Cursor account (provider cursor) beside Claude and Gemini', inStore?.provider === 'cursor' && inStore.kind === 'cursor-default', inStore);

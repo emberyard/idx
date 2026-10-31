@@ -1,0 +1,48 @@
+import { describe, expect, it } from '@jest/globals';
+import { NO_PURPLE, contrast, parseColor, srgbToOklch } from '@idx/tokens';
+import { APP_ID, PRODUCT_NAME } from '@idx/protocol/config';
+import { PALETTES, ROLES, type Palette } from '../src/theme';
+import { splitFences } from '../src/screens/Chat';
+import app from '../app.json';
+
+describe('theme', () => {
+  it('maps every role in both themes to a colour React Native can paint', () => {
+    for (const t of ['light', 'dark'] as const) for (const r of ROLES) expect(PALETTES[t][r]).toMatch(/^rgba\(\d+, \d+, \d+, [\d.]+\)$/);
+    expect(PALETTES.light.background).not.toBe(PALETTES.dark.background);
+  });
+
+  it('has no purple anywhere (the tokens rule: hue 270-320 with chroma above the limit)', () => {
+    for (const t of ['light', 'dark'] as const) {
+      for (const r of [...ROLES, 'accent', 'accent-tint'] as const) {
+        const { l, c, h } = srgbToOklch(parseColor(PALETTES[t][r].replace(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/, 'rgb($1 $2 $3 / $4)')));
+        const purple = h >= NO_PURPLE.from && h <= NO_PURPLE.to && c > NO_PURPLE.maxChroma;
+        expect({ t, r, l, purple }).toMatchObject({ purple: false });
+      }
+    }
+  });
+
+  it('the app config uses the product name and bundle id from config.ts', () => {
+    expect(app.expo.name).toBe(PRODUCT_NAME);
+    expect(app.expo.ios.bundleIdentifier.startsWith(`${APP_ID}.`)).toBe(true);
+  });
+
+  it('IDX-743: text on the accent button and the accent on the window read at 4.5:1 and 3:1 in both themes', () => {
+    const rgb = (v: string) => parseColor(v.replace(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/, 'rgb($1 $2 $3 / $4)'));
+    for (const t of ['light', 'dark'] as const) {
+      const p: Palette = PALETTES[t];
+      expect(contrast(rgb(p['on-accent']), rgb(p.accent))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(p.accent), rgb(p.background))).toBeGreaterThanOrEqual(3);
+      expect(contrast(rgb(p.accent), rgb(p.card))).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('chat text', () => {
+  it('splits fenced code blocks out of a reply and keeps the prose around them', () => {
+    expect(splitFences('Run this:\n```sh\npnpm test\n```\nThen ship.')).toEqual([
+      { code: false, text: 'Run this:' }, { code: true, text: 'pnpm test' }, { code: false, text: 'Then ship.' },
+    ]);
+    expect(splitFences('no code here')).toEqual([{ code: false, text: 'no code here' }]);
+    expect(splitFences('half ``` open')).toEqual([{ code: false, text: 'half ``` open' }]);
+  });
+});

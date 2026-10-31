@@ -235,3 +235,23 @@ export const UsageDailyRow = z.object({
   unpricedTurns: z.number().int().nonnegative(),
 });
 export type UsageDailyRow = z.infer<typeof UsageDailyRow>;
+
+// ---- IDX-709 daily real-CLI check ----
+
+/** One CLI's result in a real-CLI check. Counts, versions and a short reply only; never a chat. */
+export const SmokeCliResult = z.object({
+  cli: z.string(),
+  status: z.enum(['pass', 'fail', 'signed-out', 'timeout', 'missing']),
+  version: z.string().nullable(),
+  ms: z.number().nonnegative(),
+  /** The first characters of what the CLI answered, or why it failed. */
+  detail: z.string(),
+  /** Version against what IDX was verified on: newer = "check harness"; unknown = no baseline to compare. */
+  harness: z.enum(['verified', 'newer', 'older', 'unknown']),
+});
+export type SmokeCliResult = z.infer<typeof SmokeCliResult>;
+export const SmokeRun = z.object({ at: z.number(), results: z.array(SmokeCliResult) });
+export type SmokeRun = z.infer<typeof SmokeRun>;
+/** `smoke.last`: whether the daily check is on and the recent runs, newest first. */
+export const SmokeStatus = z.object({ enabled: z.boolean(), runs: z.array(SmokeRun) });
+export type SmokeStatus = z.infer<typeof SmokeStatus>;

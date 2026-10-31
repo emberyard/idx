@@ -10,11 +10,13 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
+import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
 import { ProjectsPage } from '../projects/ProjectsPage';
+import { HomePage } from '../home/HomePage';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { DetailsView } from '../details/DetailsView';
@@ -195,7 +197,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : view === 'projects' ? <ProjectsPage /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatColumns /><TerminalDrawer /></>}
+        main={view === 'settings' ? <SettingsView /> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (
@@ -222,6 +224,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ShortcutsGuide />
       <StopChatDialogs />
       <SnoozePicker />
+      <ForkToCli />
       <CloseProjectDialog />
       <YantraPickerHost />
       <ProjectTrustDialog />

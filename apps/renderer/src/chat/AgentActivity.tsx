@@ -40,10 +40,10 @@ const noticeIcon: Record<NoticePart['kind'], LucideIcon> = {
   task_done: CircleCheck, compact: Minimize2, hook: Webhook, limit: Gauge, info: Info, stopped: CircleStop, rewind: Rewind, restarted: CircleStop,
 };
 
-/** "79k tokens freed" / "was 91k tokens" for a compaction; "resets 15:45" for a limit. */
+/** "91k→12k tokens" / "was 91k tokens" for a compaction (ticket 735); "resets 15:45" for a limit. */
 export function noticeSuffix(p: NoticePart): string | null {
   if (p.kind === 'compact' && p.preTokens !== undefined) {
-    return p.postTokens !== undefined ? `${formatTokens(Math.max(0, p.preTokens - p.postTokens))} tokens freed` : `was ${formatTokens(p.preTokens)} tokens`;
+    return p.postTokens !== undefined ? `${formatTokens(p.preTokens)}→${formatTokens(p.postTokens)} tokens` : `was ${formatTokens(p.preTokens)} tokens`;
   }
   if (p.kind === 'limit' && p.resetsAt !== undefined) return `resets ${resetLabel(p.resetsAt)}`;
   return null;

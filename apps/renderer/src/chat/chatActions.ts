@@ -1,5 +1,5 @@
-import { CHAT_ACTIONS, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, PUT_AWAY, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, PUT_AWAY, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -14,7 +14,7 @@ import { measuredCost } from '../store/observer';
 import { usePrefs } from '../theme/prefs';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { lastShellBlock } from './shellRun';
-import { isSimpler } from '../store/labs';
+import { isSimpler, labs } from '../store/labs';
 
 /*
  * ticket 529 (ticket 523 audit finding 5): THE chat-actions builder. One function turns a chat's state into the list of actions the chat
@@ -62,6 +62,8 @@ export interface ChatFacts {
   chatSnoozed?: boolean;
   /** ticket 737: Labs ▸ Simpler layout is on: one Put away / Bring back replaces park, snooze, come back and mark handled; no Watch alerts rows. Absent = off. */
   simpler?: boolean;
+  /** ticket 460 A3: Labs ▸ Chat memory record allows this chat's project (Fork to another CLI is offered). */
+  forkToCli?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
@@ -69,6 +71,8 @@ export interface ChatActionOps {
   rename(): void;
   pin(pinned: boolean): void;
   fork(): void;
+  /** ticket 460 A3: Fork to another CLI (opens its dialog). */
+  forkTo?(): void;
   retry(promptId: string): void;
   rewind(): void;
   stop(): void;
@@ -132,7 +136,7 @@ export interface ChatAction {
 const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry, rewind: MENU_DANGER.rewind, stop: MENU_DANGER.stop, archive: MENU_DANGER.archive };
 
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
-  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
+  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
   openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2, snoozeChat: AlarmClock, wakeChat: AlarmClock, putAway: AlarmClock, bringBack: Undo2,
 };
@@ -161,6 +165,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     parked: usePrefs.getState().parked[sessionId] !== undefined,
     chatSnoozed: st.snoozes[sessionId] !== undefined,
     simpler: isSimpler(),
+    forkToCli: labs.allows(CHAT_MEMORY.labId, { projectId: session.projectId }),
   };
 }
 
@@ -268,6 +273,11 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
   const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
   add('fork', ops.fork, { disabled: forkReason !== undefined, ...(forkReason ? { reason: forkReason } : { hint: 'Copy into a new chat' }) });
+  // ticket 460 A3: hand the chat to another CLI, behind Labs ▸ Chat memory record. Any CLI with something said or started.
+  if (ops.forkTo && f.forkToCli) {
+    const ready = f.started || f.hasMessages;
+    add('forkTo', ops.forkTo, { disabled: !ready, ...(ready ? {} : { reason: R.forkToCliOnly }) });
+  }
   // Retry and Rewind work on the transcript in front; a chat in its own window has no transcript here.
   const where = !f.inFront ? R.notInFront : f.poppedViewId !== null && !f.inViewWindow ? R.inOwnWindow : undefined;
   const retryReason = where ?? (f.working ? R.turnRunning : f.lastPromptId === null ? R.nothingToRetry : undefined);

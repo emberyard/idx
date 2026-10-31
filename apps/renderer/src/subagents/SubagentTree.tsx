@@ -1,0 +1,51 @@
+import { SUBAGENT_BOARD } from '#config';
+import { ChevronRight } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { Session } from '../host/rpc';
+import { showInDetails } from '../details/useDetails';
+import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
+import { useActions } from '../store/context';
+import { liveRows, runningCount } from './rows';
+import { SubagentLine } from './SubagentLine';
+import { useSubagentRows } from './useSubagentRows';
+import { useSubagentBoard } from './boardStore';
+
+/**
+ * ticket 704: the children of a chat, as a quiet fold under its sidebar row. Absent unless the chat's CLI reported a sub-agent or job that runs
+ * now or ended in the last few minutes. Closed until you open it (nothing opens by itself), and it never moves the chat row or changes the list order.
+ */
+export function SubagentTree({ session, nested }: { session: Session; nested: boolean }) {
+  const { rows: all, at } = useSubagentRows(session.id);
+  const now = useNow(SUBAGENT_BOARD.refreshMs);
+  const rows = useMemo(() => liveRows(all, now), [all, now]);
+  const [open, setOpen] = useState(false);
+  const actions = useActions();
+  if (rows.length === 0) return null;
+  const running = runningCount(rows);
+  const shown = rows.slice(0, SUBAGENT_BOARD.treeMaxRows);
+  const pad = nested ? 'pl-8.5' : 'pl-2.5';
+  const openRow = (ref: (typeof rows)[number]['ref']) => async () => {
+    await actions.openChat(session.projectId, session.id);
+    if (ref) showInDetails(actions, session.id, ref);
+  };
+  return (
+    <div data-sub-tree={session.id} data-updated-at={at} className="flex min-w-0 flex-col overflow-hidden">
+      <button type="button" aria-expanded={open} aria-label={open ? SUBAGENT_BOARD.copy.treeToggleHide : SUBAGENT_BOARD.copy.treeToggle} onClick={() => setOpen(!open)}
+        className={cn('flex min-h-control-xs items-center gap-1.5 rounded-md pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:text-sidebar-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
+        <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', open && 'rotate-90')} />
+        <span data-sub-count>{SUBAGENT_BOARD.copy.treeLabel(rows.length)}{running > 0 ? ` · ${SUBAGENT_BOARD.copy.running(running)}` : ''}</span>
+      </button>
+      {open ? (
+        <div className="flex flex-col">
+          {shown.map((r) => <SubagentLine key={r.key} row={r} session={session} now={now} surface="sidebar" indent="pl-12" onOpen={() => void openRow(r.ref)()} />)}
+          {rows.length > shown.length ? (
+            <button type="button" onClick={() => { useSubagentBoard.getState().set(true); actions.openPanel('details'); }} className="pl-12 pr-2 py-1 text-left text-xs text-sidebar-subtle-foreground hover:text-sidebar-muted-foreground">
+              {SUBAGENT_BOARD.copy.more(rows.length - shown.length)}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

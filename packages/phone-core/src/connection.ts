@@ -1,0 +1,139 @@
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+import type { EventName, EventPayload, MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
+
+export type ConnState = 'connecting' | 'online' | 'offline' | 'unpaired';
+
+type AnyHandler = (payload: unknown) => void;
+
+const RETRY_MS = PHONE_REMOTE.app.retryMs;
+
+/** The wait before reconnect attempt `n` (0-based): growing, the last one repeats. */
+export const retryDelay = (attempt: number): number => RETRY_MS[Math.min(Math.max(0, attempt), RETRY_MS.length - 1)]!;
+
+/**
+ * IDX-624 / IDX-674: a phone's one socket to its Mac (`/ws` on the same origin; the paired-device cookie rides along). It reconnects
+ * with backoff, re-attaches every event handler to each new socket, and tells a dropped connection ("offline") apart from a
+ * phone that was removed on the Mac ("unpaired": the page itself answers 401).
+ */
+export class Connection {
+  private client: RpcClient | null = null;
+  private readonly handlers = new Map<string, Set<AnyHandler>>();
+  private readonly stateListeners = new Set<(s: ConnState) => void>();
+  private readonly onlineListeners = new Set<() => void>();
+  private attempt = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  /** Sockets replaced by `resume()`: their late close must not schedule another reconnect. */
+  private readonly abandoned = new WeakSet<RpcClient>();
+  state: ConnState = 'connecting';
+
+  /**
+   * `socket` opens the platform's WebSocket (the web app's rides the cookie; the native app adds `Authorization: Bearer`);
+   * `probePaired` asks the Mac whether this phone is still paired (401 = removed).
+   */
+  constructor(private readonly url: string, private readonly probePaired: () => Promise<boolean>, private readonly socket: (url: string) => WebSocketLike) {}
+
+  start(): void {
+    this.stopped = false;
+    this.connect();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.client?.close();
+  }
+
+  private set(s: ConnState): void {
+    this.state = s;
+    for (const l of this.stateListeners) l(s);
+  }
+
+  private connect(): void {
+    if (this.stopped) return;
+    if (this.state !== 'online') this.set('connecting');
+    const client = createRpcClient(this.socket(this.url));
+    this.client = client;
+    const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
+    for (const [event, set] of this.handlers) for (const h of set) attach(event, h);
+    let opened = false;
+    client.ready.then(() => {
+      opened = true;
+      this.attempt = 0;
+      this.set('online');
+      for (const l of this.onlineListeners) l();
+    }, () => undefined);
+    client.onClose(() => {
+      if (this.abandoned.has(client)) return;
+      if (this.client === client) this.client = null;
+      if (this.stopped) return;
+      void (opened ? Promise.resolve(true) : this.probePaired().catch(() => true)).then((paired) => {
+        if (!paired) {
+          this.set('unpaired');
+          return;
+        }
+        this.set('offline');
+        const delay = retryDelay(this.attempt);
+        this.attempt += 1;
+        this.timer = setTimeout(() => this.connect(), delay);
+      });
+    });
+  }
+
+  /** Try again now (the page became visible again: iOS suspends sockets in the background). */
+  retryNow(): void {
+    if (this.stopped || this.state === 'online' || this.state === 'unpaired') return;
+    if (this.timer) clearTimeout(this.timer);
+    this.attempt = 0;
+    this.connect();
+  }
+
+  /**
+   * IDX-624 S2: the phone woke up (page visible again, back from the bfcache, network back). A socket iOS froze can still look
+   * open, so an "online" one must answer a ping within `resumePingMs`; if it does not, it is dropped and a new one opens at once
+   * (state goes to connecting, so every screen reloads what it shows once the new socket is up). Resolves to what happened.
+   */
+  async resume(): Promise<'kept' | 'reconnected' | 'retried' | 'skipped'> {
+    if (this.stopped || this.state === 'unpaired') return 'skipped';
+    const client = this.client;
+    if (this.state !== 'online' || !client) {
+      this.retryNow();
+      return 'retried';
+    }
+    const alive = await client.call('host.ping', {}, { timeoutMs: PHONE_REMOTE.app.resumePingMs }).then(() => true, () => false);
+    if (alive || this.client !== client || this.stopped) return 'kept';
+    this.abandoned.add(client);
+    this.client = null;
+    client.close();
+    if (this.timer) clearTimeout(this.timer);
+    this.attempt = 0;
+    this.set('connecting');
+    this.connect();
+    return 'reconnected';
+  }
+
+  call<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
+    if (!this.client || this.state !== 'online') return Promise.reject(new Error('offline'));
+    return this.client.call(method, params);
+  }
+
+  on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void {
+    const set = this.handlers.get(event) ?? new Set<AnyHandler>();
+    this.handlers.set(event, set);
+    set.add(handler as AnyHandler);
+    const off = this.client?.on(event, handler);
+    return () => { set.delete(handler as AnyHandler); off?.(); };
+  }
+
+  onState(l: (s: ConnState) => void): () => void {
+    this.stateListeners.add(l);
+    return () => { this.stateListeners.delete(l); };
+  }
+
+  /** Every (re)connect: the screens reload what they show, since events were missed while offline. */
+  onOnline(l: () => void): () => void {
+    this.onlineListeners.add(l);
+    return () => { this.onlineListeners.delete(l); };
+  }
+}

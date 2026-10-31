@@ -1,15 +1,18 @@
-import { CHAT_SYNC, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, LONG_REPLY, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold } from '../ui';
+import { withoutExpectation } from '@idx/protocol/measured';
+import { splitLongReply } from './longReply';
 import { useRewind } from '../rewind/rewindStore';
 import { DROP_LINE } from '../sidebar/reorder';
 import { liveReorder } from '../lib/liveReorder';
 import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder';
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
+import { BypassOfferRow } from './BypassOfferRow';
 import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
@@ -261,7 +264,7 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
  * one group. ticket 199: one that was sent into a running turn and has since been read says "Seen" once (the CLI replayed it).
  */
 function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
-  const seen = useIdx((s) => s.seenMidTurn[item.id] === true);
+  const seen = useIdx((s) => s.seenMidTurn[item.id] === true) || item.delivered === true;
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
@@ -274,7 +277,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
-        {seen ? <span data-seen className="px-1 text-xs text-muted-foreground">{sendingCopyFor(kind).state.seen}</span> : null}
+        {seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );
@@ -294,25 +297,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'work':
       return item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
     case 'text':
-      // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
-      // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
-      return item.answer ? (
-        // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
-        // reshaped in place (which the browser counted as a layout shift of the whole reply).
-        <div key="answer" data-answer className="group/answer relative">
-          <Markdown text={item.text} />
-          {item.sent ? <SentCalls calls={item.sent} /> : null}
-          <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
-        </div>
-      ) : (
-        <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn(item.streaming && 'stream-in')}>
-          {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
-          {item.sent ? <SentCalls calls={item.sent} /> : null}
-          {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
-              around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
-          {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
-        </div>
-      );
+      return <TextRow item={item} sessionId={sessionId} latest={latest} />;
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
     case 'summary':
@@ -320,9 +305,58 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
+      if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;
       if (item.part.kind === 'restarted') return <RestartedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} detail={item.part.detail} />;
       return item.part.kind === 'stopped' ? <StoppedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} /> : <NoticeRow id={item.id} part={item.part} group={item.group} repeat={item.repeat} sessionId={sessionId} />;
   }
+}
+
+type TextItem = Extract<TimelineItem, { kind: 'text' }>;
+
+function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: string; latest: boolean }) {
+  // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
+  // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
+  const stripped = useMemo(() => withoutExpectation(item.text), [item.text]);
+  const text = stripped.trim() === '' ? item.text : stripped;
+  // ticket 739: a long finished answer shows its opening block and folds the rest (display only; Copy answer keeps all of it).
+  const split = useMemo(() => (item.answer && !item.streaming ? splitLongReply(text) : null), [item.answer, item.streaming, text]);
+  if (stripped.trim() === '' && !item.answer) return null;
+  // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
+  // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
+  return item.answer ? (
+    // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
+    // reshaped in place (which the browser counted as a layout shift of the whole reply).
+    <div key="answer" data-answer className="group/answer relative">
+      {split ? <LongReplyFold id={`${item.id}:rest`} head={split.head} rest={split.rest} lines={split.restLines} /> : <Markdown text={text} />}
+      {item.sent ? <SentCalls calls={item.sent} /> : null}
+      <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
+    </div>
+  ) : (
+    <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn(item.streaming && 'stream-in')}>
+      {item.streaming ? <StreamingMarkdown text={text} /> : <Markdown text={text} />}
+      {item.sent ? <SentCalls calls={item.sent} /> : null}
+      {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
+          around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
+      {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
+    </div>
+  );
+}
+
+/** ticket 739: the opening block of a long reply, then one line that opens the rest (remembered per chat like every fold). */
+function LongReplyFold({ id, head, rest, lines }: { id: string; head: string; rest: string; lines: number }) {
+  const fold = useFold(id, false);
+  return (
+    <>
+      <Markdown text={head} />
+      <div data-long-reply={fold.open ? 'open' : 'folded'}>
+        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
+          <FoldChevron open={fold.open} />
+          <span className="min-w-0 truncate">{LONG_REPLY.label(lines)}</span>
+        </button>
+        {fold.open ? <div {...fold.panelProps}><Markdown text={rest} /></div> : null}
+      </div>
+    </>
+  );
 }
 
 /** Value equality for the item kinds whose content is plain; work/files rows rely on the timeline's per-turn reuse. */
@@ -332,7 +366,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming && a.interim === b.interim
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;

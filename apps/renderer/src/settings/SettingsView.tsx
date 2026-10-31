@@ -18,6 +18,8 @@ import { TimeView } from './TimeView';
 import { Advanced, Card, Row, StackContext } from './parts';
 import { RunShellSettings } from './RunShellSettings';
 import { ApprovalRows } from './ApprovalSettings';
+import { BypassHeldList } from './BypassHeldList';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { FilesChanged } from './OtherFiles';
@@ -29,6 +31,7 @@ import { FileOpenSettings, LinkSettings } from './LinkSettings';
 import { BrowserSettings } from './BrowserSettings';
 import { ChatListSettings } from './ChatListSettings';
 import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
+import { UsageStripSetting } from './UsageStripSetting';
 import { SettingsReset } from './SettingsReset';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
@@ -331,6 +334,7 @@ function Permissions() {
         <DefaultMode />
         <ApprovalRows />
       </Card>
+      <section className="flex flex-col gap-2" data-settings-section="bypass-held"><h2 className={h}>{BYPASS_HELD.copy.section}</h2><BypassHeldList /></section>
       <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
       <section className="flex flex-col gap-2"><h2 className={h}>{QUIET_FILES.copy.section}</h2><FilesChanged /></section>
       <section className="flex flex-col gap-2"><h2 className={h}>{PERMISSIONS.section}</h2><PermissionsCenter /></section>
@@ -430,6 +434,7 @@ function General() {
       <BrowserSettings />
       <ChatListSettings />
       <SidebarSettings />
+      <UsageStripSetting />
       <EndOfTurnSettings />
       <RecapSettings />
       <ObserverSettings />

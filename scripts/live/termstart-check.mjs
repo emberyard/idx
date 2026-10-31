@@ -62,7 +62,7 @@ try {
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   const profiles = await host.call('profile.list', {});
   const grokP = profiles.find((p) => p.provider === 'grok');
   const curP = profiles.find((p) => p.provider === 'cursor');

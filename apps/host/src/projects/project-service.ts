@@ -40,6 +40,9 @@ const toProject = (r: ProjectRow): Project => ({
 export class ProjectService {
   constructor(protected readonly deps: HostDeps) {}
 
+  /** IDX-625: awaited before IDX deletes a project folder (a removed sandbox), so its last state is in the turn snapshots. Never throws. */
+  beforeRemoveFolder: ((projectId: string, path: string) => Promise<void>) | null = null;
+
   list(opts: { includeArchived?: boolean | undefined } = {}): Project[] {
     // IDX-655: a deleted project is a tombstone (its chats live on in the Archive); it is in no list.
     const where = opts.includeArchived ? 'WHERE deleted_at IS NULL' : 'WHERE archived = 0 AND deleted_at IS NULL';
@@ -285,6 +288,7 @@ export class ProjectService {
       db.prepare('UPDATE projects SET deleted_at = ?, pinned = 0 WHERE id = ?').run(now, id);
     })();
     if (project.kind === 'sandbox' && isSandboxPath(project.path, this.deps.paths.sandboxes)) {
+      try { await this.beforeRemoveFolder?.(id, project.path); } catch (err) { this.deps.log(`snapshot before removing ${id} failed`, err); }
       await rm(project.path, { recursive: true, force: true });
     }
     this.deps.broadcast('project.removed', { id });

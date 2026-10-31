@@ -80,7 +80,7 @@ function writePath(path: string, ctx: JudgeContext, del = false): Judgement {
 
 // ---- Bash ----
 
-interface Segment { words: string[]; redirects: string[] }
+export interface Segment { words: string[]; redirects: string[] }
 
 /** Splits a command line into simple commands (quotes respected) and pulls out `>` targets. */
 export function splitCommand(cmd: string): { segments: Segment[]; substitution: boolean; pipeToShell: boolean } {
@@ -134,6 +134,9 @@ export function splitCommand(cmd: string): { segments: Segment[]; substitution: 
 const isFlag = (w: string): boolean => w.startsWith('-') && w.length > 1;
 const hasFlag = (words: string[], ...f: string[]): boolean => words.some((w) => f.includes(w) || (f.some((x) => x.length === 2) && /^-[a-zA-Z]+$/.test(w) && f.some((x) => x.length === 2 && w.includes(x[1]!))));
 const pathArgs = (words: string[]): string[] => words.slice(1).filter((w) => !isFlag(w));
+
+/** IDX-739: one simple command of a line, judged on its own (the Bypass held list reads each step, not only the worst). */
+export function judgeSegment(seg: Segment, ctx: JudgeContext): Judgement { return segment(seg, ctx); }
 
 function segment(seg: Segment, ctx: JudgeContext): Judgement {
   let words = [...seg.words];

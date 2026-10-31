@@ -38,7 +38,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
   return oneLine(tidyChatMenu([
     ...pick('openColumn'),
     sep('sep-column'),
-    ...pick('rename', 'pin', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', 'fork', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
+    ...pick('rename', 'pin', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', 'fork', 'forkTo', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
     sep('sep-groups'),
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
     ...(x.order && x.order.length > 0 ? [sep('sep-move'), ...x.order] : []),

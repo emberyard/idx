@@ -31,7 +31,7 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
-  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement], [data-chat-row]')`), 30000);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement], [data-chat-row]')`), 30000);
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   const lab = (await host.call('labs.get', {})).features.find((f) => f.id === SIMPLER.labId);
@@ -95,6 +95,7 @@ try {
   // 4. A chat parked by the old layout is copied into Put away once (the old flag kept).
   await M.eval(`window.__idxTest.prefs.getState().update({ parked: { ${JSON.stringify(chats.c.id)}: Date.now() }, putAwayMigrated: null })`);
   const moved = await until('migrated', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.c.id), 15000).catch(() => false);
+  await until('migration flag written', () => M.eval(`window.__idxTest.prefs.getState().putAwayMigrated !== null`), 5000).catch(() => undefined); // the flag is set just after the last snooze.set returns
   facts.migrated = await M.eval(`({ done: window.__idxTest.prefs.getState().putAwayMigrated !== null, kept: Object.keys(window.__idxTest.prefs.getState().parked) })`);
   check('4 a parked chat becomes Put away once; the old flag is kept', !!moved && facts.migrated.done && facts.migrated.kept.includes(chats.c.id), facts.migrated);
 

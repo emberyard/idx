@@ -1,0 +1,60 @@
+import { Connection, pairOutcome, socketUrlOf, type PairError, type PairTarget } from '@idx/phone-core';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { WebSocketLike } from '@idx/protocol/rpc';
+import type { PairedHost } from './hosts';
+import { setChat, setHome, useApp } from './store';
+
+const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
+
+/** React Native's WebSocket takes headers as its third argument; the token rides there, never in the URL. */
+type RNWebSocket = new (url: string, protocols: string[] | undefined, options: { headers: Record<string, string> }) => WebSocketLike;
+
+/** One socket to one paired Mac (the same Connection the web phone app uses; only how a socket opens differs). */
+export function connect(h: PairedHost): Connection {
+  const Ws = globalThis.WebSocket as unknown as RNWebSocket;
+  // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
+  const probe = async (): Promise<boolean> => {
+    const r = await fetch(`${h.origin}/`, { method: 'HEAD', headers: auth(h) });
+    return r.status !== PHONE_REMOTE.http.unauthorized;
+  };
+  return new Connection(socketUrlOf(h.origin), probe, (url) => new Ws(url, undefined, { headers: auth(h) }));
+}
+
+/** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
+export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError }> {
+  let res: Response;
+  // A Mac that never answers ends as "could not pair" instead of a spinner (the gateway's own pre-pairing limit).
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), PHONE_REMOTE.limits.preAuthTimeoutMs);
+  try {
+    res = await fetch(`${t.origin}/api/pair`, {
+      signal: abort.signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient }),
+    });
+  } catch {
+    return { ok: false, error: 'failed' };
+  } finally {
+    clearTimeout(timer);
+  }
+  const body = await res.json().catch(() => null);
+  const out = pairOutcome(res.status, body);
+  if (!out.ok) return out;
+  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now() } };
+}
+
+export async function loadHome(c: Connection): Promise<void> {
+  const [projects, sessions, attention, profiles, snoozes] = await Promise.all([
+    c.call('project.list', {}), c.call('session.list', {}), c.call('attention.list', {}), c.call('profile.list', {}),
+    c.call('snooze.list', {}).catch(() => []),
+  ]);
+  setHome({ projects, sessions, attention, profiles, snoozes });
+  const s = await c.call('safety.get', {}).catch(() => null);
+  if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
+}
+
+export async function loadChat(c: Connection, id: string): Promise<void> {
+  const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
+  setChat(id, messages, pendingPermissions);
+}

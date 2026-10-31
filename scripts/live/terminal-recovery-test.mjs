@@ -17,7 +17,7 @@ const REPLAY = join(ROOT, 'scripts/live/fake-tui-replay.mjs');
 const { list, check } = results();
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const inspect = (c, id) => c.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`);
-const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-projects-page], [data-new-chat-page]") && !document.querySelector("[aria-label^=Starting]")`), 60000);
+const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]") && !document.querySelector("[aria-label^=Starting]")`), 60000);
 
 /** The WebGL canvas of a terminal: marks it so a later look can tell whether it was replaced, and reports its context. */
 const glState = (c, id, mark) => c.eval(`(() => {

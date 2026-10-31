@@ -18,7 +18,7 @@ const { list, check } = results();
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const st = (c, expr) => c.eval(`(() => { const s = window.__idxTest.getState(); return ${expr}; })()`);
 const inspect = (c, id) => c.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`);
-const ready = (c) => until("window ready", () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-projects-page], [data-new-chat-page]") && !document.querySelector("[aria-label^=Starting]")`), 30000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await c.eval("[!!window.__idxTest, !!window.__idxTerm, document.body.innerText.slice(0,200)]").catch((x) => String(x)))); });
+const ready = (c) => until("window ready", () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page]") && !document.querySelector("[aria-label^=Starting]")`), 30000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await c.eval("[!!window.__idxTest, !!window.__idxTerm, document.body.innerText.slice(0,200)]").catch((x) => String(x)))); });
 
 /** Is the screen read from xterm a whole frame of the size the TUI drew for? Returns '' when whole, else why not. */
 export function screenProblems(i, mode) {
