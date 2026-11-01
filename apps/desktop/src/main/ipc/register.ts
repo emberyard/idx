@@ -1,4 +1,4 @@
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
+import { BrowserWindow, screen, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import type { BridgeBootstrap, EditorChoice, EditorId, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
 import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
@@ -176,6 +176,11 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     const f = Math.min(DISPLAY.max, Math.max(DISPLAY.min, factor));
     e.sender.setZoomFactor(f);
     return f;
+  });
+  handle(IPC.displayCurrent, (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const d = screen.getDisplayMatching(win && !win.isDestroyed() ? win.getBounds() : { x: 0, y: 0, width: 1, height: 1 });
+    return { id: String(d.id), width: d.bounds.width, height: d.bounds.height };
   });
   handle(IPC.windowProjectMenu, (e, [projectId]) => { d.showProjectMenu(own(e, projectId), projectId); });
 

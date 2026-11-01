@@ -31,6 +31,8 @@ export interface WindowFactory {
   create(windowId: string, bounds: Rect, kind?: WindowKind): WindowHandle;
   /** Display work areas, primary first. */
   workAreas(): Rect[];
+  /** Ticket 519: the screen a window's bounds sit on, when the factory knows (Electron). */
+  displayOf?(bounds: Rect): { id: string; width: number; height: number };
 }
 
 export type WindowEvent =
@@ -582,8 +584,11 @@ export class WindowManager {
     this.handles.set(w.id, h);
     h.on('bounds-changed', () => {
       if (h.isDestroyed()) return;
-      this.model.setBounds(w.id, h.getBounds());
+      const bounds = h.getBounds();
+      this.model.setBounds(w.id, bounds);
       this.schedule(w.id);
+      const screen = this.d.factory.displayOf?.(bounds);
+      if (screen) h.send(IPC.displayChanged, screen);
       this.emit({ type: 'resized', windowId: w.id });
     });
     h.on('close', () => this.onClose(w.id));

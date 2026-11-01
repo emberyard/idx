@@ -15,6 +15,8 @@ import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
+import { acceptTileDelta } from './tileStream';
+import { useTilesStore } from './tiles';
 import { noteSignals } from './liveSignal';
 import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
@@ -231,6 +233,9 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     () => events.dispose(),
     client.onStatus((connection) => set({ connection })),
     client.on('session.event', (ev) => {
+      const here = get();
+      const projectId = here.sessions[ev.sessionId]?.projectId ?? null;
+      if (!acceptTileDelta(ev, here.view, useTilesStore.getState().layout, projectId)) return;
       events.push(ev);
       // ticket 199: a message the agent never read comes back to the message box (the host keeps it until a window takes it).
       if (ev.type === 'message_returned') void takeReturned(client, store, ev.sessionId);
