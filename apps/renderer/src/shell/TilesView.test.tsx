@@ -4,7 +4,7 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { installResizeObserver } from '../test/resizeObserver';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { loadTiles, tileActions, useTilesStore } from '../store/tiles';
+import { loadTiles, setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
 import { EMPTY_TILES } from '@idx/protocol/tiles';
 import { TilesView } from './TilesView';
 
@@ -20,7 +20,7 @@ const state = (extra: object = {}) => ({
   ...extra,
 });
 
-beforeEach(() => { localStorage.clear(); useTilesStore.setState({ windowId: null, layout: EMPTY_TILES, loaded: false }); installResizeObserver(); });
+beforeEach(() => { localStorage.clear(); useTilesStore.setState({ windowId: null, display: null, layout: EMPTY_TILES, loaded: false }); installResizeObserver(); });
 
 describe('TilesView (IDX-519)', () => {
   it('lays three projects out as three tiles in one row and focuses the active project', () => {
@@ -33,14 +33,40 @@ describe('TilesView (IDX-519)', () => {
     expect(document.querySelectorAll('[data-focused]')).toHaveLength(1);
   });
 
-  it('density: Glance names one chat, Compact lists them, Full on an unfocused tile invites a click', () => {
-    renderWithIdx(<TilesView />, { state: state() });
+  it('Glance is a status dot and one line, Compact is the last lines read-only, Full pauses until focused', () => {
+    renderWithIdx(<TilesView />, { state: state({
+      sessions: {
+        a: makeSession({ id: 'a', projectId: 'p2', title: 'Fix the parser', status: 'working' as const, preview: 'line one\nline two\nline three' }),
+        b: makeSession({ id: 'b', projectId: 'p2', title: 'Second chat', status: 'done' as const }),
+      },
+      activeSessionByProject: { p2: 'a' },
+    }) });
     const tile = document.querySelector<HTMLElement>('[data-tile="p2"]')!;
-    expect(within(tile).getAllByRole('button', { name: /Fix the parser|Second chat/ })).toHaveLength(2);
+    expect(tile).toHaveAttribute('data-stream', 'readonly');
+    expect(tile.querySelector('[data-compact-lines]')).toHaveAttribute('aria-readonly', 'true');
+    expect(within(tile).getByText('line three')).toBeInTheDocument();
+    expect(tile.querySelector('textarea, [contenteditable=true]')).toBeNull();
     act(() => tileActions.density('p2', 'glance'));
-    expect(within(tile).getAllByText(/Fix the parser|Second chat/)).toHaveLength(1);
+    expect(tile).toHaveAttribute('data-stream', 'off');
+    expect(tile.querySelector('[data-status-dot="working"]')).toBeTruthy();
+    expect(tile.querySelector('[data-glance-line]')?.textContent).toContain('line one');
     act(() => tileActions.density('p2', 'full'));
+    expect(tile).toHaveAttribute('data-stream', 'paused');
     expect(within(tile).getByText(TILES.copy.fullNotFocused)).toBeInTheDocument();
+    expect(document.querySelector('[data-tile="p1"]')).toHaveAttribute('data-stream', 'readonly');
+  });
+
+  it('remembers the arrangement per display and the density per project', () => {
+    setTileDisplay({ id: '1', width: 3840, height: 2160 });
+    renderWithIdx(<TilesView />, { state: state() });
+    fireEvent.keyDown(document.querySelector('[data-tile="p1"] [data-tile-header]')!, { key: 'ArrowRight', altKey: true });
+    act(() => tileActions.density('p2', 'glance'));
+    act(() => setTileDisplay({ id: '2', width: 3840, height: 2160 }));
+    expect(useTilesStore.getState().layout.projects).toEqual(['p1', 'p2', 'p3']);
+    expect(document.querySelector('[data-tile="p2"]')).toHaveAttribute('data-density', 'glance');
+    act(() => setTileDisplay({ id: '1', width: 3840, height: 2160 }));
+    expect(useTilesStore.getState().layout.projects).toEqual(['p2', 'p1', 'p3']);
+    expect(document.querySelector('[data-tile="p2"]')).toHaveAttribute('data-density', 'glance');
   });
 
   it('alt+arrow on a tile header reorders and the layout is saved for this window', () => {

@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
@@ -16,7 +16,7 @@ import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, 
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
-import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
+import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, type SendingKind } from '@idx/protocol/config';
@@ -58,7 +58,9 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
-import type { SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
+import type { LineWhy, SnapshotFileDiff, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
+import { spokenSummary } from '@idx/protocol/spoken';
+import { committedBlame } from '../snapshots/committed-blame.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
@@ -78,7 +80,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
-import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -90,6 +92,12 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** Ticket 625: this chat's own copy (a worktree). Null = none. */
+  readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
+  readonly prepareCopy?: ((session: Session) => Promise<void>) | undefined;
+  /** Ticket 625: the setup command, after a launch. Never throws. */
+  readonly afterLaunch?: ((session: Session) => void) | undefined;
   readonly drivers: DriverRegistry;
   /** IDX-747 P5: a plain reason when a NEW chat on this metered account must not start (month spend past the line, action Stop); null = fine. Absent = never. */
   readonly spendGate?: (() => string | null) | undefined;
@@ -446,6 +454,7 @@ export class SessionService {
       getSession: (id) => this.store.getSession(id),
       messages: (id, first, last) => this.store.messagesForLabels(id, first, last),
       folder: (projectId) => { try { return this.deps.projects.get(projectId).path; } catch { return undefined; } },
+      workspace: (id) => { try { const s = this.store.getSession(id); return s ? this.cwdFor(s) : undefined; } catch { return undefined; } },
       save: (id, patch) => {
         const session = this.store.updateSession(id, {
           ...(patch.labels === undefined ? {} : { labels: Object.keys(patch.labels).length > 0 ? patch.labels : undefined }),
@@ -573,9 +582,13 @@ export class SessionService {
     this.deps.metrics?.count(`chats.started.${session.kind}`);
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
+    if (input.deferStart !== true && session.kind !== 'shell') {
+      try { await this.deps.prepareCopy?.(session); } catch (err) { this.deps.log('per-chat copy was not made', err); }
+    }
     if (input.deferStart === true) return this.get(session.id);
     try {
       await this.launch(session, { kind: 'start' });
+      this.deps.afterLaunch?.(this.get(session.id));
     } catch (err) {
       this.createFailures.set(session.id, this.deps.now()); // IDX-713: the send that follows shows this failure; it does not start the CLI again
       return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
@@ -1629,6 +1642,8 @@ export class SessionService {
    */
   workspaceFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): Workspace {
     // IDX-597: a Try it N ways run in code mode works in its own git worktree, not in the project folder.
+    const copy = session.id === undefined ? null : this.deps.copyWorkspace?.(session.id) ?? null;
+    if (copy) return { host: 'local', path: copy };
     const lane = session.id === undefined ? null : this.deps.laneWorkspace?.(session.id) ?? null;
     if (lane) return { host: 'local', path: lane };
     return { host: 'local', path: this.deps.projects.get(session.projectId).path };
@@ -1669,25 +1684,102 @@ export class SessionService {
     try { await this.turnSnaps.before(session.projectId, this.cwdFor(session), reason, session.id); } catch (err) { this.deps.log(`snapshot before ${reason} failed`, err); }
   }
 
-  /** What "Restore files to before this turn" would change. */
-  async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
-    const session = this.get(sessionId);
-    const message = this.store.getMessage(messageId);
-    if (!message || message.sessionId !== sessionId || message.role !== 'user') throw notFound('prompt', messageId);
-    return this.turnSnaps.plan(this.turnOwner(session), messageId);
+  /** The prompt as plain words: its text parts, shortened. */
+  private quotePrompt(message: Message, chars: number): string {
+    const prompt = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ').replace(/\s+/g, ' ').trim();
+    return prompt.length > chars ? `${prompt.slice(0, chars).trimEnd()}…` : prompt;
   }
 
-  async snapshotRestore(sessionId: string, messageId: string): Promise<SnapshotRestoreResult> {
-    const session = this.get(sessionId);
+  /** A chat's prompts in order (the person's own text messages), for "turn N". */
+  private promptsOf(sessionId: string): Message[] {
+    return this.store.listMessages(sessionId, { limit: LINE_WHY.scanMessages })
+      .filter((m) => m.role === 'user' && !m.parentToolUseId && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+  }
+
+  private ownMessage(sessionId: string, messageId: string): Message {
     const message = this.store.getMessage(messageId);
     if (!message || message.sessionId !== sessionId || message.role !== 'user') throw notFound('prompt', messageId);
+    return message;
+  }
+
+  /** What "Undo this turn" would change, each file with whether it was changed again since (and by which turn). */
+  async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
+    const session = this.get(sessionId);
+    this.ownMessage(sessionId, messageId);
+    const plan = await this.turnSnaps.plan(this.turnOwner(session), messageId);
+    const prompts = new Map<string, Message[]>();
+    const files = plan.files.map((f) => {
+      const by = f.changedBy;
+      if (by?.kind !== 'turn' || !by.sessionId || !by.messageId) return f;
+      const list = prompts.get(by.sessionId) ?? this.promptsOf(by.sessionId);
+      prompts.set(by.sessionId, list);
+      const at = list.findIndex((m) => m.id === by.messageId);
+      const other = by.sessionId === sessionId ? undefined : this.store.getSession(by.sessionId)?.title ?? 'another chat';
+      return { ...f, changedBy: { ...by, ...(at >= 0 ? { turn: at + 1, prompt: this.quotePrompt(list[at]!, SNAPSHOTS.undo.promptChars) } : {}), ...(other ? { chat: other } : {}) } };
+    });
+    return { ...plan, files };
+  }
+
+  /** What undoing the turn does to one file (a diff; read-only). */
+  async snapshotFileDiff(sessionId: string, messageId: string, path: string): Promise<SnapshotFileDiff> {
+    const session = this.get(sessionId);
+    this.ownMessage(sessionId, messageId);
+    try { return await this.turnSnaps.fileDiff(this.turnOwner(session), messageId, this.relativeIn(session, path)); } catch (err) { throw conflict(errorMessage(err)); }
+  }
+
+  /** A path as the snapshots know it: relative to the chat's folder (the Diff panel may send an absolute one). Never outside it. */
+  private relativeIn(session: Session, path: string): string {
+    const root = this.cwdFor(session);
+    const rel = isAbsolute(path) ? relative(root, path) : path;
+    if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw invalid('That file is not inside this chat\'s folder');
+    return rel;
+  }
+
+  async snapshotRestore(sessionId: string, messageId: string, paths: readonly string[]): Promise<SnapshotRestoreResult> {
+    const session = this.get(sessionId);
+    const message = this.ownMessage(sessionId, messageId);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(SNAPSHOTS.copy.working);
     let r: SnapshotRestoreResult;
-    try { r = await this.turnSnaps.restore(this.turnOwner(session), messageId); } catch (err) { throw conflict(errorMessage(err)); }
-    const prompt = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ').trim();
-    const quote = prompt.length > REWIND.quoteChars ? `${prompt.slice(0, REWIND.quoteChars).trimEnd()}…` : prompt || 'an earlier prompt';
-    this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeTitle(quote), r.files);
+    try { r = await this.turnSnaps.restore(this.turnOwner(session), messageId, paths.map((p) => this.relativeIn(session, p))); } catch (err) { throw conflict(errorMessage(err)); }
+    if (r.files > 0) {
+      const quote = this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt';
+      this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeTitle(quote), r.files);
+    }
     return r;
+  }
+
+  /** IDX-684: the turn that last changed a line of a turn's diff. Read-only; no model, nothing leaves the Mac. */
+  async lineWhy(sessionId: string, messageId: string, path: string, side: 'new' | 'old', line: number): Promise<LineWhy> {
+    const session = this.get(sessionId);
+    this.ownMessage(sessionId, messageId);
+    const none: LineWhy = { kind: 'none', at: null, turn: null, commit: null };
+    const rel = this.relativeIn(session, path);
+    const raw = await this.turnSnaps.whyLine(this.turnOwner(session), messageId, rel, side, line);
+    if (raw.kind === 'off') return { ...none, kind: 'off' };
+    if (raw.kind === 'none') return none;
+    if (raw.kind === 'outside') return { kind: 'outside', at: raw.at, turn: null, commit: null };
+    if (raw.kind === 'predates') {
+      const c = await committedBlame(this.cwdFor(session), rel, raw.content, line);
+      if (!c) return none;
+      if (c === 'uncommitted') return { kind: 'uncommitted', at: null, turn: null, commit: null };
+      const summary = c.summary.length > LINE_WHY.summaryChars ? `${c.summary.slice(0, LINE_WHY.summaryChars).trimEnd()}…` : c.summary;
+      return { kind: 'committed', at: c.date, turn: null, commit: { id: c.id.slice(0, 8), author: c.author, date: c.date, summary } };
+    }
+    const owner = this.store.getSession(raw.sessionId);
+    const prompts = this.promptsOf(raw.sessionId);
+    const at = prompts.findIndex((m) => m.id === raw.messageId);
+    const prompt = at >= 0 ? prompts[at]! : this.store.getMessage(raw.messageId);
+    if (!owner || !prompt) return none;
+    // The agent's own words: the first sentences of its last reply in that turn (between this prompt and the next).
+    const next = at >= 0 ? prompts[at + 1] : undefined;
+    const rows = this.store.listMessages(raw.sessionId, { limit: LINE_WHY.scanMessages }).filter((m) => m.ts >= prompt.ts && (!next || m.ts < next.ts));
+    const reply = rows.filter((m) => m.role === 'assistant' && !m.parentToolUseId).map((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim()).filter(Boolean).at(-1);
+    const said = spokenSummary(reply);
+    const explanation = said && said.length > LINE_WHY.explanationChars ? `${said.slice(0, LINE_WHY.explanationChars).trimEnd()}…` : said ?? null;
+    return {
+      kind: 'turn', at: raw.at, commit: null,
+      turn: { sessionId: raw.sessionId, projectId: owner.projectId, messageId: raw.messageId, ts: prompt.ts, number: at >= 0 ? at + 1 : 1, prompt: this.quotePrompt(prompt, REWIND.panelPromptChars), explanation, chat: raw.sessionId === sessionId ? null : owner.title },
+    };
   }
 
   async snapshotUndo(sessionId: string, messageId: string, undoId: string): Promise<SnapshotRestoreResult> {
@@ -1697,6 +1789,20 @@ export class SessionService {
     try { r = await this.turnSnaps.undo(this.turnOwner(session), messageId, undoId); } catch (err) { throw conflict(errorMessage(err)); }
     this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeUndoTitle, r.files);
     return r;
+  }
+
+  /** Ticket 625: the setup command's output, as a closed Worked row. */
+  recordSetup(sessionId: string, command: string, output: string, failed: boolean, durationMs: number): void {
+    const id = `setup:${newId()}`;
+    const message: Message = {
+      id, sessionId, role: 'system', ts: this.deps.now(),
+      parts: [
+        { type: 'tool_use', id, name: 'Setup', input: { command } },
+        { type: 'tool_result', id, output, isError: failed },
+        { type: 'worked', durationMs, toolCount: 1 },
+      ],
+    };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   private snapshotNotice(sessionId: string, title: string, files: number): void {
@@ -1837,6 +1943,7 @@ export class SessionService {
       : { kind: 'start' };
     try {
       await this.launch(session, from);
+      this.deps.afterLaunch?.(this.get(id));
     } catch (err) {
       // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
       if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);
@@ -1942,6 +2049,8 @@ export class SessionService {
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    // IDX-178: Shift+Tab in the terminal changed the CLI's mode; the chat shows (and resumes with) the mode the transcript ended in.
+    if (h) await this.adoptTerminalMode(id);
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
     if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
@@ -1957,6 +2066,19 @@ export class SessionService {
     if (entry && !entry.paused) await this.stop(id);
     if (!eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
     return this.resume(id, { quietIfCliMissing: true });
+  }
+
+  /** IDX-178: a Claude chat takes the mode its terminal ended in (the last `permission-mode` line of its conversation file). Never throws. */
+  private async adoptTerminalMode(id: string): Promise<void> {
+    try {
+      const s = this.get(id);
+      if (s.kind !== 'claude' || !s.providerSessionId) return;
+      const mode = await transcriptPermissionMode(await this.claudeConfigDir(s), this.cwdFor(s), s.providerSessionId);
+      if (mode !== null && mode !== (s.permissionMode ?? 'ask')) {
+        this.deps.log(`session ${id}: mode ${s.permissionMode ?? 'ask'} -> ${mode} (read back from the terminal)`);
+        this.update(id, { permissionMode: mode });
+      }
+    } catch (err) { this.deps.log(`mode read-back for ${id} failed`, err); }
   }
 
   /**

@@ -231,7 +231,12 @@ export interface IdxBridge {
   /** Fires when the host restarted on a new port/token; reconnect with the new info. */
   onHost(cb: (host: HostInfo) => void): Unsubscribe;
   /** IDX-211: Display size. Sets this window's page zoom (clamped by main); resolves to the factor applied. */
-  readonly display: { setZoom(factor: number): Promise<number> };
+  readonly display: {
+    setZoom(factor: number): Promise<number>;
+    /** Ticket 519: the screen this window is on. `id` keeps two screens of the same size apart. */
+    current(): Promise<{ id: string; width: number; height: number }>;
+    onChanged(cb: (d: { id: string; width: number; height: number }) => void): Unsubscribe;
+  };
   readonly window: {
     getState(): Promise<WindowState | null>;
     /** The only way the renderer persists projectIds / activeProjectId / layout. */

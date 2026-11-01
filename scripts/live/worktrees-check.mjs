@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// A copy per chat (ticket 625): run before a release that touches the branch badge, the setup command, or safe delete, after `pnpm build`.
+//
+//   scripts/live/live-lock.sh worktrees pnpm live:worktrees [outDir]
+//
+// Hidden scratch IDX (fake driver, scratch data dir and HOME, CDP only). A real temp git repo:
+//   a chat on a non-default branch (copies off) shows a badge and is not a copy ->
+//   copies on, setup command `echo setup-ok`, a new chat gets a worktree, the badge names that branch, the Worked row has the output ->
+//   a dirty file is listed by preview -> remove keeps the branch and drops the folder -> undo puts the folder back.
+// Exit 0 only when every check passes.
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hostRpc, launch, log, openProject, rendererFor, results, until, livePorts } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-worktrees-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-worktrees-scratch-'));
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const { list, check } = results();
+const LAB = 'chats.worktree-per-task';
+const ident = ['-c', 'user.name=IDX', '-c', 'user.email=idx@localhost'];
+const git = (cwd, args) => execFileSync('git', ['-C', cwd, ...ident, ...args], { encoding: 'utf8' });
+
+let run;
+try {
+  const path = join(DIR, 'projects', 'alpha');
+  mkdirSync(path, { recursive: true });
+  git(path, ['init', '-b', 'main']);
+  writeFileSync(join(path, 'readme.txt'), 'one\n');
+  git(path, ['add', 'readme.txt']);
+  git(path, ['commit', '-m', 'start']);
+  git(path, ['checkout', '-b', 'feature']);
+
+  run = await launch(DIR, PORTS);
+  const host = await hostRpc(DIR);
+  const alpha = await host.call('project.create', { path });
+  const off = await host.call('labs.set', { id: LAB, state: 'off' });
+  check('the copy switch exists and ships on, and this run turned it off', off.features.some((f) => f.id === LAB && f.ships === 'on' && f.state === 'off'), off.features.filter((f) => f.id === LAB));
+
+  const plain = await host.call('session.create', { projectId: alpha.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'On feature' });
+  const plainBadge = await until('feature badge', async () => {
+    const b = (await host.call('branch.badges', { ids: [plain.id] })).badges.find((x) => x.sessionId === plain.id);
+    return b?.branch === 'feature' ? b : null;
+  }, 20_000);
+  check('a chat on a non-default branch shows feature, clean, and is not a copy', plainBadge && plainBadge.dirty === false && plainBadge.copy === false && plainBadge.worktree === false, plainBadge);
+
+  await host.call('labs.set', { id: LAB, state: 'on' });
+  await host.call('worktree.setupSet', { projectId: alpha.id, command: 'echo setup-ok' });
+  const copyChat = await host.call('session.create', { projectId: alpha.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'Own copy' });
+  const badge = await until('copy badge', async () => {
+    const b = (await host.call('branch.badges', { ids: [copyChat.id] })).badges.find((x) => x.sessionId === copyChat.id);
+    return b?.copy && b.branch.startsWith('idx/') ? b : null;
+  }, 20_000);
+  check('the new chat has its own branch and copy', !!badge, badge);
+  const msgs = await until('setup row', async () => {
+    const m = await host.call('session.messages', { id: copyChat.id, limit: 50 });
+    const text = JSON.stringify(m.messages);
+    return text.includes('setup-ok') ? text : null;
+  }, 30_000);
+  check('setup ran once and the output is on a Worked row', msgs.includes('Setup') && msgs.includes('setup-ok') && !msgs.includes('"isError":true'), msgs.slice(0, 400));
+
+  const preview0 = await host.call('worktree.preview', { id: copyChat.id });
+  writeFileSync(join(preview0.path, 'new.txt'), 'kept\n');
+  const preview = await host.call('worktree.preview', { id: copyChat.id });
+  check('preview names the unsaved file', preview.dirtyLines.some((l) => l.includes('new.txt')) && preview.working === false, preview);
+
+  const st = (await host.call('session.list', { projectId: alpha.id })).find((s) => s.id === copyChat.id);
+  if (st?.status === 'working' || st?.status === 'needs_you') await host.call('session.interrupt', { id: copyChat.id });
+  await until('copy idle', async () => {
+    const row = (await host.call('session.list', { projectId: alpha.id })).find((s) => s.id === copyChat.id);
+    return row && row.status !== 'working' && row.status !== 'needs_you' ? row : null;
+  }, 20_000);
+
+  const removed = await host.call('worktree.remove', { id: copyChat.id });
+  const branches = git(path, ['branch', '--list', badge.branch]);
+  check('remove keeps the branch and drops the folder', removed.branch === badge.branch && branches.includes(badge.branch) && !existsSync(preview.path), { branches, path: preview.path });
+  check('the saved file is on the branch', git(path, ['show', `${badge.branch}:new.txt`]).trim() === 'kept');
+
+  const back = await host.call('worktree.undo', { undoId: removed.undoId });
+  check('undo puts the copy back', back.restored === true && existsSync(join(preview.path, 'new.txt')) && readFileSync(join(preview.path, 'new.txt'), 'utf8') === 'kept\n');
+
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const C = await rendererFor(PORTS, first.id);
+  await openProject(C, alpha.id);
+  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await until('chat row', () => C.eval(`!!document.querySelector('[data-chat-row="${copyChat.id}"]')`), 8000);
+  const rowText = await until('row badge', () => C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] [data-branch-badge]')?.innerText ?? null`), 15_000);
+  check('the sidebar row shows the branch badge', typeof rowText === 'string' && rowText.includes(badge.branch), rowText);
+  await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
+  const header = await until('header badge', () => C.eval(`document.querySelector('[data-branch-badge="${copyChat.id}"]')?.innerText ?? null`), 10_000);
+  check('the chat header shows the same branch', typeof header === 'string' && header.includes(badge.branch), header);
+  writeFileSync(join(OUT, 'badges.json'), JSON.stringify({ plainBadge, badge, rowText, header }, null, 2));
+} catch (err) {
+  check('script ran to the end', false, String(err.stack ?? err).slice(0, 800));
+} finally {
+  await run?.close().catch(() => undefined);
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

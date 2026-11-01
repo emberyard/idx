@@ -117,9 +117,9 @@ try {
   await openChat(bgw.id);
   await send(bgw, '!bg start');
   // Stop while the list is still on screen. Waiting for it to leave (extra === null) races the job ending, and the next check then has nothing to open.
-  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /1 background job running/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
+  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /^1 running\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
   const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the Background work list says 1 background job running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /1 background job running/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
+  check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
   await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
   const opened = await strip();
   check('3 opening the summary shows the job name', /npm run dev/.test(opened?.text ?? ''), opened);

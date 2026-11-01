@@ -91,6 +91,38 @@ export function planGrid(width: number, height: number, count: number): GridPlan
   return { cols, rows, tileWidth: Math.floor(width / cols), tileHeight: Math.max(TILES.minTileHeight, Math.floor(height / rows)) };
 }
 
+/** A screen the window sits on. Two screens of the same size stay apart by `id`. */
+export interface TileDisplay { id: string; width: number; height: number }
+
+/** Storage slot: display id plus its size in px. A bad id still yields a stable slot. */
+export function displaySlot(d: TileDisplay): string {
+  const id = (d.id || 'screen').replace(/[^\w.-]/g, '').slice(0, 64) || 'screen';
+  const w = Number.isFinite(d.width) ? Math.max(0, Math.round(d.width)) : 0;
+  const h = Number.isFinite(d.height) ? Math.max(0, Math.round(d.height)) : 0;
+  return `${id}.${w}x${h}`;
+}
+
+/** Glance never paints a stream. Full paints only while focused. Compact paints a short read-only tail. */
+export function paintsStream(density: TileDensity, focused: boolean): boolean {
+  if (density === 'glance') return false;
+  if (density === 'full') return focused;
+  return true;
+}
+
+/** The last `max` non-empty lines of a chat, for a Compact tile. */
+export function tailLines(text: string, max: number): string[] {
+  const n = Math.max(0, max);
+  const lines = text.split('\n').filter((l) => l.trim() !== '');
+  return lines.slice(-n);
+}
+
+/** One plain line for Glance, cut at `max` characters. */
+export function glanceLine(text: string, max: number): string {
+  const one = text.replace(/\s+/g, ' ').trim();
+  if (one.length <= max) return one;
+  return `${one.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+}
+
 /** Reads a stored layout defensively (any garbage = null). */
 export function parseTiles(raw: unknown): TileLayout | null {
   if (!raw || typeof raw !== 'object') return null;

@@ -1,0 +1,8 @@
+{
+  "improved": [
+    "One chat now shows one number for what is running in the background: the chat header, the Background work list, the sidebar and the line under the chat all say the same \"N running\"."
+  ],
+  "fixed": [
+    "Return to chat after working in the terminal now shows the mode the terminal ended in (for example Plan after Shift+Tab), so the mode on screen matches the CLI."
+  ]
+}

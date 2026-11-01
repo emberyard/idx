@@ -1,26 +1,22 @@
+import { TILE_LIMITS } from './config.js';
+
 /**
- * IDX-519: several projects in one window. A window can lay up to `max` of its open projects out as tiles (a grid), each tile at
- * one density (Glance / Compact / Full). One tile is focused and owns the keyboard. Browser-safe, no node built-ins; one file
- * (not config.ts) so parallel work does not collide. Behind Labs `windows.project-tiles` (ships Off).
+ * IDX-519: several projects in one window. A window lays up to `TILE_LIMITS.max` of its open projects out as tiles.
+ * Each tile is Glance, Compact or Full, remembered per project. One tile is focused. The arrangement is remembered per
+ * display (id and size). Always on (the Labs id is finished, so there is no switch). Numbers live in `config.ts`.
  */
 export const TILES = {
+  ...TILE_LIMITS,
+  /** Finished Labs id. Host and windows treat it as On. There is no Settings row. */
   labId: 'windows.project-tiles',
-  /** Most projects in one window's tile layout. */
-  max: 6,
-  /** A tile is never narrower than this many CSS px; the grid gets fewer columns instead. */
-  minTileWidth: 420,
-  /** A tile is never shorter than this many CSS px; rows scroll the board instead of squeezing a tile. */
-  minTileHeight: 240,
-  /** Board width assumed until the first measurement arrives. */
-  fallbackWidth: 1280,
-  /** Columns wanted for N tiles (index = N), before the width limit. */
-  preferredCols: [1, 1, 2, 3, 2, 3, 3] as const,
   densities: ['glance', 'compact', 'full'] as const,
-  defaultDensity: 'compact',
-  /** Compact lists this many chats; Glance names only the one that matters most. */
-  compactChats: 5,
-  /** Local storage key prefix: one layout per window (`<prefix><windowId>`). */
+  defaultDensity: 'compact' as const,
+  /** Local storage key prefix: the last layout of a window (`<prefix><windowId>`), used when no display is known yet. */
   storagePrefix: 'idx.tiles.layout.',
+  /** One arrangement per display: `<prefix><id>.<width>x<height>`. */
+  displayPrefix: 'idx.tiles.display.',
+  /** Density per project, shared by every display. */
+  densityKey: 'idx.tiles.density',
   copy: {
     title: 'Project tiles',
     toggle: 'Show projects as tiles',
@@ -29,7 +25,7 @@ export const TILES = {
     empty: 'No projects in this window yet.',
     density: { glance: 'Glance', compact: 'Compact', full: 'Full' },
     densityLabel: (name: string, d: string) => `${d} density for ${name}`,
-    densityHint: { glance: 'Name and state only', compact: 'Recent chats', full: 'The live chat' },
+    densityHint: { glance: 'Name, status and one line', compact: 'The last few lines, read only', full: 'The live chat' },
     remove: (name: string) => `Take ${name} off the tiles`,
     add: 'Add a project to the tiles',
     full: (max: number) => `Tiles hold ${max} projects; take one off first.`,
@@ -37,7 +33,10 @@ export const TILES = {
     focusBar: 'Keyboard here',
     noChats: 'No chats yet',
     chatsCount: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
-    fullNotFocused: 'Click this tile to open its live chat here.',
+    fullNotFocused: 'This tile\'s live chat is paused until you focus it.',
+    glanceEmpty: 'No activity yet',
+    paused: 'Paused',
+    status: { working: 'Working', error: 'Stopped', idle: 'Not running' },
     boardLabel: 'Project tiles',
   },
 } as const;

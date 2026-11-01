@@ -10,6 +10,8 @@ export interface LabelerDeps {
   messages(id: string, first: number, last: number): Message[];
   /** The chat's folder, or undefined when its project is gone. */
   folder(projectId: string): string | undefined;
+  /** Where this chat actually works, when that is a copy of the project (ticket 625). */
+  workspace?(sessionId: string): string | undefined;
   /** Store the facts (and, for an automatic title, the new title) and tell every window. */
   save(id: string, patch: { labels?: ChatLabels | undefined; title?: string }): void;
   /** The branch checked out in `folder`; undefined when it is not a git folder or git failed. Overridable in tests. */
@@ -76,8 +78,10 @@ export class ChatLabeler {
       // The chat may have been renamed or removed while git ran: decide on its state now.
       const now = this.d.getSession(id);
       if (!now) return;
+      const workspace = this.d.workspace?.(id);
+      const root = [...new Set([...rootsOf(workspace), ...rootsOf(folder)])];
       const labels = deriveLabels({
-        title: stripTicketPrefix(now.title), kind: now.kind, model: now.model, branch, root: rootsOf(folder),
+        title: stripTicketPrefix(now.title), kind: now.kind, model: now.model, branch, root,
         messages: this.d.messages(id, CHAT_LABELS.firstAsks * 2, CHAT_LABELS.scanMessages),
       });
       const patch: { labels?: ChatLabels | undefined; title?: string } = {};

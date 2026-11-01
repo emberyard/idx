@@ -4,7 +4,6 @@ import { formatShortcut } from '../lib/format';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
-import { useLab } from '../store/labs';
 import { type ReactNode, useRef } from 'react';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, projectLabel } from '../store/selectors';
@@ -23,7 +22,6 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const store = useIdxStore();
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
-  const tiles = useLab(TILES.labId);
   const tilesOn = useIdx((s) => s.view === 'tiles');
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   const bar = useRef<HTMLElement>(null);
@@ -55,7 +53,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
-      {tiles.allows({ projectId: focusedId }) && (projectCount > 1 || tilesOn) ? (
+      {(projectCount > 1 || tilesOn) ? (
         <Tooltip label={tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle}>
           <IconButton label={tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle} size="sm" variant="ghost-muted" aria-pressed={tilesOn} data-tiles-toggle className="app-no-drag"
             onClick={() => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' }))}>

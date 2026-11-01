@@ -3,14 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
+import { runningWorkCount } from '../chat/jobs';
 import { hasSubagentWork, stateSignature, subagentRows, type SubagentRow } from './rows';
 
-export interface RowsSnapshot { rows: SubagentRow[]; at: number }
+/** `running` is the chat's one running count (`runningWorkCount`), the same number the header chip and the Background work list show. */
+export interface RowsSnapshot { rows: SubagentRow[]; at: number; running: number }
 const EMPTY: SubagentRow[] = [];
 
 function take(messages: readonly Message[], working: boolean): RowsSnapshot {
   const at = Date.now();
-  return { rows: hasSubagentWork(messages) ? subagentRows(messages, working, at) : EMPTY, at };
+  return hasSubagentWork(messages) ? { rows: subagentRows(messages, working, at), at, running: runningWorkCount(messages, working) } : { rows: EMPTY, at, running: 0 };
 }
 /** A row's first real progress line (it had none, or only the placeholder) shows at once; only later lines wait for the minute. */
 const gainedLine = (next: readonly SubagentRow[], was: readonly SubagentRow[]): boolean => next.some((r) => {
@@ -38,7 +40,7 @@ export function useSubagentRows(sessionId: string): RowsSnapshot {
     settle.current = null;
     const next = take(latest.current.messages, latest.current.working);
     const was = shown.current;
-    if (stateSignature(next.rows) !== stateSignature(was.rows)) { if (trail.current) { clearTimeout(trail.current); trail.current = null; } publish(next); return; }
+    if (stateSignature(next.rows) !== stateSignature(was.rows) || next.running !== was.running) { if (trail.current) { clearTimeout(trail.current); trail.current = null; } publish(next); return; }
     if (lines(next.rows) === lines(was.rows)) return;
     if (gainedLine(next.rows, was.rows)) { publish(next); return; }
     const wait = was.at + SUBAGENT_BOARD.refreshMs - next.at;

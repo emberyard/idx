@@ -8,7 +8,7 @@ import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -34,6 +34,7 @@ import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, Co
 import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 import { ContextLayers, ContextLayersParams } from './context-layers.js';
+import { WORKTREE_TASK } from '../config-worktree.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -90,19 +91,37 @@ export const RewindPlan = z.object({
   retentionDays: z.number().int().positive(),
 });
 export type RewindPlan = z.output<typeof RewindPlan>;
-/** IDX-625 P1: "Restore files to before this turn" from the turn snapshots (any CLI). Paths are relative to the chat's folder. */
+/** IDX-625 / IDX-684: "Undo this turn" from the turn snapshots (any CLI). Paths are relative to the chat's folder. */
+export const SnapshotChangedBy = z.object({
+  /** `turn` = a later turn changed the file again; `hand` = nothing recorded did (by hand, or another tool). */
+  kind: z.enum(['turn', 'hand']),
+  sessionId: Id.optional(),
+  messageId: Id.optional(),
+  /** The later turn's number in its chat, and the start of its prompt. */
+  turn: z.number().int().positive().optional(),
+  prompt: z.string().optional(),
+  /** Set when the later turn is in another chat: that chat's name. */
+  chat: z.string().optional(),
+});
+export type SnapshotChangedBy = z.output<typeof SnapshotChangedBy>;
 export const SnapshotPlan = z.object({
   messageId: Id,
   available: z.boolean(),
   /** Plain words, present when unavailable. */
   reason: z.string().optional(),
-  /** When the snapshot it would restore was stored. */
+  /** When the snapshot it would put back was stored. */
   snapshotAt: Timestamp.nullable(),
-  /** `restore` = the file comes back, `revert` = it goes back to its old content, `remove` = it did not exist then. */
-  files: z.array(z.object({ path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean() })),
+  /**
+   * `restore` = the file comes back, `revert` = it goes back to its old content, `remove` = it did not exist then.
+   * `changed` = changed again since the turn: refused (never put back); `changedBy` says by what.
+   */
+  files: z.array(z.object({
+    path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean(),
+    status: z.enum(['ready', 'changed']), changedBy: SnapshotChangedBy.optional(),
+  })),
   /** On disk but not snapshotted (too big, ignored): left as they are. */
   skipped: z.array(z.string()),
-  /** The last restore made to this turn, while it can still be undone. */
+  /** The last undo made to this turn, while it can still be undone. */
   undo: z.object({ undoId: z.string(), at: Timestamp, files: z.number().int().nonnegative() }).nullable(),
 });
 export type SnapshotPlan = z.output<typeof SnapshotPlan>;
@@ -112,10 +131,30 @@ export const SnapshotRestoreResult = z.object({
   written: z.array(z.string()),
   deleted: z.array(z.string()),
   skipped: z.array(z.string()),
+  /** Chosen files that were changed again before the undo ran: left as they are. */
+  refused: z.array(z.string()),
   /** The snapshot taken just before; `session.snapshotUndo` puts it back. */
   undoId: z.string(),
 });
 export type SnapshotRestoreResult = z.output<typeof SnapshotRestoreResult>;
+/** What undoing a turn does to one file, as a unified diff (the turn's own change, turned around). */
+export const SnapshotFileDiff = z.object({ patch: z.string(), binary: z.boolean(), truncated: z.boolean() });
+export type SnapshotFileDiff = z.output<typeof SnapshotFileDiff>;
+/** IDX-684: the answer to "Why did this line change". */
+export const LineWhy = z.object({
+  /** `turn` = a recorded turn; `outside` = changed between turns; `committed` = from the project's git; `none` = nothing explains it. */
+  kind: z.enum(['turn', 'outside', 'committed', 'uncommitted', 'none', 'off']),
+  at: Timestamp.nullable(),
+  turn: z.object({
+    sessionId: Id, projectId: Id, messageId: Id, ts: Timestamp, number: z.number().int().positive(),
+    /** The person's message that began the turn (start of it). */
+    prompt: z.string(), /** The agent's own first sentences of its last reply in the turn, when recorded. */ explanation: z.string().nullable(),
+    /** Set when the turn is in another chat. */
+    chat: z.string().nullable(),
+  }).nullable(),
+  commit: z.object({ id: z.string(), author: z.string(), date: Timestamp, summary: z.string() }).nullable(),
+});
+export type LineWhy = z.output<typeof LineWhy>;
 export const RewindResult = z.object({
   mode: RewindMode,
   /** The chat to show: the new fork after a conversation rewind, else the same chat. */
@@ -474,8 +513,12 @@ export const methods = {
   'session.rewind': { params: z.object({ id: Id, messageId: Id, mode: RewindMode }), result: RewindResult },
   /** IDX-625: what "Restore files to before this turn" would change (a snapshot of now is taken to compare). */
   'session.snapshotPlan': { params: z.object({ id: Id, messageId: Id }), result: SnapshotPlan },
-  /** IDX-625: restore the chat's folder to the snapshot before this turn; the current files are saved first (undo). */
-  'session.snapshotRestore': { params: z.object({ id: Id, messageId: Id }), result: SnapshotRestoreResult },
+  /** IDX-625 / IDX-684: put the chosen files this turn changed back to before it (files changed again since are refused); the current files are saved first (undo). */
+  'session.snapshotRestore': { params: z.object({ id: Id, messageId: Id, paths: z.array(z.string().min(1)).min(1).max(5000) }), result: SnapshotRestoreResult },
+  /** IDX-684: what undoing the turn does to one file (a unified diff; read-only). */
+  'session.snapshotFileDiff': { params: z.object({ id: Id, messageId: Id, path: z.string().min(1) }), result: SnapshotFileDiff },
+  /** IDX-684: which turn last changed a line of a turn's diff (`side` new = the turn's result, old = before it). Read-only. */
+  'session.lineWhy': { params: z.object({ id: Id, messageId: Id, path: z.string().min(1), side: z.enum(['new', 'old']), line: z.number().int().positive() }), result: LineWhy },
   /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
   'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
@@ -691,6 +734,8 @@ export const methods = {
   'mcp.reconnect': { params: z.object({ sessionId: Id, name: z.string().min(1) }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
   /** ticket 201: SDK `toggleMcpServer`; same result. */
   'mcp.toggle': { params: z.object({ sessionId: Id, name: z.string().min(1), enabled: z.boolean() }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
+  /** Ticket 203: Settings > Connections. Read-only. It does not sign in, install, pair, or change a server. */
+  'connections.overview': { params: Empty, result: ConnectionsOverview },
   /**
    * IDX-537: what fills a chat's context window. Claude: read from the running CLI on demand (`getContextUsage` full detail); other CLIs answer
    * their `level` (CONTEXT_MAP.cli) with no slices. Never starts a process and never sends a prompt.
@@ -945,6 +990,43 @@ export const methods = {
   'project.releaseIdle': { params: z.object({ projectIds: z.array(Id).max(200) }), result: z.object({ stopped: z.number().int().nonnegative() }) },
   /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
   'session.release': { params: ById, result: ReleaseResult },
+  /** Ticket 625: branch badges for the chats asked (only those on a worktree or a branch other than the usual one). Cached for a few seconds. */
+  'branch.badges': {
+    params: z.object({ ids: z.array(Id).max(WORKTREE_TASK.maxBadges) }),
+    result: z.object({
+      badges: z.array(z.object({
+        sessionId: Id,
+        branch: z.string(),
+        worktree: z.boolean(),
+        dirty: z.boolean(),
+        ahead: z.number().int().nonnegative().nullable(),
+        behind: z.number().int().nonnegative().nullable(),
+        /** This chat's own copy (made here, or a Try it N ways copy), so it can be removed. */
+        copy: z.boolean(),
+      })),
+    }),
+  },
+  /** Ticket 625: the project's one setup command (empty = none). */
+  'worktree.setupGet': { params: z.object({ projectId: ProjectId }), result: z.object({ command: z.string() }) },
+  /** Ticket 625: save or clear (empty) the setup command. One line. */
+  'worktree.setupSet': { params: z.object({ projectId: ProjectId, command: z.string().max(WORKTREE_TASK.commandMax + 20) }), result: z.object({ command: z.string() }) },
+  /** Ticket 625: what removing this chat's copy would keep (unsaved lines, unpushed commits) and whether a chat in it is working. */
+  'worktree.preview': {
+    params: ById,
+    result: z.object({
+      sessionId: Id,
+      branch: z.string(),
+      path: z.string(),
+      dirtyLines: z.array(z.string()),
+      unpushed: z.array(z.string()),
+      unpushedNote: z.string(),
+      working: z.boolean(),
+    }),
+  },
+  /** Ticket 625: save unsaved work onto the branch, remove the copy, keep the branch. Refuses while a chat in it is working. */
+  'worktree.remove': { params: ById, result: z.object({ undoId: z.string(), branch: z.string() }) },
+  /** Ticket 625: put a removed copy back, within 10 minutes. */
+  'worktree.undo': { params: z.object({ undoId: z.string().min(1) }), result: z.object({ restored: z.boolean() }) },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */

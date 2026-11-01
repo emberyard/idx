@@ -76,8 +76,6 @@ export function subagentRows(messages: readonly Message[], working: boolean, now
   return rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || b.i - a.i).map((x) => x.r);
 }
 
-/** How many of the rows run now. */
-export const runningCount = (rows: readonly SubagentRow[]): number => rows.filter((r) => r.state === 'running').length;
 
 /** The part of a row that changes the picture at once (never held back by the once-a-minute refresh): which rows exist and in what state. */
 export const stateSignature = (rows: readonly SubagentRow[]): string => rows.map((r) => `${r.key}=${r.state}`).join('|');
