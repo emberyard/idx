@@ -38,7 +38,12 @@ const AUTH = join(DIR, 'auth-state');
 writeFileSync(AUTH, 'ok');
 writeFileSync(join(DIR, 'fake-grok.jsonl'), '');
 
-/** Every file, link and its target in a folder, so "Diagnose wrote nothing" is a comparison, not a hope. */
+/**
+ * Every file, link and its target in a folder, so "Diagnose wrote nothing" is a comparison, not a hope.
+ * `claude auth status` (the one call Diagnose is allowed to run) leaves the CLI's own `.claude.json` in that folder
+ * (scripts/live/fake-claude-auth.mjs). That file is the CLI's, not IDX's. A lock, a cache IDX wrote, or any other path
+ * still fails the check.
+ */
 const snap = (dir) => {
   if (!existsSync(dir) && !lstatSafe(dir)) return ['<missing>'];
   const out = [];
@@ -47,6 +52,12 @@ const snap = (dir) => {
   return out;
 };
 function lstatSafe(p) { try { return lstatSync(p); } catch { return null; } }
+/** Drop only the CLI status marker. Everything else IDX must leave untouched. */
+const idxSnap = (rows) => rows.filter((r) => !/\/\.claude\.json\|/.test(r));
+const unchanged = (before, dir) => {
+  const after = snap(dir);
+  return { ok: JSON.stringify(idxSnap(after)) === JSON.stringify(idxSnap(before)), after, before };
+};
 
 let run;
 try {
@@ -83,7 +94,7 @@ try {
     if (k.healthy.credentialPresent !== undefined) check(`${k.id}: healthy -> key shown as present, never its value`, d.credentialPresent === k.healthy.credentialPresent && !JSON.stringify(d).includes(FAKE_KEY));
     if (k.healthy.links) check(`${k.id}: healthy -> shared links listed and intact`, k.healthy.links.every((l) => (d.links ?? []).some((x) => x.id === l && x.state === 'linked' && x.ok)), d.links);
     check(`${k.id}: the report says when the app last checked, and the plan line`, /Last check:/.test(d.text) && /Plan and usage:/.test(d.text));
-    if (before) check(`${k.id}: Diagnose wrote nothing in the account folder`, JSON.stringify(snap(accounts[k.id].folder)) === JSON.stringify(before));
+    if (before) { const u = unchanged(before, accounts[k.id].folder); check(`${k.id}: Diagnose wrote nothing in the account folder`, u.ok, { before: u.before, after: u.after }); }
   }
 
   // ---- failures, one at a time, each undone before the next
@@ -109,7 +120,7 @@ try {
       check(`${label}: Repair ${want.repair ? `offered (${want.repair}) with what it will do` : 'not offered'}`, want.repair ? finding?.repair?.id === want.repair && finding.repair.willDo.length > 10 : finding?.repair === undefined, finding?.repair);
       if (f === 'timedOut') check(`${label}: gave up by itself near the 10 s limit, not after the 15 s hang`, Date.now() - t0 < 14000, `${Date.now() - t0} ms`);
       check(`${label}: the report text carries the problem and the step`, d.text.includes(finding?.next ?? '\u0000'));
-      if (before) check(`${label}: Diagnose wrote nothing`, JSON.stringify(snap(folderOf(k))) === JSON.stringify(before));
+      if (before) { const u = unchanged(before, folderOf(k)); check(`${label}: Diagnose wrote nothing`, u.ok, { before: u.before, after: u.after }); }
       if (f === 'folderMissing') check(`${label}: Diagnose did not make the folder`, !existsSync(folderOf(k)));
       if (f === 'folderMissing' && want.repair) {
         const r = await host.call('account.repair', { id, repair: want.repair });
