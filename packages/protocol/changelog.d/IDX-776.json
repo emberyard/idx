@@ -1,6 +1,0 @@
-{
-  "headline": "A full live run no longer starts every suite at once, so the Mac stays usable.",
-  "fixed": [
-    "Live suites run in a small pool, one runner at a time. A second run stops and names the owner process unless you pass --queue. Suites wait when the Mac is already busy, and they start at a low priority. scripts/live/stop-all.sh ends that run and leftover processes from this checkout."
-  ]
-}

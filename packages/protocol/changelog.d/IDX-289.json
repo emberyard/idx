@@ -1,6 +1,0 @@
-{
-  "new": [
-    "Settings > Accounts > Diagnose now shows, for each account, whether its folder is there and readable, whether each linked part of your setup still points at your own copy, who the CLI says is signed in, the plan line and when it was last checked. Each problem gets one plain next step. It only reads: it never signs in or changes anything.",
-    "Where a fix is small, such as making the account folder again or putting a link back, Diagnose offers a Repair button that shows exactly what it will do and asks first."
-  ]
-}
