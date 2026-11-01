@@ -134,10 +134,12 @@ function runningNumbers(text) {
 function agree(measuredMs, resultMs) {
   for (const size of SIZES) {
     const tag = String(size[0]);
+    // The chat list row itself no longer prints a running count. The fold under the row still does when it is on screen.
+    // The chat and Details always say it; the sidebar must match when the fold is in the dump.
     for (const name of ['sidebar', 'chat-working', 'details']) {
       const text = texts[`${name}-${tag}`] ?? '';
       const found = runningNumbers(text);
-      if (found.length === 0) fail(`${name}-${tag}: no "N running" count on screen`);
+      if (name !== 'sidebar' && found.length === 0) fail(`${name}-${tag}: no "N running" count on screen`);
       for (const n of found) if (n !== SEEDED_RUNNING) fail(`${name}-${tag}: says ${n} running, the chat has ${SEEDED_RUNNING}`);
     }
     for (const name of Object.keys(texts).filter((k) => k.endsWith(`-${tag}`) && k.startsWith('chat-'))) {
@@ -147,6 +149,7 @@ function agree(measuredMs, resultMs) {
       }
     }
     // One clock per chat: the header value, once, never a second duration for the same chat.
+    const work = texts[`chat-working-${tag}`] ?? '';
     const clocks = new Set([...(work.matchAll(CLOCK))].map((m) => m[2]));
     if (clocks.size > 1) fail(`chat-working-${tag}: ${clocks.size} different chat times on screen (${[...clocks].join(', ')})`);
     const done = texts[`chat-done-${tag}`] ?? '';
@@ -193,7 +196,7 @@ async function main() {
     if (id === ${JSON.stringify(CHAT.wait)}) {
       patch.sessions[id] = { ...sess, status: 'needs_you', permissionMode: 'bypass' };
       patch.attention = [...st.attention.filter((a) => a.sessionId !== id), { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 8 * 60000, summary: 'Run pnpm test?' }];
-      patch.permissions = { ...st.permissions, [id]: [{ id: 'perm-audit', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 8 * 60000, title: 'Run pnpm test?', description: 'Needs your OK to continue' }] };
+      patch.permissions = { ...st.permissions, [id]: [{ id: 'perm-audit', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 8 * 60000, title: 'Run pnpm test?', description: 'Run the test suite' }] };
     }
     s.setState(patch);
     return 'ok';
@@ -260,7 +263,7 @@ async function main() {
     await C.eval(`window.__idxTest.actions.setPaletteOpen(false)`);
   }
   const rpc = await hostRpc(DIR);
-  const measured = await rpc.call('session.measured', { sessionId: CHAT.done }).catch(() => null);
+  const measured = await rpc.call('session.measured', { id: CHAT.done }).catch(() => null);
   const result = await rpc.call('session.result', { id: CHAT.done }).catch(() => null);
   rpc.close();
   agree(measured?.ms ?? null, result?.workedMs ?? null);
