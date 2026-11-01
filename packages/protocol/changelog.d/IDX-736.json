@@ -1,5 +1,0 @@
-{
-  "new": [
-    "Settings now has a Shared instructions page. Claude Code reads your CLAUDE.md; Gemini CLI and Cursor did not. For your own instructions (all projects) and for each project, the page shows whether each CLI is in sync, out of date or not set up, and one button per CLI previews the exact lines and sets it up. Your CLAUDE.md is only read and never changed, nothing is copied, nothing is written until you press Apply, and every change is listed under Files changed with Undo. Grok already reads CLAUDE.md on its own, and Antigravity uses the Gemini file."
-  ]
-}
