@@ -3509,15 +3509,16 @@ export const BACKGROUND_JOBS = {
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
     stoppedByYou: 'Stopped by you',
+    /** IDX-566: Stop is refused when the job's process cannot be checked (process list unreadable); nothing is signalled. */
+    cannotCheck: 'Could not check that this job is still the same program, so nothing was stopped. Try again.',
   },
   /**
-   * IDX-566: background work that outlives an app restart (Labs `jobs.survive-restart`, ships Off). With the switch On, every detached job IDX
-   * starts to watch is recorded in its own table (pid, command, folder, start, owning chat, how to recognise the process). On the next host
+   * IDX-566: background work that outlives an app restart (always on; the record is IDX's own table and nothing is signalled by it). Every
+   * detached job IDX starts to watch is recorded (pid, process group, command, folder, start, owning chat, how to recognise the process). On the next host
    * start a recorded job whose process is still the same process is watched again; one that is gone, or whose pid now belongs to another
    * program, is marked finished with its last output. IDX never kills a job because of a restart.
    */
   survive: {
-    labId: 'jobs.survive-restart',
     /** The process-start time read from `ps` is only this exact (ps `etime` has whole seconds, and the clock moves between two reads). */
     startToleranceMs: 5000,
     /** Lines of output kept on a finished job's row (the last ones). */
@@ -11122,7 +11123,7 @@ export const FINISHED_LABS = [
   'defaults.layered', 'chats.close-helpers', 'chats.scheduled-work', 'chats.limit-card', 'chats.workflow-rows',
   'chats.correct-course', 'lessons.ledger', 'nav.frecency', 'chats.context-intel', 'integrations.jira-pr', 'orchestration',
   'browser.annotate', 'diagnostics.sync-check', 'diagnostics.health', 'windows.project-tiles', 'look.new',
-  'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage',
+  'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage', 'jobs.survive-restart',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
 /** Names those rows used in older release notes. They are not switches anymore. */
@@ -11131,7 +11132,7 @@ export const FINISHED_LAB_NAMES = [
   'Close helper pages with their chat', 'Scheduled work', 'Limit card', 'Workflow rows', 'Phone usage', 'Correct course',
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
   'Phone chat v2', 'Health panel and chat timeline', 'Several projects in one window', 'New look', 'Phone: new screens',
-  'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint',
+  'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint', 'Background work survives restart',
 ] as const;
 
 export const LABS = {
@@ -11203,13 +11204,6 @@ export const LABS = {
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
       since: '0.1.57', ships: 'on', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
-    },
-{
-      // IDX-566: keeps a record of the detached background jobs IDX watches, in IDX's own database, and watches them again after a restart.
-      id: 'jobs.survive-restart', name: 'Background work survives restart',
-      what: 'Remembers each background job IDX watches (a command a chat sent to the background with &) and, after you quit and reopen IDX, watches the ones still running again. A job that finished meanwhile is shown as finished with its last output. IDX never stops a job because it restarted.',
-      writes: 'Only a small list in IDX\'s own database: process number, command, folder, start time, the chat it belongs to, and the last few lines of output once it ends. It reads the process list to make sure a number is still the same program. It never kills or starts anything. Limited = only jobs of chats in the chosen projects. Off: the older behaviour (jobs are watched again by process number alone); nothing saved is deleted.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.

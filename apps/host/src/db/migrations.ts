@@ -796,7 +796,7 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX page_annotations_page ON page_annotations(project_id, page_key, created_at);
   `,
-  // v45 (IDX-566): background jobs that survive a restart (Labs `jobs.survive-restart`). One row per detached job IDX watches: its process id, command,
+  // v45 (IDX-566): background jobs that survive a restart. One row per detached job IDX watches: its process id, command,
   // folder, start, owning chat, the process start time read from ps (to tell the same process from a reused pid) and, once finished, how and the last
   // output. Additive: one new table, no foreign keys (a row outlives its chat until pruned). An older build ignores it.
   `
@@ -851,5 +851,9 @@ export const migrations: readonly string[] = [
     at INTEGER NOT NULL,
     ok INTEGER NOT NULL
   );
+  `,  // v49 (IDX-566): the process group of a detached job, read from ps when it was recorded. Stop signals the whole group only when it equals the pid.
+  // Additive: one nullable column; an older build ignores it.
+  `
+  ALTER TABLE background_jobs ADD COLUMN pgid INTEGER;
   `,
 ];

@@ -514,7 +514,6 @@ export class SessionService {
       isLive: (id) => this.isLive(id),
       history: deps.jobHistory,
       ledger: this.jobLedger,
-      survive: (sessionId) => deps.labs?.allows(BACKGROUND_JOBS.survive.labId, { projectId: this.store.getSession(sessionId)?.projectId ?? null }) ?? false,
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
@@ -1440,7 +1439,7 @@ export class SessionService {
   async stopTask(id: string, taskId: string): Promise<void> {
     this.get(id);
     // IDX-398: a detached job is IDX's to stop (its process), any CLI, live or not.
-    if (this.jobs.stop(id, taskId)) return;
+    if (await this.jobs.stop(id, taskId)) return;
     const driver = this.requireLive(id);
     if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
     await driver.stopTask(taskId);
