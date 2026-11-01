@@ -1,4 +1,4 @@
-import { USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, TUNING, resolveTuning, type StartCliId, type AgentChoice } from '#config';
+import { USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, OPEN_PLACE, type OpenKind, type OpenTab, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, TUNING, resolveTuning, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -143,6 +143,8 @@ export interface Prefs {
   linkMode: OpenLinkMode;
   /** ticket 365: what a click on a file does: 'idx' = open it in Details (⌘-click: the editor), 'editor' = the other way round. */
   fileOpen: FileOpenMode;
+  /** IDX-523: where the person pinned a kind of thing to open (OPEN_PLACE.allowed); a missing kind opens at its home tab. */
+  openPins: Partial<Record<OpenKind, OpenTab>>;
   /** ticket 294: the sites the user chose a side for ("Always open <site> in…"), by host. Listed and removable in Settings ▸ General. */
   linkSites: Record<string, OpenLinkWay>;
   /** ticket 383: Settings ▸ General ▸ Project tabs: the open projects as tabs at the top (on), or the sidebar alone (off). */
@@ -227,7 +229,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -238,6 +240,16 @@ export const parseChatWidth = (v: unknown): ChatWidth | null =>
 const widthMap = (v: unknown): Record<string, ChatWidth> =>
   (isRecord(v) ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const w = parseChatWidth(x); return w ? [[k, w] as const] : []; })) : {});
 const isLinkMode = (v: unknown): v is OpenLinkMode => typeof v === 'string' && (OPEN_LINKS.modes as readonly string[]).includes(v);
+/** IDX-523: keeps only pins the table allows (a stale or hand-edited value reads as no pin). */
+const openPins = (v: unknown): Partial<Record<OpenKind, OpenTab>> => {
+  const out: Partial<Record<OpenKind, OpenTab>> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const k of OPEN_PLACE.kinds) {
+    const t = (v as Record<string, unknown>)[k];
+    if ((OPEN_PLACE.allowed[k] as readonly unknown[]).includes(t) && t !== OPEN_PLACE.home[k]) out[k] = t as OpenTab;
+  }
+  return out;
+};
 const linkSites = (v: unknown): Record<string, OpenLinkWay> =>
   (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, OpenLinkWay] => e[1] === 'panel' || e[1] === 'browser').slice(0, OPEN_LINKS.maxSites)) : {});
 const isSurface = (v: unknown): v is ChatSurface => v === 'chat' || v === 'terminal';
@@ -336,6 +348,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     terminalScrollback: (TERMINAL.scrollbackChoices as readonly unknown[]).includes(r.terminalScrollback) ? (r.terminalScrollback as number) : TERMINAL.scrollbackLines,
     linkMode: isLinkMode(r.linkMode) ? r.linkMode : OPEN_LINKS.default,
     fileOpen: (FILE_OPEN.modes as readonly unknown[]).includes(r.fileOpen) ? (r.fileOpen as FileOpenMode) : FILE_OPEN.default,
+    openPins: openPins(r.openPins),
     linkSites: linkSites(r.linkSites),
     showProjectTabs: r.showProjectTabs !== false,
     turnMarks: turnMarks(r.turnMarks),

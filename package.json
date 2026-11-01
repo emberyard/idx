@@ -83,6 +83,7 @@
     "live:termperf": "node --no-warnings scripts/live/terminal-perf-measure.mjs",
     "live:termfind": "node --no-warnings scripts/live/terminal-find-check.mjs",
     "live:fileopen": "node --no-warnings scripts/live/fileopen-check.mjs",
+    "live:rightpanel": "node --no-warnings scripts/live/rightpanel.mjs",
     "live:chatlinks": "node --no-warnings scripts/live/chatlinks-check.mjs",
     "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:limitcard": "node --no-warnings scripts/live/limitcard-check.mjs",

@@ -4111,6 +4111,31 @@ export const FILE_OPEN = {
 export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
 
 /**
+ * IDX-523 / IDX-526: THE rule for where a thing opens in the right panel. Each kind of thing has one home tab and always opens
+ * there; the person can pin a different tab only where `allowed` offers one (Settings > General > Where things open). Nothing else
+ * decides: `openPlace` (renderer, files/openPlace.ts) reads this table and the pins, and every opener goes through it.
+ * The one exception is stated, not hidden: a file with no chat to hold it (a project open with no chat in front) is shown by the
+ * Files tab, with the same viewer, because Details belongs to a chat.
+ */
+export const OPEN_PLACE = {
+  kinds: ['file', 'diff', 'plan', 'todo', 'page', 'output'] as const,
+  /** Home tab per kind. */
+  home: { file: 'details', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
+  /** Tabs a person may pin a kind to. A kind with one entry has no setting. */
+  allowed: { file: ['details', 'files'], diff: ['diff'], plan: ['details'], todo: ['details'], page: ['browser'], output: ['details'] } as const,
+  copy: {
+    section: 'Where things open',
+    fileLabel: 'Files open in',
+    fileHelp: 'A click on a file opens it in this tab of the right panel, every time. Web pages always open in Browser and changes in Diff.',
+    tab: { details: 'Details', files: 'Files' } as Readonly<Record<string, string>>,
+    noChat: 'With no chat open, a file is shown in the Files tab.',
+  },
+} as const;
+export type OpenKind = (typeof OPEN_PLACE.kinds)[number];
+export type OpenTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details';
+
+
+/**
  * IDX-380: the "sent to you" block under an answer (files Claude delivers with SendUserFile). A picture is a readable thumbnail
  * (up to `thumbMaxWidth` wide; a tall one shows its top `thumbMaxHeight`), a file is a card; each is ONE control that follows
  * FILE_OPEN (click opens in Details, ⌘-click the other way, right-click the shared file menu).

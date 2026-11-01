@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
 import { fileKindOf, isTextKind } from '../details/fileKinds';
 import { showInDetails } from '../details/useDetails';
+import { openPlaceNow } from './openPlace';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { resolveEditor, useInstalledEditors } from '../lib/editor';
@@ -66,8 +67,9 @@ export function currentEditor(): { choice: EditorChoice; label: string } {
 }
 
 /**
- * Show a file here (ticket 510): HTML pages and files outside the project open in the Browser panel (file://), because Details cannot run
- * scripts and only reads inside the project. Other project files open in the chat's Details, at the line; with no chat, in the Files panel.
+ * Show a file here. The rule is OPEN_PLACE (IDX-523): a web page, and a text-like file Details cannot read (outside the project), open in the
+ * Browser tab (ticket 510); every other file opens in its one place, Details (or the Files tab if the person pinned it there). The single
+ * exception is stated in OPEN_PLACE: with no chat to hold it, Details is not available and the Files tab shows the file (same viewer).
  * `inDetails` forces Details (the "no longer there" fallback after the editor failed), where the calm note lives.
  */
 export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboard' = 'mouse', inDetails = false): void {
@@ -75,7 +77,15 @@ export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboar
   const target = fileOpenTarget(d.root, t.abs);
   // Details itself shows a picture, PDF or video from anywhere on disk; only text-like files outside the project (and HTML) are a dead end there.
   const detailsCan = target.kind === 'files' || (!isHtmlPath(t.abs) && !isTextKind(fileKindOf(t.abs)));
-  if (d.chat && (inDetails || detailsCan)) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
+  if (!inDetails && !detailsCan) {
+    if (d.projectId) d.actions.openUrlInPanel(d.projectId, target.url, d.chat);
+    return;
+  }
+  const place = inDetails ? 'details' : openPlaceNow('file');
+  // The Files tab reads only inside the project and needs a project; anything else is Details'.
+  if (place === 'files' && d.projectId && target.kind === 'files') { d.actions.openFileInPanel(d.projectId, target.rel, t.line); return; }
+  if (d.chat) { showInDetails(d.actions, d.chat, { kind: 'file', id: t.abs }, by); return; }
+  // No chat: the Files tab for a project file; a picture or PDF from outside the project has no tab of its own, so the Browser shows it.
   if (!d.projectId) return;
   if (target.kind === 'files') d.actions.openFileInPanel(d.projectId, target.rel, t.line);
   else d.actions.openUrlInPanel(d.projectId, target.url, d.chat);

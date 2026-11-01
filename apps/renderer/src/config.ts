@@ -88,3 +88,5 @@ export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL } from '@idx/protocol/config';
 export { HEALTH } from '@idx/protocol/config';
 export { REAL_SMOKE } from '@idx/protocol/config';
 export { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, agyPermissionModes } from '@idx/protocol/config';
+export { OPEN_PLACE } from '@idx/protocol/config';
+export type { OpenKind, OpenTab } from '@idx/protocol/config';

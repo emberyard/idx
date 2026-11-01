@@ -69,3 +69,12 @@ it('a tiny viewport falls back to the plain margin at the top', () => {
   const r = placeFloating({ left: 30, top: 150, width: 80, height: 28 }, { width: 100, height: 400 }, { side: 'top', align: 'start', viewport: { width: 300, height: 180 } });
   expect(r.top).toBe(8);
 });
+
+// IDX-523: the right panel's own menus sit at the window's right edge and low in a short window.
+it('a menu from a control at the right edge of the window shifts left to stay fully inside, next to the trigger', () => {
+  const trigger = { left: 975, top: 60, width: 28, height: 28 };
+  const r = placeFloating(trigger, { width: 240, height: 200 }, { side: 'bottom', align: 'start', viewport: vp });
+  expect(r.left + 240).toBeLessThanOrEqual(vp.width - 8);
+  expect(r.left).toBeLessThan(trigger.left + trigger.width);
+  expect(r.top).toBe(60 + 28 + 6);
+});

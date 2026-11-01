@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "A file looks and works the same wherever you open it. The Files tab and Details now use one viewer, so the same file shows the same name, kind, tabs (Preview, Source) and buttons in both. A click on a file always opens it in the same place, Details, and a web page always opens in Browser. If you would rather have files open in the Files tab, pick that under Settings, General, Files open in. With no chat open, files show in the Files tab."
+  ]
+}
