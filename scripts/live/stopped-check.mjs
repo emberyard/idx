@@ -131,7 +131,8 @@ try {
   });
   const turn = clog().find((e) => e.event === 'turn' && /^Re: your question/.test(e.prompt ?? ''));
   check('371: one click resumed the chat and sent the answer as the next message, question quoted', turn?.prompt === 'Re: your question "Token hook" — my answer: Disable it', turn?.prompt);
-  const resumed = clog().filter((e) => e.event === 'start').slice(starts0);
+  // Ticket 770: the usage read after the reply is a promptless probe, not a new chat.
+  const resumed = clog().filter((e) => e.event === 'start').slice(starts0).filter((e) => !(e.args ?? []).some((a) => a === '--no-session-persistence'));
   check('371: it was a RESUME of the same session (not a new chat)', resumed.length === 1 && resumed[0].mode === 'resume', resumed);
   await until('card gone', async () => (await q('[data-permission-card]')) === null, 15000);
   check('371: the card is gone and the draft is cleared', (await M.eval(`Object.keys(localStorage).filter((k) => k.startsWith('idx.answerDraft.')).length`)) === 0);
