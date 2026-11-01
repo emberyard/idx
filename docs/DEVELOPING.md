@@ -122,6 +122,48 @@ Before restarting a running IDX onto the new version, look at its database read-
 `PRAGMA user_version;`). Migrations are append-only and run on the first start of the new version, so this is the last
 look at the pre-upgrade file. Never write to, copy over or delete the live data folder.
 
+## Release speed
+
+Measured before this change (Actions job `build-mac` on the self-hosted Mac, step clocks from the jobs API). A tag push still signs and notarizes. The checks are the same. What changed is what is downloaded and how much git history is fetched.
+
+| Step | v0.1.59 run 41207252657 | v0.1.60 run 41265407036 | v0.1.61 run 41277673928 |
+|---|---:|---:|---:|
+| Checkout (`fetch-depth: 0`, full history) | 9 s | 11 s | 13 s |
+| pnpm setup + Node | 9 s | 12 s | 13 s |
+| Install | 44 s | 42 s | 45 s |
+| Typecheck and build | 13 s | 14 s | 15 s |
+| Tests | 250 s (gate was not green yet) | 2 s (skipped, gate green) | 1 s (skipped) |
+| Draft release | 3 s | 2 s | 3 s |
+| Package, sign and notarize | 474 s | 452 s | 489 s |
+| Notarize and staple the DMG | 126 s | 124 s | 115 s |
+| Upload | 17 s | 23 s | 17 s |
+| Job total | 962 s | 698 s | 731 s |
+
+What was cold each time, from the v0.1.61 log (the other two match the install and notarize clocks):
+
+- **pnpm store: cold.** Install printed `Packages: +1180` and downloaded tarballs (the agent SDK alone is 125 MB). The store path was `/Users/rahulsoni/setup-pnpm/node_modules/.bin/store/v11`, next to that job's pnpm, so the next release did not see it. `setup-node` had `cache: false` on purpose (IDX-105): the GitHub actions cache would have added a download and an upload.
+- **Electron zip: already on the machine.** electron-builder logged `downloaded` at 100% and extracted the zip in about 2 s (`electron=44.7.0`). The default cache is `~/Library/Caches/electron`.
+- **electron-builder cache: the slow part is not a download.** The package step is about 8 minutes because Apple notarizes the app (`notarization successful` near the end of that step). The DMG step then waits again (`notarytool submit --wait`, about 109 s of the 115 s on v0.1.61, Accepted). Those waits stay. The workflow now also pins `~/Library/Caches/electron-builder` so builder tooling is not fetched into the workspace.
+- **Checkout depth: full history, 9 to 13 s.** `release-notes.ts` does not read git. The gate script fetches `origin/main` itself and does not need tags. The checkout is now one commit (`fetch-depth: 1`). The gate fetches the last 300 commits of `main` only when the checkout is shallow.
+- **Notarize wait: unchanged on a real tag.** It is the long pole (about 8 min for the app plus about 2 min for the DMG).
+
+A pull request's CI (ubuntu, run 41297726710, success) is a different runner. Checkout is already shallow (3 to 4 s). Install is 5 to 8 s because `setup-node` restores the pnpm store from the actions cache. The long pole there is tests (check job 349 s, renderer shards 224 to 292 s), not packaging.
+
+**After, dry runs** on this branch. None of them signed, notarized, uploaded or called promote (those steps are skipped).
+
+| | [41298734990](https://github.com/emberyard/idx/actions/runs/41298734990) | [41299049370](https://github.com/emberyard/idx/actions/runs/41299049370) | [41299289498](https://github.com/emberyard/idx/actions/runs/41299289498) |
+|---|---:|---:|---:|
+| Job | 131 s | 124 s | 78 s |
+| Checkout (depth 1) | 14 s | 9 s | 7 s |
+| Install | 40 s | 41 s | 4 s |
+| Typecheck and build | 15 s | 14 s | 16 s |
+| Unsigned package | 34 s | 31 s | 32 s |
+| pnpm store | cold, and the path was still the setup-pnpm directory | cold, first fill of `~/Library/Caches/idx-release/pnpm-store` | hot, same path |
+
+The first dry run set the store directory in the environment, and pnpm ignored it (the setup action's own store won). The install command now passes `--store-dir`. The second run filled that directory (still `Packages: +1180`, 41 s). The third linked from it: the workspace was empty, so pnpm still says `Packages: +1180`, and the install was 4 s instead of 40–45 s. Electron and electron-builder caches logged hot on all three. Checkout of one commit was 7–14 s; the full-history checkouts were 9–13 s, so history was not the cost. Unsigned packaging is about 32 s. A real tag still notarizes (about 8 min for the app plus about 2 min for the DMG). That wait is unchanged.
+
+`workflow_dispatch` input `dry_run` (must be true) runs install, the changelog check, typecheck, build and the unsigned `package:dir`, then prints each step's seconds. It does not sign, notarize, open a draft, upload, or call promote.
+
 ## The gate
 
 ```sh
