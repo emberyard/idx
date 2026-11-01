@@ -3,8 +3,7 @@ name: Release dry run (hosted)
 # IDX-778: the dry-run path of release.yml on a GitHub-hosted macos-15 runner.
 # Unsigned package only (package:dir). Never signs, notarizes, publishes or touches the feed.
 # The self-hosted disk cache steps are omitted. Copy of the dry-run path; release.yml is unchanged.
-# workflow_dispatch is offered only after this file is on the default branch, so a pull request
-# that edits this file runs the dry run once.
+# Manual only. A pull request must not start this job (hosted macOS minutes).
 
 on:
   workflow_dispatch:
@@ -13,9 +12,6 @@ on:
         description: 'Build and print step timings. Never signs, notarizes, publishes or touches the feed.'
         type: boolean
         default: true
-  pull_request:
-    paths:
-      - .github/workflows/release-dryrun-hosted.yml
 
 permissions:
   contents: read
