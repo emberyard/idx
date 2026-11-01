@@ -9,9 +9,9 @@ import { Card, Row } from './parts';
 const C = S.copy;
 
 /**
- * Settings ▸ Shared instructions (IDX-736). One block for the person's own instructions (`~/.claude/CLAUDE.md`) and one for the chosen
+ * Settings ▸ Shared instructions (ticket 736). One block for the person's own instructions (`~/.claude/CLAUDE.md`) and one for the chosen
  * project's CLAUDE.md. Each other CLI has a status line (in sync, out of date, not set up) and one button: Preview and apply. Nothing is
- * written until Apply in the preview; Undo puts the file back (and is also listed in Files IDX changed).
+ * written until Apply in the preview; Undo puts the file back (and is also listed in the Files changed list).
  */
 export function SharedInstructions() {
   const all = useIdx((s) => s.projects);
