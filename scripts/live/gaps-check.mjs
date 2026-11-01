@@ -48,7 +48,7 @@ let host;
 try {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
-  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }); await sleep(600); // IDX-733: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On and hides the turn footer / changes these screens.
+
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
@@ -86,8 +86,7 @@ try {
   const section = async (name, fn) => {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
-  // Usage bar ships On and replaces the strip. Sections 198 and 626 read the strip; 747 turns the bar On itself.
-  await host.call('labs.set', { id: 'usage.bar', state: 'off' });
+  // usage.bar is finished and on. The strip never renders; the bar is the readout.
   await section('198', async () => {
   const a = await chat();
   await openChat(a.id);
@@ -95,8 +94,8 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
-  const strip754 = await until('strip', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null);
-  check('198: the sidebar strip shows the fullest window and the same percent the CLI reported ("86%")', /5-hour/.test(strip754 ?? '') && /86%/.test(strip754 ?? ''), strip754);
+  const strip754 = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
+  check('198: the usage bar shows the fullest window and the same percent the CLI reported ("86%")', /5-hour/.test(strip754 ?? '') && /86%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
@@ -130,17 +129,17 @@ try {
   await openChat(a.id);
   await send(a, '!usage warn');
   await calm(a);
-  const strip = await until('strip', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null);
-  check('626: the strip sits in the sidebar footer and names the account, its fullest window and the percent', /Personal/.test(strip ?? '') && /5-hour/.test(strip ?? '') && (/86%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
-  check('626: it shows when the window resets', await M.eval(`!!document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip] [data-testid=strip-reset]')`));
-  const pace = await M.eval(`Number(document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip] [data-testid=even-pace]')?.dataset.pace ?? NaN)`);
+  const strip = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
+  check('626: the usage bar names the account, its fullest window and the percent', /Personal/.test(strip ?? '') && /5-hour/.test(strip ?? '') && (/86%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
+  check('626: it shows when the window resets', await M.eval(`!!document.querySelector('[data-testid=thin-usage-bar] [data-testid=usage-bar-reset]')`));
+  const pace = await M.eval(`Number(document.querySelector('[data-testid=thin-usage-bar] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
   check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  check('626: the strip is inside the window, not clipped (width within the sidebar)', await M.eval(`(() => { const s = document.querySelector('[data-testid=usage-strip]').getBoundingClientRect(); const n = document.querySelector('nav[aria-label=Sidebar]').getBoundingClientRect(); return s.left >= n.left - 1 && s.right <= n.right + 1 && s.height > 0; })()`));
-  await M.eval(`document.querySelector('[data-testid=usage-strip] button').click()`);
-  const panel = await until('strip panel', () => q('[data-testid=usage-strip-panel]'), 4000).catch(() => null);
-  check('626: the popover lists both windows with reset times, the pace in words and "As last reported at"', /Current session/.test(panel ?? '') && /This week/.test(panel ?? '') && /86%/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length >= 2 && /even pace/i.test(panel ?? '') && /As last reported at \d/.test(panel ?? ''), panel);
+  check('626: the bar is inside the window, along the bottom edge', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]').getBoundingClientRect(); return s.left >= -1 && s.right <= innerWidth + 1 && s.height > 0 && Math.abs(s.bottom - innerHeight) <= 2; })()`));
+  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
+  const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
+  check('626: the popover lists both windows with reset times, the pace in words and when it was checked', /Current session/.test(panel ?? '') && /This week/.test(panel ?? '') && /86%/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length >= 2 && /even pace/i.test(panel ?? '') && /Checked just now|As last reported at \d/.test(panel ?? ''), panel);
   await pressKey('Escape', 'Escape', 27);
-  check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-strip-panel]')) === null, 3000).catch(() => false));
+  check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
   // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
   const setWhere = async (where) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.usageStrip = ${JSON.stringify(where)}; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
@@ -149,15 +148,11 @@ try {
     await sleep(800);
   };
   await setWhere('topbar');
-  const top = await until('top bar strip', () => q('header[role=banner] [data-testid=usage-strip]'), 8000).catch(() => null);
-  check('626: "Top bar" moves the strip to the top bar and out of the sidebar', /86%/.test(top ?? '') && (await q('nav[aria-label=Sidebar] [data-testid=usage-strip]')) === null, top);
+  check('626: the usage-strip place no longer draws a strip (the bar stays)', (await q('[data-testid=usage-strip]')) === null && /86%/.test((await q('[data-testid=thin-usage-bar]')) ?? ''));
   await setWhere('off');
-  check('626: "Off" removes it everywhere', (await q('[data-testid=usage-strip]')) === null);
+  check('626: "Off" still does not bring the strip back; the bar stays', (await q('[data-testid=usage-strip]')) === null && (await q('[data-testid=thin-usage-bar]')) !== null);
   await setWhere('sidebar');
-  check('626: back to the sidebar footer after a reload (default restored)', (await until('back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null);
-  // IDX-747: the thin Usage bar (Labs ▸ Usage bar) replaces the strip while on; the strip is back when it is Off. Re-check goes to the host:
-  // under the fake driver no reader is wired, so the plain "no reader" reason shows and the meters seeded above stay (never blanked, never 0).
-  await host.call('labs.set', { id: 'usage.bar', state: 'on' });
+  check('626: the bar is still the readout after the place is set back', (await until('bar back', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null)) !== null && (await q('[data-testid=usage-strip]')) === null);
   const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
   check('747: the thin usage bar shows the account, its fullest window and percent', /5-hour/.test(bar ?? '') && /86%/.test(bar ?? ''), bar);
   check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
@@ -172,7 +167,7 @@ try {
   check('747: Re-check with no reader says why in plain words and keeps the seeded 86% (never 0)', /Could not check/.test(failure ?? '') && /86%/.test((await q('[data-testid=thin-usage-bar]')) ?? ''), failure);
   await pressKey('Escape', 'Escape', 27);
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
-  check('747: switching the lab Off brings the strip back and removes the bar', (await until('strip back', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null)) !== null && (await q('[data-testid=thin-usage-bar]')) === null);
+  check('747: the finished Usage bar stays and the strip stays gone', (await q('[data-testid=thin-usage-bar]')) !== null && (await q('[data-testid=usage-strip]')) === null);
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });
@@ -267,7 +262,11 @@ try {
   const mcpRow = (name) => `[...document.querySelectorAll('[data-mcp-server]')].find((r) => r.dataset.mcpServer === ${JSON.stringify(name)})`;
   const mcpClick = (name, re) => M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.getAttribute('aria-label') || x.innerText)); if (b) b.click(); return !!b; })()`);
   const mcpState = (name) => M.eval(`${mcpRow(name)}?.dataset.status ?? null`);
-  await until('Connections page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Connections/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-mcp-server]')`); }, 10000).catch(() => null);
+  await until('Connections page', async () => {
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Accounts & CLIs/.test((b.innerText || '').trim()))?.click()`);
+    await M.eval(`[...document.querySelectorAll('[role=tab],button')].find((b) => /^Connections/.test((b.innerText || '').trim()))?.click()`);
+    return M.eval(`!!document.querySelector('[data-mcp-server]')`);
+  }, 10000).catch(() => null);
   check('201: Connections lists the servers with their state', (await mcpState('github')) === 'connected' && (await mcpState('figma')) === 'failed' && (await mcpState('linear')) === 'needs-auth');
   check('201: a failed server shows the CLI\'s error text and what it means', await M.eval(`/spawn figma ENOENT/.test(${mcpRow('figma')}?.innerText) && /could not start/.test(${mcpRow('figma')}?.innerText)`));
   check('201: a connected server shows its tools', await M.eval(`/create_issue, list_prs/.test(${mcpRow('github')}?.innerText)`));
@@ -322,12 +321,17 @@ try {
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); // close Chat settings
   // IDX-715: wait for THIS turn's footer (one more footer than before the send), not any footer: under load `calm` can see the
   // previous turn's idle before this one starts, and the first turn's footer (High effort, no Fast) used to be read instead.
-  const footers = () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title)`);
-  const footsBefore = (await footers()).length;
+  // A text-only turn has no Worked row. The token line under answers is hidden; effort and Fast stay on the turn's stored usage.
   await send(c, 'hello with options');
   await calm(c);
-  const foot = await until('this turn\'s footer', async () => { const f = await footers(); return f.length > footsBefore ? f[f.length - 1] : null; }, 20000).catch(() => '');
-  check('202: the finished turn says High effort and Fast', /High effort/.test(foot) && /Fast/.test(foot), { foot, footsBefore, all: await footers() });
+  const usage = await until('turn usage', async () => {
+    const msgs = await host.call('session.messages', { id: c.id });
+    const rows = msgs.messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
+    return rows.length ? rows[rows.length - 1] : null;
+  }, 20000).catch(() => null);
+  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.closest('button')?.getAttribute('title') ?? '').filter(Boolean)`);
+  const line = titled.at(-1) ?? '';
+  check('202: the turn kept High effort and Fast (on the Worked title when there is a row, otherwise on the stored usage)', (line ? /High effort/.test(line) && /Fast/.test(line) : usage?.effort === 'high' && usage?.fastMode === true) && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), { line, effort: usage?.effort ?? null, fast: usage?.fastMode ?? null });
   // a new chat starts the CLI with the project default
   const d2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', chatOptions: { effort: 'low' } });
   await send(d2, 'x');
@@ -393,18 +397,17 @@ try {
   check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
   });
 
-  // IDX-237: Labs ▸ Workflow rows. Off: no row. On: one collapsed row; opened it lists the declared phases and says "Not reported" for
-  // the current phase, agents and cost (no event carries them). The folder button is only looked at, never clicked (it would open Finder).
+  // IDX-237: Workflow rows. chats.workflow-rows is finished (always on); labs.set Off does not hide the row.
+  // One collapsed row; opened it lists the declared phases and says "Not reported" for the current phase, agents and cost.
+  // The folder button is only looked at, never clicked (it would open Finder).
   await section('237', async () => {
   await host.call('labs.set', { id: 'chats.workflow-rows', state: 'off' });
   const k = await chat();
   await openChat(k.id);
   await send(k, '!workflow');
   await calm(k);
-  check('237: with the switch Off there is no workflow row', !(await M.eval(`!!document.querySelector('[data-workflow-row]')`)));
-  await host.call('labs.set', { id: 'chats.workflow-rows', state: 'on' });
-  await sleep(600);
   const name = await until('workflow row', () => q('[data-workflow-row] [data-workflow-name]'), 8000).catch(() => null);
+  check('237: labs.set Off leaves the row (the switch is finished)', name === 'review-changes', name);
   check('237: one row, named from the CLI', name === 'review-changes' && (await M.eval(`document.querySelectorAll('[data-workflow-row]').length`)) === 1, name);
   check('237: collapsed by default (no details)', !(await M.eval(`!!document.querySelector('[data-workflow-details]')`)));
   check('237: the summary has the tokens and steps it was told', /1\.5k|1,500|1500/.test((await q('[data-workflow-summary]')) ?? '') && /4 steps/.test((await q('[data-workflow-summary]')) ?? ''), await q('[data-workflow-summary]'));
@@ -417,7 +420,7 @@ try {
   check('237: the stored task row carries run id, folder and phases', stored.length > 0 && stored.at(-1).workflow?.runId === 'run-1' && stored.at(-1).workflow?.transcriptDir === '/tmp/idx-fake-workflow/wf1' && stored.at(-1).workflow?.phases?.length === 2, JSON.stringify(stored.at(-1)?.workflow));
   await host.call('labs.set', { id: 'chats.workflow-rows', state: 'off' });
   await sleep(600);
-  check('237: switched Off again, the row is gone at once (no restart)', !(await M.eval(`!!document.querySelector('[data-workflow-row]')`)));
+  check('237: switched Off again, the row stays (finished lab, no restart)', await M.eval(`!!document.querySelector('[data-workflow-row]')`));
   });
 
   await section('401', async () => {

@@ -9,12 +9,6 @@ import { useTheme } from '../theme/theme';
 import { DEFAULT_RESET_VALUES, hasReset, pendingResets, type ResetValues } from './resetModel';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 const ui = <><SettingsNav /><SettingsView /></>;
 const values = (over: Record<string, unknown> = {}): ResetValues => ({ ...DEFAULT_RESET_VALUES, ...over });
@@ -101,7 +95,7 @@ describe('IDX-589: Reset in Settings', () => {
     await user.click(screen.getByTestId('settings-reset-confirm'));
     expect(useTheme.getState().preference).toBe('system');
     expect(usePrefs.getState()).toMatchObject({ displaySize: DEFAULT_PREFS.displaySize, displaySizeByWindow: {} });
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
     act(() => useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } }));
     await user.click(await screen.findByTestId('settings-reset'));
@@ -111,9 +105,14 @@ describe('IDX-589: Reset in Settings', () => {
   it('Accounts, Archive, Diagnostics and About have no Reset even when other sections differ', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     act(() => usePrefs.getState().update({ chatWidth: 'wide' }));
-    for (const name of ['Accounts', 'Archive', 'Diagnostics', 'About']) {
-      await user.click(screen.getByRole('button', { name }));
-      expect(screen.queryByTestId('settings-reset')).toBeNull();
-    }
+    await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
+    expect(screen.queryByTestId('settings-reset')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Data' }));
+    await user.click(screen.getByRole('tab', { name: 'Archive' }));
+    expect(screen.queryByTestId('settings-reset')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'About' }));
+    expect(screen.queryByTestId('settings-reset')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Diagnostics' }));
+    expect(screen.queryByTestId('settings-reset')).toBeNull();
   });
 });

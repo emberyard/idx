@@ -1,4 +1,4 @@
-import { LABS, SIMPLER } from '#config';
+import { finishedLab, LABS } from '#config';
 import { labAllows, labRow } from '@idx/protocol/labs';
 import type { LabState } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -23,6 +23,7 @@ type Ctx = { projectId?: string | null; count?: number };
 export interface LabHandle { state: LabState; row: LabRow | undefined; allows: (ctx?: Ctx) => boolean }
 
 function handle(snap: LabsSnapshot | null, id: string): LabHandle {
+  if (finishedLab(id)) return { state: 'on', row: undefined, allows: () => true };
   const row = labRow(snap, id);
   return { state: row && !row.retired ? row.state : 'off', row, allows: (ctx = {}) => labAllows(row, ctx) };
 }
@@ -37,24 +38,11 @@ export function useLab(id: string): LabHandle {
   return handle(row ? { features: [row] } : null, id);
 }
 
-/**
- * ticket 737: Simpler layout ships On, so it is the one switch that reads On until the host answers (no flash of the old layout at start,
- * and the shipping default is what tests see). Off only when the host says so. Limited (projects) has no meaning for a layout: On.
- */
-const simplerFrom = (row: LabRow | undefined): boolean => (row ? !row.retired && row.state !== 'off' : true);
-export const isSimpler = (): boolean => simplerFrom(labRow(useLabsStore.getState().snapshot, SIMPLER.labId));
-export function useSimpler(): boolean {
-  return useLabsStore((s) => simplerFrom(labRow(s.snapshot, SIMPLER.labId)));
-}
-/** Tests and live checks: the switch as the host would report it (null = no answer yet). */
-export function setSimplerForTest(on: boolean | null): void {
-  const snap = useLabsStore.getState().snapshot;
-  const others = (snap?.features ?? []).filter((f) => f.id !== SIMPLER.labId);
-  if (on === null) { useLabsStore.setState({ snapshot: others.length > 0 ? { ...snap!, features: others } : null }); return; }
-  const f = LABS.features.find((x) => x.id === SIMPLER.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state: on ? 'on' : 'off', projects: [], cap: null } as LabRow;
-  useLabsStore.setState({ snapshot: { ...(snap ?? {}), features: [...others, row] } as LabsSnapshot, load: 'ready' });
-}
+/** The only layout. There is no old-layout switch. */
+export const isSimpler = (): boolean => true;
+export function useSimpler(): boolean { return true; }
+/** Kept so older tests compile. The layout cannot be turned off. */
+export function setSimplerForTest(_on: boolean | null): void { /* no second layout */ }
 
 let client: Pick<HostClient, 'call'> | null = null;
 const apply = (snapshot: LabsSnapshot): void => { useLabsStore.setState({ snapshot, load: 'ready' }); };

@@ -159,28 +159,20 @@ describe('UsageMonitor', () => {
     const none = monitor({});
     expect((await none.m.recheck('a1'))[0]!.check.failure?.kind).toBe('no_reader');
   });
-  it('the poll reads only when the Labs switch is on and the account is due; failures back off by doubling up to the cap', async () => {
-    const off = monitor({ read: async () => report(), pollOn: false });
-    off.m.start(); off.r.set(T0 + 10 * 60_000); await off.m.tick(); off.m.stop();
-    expect(off.calls()).toBe(0);
-
-    let fail = true;
-    const on = monitor({ read: async () => (fail ? Promise.reject(new Error('429')) : report()), pollOn: true });
-    on.m.start();
-    on.r.set(T0 + USAGE_SAMPLES.firstReadDelayMs); await on.m.tick();
-    expect(on.calls()).toBe(1);
-    const first = on.r.accounts.usageOf('a1')!.check!;
-    expect(first.nextAt).toBe(T0 + USAGE_SAMPLES.firstReadDelayMs + USAGE_SAMPLES.pollMs * 2);
-    await on.m.tick(); expect(on.calls()).toBe(1); // not due yet
-    on.r.set(first.nextAt!); await on.m.tick();
-    const second = on.r.accounts.usageOf('a1')!.check!;
-    expect(second.nextAt! - first.nextAt!).toBe(USAGE_SAMPLES.pollMs * 4);
-    fail = false;
-    on.r.set(second.nextAt!); await on.m.tick();
-    const ok = on.r.accounts.usageOf('a1')!.check!;
-    expect(ok.ok).toBe(true);
-    expect(ok.nextAt).toBe(second.nextAt! + USAGE_SAMPLES.pollMs);
-    on.m.stop();
+  it('no timer polls usage; start and tick never read an account', async () => {
+    const { m, calls } = monitor({ read: async () => report(), pollOn: true });
+    const timers: number[] = [];
+    const orig = global.setInterval;
+    global.setInterval = ((fn: TimerHandler, ms?: number) => { timers.push(ms ?? 0); return orig(fn, ms); }) as typeof setInterval;
+    try {
+      m.start();
+      await m.tick();
+      expect(calls()).toBe(0);
+      expect(timers).toEqual([]);
+    } finally {
+      global.setInterval = orig;
+      m.stop();
+    }
   });
 });
 

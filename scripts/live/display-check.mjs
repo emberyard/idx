@@ -259,7 +259,7 @@ try {
   step('launch and seed');
   run = await launch(DIR, PORTS, ENV);
   let host = await hostRpc(DIR);
-  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }); await sleep(600); // IDX-733: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On and moves Settings sections, chat width and the second row line
+  // IDX-764: Simpler is the only layout. labs.set ui.simpler off does not restore the old Settings list or one-line rows.
   const { mkdirSync: mk, writeFileSync: wf } = await import('node:fs');
   const NAMES = ['idx', 'stenograph', 'dubmate-web', 'freshframe', 'ops', 'emberyard-site', 'billing-api', 'mobile-app', 'design-lab', 'data-pipeline', 'docs', 'infra', 'experiments', 'notes'];
   const projects = [];
@@ -306,8 +306,7 @@ try {
 
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
-  // IDX-763: New look ships On and Auto at 3840 then picks Large (1.3x), not Extra large. This suite measures the classic column and zoom table, so it turns New look Off.
-  await host.call('labs.set', { id: 'look.new', state: 'off' });
+  // IDX-764: look.new is finished. Auto follows DISPLAY.autoNewLook (3840 → Large, 1.3x), not the classic Extra large 1.5x.
   await host.call('labs.set', { id: 'usage.cost-bar', state: 'off' });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
@@ -352,7 +351,12 @@ try {
   const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
-  const PAGES = flag('--quick') ? ['Appearance'] : ['General', 'Trust', 'Appearance', 'Accounts', 'Connections', 'Shortcuts', 'Archive', 'Data', 'Diagnostics', 'About'];
+  // Simpler nav is ten sections. Shortcuts is a tab under Appearance, Archive under Data, Connections under Accounts, Diagnostics under About.
+  const PAGES = flag('--quick') ? ['Appearance'] : ['General', 'Chats', 'Trust', 'Appearance', 'Accounts', 'Phone', 'Rules', 'Data', 'Labs', 'About'];
+  const openTab = async (sectionRe, tabRe) => {
+    await key(',', 'metaKey: true,'); await sleep(600); await clickNav(sectionRe); await sleep(400);
+    await click(tabRe, '[role=tab]'); await sleep(300);
+  };
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
   const cardUp = () => M.eval(`(() => { const bs = [...document.querySelectorAll('button')]; return bs.some((b) => /^Allow once/i.test(b.innerText.trim())) && bs.some((b) => /^Deny\\b/i.test(b.innerText.trim())); })()`);
   const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click(re); await sleep(900); };
@@ -370,7 +374,10 @@ try {
     ['project-menu', async () => { await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 40, clientY: b.top + 10 })); })()`); await sleep(400); }],
     ['palette', async () => { await key('k', 'metaKey: true,'); await sleep(500); }],
     ['shortcuts-guide', async () => { await key('/', 'metaKey: true,'); await sleep(600); }],
-    ['archive', async () => { await clickNav('^Archive'); await sleep(200); }],
+    ['archive', async () => { await openTab('^Data', '^Archive$'); }],
+    ['shortcuts', async () => { await openTab('^Appearance', '^Shortcuts$'); }],
+    ['connections', async () => { await openTab('^Accounts', '^Connections$'); }],
+    ['diagnostics', async () => { await openTab('^About', '^Diagnostics$'); }],
     ...PAGES.map((p) => [`settings-${p.toLowerCase()}`, settingsPage(p)]),
   ];
   const setDisplay = async (name) => {
@@ -461,14 +468,23 @@ try {
     const navUp = (label) => M.eval(`(document.querySelector('nav[aria-label=${label}]')?.getBoundingClientRect().width ?? 0) > 0`);
     if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
     check('narrow Settings: the section list opens as a drawer', await navUp('Settings'));
-    for (const label of ['Accounts', 'Shortcuts', 'Archive']) {
+    for (const label of ['Accounts', 'Appearance', 'Data']) {
       if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-      await click(`^${label}`); await sleep(500);
+      await click(`^${label}`, 'nav[aria-label=Settings] button'); await sleep(500);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       check(`narrow Settings: choosing ${label} closes the drawer and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
+    // Shortcuts and Archive are tabs on the page the section opened, not sidebar buttons that close the drawer themselves.
+    for (const [section, tab] of [['Appearance', 'Shortcuts'], ['Data', 'Archive']]) {
+      if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+      // A project named data-pipeline matches /^Data/ before the Settings button. Only the Settings list counts.
+      await click(`^${section}$`, 'nav[aria-label=Settings] button'); await sleep(400);
+      await click(`^${tab}$`, '[data-settings-layout] [role=tab]'); await sleep(400);
+      const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
+      check(`narrow Settings: ${section} then the ${tab} tab leaves the drawer closed and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+    }
     if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-    await click('^Back to chats'); await sleep(500);
+    await click('^Back to chats', 'nav[aria-label=Settings] button'); await sleep(500);
     check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
     await reset();
   }
@@ -677,10 +693,12 @@ try {
     const ansR = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('rail: Allow once answers exactly that request of that chat, whichever column has focus', ansR.length === 1 && ansR[0][0] === cB && ansR[0][1] === 'perm-b' && ansR[0][2] === 'allow', ansR);
     const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`); // chat rows only: the Needs you rail keeps its place line
-    check('sidebar: by default chat rows are one line (IDX-617: the second line is a Settings ▸ Sidebar switch)', prevOff === 0, prevOff);
-    await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { rowMeta: true } })`); await sleep(300);
-    const prev = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-preview]').length`);
-    check('sidebar: with the second line on, a wide window gives chat rows a second line (preview or status)', prev > 0, prev);
+    // Simpler: prefs.rowLine defaults on, and a window at LAYOUT.wide (2200+) shows title + one [data-preview] line.
+    check('sidebar: by default a wide window shows the title and one line under each chat that has one', prevOff > 0, prevOff);
+    await M.eval(`window.__idxTest.prefs.getState().update({ rowLine: false })`); await sleep(300);
+    const prevHidden = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`);
+    check('sidebar: turning the line off leaves title-only rows', prevHidden === 0, prevHidden);
+    await M.eval(`window.__idxTest.prefs.getState().update({ rowLine: true })`); await sleep(300);
     await setW(1700, 1000); await sleep(600);
     const sheet = await M.eval(`(() => { const b = document.querySelector('[data-testid=needs-you-sheet]'); return { sheet: !!b, rail: !!document.querySelector('[data-testid=approvals-rail]'), cols: document.querySelectorAll('[data-chat-column]').length }; })()`);
     check('rail: with no room for it the same list is the Needs you sheet in the focused column header', sheet.sheet && !sheet.rail && sheet.cols === 2, sheet);
@@ -889,9 +907,9 @@ try {
     pf = await prefsNow();
     check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && (await btnState()) === 'auto', pf);
     // Settings page
-    await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^General'); await sleep(500);
+    await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Appearance'); await sleep(500);
     const tabs = await M.eval(`[...(document.querySelector('[role=tablist][aria-label="Chat width"]')?.querySelectorAll('[role=tab]') ?? [])].map((t) => t.innerText.trim())`);
-    check('width settings: Settings > General > Chat width offers Auto, Narrow, Medium, Wide, Full', JSON.stringify(tabs) === JSON.stringify(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']), tabs);
+    check('width settings: Settings > Appearance > Chat layout > Chat width offers Auto, Narrow, Medium, Wide, Full', JSON.stringify(tabs) === JSON.stringify(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']), tabs);
     await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Chat width"] [role=tab]')].find((t) => /^Wide$/.test(t.innerText.trim()))?.click()`); await sleep(400);
     pf = await prefsNow();
     check('width settings: choosing Wide there changes the default for every project', pf.chatWidth === 'wide', pf);
@@ -911,7 +929,8 @@ try {
   await setWin(2560, 1440);
   check('display: Auto grows a 2560-wide window (Comfortable, 1.15x)', Math.abs((await zoomNow()) - 1.15) < 0.01, { zoom: await zoomNow(), outer: await M.eval('outerWidth'), inner: await M.eval('innerWidth') });
   await setWin(3840, 2160);
-  check('display: Auto grows a 3840-wide window (Extra large, 1.5x)', Math.abs((await zoomNow()) - 1.5) < 0.01, await zoomNow());
+  // DISPLAY.autoNewLook: 3200+ is Large (DISPLAY.scale.large === 1.3), not Extra large 1.5. 1.299 passes within 0.01.
+  check('display: Auto grows a 3840-wide window (Large, 1.3x)', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
   await setWin(1920, 1080);
   await key('=', 'metaKey: true,'); await sleep(500);
   check('display: Cmd+= makes this window one step bigger', Math.abs((await zoomNow()) - 1.15) < 0.01, await zoomNow());

@@ -1,22 +1,14 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { LABS } from '#config';
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { LAYERED_DEFAULTS } from '@idx/protocol/config-layered-defaults';
 import { resolveAll } from '@idx/protocol/layered-defaults';
-import type { LabRow, LabsSnapshot, LayeredDefaultsState } from '@idx/protocol/schemas';
-import { useLabsStore } from '../store/labs';
+import type { LayeredDefaultsState } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { LayeredDefaults } from './LayeredDefaults';
 
 const C = LAYERED_DEFAULTS.copy;
 const ID = 'template:handoff.heading';
-const setLab = (state: 'on' | 'off'): void => {
-  const f = LABS.features.find((x) => x.id === LAYERED_DEFAULTS.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state, projects: [], cap: null } as LabRow;
-  act(() => useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' }));
-};
-afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading' })));
 
 /** Keeps one user-layer text in memory; resolves with the real protocol helper. */
 function host() {
@@ -35,16 +27,7 @@ const card = async (title: string) => (await screen.findByText(title)).closest('
 const title = LAYERED_DEFAULTS.items.find((i) => i.id === ID)!.title;
 
 describe('Settings ▸ Defaults and overrides (ticket 509)', () => {
-  it('is absent and asks the host nothing while the switch is off', () => {
-    setLab('off');
-    const client = host();
-    const { container } = renderWithIdx(<LayeredDefaults />, { client });
-    expect(container.querySelector('[data-layered-defaults]')).toBeNull();
-    expect(client.calls.filter((c) => c.method === 'defaults.get')).toHaveLength(0);
-  });
-
   it('shows the source layer, edits, shows the diff against the default, and resets', async () => {
-    setLab('on');
     const client = host();
     const { user } = renderWithIdx(<LayeredDefaults />, { client });
     let c = await card(title);
@@ -67,7 +50,6 @@ describe('Settings ▸ Defaults and overrides (ticket 509)', () => {
   });
 
   it('a project scope sends the project id', async () => {
-    setLab('on');
     const client = host();
     const { user } = renderWithIdx(<LayeredDefaults projectId="p1" />, { client });
     const c = await card(title);
