@@ -11,9 +11,15 @@
 # This is the ONLY copy: do not copy it into /tmp (macOS deletes old files there). State under /private/tmp/idx-live-slots is tiny and short-lived.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SLOTS_DEFAULT=6; EXCLUSIVE_MAP_DEFAULT=""
+# Save the environment first. Sourcing the conf assigns SLOTS= and would otherwise hide an exported SLOTS.
+_env_idx="${IDX_LIVE_SLOTS-}"
+_env_slots="${SLOTS-}"
+_env_ex="${IDX_LIVE_EXCLUSIVE_MAP-}"
 [ -f "$HERE/live-slots.conf" ] && . "$HERE/live-slots.conf"
-SLOTS="${IDX_LIVE_SLOTS:-${SLOTS:-$SLOTS_DEFAULT}}"
-EXCLUSIVE_MAP="${IDX_LIVE_EXCLUSIVE_MAP:-${EXCLUSIVE_MAP:-$EXCLUSIVE_MAP_DEFAULT}}"
+if [ -n "$_env_idx" ]; then SLOTS="$_env_idx"
+elif [ -n "$_env_slots" ]; then SLOTS="$_env_slots"
+else SLOTS="${SLOTS:-$SLOTS_DEFAULT}"; fi
+if [ -n "$_env_ex" ]; then EXCLUSIVE_MAP="$_env_ex"; else EXCLUSIVE_MAP="${EXCLUSIVE_MAP:-$EXCLUSIVE_MAP_DEFAULT}"; fi
 case "$SLOTS" in ''|*[!0-9]*|0) echo "[live-lock] SLOTS must be a positive number, got '$SLOTS'" >&2; exit 2;; esac
 BASE="${IDX_LIVE_STATE_DIR:-/private/tmp/idx-live-slots}"   # the env override is for tests only
 QUEUE="$BASE/queue"
@@ -28,7 +34,8 @@ res_busy() { [ -d "$BASE/res-$1" ] && { reap "$BASE/res-$1"; [ -d "$BASE/res-$1"
 
 if [ "$1" = "--status" ]; then
   echo "slots: $SLOTS (conf: $HERE/live-slots.conf)"
-  for i in $(seq 1 "$SLOTS"); do d="$BASE/slot-$i"; [ -d "$d" ] && reap "$d"; if [ -d "$d" ]; then echo "  slot $i: $(cat "$d/owner")"; else echo "  slot $i: free"; fi; done
+  i=1
+  while [ "$i" -le "$SLOTS" ]; do d="$BASE/slot-$i"; [ -d "$d" ] && reap "$d"; if [ -d "$d" ]; then echo "  slot $i: $(cat "$d/owner")"; else echo "  slot $i: free"; fi; i=$((i + 1)); done
   echo "waiting: $(ls "$QUEUE" | wc -l | tr -d ' ')"; for t in $(ls "$QUEUE" | sort); do echo "  $t $(cat "$QUEUE/$t")"; done
   exit 0
 fi
@@ -55,11 +62,15 @@ echo "[live-lock] $label queued ($ticket; $SLOTS slots${LIVE_PRIORITY:+; priorit
 
 # Am I first in line? A queued run ahead of me is skipped only when it is blocked by an exclusive resource I do not need.
 my_turn() {
-  local t lbl res
-  for t in $(ls "$QUEUE" | sort); do
-    [ "$t" = "$ticket" ] && return 0
-    p="${t##*-}"; kill -0 "$p" 2>/dev/null || { rm -f "$QUEUE/$t"; continue; }  # dead waiter
-    res="$(cut -d' ' -f2 "$QUEUE/$t" 2>/dev/null)"
+  local f base p line res
+  for f in "$QUEUE"/*; do
+    [ -e "$f" ] || return 0
+    base="${f##*/}"
+    [ "$base" = "$ticket" ] && return 0
+    p="${base##*-}"; kill -0 "$p" 2>/dev/null || { rm -f "$f"; continue; }  # dead waiter
+    IFS= read -r line < "$f" || line=""
+    res="${line#* }"
+    [ "$res" = "$line" ] && res=""
     if [ -n "$res" ] && [ "$res" != "$resource" ] && res_busy "$res"; then continue; fi
     return 1
   done
@@ -69,7 +80,8 @@ my_turn() {
 SECONDS=0; shown=0
 while true; do
   if my_turn && { [ -z "$resource" ] || ! res_busy "$resource"; }; then
-    for i in $(seq 1 "$SLOTS"); do
+    i=1
+    while [ "$i" -le "$SLOTS" ]; do
       d="$BASE/slot-$i"; [ -d "$d" ] && reap "$d"
       if mkdir "$d" 2>/dev/null; then
         echo "$$ $label $(date +%H:%M:%S)" > "$d/owner"
@@ -77,9 +89,11 @@ while true; do
         [ -n "$resource" ] && echo "$$ $label $(date +%H:%M:%S)" > "$BASE/res-$resource/owner"
         slot="$i"; break 2
       fi
+      i=$((i + 1))
     done
   fi
-  sleep 0.5
+  # At least 2 s, plus a tenth of a second of jitter, so a crowd of waiters does not fork every half second.
+  sleep "2.$((RANDOM % 10))"
   if [ $((SECONDS / 60)) -gt "$shown" ]; then shown=$((SECONDS / 60)); echo "[live-lock] $label still waiting (${SECONDS}s; $(ls "$QUEUE" | wc -l | tr -d ' ') in queue)" >&2; fi
 done
 rm -f "$QUEUE/$ticket"   # my slot is taken: the next in line may go
