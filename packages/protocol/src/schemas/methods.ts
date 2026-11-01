@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
-import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
@@ -847,6 +847,8 @@ export const methods = {
   /** IDX-496: the daily rollup (per CLI x pool x account x model), newest first. */
   /** IDX-747 P5: dollars the CLIs reported for metered accounts today and this month (and for one chat). Turns with no reported cost add nothing, never 0 by guess. */
   'usage.spend': { params: z.object({ sessionId: z.string().optional() }), result: z.object({ dayUsd: z.number(), monthUsd: z.number(), chatUsd: z.number().nullable() }) },
+  /** IDX-626: this chat and today from the ledger. Dollars are CLI-reported only; null means not reported. */
+  'usage.costBar': { params: z.object({ sessionId: z.string().min(1) }), result: UsageCostBar },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {

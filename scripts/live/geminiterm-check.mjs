@@ -69,11 +69,12 @@ try {
   check('the context reading follows usage_update after the turn', (await parts(bg.id)).some((p) => p.type === 'context' && p.usedTokens === 30000 && p.maxTokens === 1048576));
   await until('chat settles (not stuck Working)', async () => (await statusOf(bg)) === 'done', 30000);
 
-  // 4. Off mid-chat: the next command is refused out loud.
+  // 4. Off mid-chat: the CLI was already told it can run commands. A new chat would be told terminal:false
+  // and would only say "no terminal capability" (step 1). The same chat must refuse the next command out loud.
   await lab('off');
-  const refused = await chat('!term echo nope');
-  await reply(refused, 'terminal refused');
-  check('Off again: the command is refused with the switch named', (await parts(refused.id)).some((p) => p.type === 'text' && /Gemini runs commands through IDX/.test(p.text)));
+  await host.call('session.send', { id: on.id, input: { text: '!term echo nope' } });
+  await reply(on, 'terminal refused');
+  check('Off again: the command is refused with the switch named', (await parts(on.id)).some((p) => p.type === 'text' && /Gemini runs commands through IDX/.test(p.text)));
   check('the fake never saw a wrong answer shape', !events().some((e) => e.event === 'bad_answer'), events().filter((e) => e.event === 'bad_answer'));
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
