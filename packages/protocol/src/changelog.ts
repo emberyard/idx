@@ -128,6 +128,9 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  { version: '0.1.63', date: '2026-11-01', headlines: ["Undo a turn's file changes, and see why a line changed"],
+    new: ["Undo this turn (in the Rewind panel) puts back only the files that turn changed. It lists every file, shows what undoing does to each one, and lets you leave files out. A file that was changed again since, by a later turn or by hand, is named and never put back. Your files are saved first, so you can undo the undo."] },
   {
     version: '0.1.62', date: '2026-11-01',
     headlines: [
