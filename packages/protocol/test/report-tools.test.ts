@@ -13,6 +13,11 @@ type Gate = {
   judge: (vp: { name: string; width: number; height: number }, m: Record<string, unknown>) => Row[];
   findChrome: (p?: string) => string | null;
   runGate: (html: string, o?: Record<string, unknown>) => Row[];
+  harness: (html: string, vp: { name: string; width: number; height: number }) => string;
+  driveScript: (vp: { name: string; width: number; height: number }) => string;
+  isNotReady: (data: Record<string, unknown> | null) => boolean;
+  parseDump: (dom: string) => Record<string, unknown>;
+  takeMeasurement: (read: () => Record<string, unknown>) => Record<string, unknown>;
 };
 type Cat = {
   CATALOGUE: Record<string, unknown>;
@@ -82,6 +87,43 @@ describe('IDX-508: delivery gate (no browser)', () => {
   });
   it('uses the three sizes of the brief', () => {
     expect((REPORT_TOOLS.gate.viewports as readonly { name: string }[]).map((v) => v.name)).toEqual(['3840x2160', '1440', '390']);
+  });
+  it('draws each size in an iframe of that width and waits for load, fonts and two frames', () => {
+    const page = gate.harness('<p>x</p>', { name: '390', width: 390, height: 844 });
+    expect(page).toContain('width:390px');
+    expect(page).toContain('min-width:390px');
+    expect(page).toContain('src="drive.js"');
+    expect(page).not.toContain('srcdoc="');
+    const drive = gate.driveScript({ name: '390', width: 390, height: 844 });
+    expect(drive).toContain("fetch('report.html')");
+    expect(drive).toContain('fonts.ready');
+    expect(drive).toContain('requestAnimationFrame');
+    expect(drive).toContain('about:srcdoc');
+    expect(drive).toContain('ready:false');
+  });
+  it('retries a measurement once only when the page reports not-ready', () => {
+    const notReady = '<pre id="result">{"ready":false}</pre>';
+    const ready = '<pre id="result">{"ready":true,"width":390,"scrollWidth":390,"overflowPage":false,"overflowEls":[],"clipped":[],"firstScreenChars":600,"titleOnScreen":true}</pre>';
+    expect(gate.isNotReady(gate.parseDump(notReady))).toBe(true);
+    expect(gate.isNotReady(gate.parseDump('<pre id="result"></pre>'))).toBe(true);
+    expect(gate.isNotReady(gate.parseDump(ready))).toBe(false);
+    const calls: string[] = [];
+    const recovered = gate.takeMeasurement(() => {
+      calls.push('read');
+      return gate.parseDump(calls.length === 1 ? notReady : ready);
+    });
+    expect(calls).toEqual(['read', 'read']);
+    expect(recovered.ready).toBe(true);
+    let reads = 0;
+    const failed = gate.takeMeasurement(() => {
+      reads += 1;
+      return gate.parseDump(ready.replace('"overflowPage":false', '"overflowPage":true'));
+    });
+    expect(reads).toBe(1);
+    expect(failed.overflowPage).toBe(true);
+    expect(gate.isNotReady(gate.takeMeasurement(() => gate.parseDump(notReady)))).toBe(true);
+    expect(() => gate.parseDump('<pre id="result">{"error":"boom"}</pre>')).toThrow(/boom/);
+    expect(() => gate.takeMeasurement(() => { throw new Error('chrome died'); })).toThrow(/chrome died/);
   });
 });
 
