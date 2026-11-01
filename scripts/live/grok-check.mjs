@@ -199,7 +199,8 @@ try {
   const STORY_LIVE = `(() => {
     const log = document.querySelector('[role=log]');
     const says = [...log.querySelectorAll('[data-interim]')].map((e) => e.innerText.trim());
-    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working\b/.test(e.innerText)).length;
+    // This string is eval'd in the page. `\\b` is a word boundary there (IDX-755: the row says "Working", the clock is in the header).
+    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working\\b/.test(e.innerText)).length;
     return { says, live, open: log.querySelectorAll('[data-steps]').length };
   })()`;
   const mid = await until('both sentences in the flow mid-turn', async () => {
