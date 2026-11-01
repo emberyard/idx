@@ -4,6 +4,7 @@ import { formatDuration, formatTokens } from '../lib/format';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
 import { agentFailedCount, agentResultLine } from '../details/agentFacts';
+import { runningWorkCount } from './jobs';
 import { chatTasks, type TaskPart, type TimelineItem, type ToolCall } from './timeline';
 
 /**
@@ -123,7 +124,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   const extra = queued > 0 ? [LIVE_STATUS.copy.queued(queued)] : [];
   const quietMs = i.lastSignalAt !== undefined ? Math.max(0, i.now - i.lastSignalAt) : null;
   // ticket 394: with the turn waiting on one step, say how many jobs it left running behind it.
-  const behind = i.status === 'working' ? runningTasks(i.messages).filter((t) => t.background && t.taskType !== 'local_agent').length : 0;
+  const behind = i.status === 'working' ? runningWorkCount(i.messages, true) : 0;
   if (behind > 0) extra.push(LIVE_STATUS.copy.alsoRunning(behind));
   const base = { extra, quietMs, since: null as number | null, stoppable: true };
 

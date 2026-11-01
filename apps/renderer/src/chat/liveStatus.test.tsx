@@ -69,7 +69,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
   it('ticket 394: the line says how many jobs run in the background behind the step', () => {
     const job = (id: string): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', parts: [task({ taskId: id, description: id })], ts: T });
     const s = liveStatus(input([prompt, job('j1'), job('j2'), use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000)]))!;
-    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 jobs in the background');
+    expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 running in Background work');
   });
   it('the newest running tool is the step; a finished one is not', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'a' }, T + 1000), result('b1', T + 2000), use('r1', 'Read', { file_path: '/x/y.ts' }, T + 3000)];

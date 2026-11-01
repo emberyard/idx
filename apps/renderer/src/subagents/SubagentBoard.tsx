@@ -9,7 +9,7 @@ import { sessionLabel } from '../store/selectors';
 import { useActions, useIdx } from '../store/context';
 import { Button, EmptyState } from '../ui';
 import { agentOfSession, CliMark } from '../ui/CliMark';
-import { liveRows, runningCount } from './rows';
+import { liveRows } from './rows';
 import { SubagentLine } from './SubagentLine';
 import { useSubagentRows } from './useSubagentRows';
 import { useSubagentBoard } from './boardStore';
@@ -20,10 +20,9 @@ type Report = (id: string, running: number, shown: number) => void;
 
 /** One chat's block: its name and CLI, then its rows. Nothing at all while the chat has none (a CLI that reports none is named at the foot). */
 function BoardChat({ session, now, report }: { session: Session; now: number; report: Report }) {
-  const { rows: all, at } = useSubagentRows(session.id);
+  const { rows: all, at, running } = useSubagentRows(session.id);
   const actions = useActions();
   const rows = useMemo(() => liveRows(all, now), [all, now]);
-  const running = runningCount(rows);
   useEffect(() => { report(session.id, running, rows.length); }, [session.id, running, rows.length, report]);
   if (rows.length === 0) return null;
   return (

@@ -6,7 +6,7 @@ import { showInDetails } from '../details/useDetails';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useActions } from '../store/context';
-import { liveRows, runningCount } from './rows';
+import { liveRows } from './rows';
 import { SubagentLine } from './SubagentLine';
 import { useSubagentRows } from './useSubagentRows';
 import { useSubagentBoard } from './boardStore';
@@ -16,13 +16,12 @@ import { useSubagentBoard } from './boardStore';
  * now or ended in the last few minutes. Closed until you open it (nothing opens by itself), and it never moves the chat row or changes the list order.
  */
 export function SubagentTree({ session, nested }: { session: Session; nested: boolean }) {
-  const { rows: all, at } = useSubagentRows(session.id);
+  const { rows: all, at, running } = useSubagentRows(session.id);
   const now = useNow(SUBAGENT_BOARD.refreshMs);
   const rows = useMemo(() => liveRows(all, now), [all, now]);
   const [open, setOpen] = useState(false);
   const actions = useActions();
   if (rows.length === 0) return null;
-  const running = runningCount(rows);
   const shown = rows.slice(0, SUBAGENT_BOARD.treeMaxRows);
   const pad = nested ? 'pl-8.5' : 'pl-2.5';
   const openRow = (ref: (typeof rows)[number]['ref']) => async () => {

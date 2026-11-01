@@ -128,6 +128,16 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.62', date: '2026-11-01',
+    headlines: [
+      'A chat shows one number for what runs in the background, everywhere.',
+    ],
+    improved: [
+      'Chat, sidebar and the line under the chat count background work the same way.',
+    ],
+  },
   {
     version: '0.1.61', date: '2026-11-01',
     headlines: [

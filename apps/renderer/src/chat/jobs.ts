@@ -30,10 +30,16 @@ export function runningWork(messages: readonly Message[], working = false): Task
   for (const t of chatTasks(messages)) {
     if (seen.has(t.taskId)) continue;
     seen.add(t.taskId);
-    if (t.status === 'running' && (t.background || !working)) out.push(t);
+    if (isRunningWork(t, working)) out.push(t);
   }
   return out.sort((a, b) => a.startedAt - b.startedAt);
 }
+
+/** IDX-755: the one rule for "this task is background work that runs now" (the list, the counts and the transcript all use it). */
+export const isRunningWork = (t: Pick<TaskPart, 'status' | 'background'>, working: boolean): boolean => t.status === 'running' && (t.background === true || !working);
+
+/** IDX-755: THE running count of a chat. The header chip, the Background work list, the sidebar fold, the live line and Details all say this number. */
+export const runningWorkCount = (messages: readonly Message[], working = false): number => runningWork(messages, working).length;
 
 /**
  * ticket 644: background jobs (shells, monitors, workflows; sub-agents have their own chips) that FAILED, so the chat that started them keeps

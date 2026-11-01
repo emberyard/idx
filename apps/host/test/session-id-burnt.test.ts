@@ -7,7 +7,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
-import { decideTerminalLaunch, transcriptFilePath, transcriptFileState } from '../src/sessions/transcript-file.js';
+import { decideTerminalLaunch, transcriptFilePath, transcriptFileState, transcriptPermissionMode } from '../src/sessions/transcript-file.js';
 import { planLaunch } from '../src/terminal/launch-plan.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
@@ -95,6 +95,41 @@ describe('IDX-375 transcriptFileState and the terminal handoff', () => {
     expect(t.fresh).toBeUndefined();
     expect(t.providerSessionId).toBe(id);
     expect(sessions.get(s.id).providerSessionId).toBe(id);
+  });
+
+  it('IDX-178: the last permission-mode line is the mode; unknown, cut or missing gives null', async () => {
+    setup();
+    const line = (m: string) => `{"type":"permission-mode","permissionMode":"${m}"}\n`;
+    expect(await transcriptPermissionMode(cfg, env.root, 'none')).toBeNull();
+    writeTranscript('m1', EMPTY + line('plan') + CONVERSATION + line('acceptEdits'));
+    expect(await transcriptPermissionMode(cfg, env.root, 'm1')).toBe('accept-edits');
+    writeTranscript('m2', line('plan') + line('martian') + '{"type":"permission-mode","permissionMode":"by');
+    expect(await transcriptPermissionMode(cfg, env.root, 'm2')).toBe('plan');
+    writeTranscript('m3', '{"type":"user","message":{"role":"user","content":"permission-mode"}}\n');
+    expect(await transcriptPermissionMode(cfg, env.root, 'm3')).toBeNull();
+    for (const [cli, idx] of [['default', 'ask'], ['plan', 'plan'], ['auto', 'auto'], ['dontAsk', 'dont-ask'], ['bypassPermissions', 'bypass']] as const) {
+      writeTranscript('m4', line(cli));
+      expect(await transcriptPermissionMode(cfg, env.root, 'm4')).toBe(idx);
+    }
+  });
+
+  it('IDX-178: Return to chat shows the mode the terminal ended in (Shift+Tab); no mode line keeps the chat mode', async () => {
+    const { projectId } = setup();
+    const id = '33333333-2222-3333-4444-555555555555';
+    writeTranscript(id, CONVERSATION + '{"type":"permission-mode","permissionMode":"plan"}\n');
+    const s = await chatWithId(projectId, id);
+    expect(sessions.get(s.id).permissionMode).not.toBe('plan');
+    await sessions.pauseForHandoff(s.id, 'term-1');
+    const back = await sessions.returnToChat(s.id);
+    expect(back.permissionMode).toBe('plan');
+    expect(sessions.get(s.id).permissionMode).toBe('plan');
+    // No handoff, no read-back; a file without a mode line changes nothing.
+    const id2 = '44444444-2222-3333-4444-555555555555';
+    writeTranscript(id2, CONVERSATION.replace(/.*permission-mode.*\n/, ''));
+    const s2 = await chatWithId(projectId, id2);
+    const before = sessions.get(s2.id).permissionMode;
+    await sessions.pauseForHandoff(s2.id, 'term-2');
+    expect((await sessions.returnToChat(s2.id)).permissionMode).toBe(before);
   });
 
   it('no file at all: start under the same id', async () => {
