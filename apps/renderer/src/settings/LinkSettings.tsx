@@ -48,7 +48,7 @@ export function FileOpenSettings() {
         <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ fileOpen: v })}
           items={FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }))} />
       </Row>
-      {/* IDX-523: the one place a kind of thing may be pinned elsewhere; a kind with a single allowed tab has no setting. */}
+      {/* ticket 523: the one place a kind of thing may be pinned elsewhere; a kind with a single allowed tab has no setting. */}
       <Row label={P.fileLabel} description={`${P.fileHelp} ${P.noChat}`}>
         <Tabs label={P.fileLabel} value={pin} onValueChange={(v) => update({ openPins: v === OPEN_PLACE.home.file ? {} : { file: v as OpenTab } })}
           items={OPEN_PLACE.allowed.file.map((t: OpenTab) => ({ value: t, label: P.tab[t] ?? t }))} />

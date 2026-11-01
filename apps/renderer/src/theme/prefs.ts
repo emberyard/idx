@@ -143,7 +143,7 @@ export interface Prefs {
   linkMode: OpenLinkMode;
   /** ticket 365: what a click on a file does: 'idx' = open it in Details (⌘-click: the editor), 'editor' = the other way round. */
   fileOpen: FileOpenMode;
-  /** IDX-523: where the person pinned a kind of thing to open (OPEN_PLACE.allowed); a missing kind opens at its home tab. */
+  /** ticket 523: where the person pinned a kind of thing to open (OPEN_PLACE.allowed); a missing kind opens at its home tab. */
   openPins: Partial<Record<OpenKind, OpenTab>>;
   /** ticket 294: the sites the user chose a side for ("Always open <site> in…"), by host. Listed and removable in Settings ▸ General. */
   linkSites: Record<string, OpenLinkWay>;
@@ -240,7 +240,7 @@ export const parseChatWidth = (v: unknown): ChatWidth | null =>
 const widthMap = (v: unknown): Record<string, ChatWidth> =>
   (isRecord(v) ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const w = parseChatWidth(x); return w ? [[k, w] as const] : []; })) : {});
 const isLinkMode = (v: unknown): v is OpenLinkMode => typeof v === 'string' && (OPEN_LINKS.modes as readonly string[]).includes(v);
-/** IDX-523: keeps only pins the table allows (a stale or hand-edited value reads as no pin). */
+/** ticket 523: keeps only pins the table allows (a stale or hand-edited value reads as no pin). */
 const openPins = (v: unknown): Partial<Record<OpenKind, OpenTab>> => {
   const out: Partial<Record<OpenKind, OpenTab>> = {};
   if (!v || typeof v !== 'object') return out;

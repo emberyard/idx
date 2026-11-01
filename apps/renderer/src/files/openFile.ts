@@ -67,7 +67,7 @@ export function currentEditor(): { choice: EditorChoice; label: string } {
 }
 
 /**
- * Show a file here. The rule is OPEN_PLACE (IDX-523): a web page, and a text-like file Details cannot read (outside the project), open in the
+ * Show a file here. The rule is OPEN_PLACE (ticket 523): a web page, and a text-like file Details cannot read (outside the project), open in the
  * Browser tab (ticket 510); every other file opens in its one place, Details (or the Files tab if the person pinned it there). The single
  * exception is stated in OPEN_PLACE: with no chat to hold it, Details is not available and the Files tab shows the file (same viewer).
  * `inDetails` forces Details (the "no longer there" fallback after the editor failed), where the calm note lives.

@@ -31,7 +31,7 @@ type Mode = 'preview' | 'source' | 'changes';
  * tickets 263-266: one file Claude wrote, edited or sent, at full size. Preview renders it by kind (Markdown, image, SVG, PDF, a sandboxed
  * HTML frame, a CSV table, a JSON tree, a read-only notebook, text or code); Source is the code view of the same text; Changes lists the
  * edits Claude made to it in this chat. Read only, always: nothing here edits a file. Preview shows the file as it is now.
- * IDX-526: THE file viewer. Details shows it for a chat's file (with that chat's edits); the Files panel and a popped-out file window show
+ * ticket 526: THE file viewer. Details shows it for a chat's file (with that chat's edits); the Files panel and a popped-out file window show
  * the same component with no timeline (so no Changes tab). `path` is absolute.
  */
 export function FileView({ path, root, timeline = NO_EDITS }: { path: string; root: string; timeline?: readonly TimelineItem[] }) {
