@@ -6,18 +6,9 @@ import type { Message, ModelInfo, Part } from '../host/rpc';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usageByModel } from '../settings/Diagnostics';
-import { AnswerActions } from './AnswerActions';
 import { buildTimeline } from './timeline';
 import { usageLine, type Usage } from './usage';
 import { WorkRow } from './WorkRow';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
-
-// ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -29,8 +20,6 @@ const models: ModelInfo[] = [
   { value: 'default', displayName: 'Default', resolvedModel: 'vendor-big-2', isDefault: true },
   { value: 'big', displayName: 'Big', resolvedModel: 'vendor-big-2' },
 ];
-const answerOf = (items: ReturnType<typeof buildTimeline>) =>
-  items.flatMap((i) => (i.kind === 'text' && i.answer ? [i.answer] : []))[0];
 const turn = (u: Part, tools: boolean): Message[] => [
   makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 10 }),
   makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 11,
@@ -52,17 +41,18 @@ describe('ticket 155 model per turn: footer', () => {
     expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
   });
 
-  it('a Claude turn names its resolved id from the chat list; a turn without a model has no prefix', () => {
-    const items = buildTimeline(turn(usage({ model: 'vendor-big-2', costUsd: 0.01, totalCostUsd: 0.01 }), false), false);
-    const answer = answerOf(items);
-    expect(answer).toBeDefined();
+  it('a Claude turn names its resolved id from the chat list on the Worked title; a turn without a model has no prefix', () => {
+    const named = buildTimeline(turn(usage({ model: 'vendor-big-2', costUsd: 0.01, totalCostUsd: 0.01 }), true), false);
+    const work = named.find((i) => i.kind === 'work') as Extract<typeof named[number], { kind: 'work' }>;
     const state = { sessions: { s1: makeSession({ id: 's1' }) }, models };
-    const { unmount } = renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state });
-    expect(screen.getByTestId('answer-usage')).toHaveTextContent('Big · 21.8k in · 13 out · 6s');
+    const { unmount } = renderWithIdx(<WorkRow item={work} now={0} sessionId="s1" />, { state });
+    expect(screen.queryByTestId('answer-usage')).toBeNull();
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', 'Big · 21.8k in · 13 out · 6s');
     unmount();
-    const plain = answerOf(buildTimeline(turn(usage(), false), false));
-    renderWithIdx(<AnswerActions sessionId="s1" answer={plain!} latest />, { state });
-    expect(screen.getByTestId('answer-usage')).toHaveTextContent(/^21\.8k in · 13 out · 6s · cost not measured$/);
+    const plainItems = buildTimeline(turn(usage(), true), false);
+    const plain = plainItems.find((i) => i.kind === 'work') as Extract<typeof plainItems[number], { kind: 'work' }>;
+    renderWithIdx(<WorkRow item={plain} now={0} sessionId="s1" />, { state });
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '21.8k in · 13 out · 6s · cost not measured');
   });
 });
 

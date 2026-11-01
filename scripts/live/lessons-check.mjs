@@ -3,11 +3,11 @@
 //
 //   pnpm build && scripts/live/live-lock.sh lessons pnpm live:lessons [outDir]
 //
-// 1. Labs > Lessons ships Off: every lesson.* call is refused with the "Lessons is off" words and ⌘K has no "Lessons…" command.
-// 2. Switched On (no restart): lesson.add saves; a search finds it by words in title, symptom or fix; a newer lesson that contradicts it
+// 1. Lessons is finished: labs.set off does not refuse lesson.* and ⌘K still lists "Lessons…".
+// 2. lesson.add saves; a search finds it by words in title, symptom or fix; a newer lesson that contradicts it
 //    marks it disputed; superseded / false keep the row; there is no delete method.
 // 3. ⌘K lists "Lessons…" and choosing it opens the list with the saved lessons, the disputed one saying what disputes it.
-// 4. Off again hides the command and refuses calls but keeps the data; the lessons survive an app relaunch.
+// 4. labs.set off still answers lesson.search and keeps "Lessons…" in ⌘K; the lessons survive an app relaunch.
 // NOT run in CI (needs a Mac and the built app). Exit 0 only when every check passes.
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,9 +19,6 @@ mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-lessons-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
-const OFF_WORDS = 'Lessons is off';
-const refused = (p) => p.then(() => false, (e) => String(e?.message ?? e).includes(OFF_WORDS));
-
 let run; let host; let M;
 const openWindow = async () => {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
@@ -30,6 +27,8 @@ const openWindow = async () => {
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 };
 const paletteText = async () => {
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(200);
   await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
   await sleep(400);
   const t = await M.eval(`document.querySelector('[role="dialog"]')?.innerText ?? ''`);
@@ -46,13 +45,12 @@ try {
   await host.call('labs.set', { id: 'lessons.ledger', state: 'off' });
   const add = { title: 'Port already in use', symptom: 'EADDRINUSE on 3000', fix: 'Kill the old dev server with lsof -i :3000' };
 
-  check('Off: lesson.search and lesson.add are refused', (await refused(host.call('lesson.search', {}))) && (await refused(host.call('lesson.add', add))));
-  check('Off: ⌘K has no Lessons command', !(await paletteText()).includes('Lessons…'));
+  const searched = await host.call('lesson.search', {}).then((v) => v, (e) => String(e?.message ?? e));
+  check('finished: lesson.search is not refused after labs.set off', Array.isArray(searched), searched);
+  check('finished: ⌘K still has Lessons…', (await paletteText()).includes('Lessons…'));
 
-  await host.call('labs.set', { id: 'lessons.ledger', state: 'on' });
-  await sleep(500);
   const a = await host.call('lesson.add', add);
-  check('On (no restart): a lesson saves as active', a.status === 'active');
+  check('a lesson saves as active', a.status === 'active');
   check('search finds it by a word in the fix', (await host.call('lesson.search', { query: 'lsof' })).some((l) => l.id === a.id));
   check('search by a word that is not there finds nothing', (await host.call('lesson.search', { query: 'zzzz' })).length === 0);
   const b = await host.call('lesson.add', { title: 'It was a zombie process', symptom: 'Nothing listens but the port is held', fix: 'Reap the parent', contradicts: [a.id] });
@@ -74,8 +72,8 @@ try {
 
   await host.call('labs.set', { id: 'lessons.ledger', state: 'off' });
   await sleep(500);
-  check('Off again: calls refused', await refused(host.call('lesson.search', {})));
-  await host.call('labs.set', { id: 'lessons.ledger', state: 'on' });
+  check('finished: lesson.search still answers after labs.set off', (await host.call('lesson.search', {})).length === 2);
+  check('finished: ⌘K Lessons… stays', (await paletteText()).includes('Lessons…'));
   host.close(); host = undefined;
   await run.close(); run = undefined;
   run = await launch(DIR, PORTS);

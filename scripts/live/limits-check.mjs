@@ -61,16 +61,15 @@ try {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
   const strip = () => q('[data-testid=limit-banner]');
-  // Ticket 754 removed the composer usage chip. The number lives on the sidebar strip (Usage bar ships On and would hide that strip; this suite turns the bar Off).
-  await host.call('labs.set', { id: 'usage.bar', state: 'off' });
+  // The usage strip never renders. The usage bar is the readout (usage.bar is finished and on).
   const chip = () => M.eval(`(() => {
     const c = document.querySelector('[data-testid=plan-usage]');
     if (c) return { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') };
-    const s = document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip]');
+    const s = document.querySelector('[data-testid=thin-usage-bar]');
     if (!s) return null;
     const text = s.innerText.replace(/\\s+/g, ' ').trim();
     const name = s.querySelector('button')?.getAttribute('aria-label') ?? text;
-    const tone = /limit reached/i.test(text) ? 'reached' : /limit/i.test(text) && !/\\d+%/.test(text) ? 'reached' : /\\d+%/.test(text) ? 'approaching' : 'ok';
+    const tone = /\\blimit\\b/i.test(text) ? 'reached' : /\\d+%/.test(text) ? 'approaching' : 'ok';
     return { tone, text, name };
   })()`);
   const placeholder = () => M.eval(`document.querySelector('form[aria-label=Composer] textarea')?.placeholder ?? ''`);

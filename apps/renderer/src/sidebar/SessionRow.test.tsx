@@ -9,12 +9,6 @@ import { rowDetail as rowParts } from './rowDetail';
 
 const rowDetail = (...a: Parameters<typeof rowParts>) => rowParts(...a).map((p) => p.text);
 import { SessionRow } from './SessionRow';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 // Runtime-shaped list (as the CLI reports it); nothing here is a real model id.
 const models = [
@@ -108,9 +102,10 @@ describe('SessionRow (IDX-15)', () => {
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
   });
-  it('a non-default session adds one meta line (the mode is a badge on the title line)', () => {
+  it('a non-default session keeps the mode badge; the model is hover text, not a second line', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
-    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
+    expect(b.querySelector('[data-preview]')).toBeNull();
+    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
     expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
   });
   it("reads the project's remembered model from prefs", () => {
@@ -120,11 +115,11 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('re-renders when a new model is picked for the project (no other state change)', () => {
     const b = row({ model: 'fam-b' });
-    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
+    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
     act(() => rememberModel('p1', 'fam-b'));
-    expect(b.querySelector('[data-preview]')).toBeNull();
+    expect(b.getAttribute('title') ?? '').not.toContain('Fam B 4.6');
     act(() => rememberModel('p1', 'fam-a'));
-    expect(b.querySelector('[data-preview]')).toHaveTextContent('Fam B 4.6');
+    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
   });
 });
 

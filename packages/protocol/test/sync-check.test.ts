@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LABS } from '../src/config.js';
+import { LABS, finishedLab } from '../src/config.js';
 import { SYNC_CHECK } from '../src/config-sync-check.js';
 import { chatMissesPr, githubBase, gitLogArgs, keysIn, lacksKey, mergedKeys, parseGitLog, prNumberOf, undocumentedCode, type SyncCommit } from '../src/sync-check.js';
 
@@ -8,10 +8,9 @@ const FS = '\u001f';
 const c = (subject: string, files: string[] = [], at = 1_000): SyncCommit => ({ sha: 'a'.repeat(40), at, subject, files });
 
 describe('Sync check rules (IDX-520)', () => {
-  it('is a registered Limited Labs row that writes nothing', () => {
-    const row = LABS.features.find((f) => f.id === SYNC_CHECK.labId);
-    expect(row).toMatchObject({ name: 'Sync check', ships: 'on', limited: { kind: 'projects' } });
-    expect(row?.writes).toMatch(/^Nothing\./);
+  it('is finished, so it is not a Labs switch', () => {
+    expect(finishedLab(SYNC_CHECK.labId)).toBe(true);
+    expect(LABS.features.find((f) => f.id === SYNC_CHECK.labId)).toBeUndefined();
   });
 
   it('asks git for first-parent history only, with a since date and a cap', () => {

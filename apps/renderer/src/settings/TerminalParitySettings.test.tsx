@@ -7,12 +7,11 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { SettingsView } from './SettingsView';
 import { PROFILE_ENV_HELP } from './ProfileEnv';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
 
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
+const openAdvanced = async (user: { click: (el: Element) => Promise<void> }, id = 'general') => {
+  const toggle = document.querySelector(`[data-advanced-toggle="${id}"]`);
+  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
+};
 
 describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () => {
   it('"Follow Claude Code (on|off)" names the user\'s own setting; picking On saves phoneAccessDefault', async () => {
@@ -23,6 +22,7 @@ describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () =>
       'settings.set': (p) => { saved = { ...saved, ...p }; return { sandboxCleanupDays: 14, ...saved }; },
     });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    await openAdvanced(user);
     // Default is Off (nothing chosen yet), even though Claude Code's own setting is on.
     const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
     await user.click(trigger);
@@ -88,6 +88,7 @@ describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
   it('offers 5,000 / 20,000 / 50,000 with the memory note, and remembers the pick', async () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    await openAdvanced(user);
     const group = await screen.findByRole('tablist', { name: 'Terminal scrollback' });
     expect(within(group).getAllByRole('tab').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
     expect(screen.getByText(/about 15 MB per tab at 5,000 lines/)).toBeInTheDocument();
@@ -101,6 +102,7 @@ describe('ticket 322: Settings ▸ General ▸ Copy on select', () => {
   it('is Off by default and remembers On', async () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    await openAdvanced(user);
     const sw = await screen.findByRole('switch', { name: 'Copy on select' });
     expect(sw).not.toBeChecked();
     await user.click(sw);

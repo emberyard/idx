@@ -10,12 +10,6 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { ToastViewport } from '../ui';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 const ui = <><SettingsNav /><SettingsView /></>;
 const data = { state: { view: 'settings' as const, settingsSection: 'data' as const } };
@@ -23,7 +17,7 @@ const data = { state: { view: 'settings' as const, settingsSection: 'data' as co
 describe('Settings ▸ Data & privacy (IDX-51)', () => {
   it('lists every IDX location from main, with Show in Finder for the ones that exist, and the Keychain item', async () => {
     const { user } = renderWithIdx(ui, data);
-    expect(screen.getByRole('heading', { name: 'Data & privacy' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Data' })).toBeInTheDocument();
     expect(await screen.findByText('/Users/r/Library/Application Support/IDX')).toBeInTheDocument();
     expect(screen.getByText('/Users/r/Library/Caches/@idxdesktop-updater')).toBeInTheDocument();
     expect(screen.getByText('Not created')).toBeInTheDocument();
