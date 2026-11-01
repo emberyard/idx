@@ -116,7 +116,7 @@ export function rewriteChangelogNext(text, version, date, fragments = []) {
   if (markers.length === 0) {
     if (fragments.length === 0) throw new Error('changelog has no "// NEXT (not yet released)" entry and no changelog fragments to build one');
     const folded = entryFromFragments(fragments, version, date, CHANGELOG_LIMITS.maxHeadlines);
-    const marker = text.match(/export const CHANGELOG\b[^\[]*\[/);
+    const marker = text.match(/^export const CHANGELOG\b[^=\n]*=\s*\[/m); // the array literal after `=`, not the `[]` of the type annotation
     if (!marker) throw new Error('changelog array not found');
     const bracket = marker.index + marker[0].length;
     const nl = text[bracket] === '\n' ? 1 : 0;
