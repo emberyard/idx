@@ -34,7 +34,7 @@ export function CostBar({ sessionId }: { sessionId: string }) {
   const day = costLabel(row.dayUsd);
   const tip = `${COST_BAR.copy.estimate}. ${COST_BAR.priceSource}`;
   return (
-    <span data-testid="cost-bar" role="group" aria-label={COST_BAR.copy.aria(chat, day)} title={tip} className="inline-flex shrink-0 items-center gap-2 text-2xs tabular-nums text-muted-foreground">
+    <span data-testid="cost-bar" role="group" aria-label={COST_BAR.copy.aria(chat, day)} title={tip} className="inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-2xs tabular-nums text-muted-foreground">
       <span data-testid="cost-chat"><span className="sr-only">{COST_BAR.copy.chat} </span>{COST_BAR.copy.chat} {chat}{row.chatUsd !== null ? <span className="ml-1">{COST_BAR.copy.estimate}</span> : null}</span>
       <span data-testid="cost-today">{COST_BAR.copy.today} {day}</span>
       <span data-testid="cost-turns">{COST_BAR.copy.turns} {row.chatTurns}{row.chatTokens !== null ? ` · ${formatTokens(row.chatTokens)}` : ''}{row.chatUnpriced > 0 ? ` · ${COST_BAR.copy.unpriced(row.chatUnpriced)}` : ''}</span>

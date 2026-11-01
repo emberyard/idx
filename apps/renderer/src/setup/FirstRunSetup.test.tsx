@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIRST_RUN, LABS } from '#config';
+import { FIRST_RUN } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -8,9 +8,8 @@ import { useLabsStore } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
 import { FirstRunSetup } from './FirstRunSetup';
 
-const feature = LABS.features.find((f) => f.id === FIRST_RUN.labId)!;
 const labOn = (on: boolean): void => {
-  const row = { id: feature.id, name: feature.name, what: feature.what, writes: feature.writes, since: feature.since, ships: feature.ships, limited: feature.limited, state: on ? 'on' : 'off', projects: [], cap: null } as LabRow;
+  const row = { id: FIRST_RUN.labId, name: 'First-run setup', what: 'w', writes: 'w', since: '0.1.60', ships: 'on', limited: { kind: 'projects' }, state: on ? 'on' : 'off', projects: [], cap: null } as LabRow;
   useLabsStore.setState({ snapshot: { features: [row] } as never, load: 'ready' });
 };
 const ready = { boot: { status: 'ready' as const, error: null } };
@@ -53,17 +52,19 @@ describe('ticket 517: first-run setup card', () => {
     await waitFor(() => expect(dlg.querySelector('[data-cli="claude"]')?.getAttribute('data-state')).toBe('signed-out'));
     expect(within(dlg).queryByRole('radio', { name: 'Claude' })).toBeNull();
   });
-  it('stays away when the switch is off, after it was shown, before boot, and on an existing install', () => {
+  it('still runs when a stored switch is off, and stays away after it was shown, before boot, and on an existing install', () => {
     labOn(false);
     const a = renderWithIdx(<FirstRunSetup />, { client: host(), state: ready });
-    expect(a.container.querySelector('[data-first-run]')).toBeNull();
+    expect(document.querySelector('[data-first-run]')).not.toBeNull();
     a.unmount();
     labOn(true);
     usePrefs.getState().update({ firstRunSeen: true });
     const b = renderWithIdx(<FirstRunSetup />, { client: host(), state: ready });
-    expect(b.container.querySelector('[data-first-run]')).toBeNull();
+    expect(document.querySelector('[data-first-run]')).toBeNull();
     b.unmount();
     usePrefs.getState().update({ firstRunSeen: false });
-    expect(renderWithIdx(<FirstRunSetup />, { client: host() }).container.querySelector('[data-first-run]')).toBeNull();
+    const c = renderWithIdx(<FirstRunSetup />, { client: host() });
+    expect(document.querySelector('[data-first-run]')).toBeNull();
+    c.unmount();
   });
 });

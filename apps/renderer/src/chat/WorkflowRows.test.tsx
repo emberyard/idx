@@ -1,18 +1,12 @@
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LABS, WORKFLOW_ROWS } from '#config';
-import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { workflowSummary, workflowTasks, WorkflowRows } from './WorkflowRows';
 
 const C = WORKFLOW_ROWS.copy;
-const seedLab = (state: 'on' | 'off'): void => {
-  const f = LABS.features.find((x) => x.id === WORKFLOW_ROWS.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state, projects: [], cap: null } as LabRow;
-  useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' });
-};
 afterEach(() => useLabsStore.setState({ snapshot: null, load: 'loading' }));
 
 const task = (over: Record<string, unknown> = {}) => ({
@@ -22,17 +16,15 @@ const msg = (id: string, t: ReturnType<typeof task>) => makeMessage({ id, role: 
 const stateWith = (...msgs: ReturnType<typeof msg>[]) => ({ sessions: { s1: makeSession({ id: 's1' }) }, messages: { s1: msgs } });
 
 describe('IDX-237 workflow rows', () => {
-  it('is registered Off, and hidden with the switch Off or no workflow', () => {
-    expect(LABS.features.find((f) => f.id === WORKFLOW_ROWS.labId)).toMatchObject({ name: 'Workflow rows', ships: 'on' });
-    seedLab('off');
+  it('is not a Labs row, shows even when a snapshot says Off, and hides when there is no workflow', () => {
+    expect(LABS.features.find((f) => f.id === WORKFLOW_ROWS.labId)).toBeUndefined();
+    useLabsStore.setState({ snapshot: { features: [{ id: WORKFLOW_ROWS.labId, name: 'Workflow rows', what: 'w', writes: 'w', since: '0.1.60', ships: 'off', limited: { kind: 'projects' }, state: 'off', projects: [], cap: null }] }, load: 'ready' });
     const a = renderWithIdx(<WorkflowRows sessionId="s1" />, { state: stateWith(msg('task:wf1', task())) });
-    expect(a.container.querySelector('[data-testid="workflow-rows"]')).toBeNull();
-    seedLab('on');
+    expect(a.container.querySelector('[data-testid="workflow-rows"]')).not.toBeNull();
     const b = renderWithIdx(<WorkflowRows sessionId="s1" />, { state: stateWith(msg('task:b', task({ taskId: 'b1', taskType: 'local_agent' }))) });
     expect(b.container.querySelector('[data-testid="workflow-rows"]')).toBeNull();
   });
   it('shows one collapsed row; opening lists phases and says what is not reported', async () => {
-    seedLab('on');
     const wf = { name: 'review-changes', phases: [{ title: 'Review' }, { title: 'Verify' }], transcriptDir: '/tmp/t/wf1' };
     const { user, container } = renderWithIdx(<WorkflowRows sessionId="s1" />, { state: stateWith(msg('task:wf1', task({ workflow: wf, tokens: 1500, toolUses: 4 }))) });
     expect(container.querySelectorAll('[data-workflow-row]')).toHaveLength(1);
@@ -44,7 +36,6 @@ describe('IDX-237 workflow rows', () => {
     expect(screen.getByRole('button', { name: C.transcripts })).toBeInTheDocument();
   });
   it('without a transcripts folder or phases it says so instead of inventing', async () => {
-    seedLab('on');
     const { user, container } = renderWithIdx(<WorkflowRows sessionId="s1" />, { state: stateWith(msg('task:wf1', task())) });
     await user.click(screen.getByRole('button', { name: C.expand('review-changes') }));
     expect(container.textContent).toContain(C.noPhases);

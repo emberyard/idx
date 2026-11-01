@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LABS, LIMIT_CARD } from '#config';
+import { LIMIT_CARD } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import type { Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -25,8 +25,7 @@ const state = (kind: 'gemini' | 'grok', profiles = [gem, claude], messages: Mess
   profiles, messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('hi')] }), ...messages] },
 });
 const setLab = (st: 'on' | 'off'): void => {
-  const f = LABS.features.find((x) => x.id === LIMIT_CARD.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state: st, projects: [], cap: null } as LabRow;
+  const row = { id: LIMIT_CARD.labId, name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on', limited: { kind: 'projects' }, state: st, projects: [], cap: null } as LabRow;
   act(() => useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' }));
 };
 beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useForkTo.setState({ sessionId: null }); }); setLab('on'); });
@@ -66,10 +65,11 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.queryByTestId('limit-handoff')).toBeNull();
   });
 
-  it('with the switch Off there is no hand-off and no CLI-specific wording', () => {
+  it('a stored Off still shows the hand-off and the CLI-specific wording', () => {
     setLab('off');
     renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
-    expect(screen.queryByTestId('limit-handoff')).toBeNull();
+    expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
+    expect(screen.getByTestId('limit-next')).toHaveTextContent(L.next('Gemini', null));
   });
 
   it('a Claude chat gets the hand-off too, and keeps its own wording', () => {

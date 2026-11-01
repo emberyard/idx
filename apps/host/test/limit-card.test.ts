@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, LIMIT_CARD } from '@idx/protocol/config';
+import { LABS, LIMIT_CARD, finishedLab } from '@idx/protocol/config';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 /** IDX-728: a driver failure that means "a limit was reached" leaves one `limit` notice (the limit card reads it); nothing else does. */
@@ -8,7 +8,6 @@ let env: SessionEnv;
 afterEach(async () => { for (const e of envs.splice(0)) { await e.sessions.stopAll(); e.cleanup(); } });
 
 const on: { allows(id: string): boolean } = { allows: (id: string) => id === LIMIT_CARD.labId };
-const off: { allows(id: string): boolean } = { allows: () => false };
 
 async function chatAs(kind: 'gemini' | 'grok' | 'cursor', labs: { allows(id: string): boolean }) {
   env = makeSessionEnv({ labs });
@@ -20,9 +19,9 @@ async function chatAs(kind: 'gemini' | 'grok' | 'cursor', labs: { allows(id: str
 const limitNotes = (id: string) => env.sessions.messages(id, { limit: 50 }).messages.flatMap((m) => m.parts.filter((p) => p.type === 'notice' && p.kind === 'limit'));
 
 describe('limit card: the host note (IDX-728)', () => {
-  it('is registered, ships On, and every kind it reads has a code list', () => {
-    const row = LABS.features.find((f) => f.id === LIMIT_CARD.labId);
-    expect(row).toMatchObject({ name: 'Limit card', ships: 'on' });
+  it('is finished (always on, not a Labs switch), and every kind it reads has a code list', () => {
+    expect(finishedLab(LIMIT_CARD.labId)).toBe(true);
+    expect(LABS.features.find((f) => f.id === LIMIT_CARD.labId)).toBeUndefined();
     expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['cursor', 'gemini', 'grok']);
   });
 
@@ -35,15 +34,12 @@ describe('limit card: the host note (IDX-728)', () => {
     expect(notes[0]).not.toHaveProperty('resetsAt');
   });
 
-  it('writes nothing for other failures, other codes, a code of another CLI, or with the switch Off', async () => {
+  it('writes nothing for other failures, other codes, or a code of another CLI', async () => {
     const a = await chatAs('gemini', on);
     a.d.crash('Network error', 'network');
     a.d.crash('boom');
     a.d.crash('rate', 'rate_limit'); // Cursor's code, not Gemini's
     expect(limitNotes(a.s.id)).toHaveLength(0);
-    const b = await chatAs('grok', off);
-    b.d.crash('429', 'quota');
-    expect(limitNotes(b.s.id)).toHaveLength(0);
   });
 
   it('keeps only the first 300 characters of the CLI words', async () => {

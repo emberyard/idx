@@ -128,6 +128,14 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.62', date: '2026-11-01',
+    headlines: [
+      'One way to do each finished thing.',
+    ],
+    new: ['The simpler layout is the only layout. Put away is the only way to set a chat aside.'],
+  },
   {
     version: '0.1.61', date: '2026-11-01',
     headlines: [

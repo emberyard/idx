@@ -5,12 +5,6 @@ import { menuTree, openGroup } from '../test/chatMenu';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
 import { DEFAULT_NAV } from '../store/nav';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 const now = Date.now();
 const state = () => ({
@@ -44,9 +38,9 @@ describe('sidebar session row menu', () => {
     // ticket 632: only rows that can work (no Fork for Gemini, no Retry/Rewind/Stop before anything ran); Copy ▸ and More ▸ hold the rest.
     const tree = (title: string) => { const t = menuTree(openVia('hover', title)); fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }); return { ...t, top: t.top.filter((x) => !x.startsWith('Move ')) }; };
     const gem = tree('Gem chat');
-    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Snooze', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
+    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
     expect(gem.Copy).toEqual(['Copy chat ID', 'Copy resume command']);
-    expect(gem.More).toEqual(['Snooze Watch alerts', 'Expect this to take or cost', 'Show terminalThe gemini CLI in a terminal (same conversation)']);
+    expect(gem.More).toEqual(['Show terminalThe gemini CLI in a terminal (same conversation)']);
     expect(gem.top.some((t) => t.startsWith('Fork'))).toBe(false); // Gemini chats cannot be forked: left out
     openVia('hover', 'Gem chat');
     await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
@@ -63,7 +57,8 @@ describe('sidebar session row menu', () => {
     // Not started yet: nothing to resume or hand off, so those rows are left out (no "After the first reply" dimmed row).
     const fresh = tree('Fresh gem');
     expect(fresh.Copy).toEqual(['Copy chat ID']);
-    expect(fresh.More).toEqual(['Snooze Watch alerts', 'Expect this to take or cost']);
+    expect(fresh.More).toEqual([]);
+    expect(fresh.top.some((t) => t === 'More')).toBe(false);
     expect(fresh.top.some((t) => /^(Fork|Retry|Rewind|Stop)/.test(t))).toBe(false);
   });
 
@@ -81,9 +76,9 @@ describe('sidebar session row menu', () => {
     expect(a).toEqual(b);
     // ticket 632: Copy ▸ and More ▸ open in place; rows that cannot work now (Mark as handled, Retry, Rewind, Stop) are left out.
     expect(a).toEqual({
-      top: ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Snooze', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
+      top: ['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
       Copy: ['Copy chat ID', 'Copy resume command'],
-      More: ['Snooze Watch alerts', 'Expect this to take or cost', 'Show terminalThe claude CLI in a terminal (same conversation)'],
+      More: ['Show terminalThe claude CLI in a terminal (same conversation)'],
     });
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {

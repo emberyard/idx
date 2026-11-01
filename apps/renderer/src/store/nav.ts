@@ -1,5 +1,4 @@
 import { CHAT_LIST, type ChatListSort, SIDEBAR_NAV } from '#config';
-import { isSimpler } from './labs';
 
 /**
  * ticket 66 project-first navigation, per window, persisted with the layout. `expanded`: projects open in place in the
@@ -53,7 +52,7 @@ export const effectiveProjectSort = (nav: Pick<NavState, 'projectSort' | 'order'
 /** ticket 563: the chat order in effect for one list (`bucket` = a project id, or 'quick'): the one chosen, else manual where you moved a chat by hand, else most recent activity. */
 /** ticket 653: `fallback` is Settings ▸ Sidebar chats ▸ Chat order (prefs.chatOrder), used while this window has not picked its own. */
 /** ticket 737 (Simpler layout): "Your turn first" is gone; a stored `turn` choice is kept but reads as Latest activity. */
-const unturn = (s: ChatListSort): ChatListSort => (s === 'turn' && isSimpler() ? CHAT_LIST.defaultSort : s);
+const unturn = (s: ChatListSort): ChatListSort => (s === 'turn' ? CHAT_LIST.defaultSort : s);
 export const effectiveChatSort = (nav: Pick<NavState, 'chatSort' | 'order'>, bucket: string, fallback: ChatListSort | null = null): ChatListSort =>
   unturn(nav.chatSort ?? ((nav.order.chats[bucket]?.length ?? 0) > 0 ? 'manual' : fallback ?? CHAT_LIST.defaultSort));
 /** ticket 563: the chat order to show as chosen in a menu (no list in mind): the one chosen, else manual once any list was moved by hand, else recent. */

@@ -1,4 +1,4 @@
-import { LAB_STATES, LABS, ROLLBACK, type LabFeature, type LabState } from '@idx/protocol/config';
+import { finishedLab, LAB_STATES, LABS, ROLLBACK, type LabFeature, type LabState } from '@idx/protocol/config';
 import { labAllows } from '@idx/protocol/labs';
 import type { LabRow, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -32,10 +32,13 @@ export class LabsService {
   }
 
   /** `labs.get(id)` for host code: the position now; an unknown feature reads Off. */
-  state(id: string): LabState { return this.row(id)?.state ?? 'off'; }
+  state(id: string): LabState { return finishedLab(id) ? 'on' : (this.row(id)?.state ?? 'off'); }
 
-  /** May the feature act here, now? (`labAllows`: off never, on always, limited by project or cap.) */
-  allows(id: string, ctx: { projectId?: string | null; count?: number } = {}): boolean { return labAllows(this.row(id), ctx); }
+  /** May the feature act here, now? A finished feature has no switch. */
+  allows(id: string, ctx: { projectId?: string | null; count?: number } = {}): boolean {
+    if (finishedLab(id)) return true;
+    return labAllows(this.row(id), ctx);
+  }
 
   /** Follow every change in this host (a feature stops or starts its own work here). Returns the unsubscribe. */
   subscribe(cb: (s: LabsSnapshot) => void): () => void {
@@ -45,7 +48,10 @@ export class LabsService {
 
   set(p: LabsSetParams): LabsSnapshot {
     const f = this.features.find((x) => x.id === p.id);
-    if (!f) throw new Error(`Unknown Labs feature: ${p.id}`);
+    if (!f) {
+      if (finishedLab(p.id)) return this.get();
+      throw new Error(`Unknown Labs feature: ${p.id}`);
+    }
     const cur = this.read(f.id);
     const next: Stored = {
       state: p.state ?? cur.state ?? f.ships,

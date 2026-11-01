@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CORRECT_COURSE, composeBrief, correctionPlan, correctionState, isCorrection } from '../src/config-correct-course.js';
-import { LABS, SEND_MODE } from '../src/config.js';
+import { LABS, SEND_MODE, finishedLab } from '../src/config.js';
 
 describe('IDX-507 correct course', () => {
   it('picks the strongest safe method per CLI and never redirects', () => {
@@ -36,8 +36,8 @@ describe('IDX-507 correct course', () => {
     expect(correctionState({ queued: false, seen: true, agentWorkedAfter: false })).toBe('seen');
     expect(correctionState({ queued: false, seen: true, agentWorkedAfter: true })).toBe('applied');
   });
-  it('is a registered Labs switch that ships Limited', () => {
-    const row = LABS.features.find((f) => f.id === CORRECT_COURSE.labId);
-    expect(row?.ships).toBe('on');
+  it('is finished, so it is not a Labs switch', () => {
+    expect(finishedLab(CORRECT_COURSE.labId)).toBe(true);
+    expect(LABS.features.find((f) => f.id === CORRECT_COURSE.labId)).toBeUndefined();
   });
 });

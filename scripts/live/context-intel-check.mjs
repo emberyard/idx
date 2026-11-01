@@ -34,9 +34,10 @@ try {
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const project = await host.call('project.create', { path: repo, name: 'layers' });
-  await expectOff(host);
+  await host.call('labs.set', { id: LAB, state: 'off' });
+  const offLayers = await host.call('context.layers', { projectId: project.id }).then((v) => v, (e) => String(e?.message ?? e));
+  check('finished: labs.set off does not refuse context.layers', typeof offLayers !== 'string' || !/Context layers is off/.test(offLayers), typeof offLayers === 'string' ? offLayers : 'ok');
 
-  await host.call('labs.set', { id: LAB, state: 'on' });
   const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', deferStart: true, title: 'Layers chat' });
   await host.call('context.append', { chatId: chat.id, entry: { kind: 'link', text: 'Ticket IDX-9 stays open' } });
   await sleep(30);
@@ -76,9 +77,3 @@ try {
 const passed = list.filter((r) => r.ok).length;
 console.log(`${passed}/${list.length} passed — results in ${OUT}`);
 process.exit(passed === list.length && list.length > 0 ? 0 : 1);
-
-async function expectOff(host) {
-  await host.call('labs.set', { id: 'chats.context-intel', state: 'off' });
-  const refused = await host.call('context.layers', { projectId: '11111111-1111-4111-8111-111111111111' }).then(() => false, (e) => String(e?.message ?? e).includes('Context layers is off'));
-  check('Off: the call is refused', refused);
-}
