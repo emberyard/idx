@@ -7419,34 +7419,97 @@ export const SNAPSHOTS = {
   /** Second-writer records (one JSON line each) beside the stores. */
   oneWriterLog: 'one-writer.jsonl',
   copy: {
-    title: 'Turn snapshot',
-    restore: 'Restore files to before this turn',
-    restoreDetail: `Every file in this folder goes back to how it was before this prompt, whichever CLI or command changed it. ${PRODUCT_NAME} saves the current state first, so you can undo this.`,
-    taken: (time: string) => `Snapshot from ${time}`,
-    checking: 'Checking the snapshot…',
+    title: 'Undo this turn',
+    restore: 'Undo this turn',
+    restoreDetail: `Puts the files this turn changed back to how they were before it, whichever CLI or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,
+    taken: (time: string) => `Before this turn: ${time}`,
+    checking: 'Checking the files…',
     none: 'No snapshot before this turn: snapshots start once Turn snapshots is on for this project.',
-    nothing: 'No files differ from the snapshot.',
+    noEnd: 'This turn has no saved end yet, so there is nothing to compare. Try again when it has finished.',
+    nothing: 'This turn changed no files that are saved in snapshots.',
     working: 'Stop the running turn first.',
-    confirm: (n: number) => `Restore ${n === 1 ? '1 file' : `${n} files`}`,
-    confirmTitle: 'Restore these files?',
+    confirm: (n: number) => `Undo ${n === 1 ? '1 file' : `${n} files`}`,
+    confirmTitle: 'Put these files back?',
     skipped: (n: number) => `${n === 1 ? '1 file is' : `${n} files are`} left as they are (too big to snapshot, or ignored).`,
-    restored: (n: number) => `Restored ${n === 1 ? '1 file' : `${n} files`} to before this turn`,
-    undo: 'Undo restore',
-    undone: 'Restore undone: files are back as they were.',
-    failed: (why: string) => `Could not restore: ${why}`,
-    noticeTitle: (prompt: string) => `Restored files to before “${prompt}” (turn snapshot)`,
-    noticeUndoTitle: 'Undid a turn-snapshot restore',
+    restored: (n: number) => `Put ${n === 1 ? '1 file' : `${n} files`} back to before this turn`,
+    undo: 'Undo the undo',
+    undone: 'Done: the files are back as they were before the undo.',
+    failed: (why: string) => `Could not undo: ${why}`,
+    noticeTitle: (prompt: string) => `Undid the turn “${prompt}” (files put back)`,
+    noticeUndoTitle: 'Undid an undo of a turn',
     noticeDetail: (time: string, files: number) => `${time} · ${files === 1 ? '1 file' : `${files} files`}`,
-    secondWriter: (other: string) => `Another chat is also editing this folder: ${other}. Both chats' changes are kept in turn snapshots.`,
-    secondWriterDetail: 'Two chats editing the same files can overwrite each other. A separate copy per chat comes later.',
+    /** Per file in the preview. */
+    keep: 'Put back',
+    leave: 'Leave as it is',
+    showDiff: 'Show changes',
+    hideDiff: 'Hide changes',
+    diffTitle: 'What undoing does to this file',
+    diffLoading: 'Loading the changes…',
+    diffBinary: 'A binary file: it is put back whole.',
+    diffTruncated: 'Only the start of the changes is shown.',
+    diffNone: 'No text changes to show.',
+    /** A file the turn changed that is different again now: never put back. */
+    changedByTurn: (n: number, prompt: string) => `Changed again by turn ${n}${prompt ? ` (“${prompt}”)` : ''}`,
+    changedByOtherChat: (chat: string) => `Changed again by a turn in ${chat}`,
+    changedByHand: 'Changed again since, by hand or by another tool',
+    refusedAll: 'Every file this turn changed has been changed again since, so nothing can be put back.',
+    refusedSome: (n: number) => `${n === 1 ? '1 file was' : `${n} files were`} changed again just now and left as it is.`,
+    leftAlone: (n: number) => `${n === 1 ? '1 file stays' : `${n} files stay`} as it is`,
+    noneChosen: 'Choose at least one file.',
     /** What a restore does to each file. */
     effects: { restore: 'comes back', revert: 'changed back', remove: 'removed' } as Record<'restore' | 'revert' | 'remove', string>,
     cancel: 'Never mind',
     more: (n: number) => `and ${n} more`,
+    secondWriter: (other: string) => `Another chat is also editing this folder: ${other}. Both chats' changes are kept in turn snapshots.`,
+    secondWriterDetail: 'Two chats editing the same files can overwrite each other. A separate copy per chat comes later.',
   },
   /** Notices IDX adds to a chat (ids start with this). */
   noticeIdPrefix: 'snapshot:',
   previewFiles: 8,
+  /** Undo this turn: how far a preview goes. */
+  undo: {
+    /** The most files one undo names (the host refuses more in one call). */
+    maxFiles: 5_000,
+    /** Characters of one file's preview diff sent to the window. */
+    diffMaxChars: 60_000,
+    /** Later turns whose changes are checked to say who changed a file again (newest first). */
+    laterTurnsChecked: 40,
+    /** Characters of the prompt quoted beside a file changed again. */
+    promptChars: 60,
+  },
+} as const;
+
+/**
+ * IDX-684: "Why did this line change" in the Diff panel. Read-only. A line of a turn's diff is traced through the saved
+ * snapshots (a chain of commits built from them, `git blame` on the chain) to the turn that last changed it; a line from before
+ * any snapshot is traced with the project's own git (`git blame --contents`, nothing written). No model, nothing leaves the Mac.
+ */
+export const LINE_WHY = {
+  /** Newest snapshots of a folder looked at to trace one line. */
+  maxSnapshots: 1_000,
+  /** The most characters of a commit summary shown. */
+  summaryChars: 120,
+  /** The agent's own line: the first sentences of its last reply in the turn, at most this long. */
+  explanationChars: 200,
+  /** Turn counting reads at most this many messages of a chat. */
+  scanMessages: 20_000,
+  copy: {
+    action: 'Why did this line change?',
+    hint: 'Click a line to see the turn that last changed it.',
+    loading: 'Looking it up…',
+    turn: (n: number) => `Turn ${n}`,
+    otherChat: (chat: string) => `A turn in ${chat}`,
+    said: 'The agent said',
+    asked: 'You asked',
+    jump: 'Go to this turn in the chat',
+    outside: (time: string) => `Changed outside a turn at ${time}: by hand or by another tool.`,
+    committed: (who: string, date: string, summary: string) => `Last committed by ${who} on ${date}${summary ? `: ${summary}` : ''}`,
+    uncommitted: 'This line was already in the folder before the snapshots began, and is not committed yet.',
+    unknown: 'Nothing recorded explains this line.',
+    unavailable: 'Turn snapshots are off for this project, so lines cannot be traced.',
+    close: 'Close',
+    oldSide: 'This is the line as it was before the turn.',
+  },
 } as const;
 
 /**

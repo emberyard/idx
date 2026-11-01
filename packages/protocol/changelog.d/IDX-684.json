@@ -1,0 +1,5 @@
+{
+  "new": [
+    "In the Diff panel, click a line to see which turn last changed it: the turn number, what you asked, the agent's own words about it and when, with a link that jumps to that turn in the chat. A line from before any saved turn shows the project's own git commit. It only reads, runs no model, and nothing leaves your Mac."
+  ]
+}

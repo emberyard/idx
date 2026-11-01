@@ -19,7 +19,7 @@ import type { Log } from '../context.js';
  * - Every operation on a project runs in that project's queue (one git index per store).
  */
 
-export type SnapReason = 'turn-start' | 'turn-end' | 'launch' | 'check' | 'before-revert' | 'before-rewind' | 'before-restore' | 'before-delete';
+export type SnapReason = 'turn-start' | 'turn-end' | 'launch' | 'check' | 'before-revert' | 'before-rewind' | 'before-restore' | 'after-restore' | 'before-delete';
 
 export interface SnapEntry {
   /** The commit. */
@@ -47,7 +47,8 @@ export interface TurnRecord {
   startValid: boolean;
 }
 export interface TurnEndRecord { kind: 'end'; sessionId: string; messageId: string; end: string; at: number }
-export interface RestoreRecord { kind: 'restore'; sessionId: string; messageId: string; undoId: string; at: number; files: number; undone?: true }
+/** `paths` = the files the restore was limited to, `afterId` = the snapshot of the folder just after it (IDX-684: so its undo can tell what changed since). */
+export interface RestoreRecord { kind: 'restore'; sessionId: string; messageId: string; undoId: string; at: number; files: number; undone?: true; paths?: string[]; afterId?: string }
 type TurnLine = TurnRecord | TurnEndRecord | RestoreRecord;
 
 export interface SnapChange {
@@ -59,7 +60,10 @@ export interface SnapChange {
   binary: boolean;
 }
 
-export interface RestoreOutcome { written: string[]; deleted: string[]; skipped: string[] }
+export interface RestoreOutcome { written: string[]; deleted: string[]; skipped: string[]; refused: string[] }
+
+/** Where `git blame` on the chain of snapshots put a line. */
+export interface ChainBlame { /** Position in the chain given. */ index: number; /** The oldest snapshot of the chain: the line may be older still. */ first: boolean; /** The file as the newest snapshot of the chain holds it. */ content: Buffer }
 
 interface GitResult { code: number; stdout: Buffer; stderr: string }
 
@@ -193,6 +197,11 @@ export class ShadowStore {
     });
   }
 
+  /** Every turn line of the project, oldest first. */
+  turnLines(projectId: string): TurnLine[] {
+    return readJsonl<TurnLine>(join(this.gitDir(projectId), 'idx', 'turns.jsonl'));
+  }
+
   turn(projectId: string, sessionId: string, messageId: string): { turn?: TurnRecord; end?: TurnEndRecord; restore?: RestoreRecord } {
     const out: { turn?: TurnRecord; end?: TurnEndRecord; restore?: RestoreRecord } = {};
     for (const l of readJsonl<TurnLine>(join(this.gitDir(projectId), 'idx', 'turns.jsonl'))) {
@@ -208,28 +217,90 @@ export class ShadowStore {
 
   /** What differs between two snapshots, per file. */
   changes(projectId: string, from: string, to: string): Promise<SnapChange[]> {
+    return this.enqueue(projectId, () => this.changesNow(projectId, from, to));
+  }
+
+  private async changesNow(projectId: string, from: string, to: string): Promise<SnapChange[]> {
+    const dir = this.gitDir(projectId);
+    const ns = await this.git(dir, this.opts.root, ['diff-tree', '-r', '--no-renames', '-z', '--name-status', from, to]);
+    if (ns.code !== 0) throw new Error(`git diff-tree failed: ${ns.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
+    const num = await this.git(dir, this.opts.root, ['diff-tree', '-r', '--no-renames', '-z', '--numstat', from, to]);
+    const counts = new Map<string, { add: number; del: number; binary: boolean }>();
+    if (num.code === 0) {
+      for (const rec of num.stdout.toString('utf8').split('\0')) {
+        const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(rec);
+        if (m) counts.set(m[3]!, { add: m[1] === '-' ? 0 : Number(m[1]), del: m[2] === '-' ? 0 : Number(m[2]), binary: m[1] === '-' });
+      }
+    }
+    const parts = ns.stdout.toString('utf8').split('\0');
+    const out: SnapChange[] = [];
+    for (let i = 0; i + 1 < parts.length; i += 2) {
+      const code = parts[i]!;
+      const path = parts[i + 1]!;
+      if (!code || !path) continue;
+      const c = counts.get(path) ?? { add: 0, del: 0, binary: false };
+      out.push({ path, change: code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified', ...c });
+    }
+    return out;
+  }
+
+  /** One file's unified diff between two snapshots (`from` → `to`), capped. Read-only. */
+  fileDiff(projectId: string, from: string, to: string, path: string): Promise<{ patch: string; binary: boolean; truncated: boolean }> {
     return this.enqueue(projectId, async () => {
       const dir = this.gitDir(projectId);
-      const ns = await this.git(dir, this.opts.root, ['diff-tree', '-r', '--no-renames', '-z', '--name-status', from, to]);
-      if (ns.code !== 0) throw new Error(`git diff-tree failed: ${ns.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
-      const num = await this.git(dir, this.opts.root, ['diff-tree', '-r', '--no-renames', '-z', '--numstat', from, to]);
-      const counts = new Map<string, { add: number; del: number; binary: boolean }>();
-      if (num.code === 0) {
-        for (const rec of num.stdout.toString('utf8').split('\0')) {
-          const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(rec);
-          if (m) counts.set(m[3]!, { add: m[1] === '-' ? 0 : Number(m[1]), del: m[2] === '-' ? 0 : Number(m[2]), binary: m[1] === '-' });
-        }
+      const r = await this.git(dir, this.opts.root, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--unified=3', from, to, '--', path]);
+      if (r.code !== 0) throw new Error(`git diff failed: ${r.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
+      const text = r.stdout.toString('utf8');
+      const binary = /^Binary files .* differ$/m.test(text) || /^GIT binary patch$/m.test(text);
+      if (binary) return { patch: '', binary: true, truncated: false };
+      // Without git's own header lines (diff --git, index, ---, +++): the window shows the hunks.
+      const at = text.indexOf('\n@@');
+      const hunks = at >= 0 ? text.slice(at + 1) : '';
+      const max = SNAPSHOTS.undo.diffMaxChars;
+      return hunks.length > max ? { patch: hunks.slice(0, max), binary: false, truncated: true } : { patch: hunks, binary: false, truncated: false };
+    });
+  }
+
+  /**
+   * Which snapshot of `chain` (oldest first, ending at the newest to look at) last changed line `line` of `path`. A throw-away
+   * chain of commits is built from the snapshots whose copy of the file differs (parent = the one before), so plain `git blame`
+   * answers. Only objects are written into the store (no ref, nothing in the folder). Null when the file is not in the newest.
+   */
+  chainBlame(projectId: string, chain: readonly SnapEntry[], path: string, line: number): Promise<ChainBlame | null> {
+    return this.enqueue(projectId, async () => {
+      if (chain.length === 0 || path.includes('\n')) return null;
+      const dir = this.gitDir(projectId);
+      const cat = await this.git(dir, this.opts.root, ['cat-file', '--batch-check'], Buffer.from(chain.map((e) => `${e.tree}:${path}\n`).join('')));
+      if (cat.code !== 0) throw new Error(`git cat-file failed: ${cat.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
+      const rows = cat.stdout.toString('utf8').split('\n');
+      const blobs = chain.map((_, i) => { const m = /^([0-9a-f]{40,64}) blob /.exec(rows[i] ?? ''); return m ? m[1]! : null; });
+      if (blobs[chain.length - 1] === null) return null;
+      // Only the steps where this file's content changed (the first snapshot that has it, then each change).
+      const steps: number[] = [];
+      let last: string | null = null;
+      for (let i = 0; i < chain.length; i += 1) {
+        if (blobs[i] === null) { last = null; continue; }
+        if (blobs[i] !== last || i === chain.length - 1) steps.push(i);
+        last = blobs[i]!;
       }
-      const parts = ns.stdout.toString('utf8').split('\0');
-      const out: SnapChange[] = [];
-      for (let i = 0; i + 1 < parts.length; i += 2) {
-        const code = parts[i]!;
-        const path = parts[i + 1]!;
-        if (!code || !path) continue;
-        const c = counts.get(path) ?? { add: 0, del: 0, binary: false };
-        out.push({ path, change: code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified', ...c });
+      let parent: string | undefined;
+      const owner = new Map<string, number>();
+      for (const i of steps) {
+        const e = chain[i]!;
+        const ct = await this.git(dir, this.opts.root, ['commit-tree', '--no-gpg-sign', ...(parent ? ['-p', parent] : []), '-m', `idx chain ${e.id}`, e.tree]);
+        if (ct.code !== 0) throw new Error(`git commit-tree failed: ${ct.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
+        parent = ct.stdout.toString('utf8').trim();
+        owner.set(parent, i);
       }
-      return out;
+      const tip = parent!;
+      const bl = await this.git(dir, this.opts.root, ['blame', '--porcelain', '-L', `${line},${line}`, tip, '--', path]);
+      if (bl.code !== 0) return null;
+      const sha = /^([0-9a-f]{40,64}) /.exec(bl.stdout.toString('utf8'))?.[1];
+      const index = sha ? owner.get(sha) : undefined;
+      if (!sha || index === undefined) return null;
+      const body = await this.git(dir, this.opts.root, ['cat-file', 'blob', blobs[chain.length - 1]!]);
+      const rootCommit = [...owner.keys()][0];
+      return { index, first: sha === rootCommit, content: body.stdout };
     });
   }
 
@@ -240,7 +311,7 @@ export class ShadowStore {
    * pre-restore snapshot, which is also its undo). Only files the two snapshots disagree on are touched; a file that is not
    * in `current` but is on disk (too big, ignored, nested repo) is never overwritten and is reported as skipped.
    */
-  restore(projectId: string, workTree: string, target: string, current: string): Promise<RestoreOutcome> {
+  restore(projectId: string, workTree: string, target: string, current: string, opts: { only?: ReadonlySet<string> | undefined; expect?: string | undefined } = {}): Promise<RestoreOutcome> {
     return this.enqueue(projectId, async () => {
       const dir = this.gitDir(projectId);
       const tree0 = canonicalDir(workTree);
@@ -250,10 +321,15 @@ export class ShadowStore {
       const write: string[] = [];
       const del: string[] = [];
       const skipped: string[] = [];
+      const refused: string[] = [];
+      // With `expect` (the turn's end): a file whose content now (= `current`) differs from it was changed again since: never touched.
+      const changedSince = opts.expect ? new Set((await this.changesNow(projectId, opts.expect, current)).map((c) => c.path)) : new Set<string>();
       for (let i = 0; i + 1 < parts.length; i += 2) {
         const code = parts[i]!;
         const rel = parts[i + 1]!;
         if (!code || !rel || !inside(tree0, rel)) continue;
+        if (opts.only && !opts.only.has(rel)) continue;
+        if (changedSince.has(rel)) { refused.push(rel); continue; }
         if (code === 'D') { del.push(rel); continue; }
         if (code === 'A' && (await exists(join(tree0, rel)))) { skipped.push(rel); continue; }
         write.push(rel);
@@ -285,7 +361,7 @@ export class ShadowStore {
           // already gone
         }
       }
-      return { written: write, deleted, skipped };
+      return { written: write, deleted, skipped, refused };
     });
   }
 
