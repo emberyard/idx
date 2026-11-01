@@ -138,7 +138,7 @@ export function Sidebar() {
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
-          {devFooter ? <span data-testid="dev-badge" className="min-w-0 truncate font-mono text-2xs text-sidebar-muted-foreground">{devFooter}</span> : null}
+          {devFooter ? <span data-testid="dev-badge" title={devFooter} className="min-w-0 truncate font-mono text-2xs text-sidebar-muted-foreground">{devFooter}</span> : null}
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
           </Tooltip>
