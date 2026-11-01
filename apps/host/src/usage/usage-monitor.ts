@@ -1,4 +1,4 @@
-import { USAGE_SAMPLES, type UsageFailureKind } from '@idx/protocol/config';
+import { USAGE_READERS, USAGE_SAMPLES, type UsageFailureKind } from '@idx/protocol/config';
 import type { AccountUsage, UsageCheck, UsageRecheckRow } from '@idx/protocol/schemas';
 import { parseUsageReport } from './sdk-usage.js';
 
@@ -89,7 +89,7 @@ export class UsageMonitor {
     }
     let usage: AccountUsage | undefined;
     if (out.info) usage = this.d.accounts.recordReading(id, out.info);
-    else usage = this.d.accounts.recordCheckFailure(id, 'sdk-usage', 'no_reader', undefined, out.error?.slice(0, 300));
+    else usage = this.d.accounts.recordCheckFailure(id, 'sdk-usage', 'no_reader', undefined, out.error?.slice(0, USAGE_READERS.storedReasonMaxChars));
     if (usage) this.d.broadcast(usage);
     const check = usage?.check ?? this.#failure(id, out.info ? 'failed' : 'no_reader', now);
     return { accountId: id, ok: Boolean(out.info), check, ...(usage ? { usage } : {}) };

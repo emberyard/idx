@@ -577,9 +577,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (!Array.isArray(got)) return { error: got.error };
         const unifiedWindows: Record<string, { utilization: number; resetsAt: number }> = {};
         for (const w of got[0]?.windows ?? []) {
-          const key = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60);
+          const key = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, USAGE_READERS.windowIdMaxChars);
           if (!key || w.usedPct === undefined || w.resetsAt === undefined) continue;
-          unifiedWindows[key] = { utilization: w.usedPct / 100, resetsAt: w.resetsAt / 1000 };
+          unifiedWindows[key] = { utilization: w.usedPct / 100, resetsAt: w.resetsAt / UNITS.secondMs };
         }
         return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'Antigravity reported no usage windows.' };
       }

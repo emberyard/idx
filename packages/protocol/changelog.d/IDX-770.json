@@ -1,5 +1,6 @@
 {
+  "headline": "Each account shows its plan window, or a plain reason when that CLI cannot.",
   "new": [
-    "Each account shows its weekly limit first, then the 5-hour window. A cloud-session credit is labelled Cloud session credit, with the raw name kept as a tooltip. Grok, Cursor and Gemini say in one line when they cannot report a plan window, and name the command you can run. Antigravity is read with its own usage command when you check or when a chat on that account replies."
+    "The weekly limit comes first, then the 5-hour window. A cloud-session credit is labelled Cloud session credit, and the raw name stays in the tooltip. Grok, Cursor and Gemini name the command you can run yourself. Antigravity is read with its own usage command when you check or when a chat on that account replies."
   ]
 }
