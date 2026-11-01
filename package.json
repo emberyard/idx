@@ -46,6 +46,7 @@
     "live:startfault": "node --no-warnings scripts/live/startfault-check.mjs",
     "live:hoststart": "node --no-warnings scripts/live/hoststart-check.mjs",
     "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs",
+    "live:guide": "node --no-warnings scripts/live/guide-check.mjs",
     "live:trust": "node scripts/live/trust-test.mjs",
     "live:approvals": "node scripts/live/approvals-test.mjs",
     "live:approvalcard": "node --no-warnings scripts/live/approval-card-check.mjs",

@@ -1,4 +1,5 @@
 export * from './config.js';
+export * from './config-guide.js';
 export * from './driver.js';
 export * from './schemas/index.js';
 export * from './rpc/index.js';

@@ -52,6 +52,7 @@ export const ROWS = [
       'scripts/release-gate-status.sh', 'scripts/check-harness-versions.mjs', 'scripts/post-install-check.sh', 'scripts/unregister-built-apps.sh',
       'scripts/live/select-suites.mjs', 'scripts/live/suite-map.mjs', '.gitignore', '.nvmrc', '.editorconfig'] },
   { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts', 'packages/protocol/changelog.d/**'], note: 'changelog text and per-PR fragments feed What\'s new' },
+  { id: 'guide', suites: ['guide'], note: 'IDX-205 Help > Guide and the handover page', globs: ['packages/protocol/src/config-guide.ts', 'apps/renderer/src/guide/**', 'scripts/live/guide-check.mjs'] },
 
   // ---- shared core: full ----
   { id: 'live-harness-core', suites: 'full', note: 'the live harness itself', globs: ['scripts/live/lib.mjs', 'scripts/live/stealth.cjs', 'scripts/live/live-lock.sh'] },

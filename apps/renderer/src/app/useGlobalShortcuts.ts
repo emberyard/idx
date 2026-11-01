@@ -4,7 +4,7 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, PANEL_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
@@ -17,6 +17,7 @@ import { useOverlayStore } from '../ui/overlay';
 import { focusedArea, notePane, paneOf } from '../store/closeFocused';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
+import { openInAppGuide } from '../guide/guideStore';
 import { moveInList, reorderTargetNow } from '../sidebar/reorder';
 import { shownStripOrder } from '../sidebar/projectOrder';
 import { setHintAttentionProbe } from '../keys/hints';
@@ -158,6 +159,7 @@ export function useGlobalShortcuts() {
       if (run) run(); else toast({ title: PANEL_MENU.nothingToPopOut });
       return;
     }
+    if (c === GUIDE.menuCommand) { openInAppGuide(); return; }
     if (c === CHAT_STOP.closing.menuCommand) { useClosingHelp.getState().show(); return; }
     if (c === ABOUT.menuCommand) actions.openSettings('about');
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);

@@ -19,6 +19,7 @@
     "./cli-loaded": { "@idx/source": "./src/cli-loaded.ts", "types": "./dist/cli-loaded.d.ts", "default": "./dist/cli-loaded.js" },
     "./annotate-page": { "@idx/source": "./src/annotate-page.ts", "types": "./dist/annotate-page.d.ts", "default": "./dist/annotate-page.js" },
     "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" },
+    "./config-guide": { "@idx/source": "./src/config-guide.ts", "types": "./dist/config-guide.d.ts", "default": "./dist/config-guide.js" },
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
     "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
