@@ -54,8 +54,12 @@ const PLAN: Record<QuietFileCli, (folder: string, rt: TrustRuntime) => TrustPlan
 const APPLY: Record<QuietFileCli, (plan: TrustPlan, backupTo: string) => boolean> = { claude: applyClaudeTrust, gemini: applyGeminiTrust };
 const FILE: Record<QuietFileCli, (rt: TrustRuntime) => string> = { claude: (rt) => claudeStatePath(rt), gemini: (rt) => geminiTrustPath(rt) };
 
+/** IDX-736: a change of another kind (shared instructions) puts back its own way; given the entry and a place for a backup. */
+export type Undoer = (e: OtherFileChange & { createdFile?: boolean | undefined }, backupPath: (name: string) => string) => void;
+
 export class QuietFiles {
   readonly dir: string;
+  readonly #undoers = new Map<string, Undoer>();
   readonly #rt: TrustRuntime;
   readonly #now: () => number;
   #ledger: Ledger | null = null;
@@ -146,6 +150,26 @@ export class QuietFiles {
     renameSync(tmp, file);
   }
 
+  /** IDX-736: how entries of `kind` are put back. */
+  registerUndo(kind: string, fn: Undoer): void { this.#undoers.set(kind, fn); }
+
+  /** IDX-736: copies a file into IDX's backups and returns the copy's path (null when there is nothing to copy). */
+  backupOf(file: string): string | null {
+    if (!existsSync(file)) return null;
+    const dest = this.#backupPath(basename(file));
+    mkdirSync(dirname(dest), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    copyFileSync(file, dest);
+    return dest;
+  }
+
+  /** IDX-736: lists a change another part of IDX made (with the user's OK), so Settings > Files IDX changed shows it and can Undo it. */
+  add(e: Omit<OtherFileChange, 'id' | 'at' | 'undoneAt' | 'source'> & { createdFile?: boolean | undefined }): OtherFileChange {
+    this.#scanEarlier();
+    const stored: Stored = { ...e, id: newId(), at: this.#now(), source: 'idx', undoneAt: null };
+    this.#record(stored);
+    return publicOf(stored);
+  }
+
   list(): OtherFileChange[] {
     this.#scanEarlier();
     return this.#load().entries.slice().sort((a, b) => b.at - a.at).map(publicOf);
@@ -158,7 +182,10 @@ export class QuietFiles {
     const e = ledger.entries.find((x) => x.id === id);
     if (!e) throw new Error('No such change');
     if (e.undoneAt !== null) return this.list();
-    if (e.kind === 'old-backup') {
+    const custom = this.#undoers.get(e.kind);
+    if (custom) {
+      custom(e, (name) => this.#backupPath(`undo-${name}`));
+    } else if (e.kind === 'old-backup') {
       if (existsSync(e.file)) {
         const dest = this.#backupPath(`earlier-${basename(e.file)}`);
         mkdirSync(dirname(dest), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
@@ -186,7 +213,7 @@ export class QuietFiles {
       else revertGeminiTrust(e.file, prior, backup, e.createdFile === true);
       // Undo also forgets "Always" for this project and CLI, or the next ask would put it straight back.
       const dec = e.projectId ? ledger.decisions[e.projectId] : undefined;
-      if (dec?.[e.cli] === 'always') delete dec[e.cli];
+      if (e.cli !== 'cursor' && dec?.[e.cli] === 'always') delete dec[e.cli];
     }
     e.undoneAt = this.#now();
     this.#save();

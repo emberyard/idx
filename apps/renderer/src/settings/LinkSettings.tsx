@@ -1,4 +1,4 @@
-import { FILE_OPEN, OPEN_LINKS } from '#config';
+import { FILE_OPEN, OPEN_LINKS, OPEN_PLACE, type OpenTab } from '#config';
 import { useEditor } from '../lib/editor';
 import { forgetSite } from '../links/openLink';
 import { usePrefs } from '../theme/prefs';
@@ -40,10 +40,19 @@ export function FileOpenSettings() {
   const mode = usePrefs((p) => p.fileOpen);
   const update = usePrefs((p) => p.update);
   const editor = useEditor();
+  const pin = usePrefs((p) => p.openPins.file) ?? OPEN_PLACE.home.file;
+  const P = OPEN_PLACE.copy;
   return (
-    <Row label={C.setting} description={C.settingHelp(editor.label, mode)}>
-      <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ fileOpen: v })}
-        items={FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }))} />
-    </Row>
+    <>
+      <Row label={C.setting} description={C.settingHelp(editor.label, mode)}>
+        <Tabs label={C.setting} value={mode} onValueChange={(v) => update({ fileOpen: v })}
+          items={FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }))} />
+      </Row>
+      {/* ticket 523: the one place a kind of thing may be pinned elsewhere; a kind with a single allowed tab has no setting. */}
+      <Row label={P.fileLabel} description={`${P.fileHelp} ${P.noChat}`}>
+        <Tabs label={P.fileLabel} value={pin} onValueChange={(v) => update({ openPins: v === OPEN_PLACE.home.file ? {} : { file: v as OpenTab } })}
+          items={OPEN_PLACE.allowed.file.map((t: OpenTab) => ({ value: t, label: P.tab[t] ?? t }))} />
+      </Row>
+    </>
   );
 }

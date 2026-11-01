@@ -1,0 +1,6 @@
+{
+  "new": [
+    "Help > Guide, also in the command palette and in Settings > About: a short guide to windows and projects, chats and drafts, approvals and trust, Needs you, usage, the phone, Labs and shortcuts. Each key is read from the shortcut list, and each section opens its Settings page."
+  ],
+  "switches": ["Guide"]
+}

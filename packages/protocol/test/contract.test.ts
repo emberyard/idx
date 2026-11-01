@@ -28,6 +28,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'labs.get', 'labs.set', 'rollback.losses', // IDX-708
   'power.keepAwake', // IDX-699
   'project.cards', // IDX-706
+  'instructions.status', 'instructions.preview', 'instructions.apply', // IDX-736
   'syncCheck.run', // IDX-520
   'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
   'bgAgents.list', 'bgAgents.stop', // IDX-236
@@ -48,7 +49,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */,
   'session.contextReview' /* IDX-757 slice 2 */,
   'context.layers' /* IDX-757 slice 3 */,
-  'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus' /* IDX-522 */];
+  'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

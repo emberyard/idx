@@ -329,6 +329,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
       ...(me?.layout?.chatHistory ? { chatHistory: me.layout.chatHistory } : {}),
       dedicatedProjectId: me?.layout?.dedicatedProjectId ?? null,
+      windowRole: me?.layout?.windowRole === 'detached' || me?.layout?.windowRole === 'main' ? me.layout.windowRole : null,
       openByWindow: Object.fromEntries(windows.filter((w) => w.kind !== 'view').map((w) => [w.id, [...w.projectIds]])),
       // ticket 69: terminal tabs of projects still known (an archived/removed project's tabs are not resurrected).
       ...(me?.layout?.terminals ? {

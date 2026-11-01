@@ -209,6 +209,24 @@ describe('release pipeline hardening', () => {
     expect(at('gh workflow run promote.yml')).toBeGreaterThan(upload);
   });
 
+  it('keeps the runner caches, checks out one commit, and a dispatch never signs or publishes (IDX-545)', () => {
+    expect(workflow).toContain('fetch-depth: 1');
+    expect(workflow).not.toContain('fetch-depth: 0');
+    expect(workflow).toContain('npm_config_store_dir=');
+    expect(workflow).toContain('ELECTRON_CACHE=');
+    expect(workflow).toContain('ELECTRON_BUILDER_CACHE=');
+    expect(workflow).toContain('dry_run:');
+    expect(workflow).toContain("github.event_name == 'workflow_dispatch' && inputs.dry_run != true");
+    expect(workflow).toContain('pnpm run package:dir');
+    // Signing, the draft, the feed upload and promote stay on tag pushes only.
+    for (const step of ['Package, sign and notarize the app', 'Notarize + staple the DMG', 'Upload assets', 'Ensure draft release exists']) {
+      const atStep = workflow.indexOf(`- name: ${step}`);
+      expect(atStep, step).toBeGreaterThan(-1);
+      expect(workflow.slice(atStep, atStep + 280)).toContain("github.event_name != 'workflow_dispatch'");
+    }
+    expect(workflow).toContain("github.event_name != 'workflow_dispatch' && vars.RELEASE_PARALLEL == 'true'");
+  });
+
   it('publishes only through promote.sh, which needs the 5 assets and a green release/regression status (IDX-542)', () => {
     const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
     const promote = readFileSync(resolve(dir, 'scripts/release/promote.sh'), 'utf8');

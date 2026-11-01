@@ -54,6 +54,8 @@ export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.w
 export const WINDOW_SAVE_DEBOUNCE_MS = 400;
 /** IDX-30: first window's id + bounds (in the data dir), so the next launch opens it before the host is up. */
 export const WINDOW_HINT_FILE = 'window-hint.json';
+/** Ticket 719: last bounds, display and role of every window, written as they change so a crash still restores them. */
+export const WINDOW_ROSTER_FILE = 'window-roster.json';
 export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;
