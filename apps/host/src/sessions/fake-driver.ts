@@ -182,6 +182,18 @@ export class FakeDriver implements SessionDriver {
       });
       return { messageId: id };
     }
+    // A real child turn outlives the delegate call. `!pace` (live orchestration only) stays working, then finishes on its own.
+    if (input.text.trim().startsWith('!pace')) {
+      this.setStatus({ status: 'working' });
+      const reply = input.text.trim().slice('!pace'.length).trim() || 'paced';
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant',
+        parts: [{ type: 'text', text: `echo: ${reply}` }], ts: this.now(),
+      });
+      const timer = setTimeout(() => this.setStatus({ status: 'done', attention: 'done' }), 12000);
+      timer.unref?.();
+      return { messageId: id };
+    }
     if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {
       this.setStatus({ status: 'working' });
       const pid = randomUUID();

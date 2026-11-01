@@ -92,12 +92,13 @@ try {
   await host.call('labs.set', { id: 'ui.simpler', state: 'off' }).catch(() => undefined);
   await sleep(500);
   // the stub: shell.openExternal is recorded, never executed
-  await C.eval(`(() => { window.__opened = []; const p = window.idx; if (p?.openExternal) p.openExternal = (u) => { window.__opened.push(u); return Promise.resolve(true); }; })()`);
+  // The page cannot replace a contextBridge function. Record opens on Electron's shell in the main process, which is what the bridge calls.
+  await run.main.eval(`(() => { const { shell } = process.mainModule.require('electron'); globalThis.__ext = []; shell.openExternal = async (u) => { globalThis.__ext.push(u); }; return true; })()`);
   await openProject(C, pA.id);
 
   // Settings card
   await C.eval(`window.__idxTest.actions.openSettings('connections')`);
-  const card = await until('Jira card', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); return c ? { text: c.innerText.replace(/\\s+/g, ' '), token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) } : null; })()`), 15_000).catch(() => null);
+  const card = await until('Jira card shows the saved connection', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); if (!c) return null; const text = c.innerText.replace(/\\s+/g, ' '); if (!/Connected:/.test(text)) return null; return { text, token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) }; })()`), 15_000).catch(() => null);
   check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com/.test(card.text) && /sealed/.test(card.text) && /your own `gh` CLI/.test(card.text) && card.token.includes('password:') && !card.text.includes(TOKEN), card);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'settings-jira.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
@@ -124,7 +125,7 @@ try {
   check('header: ticket chip IDX-123 and "PR #42 failing" (the word, not only a colour); nothing overflows', !!chips && chips.t === 'IDX-123' && /PR #42/.test(chips.p) && /failing/.test(chips.p) && chips.checks === 'failing' && chips.over === false, chips);
   writeFileSync(join(OUT, 'header-chips.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1440, height: 120, scale: 1 } })).data, 'base64'));
   await C.eval(`document.querySelector('[data-link=ticket]')?.click(); document.querySelector('[data-link=pr]')?.click()`);
-  const opened = await C.eval(`window.__opened`);
+  const opened = await run.main.eval(`globalThis.__ext`);
   check('clicking the chips opens the ticket and the PR address (stubbed openExternal; no browser)', opened.length === 2 && opened[0] === `${site}/browse/IDX-123` && opened[1] === 'https://github.com/o/r/pull/42', opened);
 
   // a chat in a folder with no PR

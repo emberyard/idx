@@ -50,8 +50,7 @@ try {
 
   await section('B/C/D', async () => {
     await host.call('labs.set', { id: 'orchestration', state: 'limited', cap: 1 });
-    const r1 = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'First task', cli: 'claude' });
-    await sleep(100);
+    const r1 = await host.call('orchestration.delegate', { mainId: mainChat.id, task: '!pace First task', cli: 'claude' });
     const r2 = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Second task', cli: 'claude' });
     check('B: the first child starts, the second waits', r1.status === 'started' && r2.status === 'queued', { r1: r1.status, r2: r2.status });
     const sessions = await host.call('session.list', { projectId: project.id });
@@ -75,7 +74,7 @@ try {
 
   await section('E', async () => {
     // A queued child to stop from the UI: start one, queue another.
-    const a = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Long one', cli: 'claude' });
+    const a = await host.call('orchestration.delegate', { mainId: mainChat.id, task: '!pace Long one', cli: 'claude' });
     await sleep(100);
     const b = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Waiting one', cli: 'claude' });
     await M.eval(`(window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(mainChat.id)}), 0)`); await sleep(600);

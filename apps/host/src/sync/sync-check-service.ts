@@ -48,6 +48,11 @@ export class SyncCheckService {
 
   async check(p: { projectId?: string | undefined; refresh?: boolean | undefined } = {}): Promise<SyncCheckResult> {
     if (this.d.labs.state(SYNC_CHECK.labId) === 'off') return this.empty(false);
+    // Limited with nothing chosen (the shipped default) is the same as Off: no project is in scope, so this is not a run.
+    if (this.d.labs.state(SYNC_CHECK.labId) !== 'on') {
+      const any = this.d.projects.list().some((pr) => !pr.quick && this.d.labs.allows(SYNC_CHECK.labId, { projectId: pr.id }) && (p.projectId === undefined || pr.id === p.projectId));
+      if (!any) return this.empty(false);
+    }
     const scope = p.projectId ?? '';
     const now = this.d.now();
     const c = this.cache;

@@ -66,6 +66,13 @@ describe('Sync check service (IDX-520)', () => {
     expect(r.gitCalls).toEqual([]);
   });
 
+  it('Limited with no project chosen reads nothing (the shipped default)', async () => {
+    const r = rig({ state: 'limited' });
+    const res = await r.svc.check();
+    expect(res).toMatchObject({ enabled: false, findings: [], counts: { projects: 0, commits: 0, chats: 0 } });
+    expect(r.gitCalls).toEqual([]);
+  });
+
   it('commit-no-key and docs-missing from the default branch log, with the PR or commit to open', async () => {
     const r = rig({ logs: {
       '/a': rec(1, 'IDX-5: ok (#101)', ['apps/host/a.ts', 'docs/x.md'])
