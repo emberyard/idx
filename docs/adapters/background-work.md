@@ -11,11 +11,31 @@ code or tests; "unknown" means IDX has no capture and nothing is promised. IDX n
 | Cursor | Unknown: no capture of its background shells. | Found in the shell call (`shell`), watched by pid. | Same caveat. |
 | Antigravity | Terminal only; IDX sees no tool calls, so nothing is recorded. | Not seen. | Unknown by design. |
 
-What the Labs switch adds (`jobs.survive-restart`, ships Off; table `background_jobs`, migration v45):
+## What each CLI does with its own background work when the CLI exits (checked 1 Nov 2026)
 
-- On, when a detached job starts: a row with pid, command, folder, start time, owning chat, the log path and the process's own start time read from `ps`.
-- Host start: for each job still marked running, the record is compared with the process list. Same start time (within `BACKGROUND_JOBS.survive.startToleranceMs`) means the same process: watched again. A pid now used by another program means the job is gone; that program is left alone. A dead pid means gone. Gone jobs are marked ended with the last lines of their log (read only in the chat's folder or a scratch folder, like the Background work tail).
-- If the process list cannot be read, the job is watched again (a job is never ended on a guess). Jobs started before the switch was On have no record and are watched by pid as before.
-- Off: the earlier behaviour exactly (pid only); nothing saved is deleted.
+Sources are the vendors' own pages and the installed CLI's `--help`. A host that cannot reach a page says so below; nothing is guessed.
 
-Not covered: a job the CLI itself keeps (SDK tasks) cannot be re-adopted; jobs started by `!` shell mode (IDX-357) stop with IDX by design.
+| CLI | Stated by the vendor | Checked on this Mac / sandbox |
+|---|---|---|
+| Claude Code | "Background tasks are automatically cleaned up when Claude Code exits." On macOS and Linux a task stopped from `/tasks` or at exit also stops processes that detached from its shell (`setsid`, `timeout`). A background command a subagent started ends with that subagent. Source: [Interactive mode](https://code.claude.com/docs/en/interactive-mode) (background bash commands). The exception is a whole session started with `claude --bg`: "A separate supervisor process runs them", so closing the terminal or `/exit` leaves it running; a machine restart stops it (shown as failed within 48 h, else stopped). Source: [Agent view](https://code.claude.com/docs/en/agent-view). | `claude --version` 2.1.316; `claude --help` lists `--bg, --background` ("Start the session in the background and return immediately"), `claude agents`, `attach`, `logs`, `stop`, `rm`. |
+| Gemini CLI | `run_shell_command` has `is_background` ("move the process to the background immediately after starting"); a command ending in `&` returns at once with `Background PIDs`. The page does not say what happens to them when the CLI exits. Source: [Shell tool](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/shell.md). | Not installed here. Unknown: IDX promises nothing. |
+| Grok Build | Background tasks (commands, subagents, monitors) exist; a task is killed by selecting it and pressing `x`. Search results for [docs.x.ai background tasks](https://docs.x.ai/build/features/background-tasks) say nothing on exit; the page itself could not be opened from this sandbox (host not allowed). | Not installed here. Unknown. |
+| Cursor | No official page on background shell commands or exit was found; only user reports on the forum that agent shell children can outlive the agent. Treated as unknown. cursor.com could not be opened from this sandbox. | Not installed here. Unknown. |
+| Antigravity | Terminal only; IDX sees no tool calls. | Not applicable. |
+
+What this means for IDX:
+
+- A job the CLI tracks itself (Claude `run_in_background`, monitors) goes with the CLI. IDX does not try to keep it; it marks those tasks stopped at the next host start (`stopStaleTasks`).
+- A job the agent detached with `&` / `nohup` in a normal shell call is outside the CLI's task list. IDX records it itself and keeps watching it after a restart, whichever CLI started it. Whether the CLI kills it at its own exit is not promised by any vendor page above, so IDX reads the process list instead of assuming.
+- `claude --bg` sessions belong to Claude's own supervisor and `claude agents`; IDX does not adopt them (no pid it could own).
+
+## The job record (always on)
+
+Table `background_jobs` (migrations v45 and v49). When IDX starts to watch a detached job it records: pid, process group, the process's own start time read from `ps`, command, folder, owning chat, log path, and once it ends the reason and last output lines.
+
+- Host start: for each job still marked running, the record is compared with the process list. Same start time (within `BACKGROUND_JOBS.survive.startToleranceMs`) means the same process: watched again. A pid now used by another program means the job is gone; that program is left alone. A dead pid means gone. Gone jobs are marked ended with the last lines of their log (read only in the chat's folder or a scratch folder).
+- If the process list cannot be read at start, the job is watched again (a job is never ended on a guess).
+- The exit status of a detached job is not known (it is not IDX's child), so it reads Ended, never Done or Failed.
+- Stop (asks first, in the window): the process is looked up again; if it is not the recorded process nothing is signalled and the job is only marked stopped; if the process list cannot be read nothing is signalled and Stop reports it. The signal (SIGTERM) goes to the whole process group only when the job leads its own group (pgid equals pid) and that group is not IDX's own; otherwise to that one pid. Never by name, never to a group the job merely shares with the chat's shell.
+
+Not covered: SDK tasks cannot be re-adopted; jobs started by `!` shell mode (IDX-357) stop with IDX by design.

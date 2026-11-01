@@ -40,7 +40,7 @@ const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'climark'
 const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];
 const COMPOSER = ['draft', 'chatkeys', 'shell', 'sendnow', 'attach', 'sentfiles', 'newchat', 'switchcarry', 'menus', 'latency', 'modelmenu'];
-const SESSIONS = ['bgjobs', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'snapshots', 'undoturn', 'restart', 'switchcarry'];
+const SESSIONS = ['bgjobs', 'bgsurvive', 'lifecycle', 'sendnow', 'stopchat', 'stopped', 'startover', 'titles', 'status', 'transcript', 'draft', 'gaps', 'rewind', 'snapshots', 'undoturn', 'restart', 'switchcarry'];
 const TERMINAL = ['terminals', 'scatter', 'termrecovery', 'termstart', 'termattn', 'termcopy', 'termfind', 'newbyfocus', 'startfail', 'runshell'];
 const PERMS = ['trust', 'approvals', 'permissions', 'approvalcard'];
 
@@ -68,8 +68,8 @@ export const ROWS = [
     globs: ['apps/renderer/src/orchestration/**', 'apps/renderer/src/chat/ChildResultRow.tsx', 'apps/host/src/orchestration/**', 'packages/protocol/src/config-orchestration.ts', 'packages/protocol/src/schemas/orchestration.ts', 'scripts/live/orchestration-check.mjs'] },
   { id: 'subagents', suites: ['subagents', 'details', 'bgjobs'], note: 'IDX-704 sub-agent tree under a chat and the Sub-agents board in Details',
     globs: ['apps/renderer/src/subagents/**', 'scripts/live/subagents-check.mjs', 'scripts/live/fake-claude-subagents.mjs'] },
-  { id: 'background-jobs', suites: ['bgjobs', 'gaps', 'status'], note: 'IDX-398/399/403 detached jobs, job output tail, the Background work card',
-    globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
+  { id: 'background-jobs', suites: ['bgjobs', 'bgsurvive', 'gaps', 'status'], note: 'IDX-398/399/403/566 detached jobs, job output tail, the Background work card',
+    globs: ['packages/protocol/src/jobs.ts', 'apps/host/src/sessions/background-jobs.ts', 'apps/host/src/sessions/job-ledger.ts', 'scripts/live/bgsurvive.mjs', 'apps/renderer/src/chat/BackgroundWork.tsx', 'apps/renderer/src/chat/jobs.ts', 'scripts/live/bgjobs-check.mjs', 'scripts/live/fake-claude-bgjobs.mjs'] },
   { id: 'scheduled-work', suites: ['lifecycle', 'status'], note: 'IDX-235 scheduled jobs (CronCreate, ScheduleWakeup): the idle-stop guard and the Scheduled work list', globs: ['packages/protocol/src/scheduled.ts', 'apps/renderer/src/chat/ScheduledWork.tsx'] },
   { id: 'approval-card', suites: ['approvalcard', 'approvals', 'stopped'], note: 'IDX-660 tool approval card: steps, tags, Always allow scope', globs: ['packages/protocol/src/command-steps.ts', 'packages/protocol/src/config-approval-card.ts', 'apps/renderer/src/chat/PermissionCard.tsx', 'apps/renderer/src/chat/CommandSteps.tsx'] },
   { id: 'project-cards', suites: ['projectcards', 'consistency'], note: 'IDX-706 the what-is-this project cards: words, thresholds, card schema and the harness', globs: ['packages/protocol/src/config-project-cards.ts', 'packages/protocol/src/schemas/project-card.ts', 'scripts/live/project-cards-check.mjs'] },

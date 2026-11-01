@@ -27,7 +27,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Try it N ways (`chats.try-n-ways`) ships on
 - Background agents (`agents.background`) ships on
 - Found folders (`projects.found-folders`) ships on
-- Background work survives restart (`jobs.survive-restart`) ships on
+- Background work survives restart: no switch any more, the job record is always on (IDX-566)
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
 - Context changes (`chats.context-changes`) ships on
 - Review compaction and hand-off (`chats.context-review`) ships on
