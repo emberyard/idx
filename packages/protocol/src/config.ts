@@ -11291,3 +11291,40 @@ export const WORKFLOW_ROWS = {
     expand: (name: string) => `Show details of ${name}`,
   },
 } as const;
+
+/**
+ * IDX-508 report kit tools (scripts/report-kit/gate.mjs, catalogue.mjs and the Confluence helper). The scripts are standalone
+ * files that cannot import this table, so each keeps a mirror and `report-tools.test.ts` fails when they differ.
+ */
+export const REPORT_TOOLS = {
+  /** Gate: each report is drawn this wide in a headless Chrome (390 is an iframe inside a wider window: headless has a 500 px floor). */
+  gate: {
+    viewports: [
+      { name: '3840x2160', width: 3840, height: 2160 },
+      { name: '1440', width: 1440, height: 900 },
+      { name: '390', width: 390, height: 844 },
+    ],
+    /** A first screen with less visible text than this counts as empty. */
+    minFirstScreenChars: 80,
+    /** Sub-pixel slack for overflow and clipping tests. */
+    tolerancePx: 1,
+    /** The report must have a section whose title says where the numbers come from and what is not known. */
+    sourcesTitle: /\bsources?\b/i,
+    unknownsTitle: /\bunknowns?\b|\bnot (?:measured|reported|known)\b/i,
+    /** Virtual time Chrome may spend before the page is read, in milliseconds. */
+    chromeBudgetMs: 3000,
+    chromeTimeoutMs: 60000,
+  },
+  catalogue: {
+    indexName: 'index.html',
+    latestLabel: 'LATEST',
+    title: 'Reports',
+    columns: ['Time', 'Report', 'What changed'],
+    changedFallbackChars: 200,
+  },
+  publish: {
+    tokenFile: '.atlassian-token',
+    maxKpis: 8,
+    maxTldr: 5,
+  },
+} as const;
