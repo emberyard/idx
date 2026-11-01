@@ -24,8 +24,8 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, 
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
-import type { Annotation, Lesson, LessonAddParams, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Annotation, Lesson, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
+import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
@@ -410,8 +410,10 @@ export interface RpcMap {
   /** ticket 522: the lessons ledger (Labs ▸ Lessons). */
   'lesson.search': { params: LessonSearchParams; result: Lesson[] };
   'lesson.add': { params: LessonAddParams; result: Lesson };
-  'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string }; result: Lesson };
+  'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string; evidence?: LessonEvidence[]; tags?: string[] }; result: Lesson };
   'lesson.setStatus': { params: { id: string; status: Lesson['status']; byId?: string }; result: Lesson };
+  'lesson.check': { params: LessonCheckParams; result: LessonConflict[] };
+  'lesson.context': { params: LessonContextParams; result: LessonContextResult };
   /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
   /** ticket 729 */
   'orchestration.board': { params: { mainId: string }; result: OrchBoard };

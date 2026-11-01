@@ -26,7 +26,7 @@ import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } fro
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
-import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
+import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -742,6 +742,8 @@ export const methods = {
   'lesson.add': { params: LessonAddParams, result: Lesson },
   'lesson.update': { params: LessonUpdateParams, result: Lesson },
   'lesson.setStatus': { params: LessonSetStatusParams, result: Lesson },
+  'lesson.check': { params: LessonCheckParams, result: z.array(LessonConflict) },
+  'lesson.context': { params: LessonContextParams, result: LessonContextResult },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
