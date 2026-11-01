@@ -423,7 +423,7 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), limit: z.boolean() });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), limit: z.boolean().default(true) });
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
