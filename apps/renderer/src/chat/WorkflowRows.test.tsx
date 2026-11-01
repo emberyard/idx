@@ -23,7 +23,7 @@ const stateWith = (...msgs: ReturnType<typeof msg>[]) => ({ sessions: { s1: make
 
 describe('IDX-237 workflow rows', () => {
   it('is registered Off, and hidden with the switch Off or no workflow', () => {
-    expect(LABS.features.find((f) => f.id === WORKFLOW_ROWS.labId)).toMatchObject({ name: 'Workflow rows', ships: 'off' });
+    expect(LABS.features.find((f) => f.id === WORKFLOW_ROWS.labId)).toMatchObject({ name: 'Workflow rows', ships: 'on' });
     seedLab('off');
     const a = renderWithIdx(<WorkflowRows sessionId="s1" />, { state: stateWith(msg('task:wf1', task())) });
     expect(a.container.querySelector('[data-testid="workflow-rows"]')).toBeNull();

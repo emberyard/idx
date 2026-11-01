@@ -76,7 +76,8 @@ interface Rig { db: Db; labs: LabsService; svc: FoundFoldersService; home: strin
 function rig(home: string, opts: { state?: 'off' | 'limited' | 'on'; read?: boolean } = {}): Rig {
   const db = openDatabase(':memory:');
   const labs = new LabsService({ db, log: () => undefined, features: LABS.features });
-  if ((opts.state ?? 'on') !== 'off') labs.set({ id: LAB, state: opts.state ?? 'on' });
+  if (opts.state) labs.set({ id: LAB, state: opts.state });
+  else labs.set({ id: LAB, state: 'on' });
   const projects: Project[] = [];
   const reads: string[] = [];
   const load = { busy: false };
@@ -404,7 +405,7 @@ describe('Found folders: the service (IDX-725)', () => {
   it('the LABS row ships Off and is registered once', () => {
     const rows = LABS.features.filter((f) => f.id === LAB);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ ships: 'off', name: 'Found folders' });
+    expect(rows[0]).toMatchObject({ ships: 'on', name: 'Found folders' });
   });
 });
 

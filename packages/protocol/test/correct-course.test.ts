@@ -38,6 +38,6 @@ describe('IDX-507 correct course', () => {
   });
   it('is a registered Labs switch that ships Limited', () => {
     const row = LABS.features.find((f) => f.id === CORRECT_COURSE.labId);
-    expect(row?.ships).toBe('limited');
+    expect(row?.ships).toBe('on');
   });
 });

@@ -47,7 +47,8 @@ try {
   const reply = async (s, needle) => until(`reply has ${needle}`, async () => (await parts(s.id)).some((p) => p.type === 'text' && p._role === 'assistant' && p.text.includes(needle)), 30000);
   const lab = (state) => host.call('labs.set', { id: LAB, state });
 
-  // 1. Off (ships Off): told it cannot, nothing runs.
+  // 1. Explicit Off (this switch stays Off): told it cannot, nothing runs.
+  await lab('off');
   const off = await chat('!term echo hi');
   await reply(off, 'no terminal capability');
   check('Off: the CLI was told terminal:false and asked for no command', events().filter((e) => e.event === 'initialize').every((e) => e.terminal === false) && !events().some((e) => e.event === 'client_call'), events().filter((e) => e.event === 'initialize' || e.event === 'client_call'));

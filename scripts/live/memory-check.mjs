@@ -55,7 +55,7 @@ try {
   const B = await mk('memory-b');
   await host.call('labs.set', { id: LAB, state: 'limited', projects: [A.id] });
   const labRow = (await host.call('labs.get', {})).features.find((f) => f.id === LAB);
-  check('0 Labs row registered, ships Limited, now Limited to project A', labRow?.ships === 'limited' && labRow?.state === 'limited' && labRow.projects[0] === A.id, labRow);
+  check('0 Labs row registered, ships On, now Limited to project A', labRow?.ships === 'on' && labRow?.state === 'limited' && labRow.projects[0] === A.id, labRow);
 
   // ---------- 1. turns -> record ----------
   const a = await host.call('session.create', { projectId: A.id, kind: 'claude', profileId: 'personal' });

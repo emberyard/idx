@@ -18,7 +18,7 @@ async function chat(allowed: boolean, kind: 'claude' | 'gemini' = 'claude') {
 
 describe('next-step chips: the host (IDX-401)', () => {
   it('is registered, ships Off, and only Claude is listed', () => {
-    expect(LABS.features.find((f) => f.id === NEXT_STEPS.labId)).toMatchObject({ name: 'Next-step chips', ships: 'off' });
+    expect(LABS.features.find((f) => f.id === NEXT_STEPS.labId)).toMatchObject({ name: 'Next-step chips', ships: 'on' });
     expect(NEXT_STEPS.clis).toEqual(['claude']);
   });
 

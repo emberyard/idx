@@ -75,9 +75,11 @@ const layoutAt = async (C, w, h) => {
 try {
   const ids = await seed();
   let { first, C } = await open(ids);
-  check('switch Off (shipped default): no tiles button in the top bar', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === false);
-
   const host = await hostRpc(DIR);
+  await host.call('labs.set', { id: LAB, state: 'off' });
+  await sleep(600);
+  check('switch Off: no tiles button in the top bar', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === false);
+
   await host.call('labs.set', { id: LAB, state: 'on' });
   await until('tiles button', () => C.eval(`!!document.querySelector('[data-tiles-toggle]')`), 8000).then(() => check('switch On over the host: the button shows at once, no restart', true), () => check('switch On over the host: the button shows at once, no restart', false));
 

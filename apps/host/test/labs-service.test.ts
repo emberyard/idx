@@ -4,9 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, LIMIT_CARD, ROLLBACK, SCHEDULED_WORK, ANNOTATE_LAB_ID, SIMPLER_LAB_ID, USAGE_PAGE, type LabFeature } from '@idx/protocol/config';
-import { SUPERVISOR } from '@idx/protocol/config-supervisor';
-import { SPEND_ALERTS } from '@idx/protocol/config-spend';
+import { LABS, ROLLBACK, type LabFeature } from '@idx/protocol/config';
 import { labAllows, labCap } from '@idx/protocol/labs';
 import type { LabsSnapshot } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
@@ -44,13 +42,25 @@ describe('LABS registry (IDX-708)', () => {
       // IDX-747 P4: the Usage page ships On (a read-only view).
       // ticket 506: the Supervisor ships On by the ticket's own words (it reads stored rows and raises notes; it never stops or changes a chat).
       // IDX-516: Annotate ships On by the ticket's own words (a mode the person turns on; it writes only comments to the IDX database).
-      if (!f.retired && f.id !== SIMPLER_LAB_ID && f.id !== LIMIT_CARD.labId && f.id !== SPEND_ALERTS.labId && f.id !== SCHEDULED_WORK.labId && f.id !== USAGE_PAGE.labId && f.id !== ANNOTATE_LAB_ID && f.id !== SUPERVISOR.labId) expect(['off', 'limited']).toContain(f.ships);
+      // IDX-763: finished features ship On. Four stay Off: they act on their own or start a CLI.
+      const stayOff = new Set(['approvals.away-answer', 'chats.auto-park', 'chats.gemini-terminal', 'usage.readings']);
+      if (!f.retired && !stayOff.has(f.id)) expect(f.ships).toBe('on');
+      if (stayOff.has(f.id) || f.retired) expect(f.ships).toBe('off');
       expect(f.id.startsWith('test.')).toBe(false);
     }
   });
 });
 
 describe('LabsService (IDX-708)', () => {
+  it('a missing row uses the ship state; a stored Off stays Off after the ship state becomes On', () => {
+    const features: LabFeature[] = [{ id: 'test.park', name: 'Park', what: 'w', writes: 'w', since: '0.1.56', ships: 'on', limited: { kind: 'projects' } }];
+    const { db, svc } = make(features);
+    expect(svc.state('test.park')).toBe('on');
+    svc.set({ id: 'test.park', state: 'off' });
+    const again = new LabsService({ db, log: () => {}, features });
+    expect(again.state('test.park')).toBe('off');
+  });
+
   it('lists the registry at its ship state, with nothing stored yet', () => {
     const { svc, db } = make();
     expect(svc.get().features.map((f) => [f.id, f.state, f.projects, f.cap])).toEqual([['test.park', 'limited', [], null], ['test.children', 'off', [], null]]);

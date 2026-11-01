@@ -68,7 +68,7 @@ function make(o: { state?: 'on' | 'off' | 'limited'; projects?: string[]; jira?:
 
 describe('Jira (IDX-726)', () => {
   it('ships Limited, in the registry', () => {
-    expect(LABS.features.find((f) => f.id === JIRA_LINKS.labId)).toMatchObject({ ships: 'limited', name: 'Jira and PR beside the chat' });
+    expect(LABS.features.find((f) => f.id === JIRA_LINKS.labId)).toMatchObject({ ships: 'on', name: 'Jira and PR beside the chat' });
   });
 
   it('saves the site and email, seals the token and never returns it', async () => {

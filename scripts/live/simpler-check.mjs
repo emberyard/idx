@@ -99,11 +99,11 @@ try {
   facts.migrated = await M.eval(`({ done: window.__idxTest.prefs.getState().putAwayMigrated !== null, kept: Object.keys(window.__idxTest.prefs.getState().parked) })`);
   check('4 a parked chat becomes Put away once; the old flag is kept', !!moved && facts.migrated.done && facts.migrated.kept.includes(chats.c.id), facts.migrated);
 
-  // 5. Settings in nine sections, General + Chats within the row budget before Advanced.
+  // 5. Settings sections (Labs is its own section, ticket 763), General + Chats within the row budget before Advanced.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
-  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).slice(0, 9)`);
-  check('5 Settings lists the nine sections', JSON.stringify(facts.nav) === JSON.stringify(SIMPLER.sections.map((g) => g.label)), facts.nav);
+  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t !== 'Back to chats')`);
+  check('5 Settings lists every section, Labs between Data and About', JSON.stringify(facts.nav) === JSON.stringify(SIMPLER.sections.map((g) => g.label)), facts.nav);
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
   facts.rowsGeneral = await visible();
   await shot('5-settings-general');

@@ -41,6 +41,7 @@ beforeEach(() => {
   process.env.CLAUDE_CONFIG_DIR = join(home, '.claude');
   homes = { home, grokHome: join(home, '.grok'), cursorHome: join(home, '.cursor'), geminiHome: home };
   labs = new LabsService({ db: env.deps.db, log: () => undefined });
+  labs.set({ id: OUTSIDE_CHATS.labId, state: 'off' });
   svc = new OutsideChatsService({ db: env.deps.db, log: () => undefined, now: env.deps.now, projects: env.projects, sessions: env.sessions, search: env.sessions.searchIndex(), labs, homes: () => homes });
 });
 
@@ -216,7 +217,7 @@ describe('OutsideChatsService', () => {
 
   it('registry: one Labs row, ships Limited by project; index keys round-trip', () => {
     const row = LABS.features.find((f) => f.id === OUTSIDE_CHATS.labId);
-    expect(row).toMatchObject({ ships: 'limited', limited: { kind: 'projects' }, name: 'Chats started elsewhere' });
+    expect(row).toMatchObject({ ships: 'on', limited: { kind: 'projects' }, name: 'Chats started elsewhere' });
     const k = outsideKey('p', 'grok', 'a|b');
     expect(parseOutsideKey(k)).toEqual({ projectId: 'p', cli: 'grok', nativeId: 'a|b' });
     expect(parseOutsideKey('session-1')).toBeUndefined();

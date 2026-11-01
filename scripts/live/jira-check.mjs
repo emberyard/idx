@@ -69,7 +69,7 @@ try {
   const host = await hostRpc(DIR);
   const labs = await host.call('labs.get', {});
   const row = labs.features.find((f) => f.id === LAB);
-  check('the Labs row ships Limited and is named "Jira and PR beside the chat"', row?.ships === 'limited' && row?.name === 'Jira and PR beside the chat', row);
+  check('the Labs row ships On and is named "Jira and PR beside the chat"', row?.ships === 'on' && row?.name === 'Jira and PR beside the chat', row);
 
   const withPr = mkRepo('with-pr');
   const noPr = mkRepo('no-pr');

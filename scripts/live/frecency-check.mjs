@@ -57,7 +57,9 @@ try {
   };
   const scores = async (kind = 'project') => (await host.call('frecency.scores', { kind })).scores;
 
-  // ---------- 1. Off ----------
+  // ---------- 1. Off (the switch ships On; this section sets it Off) ----------
+  await host.call('labs.set', { id: 'nav.frecency', state: 'off' });
+  await sleep(400);
   for (const n of ['gamma', 'alpha', 'gamma', 'beta']) await open(n);
   check('1 Off: nothing is recorded and the scores are empty', (await scores()).length === 0);
   const offIn = await inRow();

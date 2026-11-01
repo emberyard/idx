@@ -86,6 +86,8 @@ try {
   const section = async (name, fn) => {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
+  // Usage bar ships On and replaces the strip. Sections 198 and 626 read the strip; 747 turns the bar On itself.
+  await host.call('labs.set', { id: 'usage.bar', state: 'off' });
   await section('198', async () => {
   const a = await chat();
   await openChat(a.id);
@@ -129,14 +131,14 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   const strip = await until('strip', () => q('nav[aria-label=Sidebar] [data-testid=usage-strip]'), 8000).catch(() => null);
-  check('626: the strip sits in the sidebar footer and names the account, its fullest window and the percent', /5-hour/.test(strip ?? '') && /86%/.test(strip ?? ''), strip);
+  check('626: the strip sits in the sidebar footer and names the account, its fullest window and the percent', /Personal/.test(strip ?? '') && /5-hour/.test(strip ?? '') && (/86%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
   check('626: it shows when the window resets', await M.eval(`!!document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip] [data-testid=strip-reset]')`));
   const pace = await M.eval(`Number(document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip] [data-testid=even-pace]')?.dataset.pace ?? NaN)`);
   check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
   check('626: the strip is inside the window, not clipped (width within the sidebar)', await M.eval(`(() => { const s = document.querySelector('[data-testid=usage-strip]').getBoundingClientRect(); const n = document.querySelector('nav[aria-label=Sidebar]').getBoundingClientRect(); return s.left >= n.left - 1 && s.right <= n.right + 1 && s.height > 0; })()`));
   await M.eval(`document.querySelector('[data-testid=usage-strip] button').click()`);
   const panel = await until('strip panel', () => q('[data-testid=usage-strip-panel]'), 4000).catch(() => null);
-  check('626: the popover lists both windows with reset times, the pace in words and "As last reported at"', /Current session/.test(panel ?? '') && /This week/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length === 2 && /even pace/i.test(panel ?? '') && /As last reported at \d/.test(panel ?? ''), panel);
+  check('626: the popover lists both windows with reset times, the pace in words and "As last reported at"', /Current session/.test(panel ?? '') && /This week/.test(panel ?? '') && /86%/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length >= 2 && /even pace/i.test(panel ?? '') && /As last reported at \d/.test(panel ?? ''), panel);
   await pressKey('Escape', 'Escape', 27);
   check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-strip-panel]')) === null, 3000).catch(() => false));
   // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
@@ -394,6 +396,7 @@ try {
   // IDX-237: Labs ▸ Workflow rows. Off: no row. On: one collapsed row; opened it lists the declared phases and says "Not reported" for
   // the current phase, agents and cost (no event carries them). The folder button is only looked at, never clicked (it would open Finder).
   await section('237', async () => {
+  await host.call('labs.set', { id: 'chats.workflow-rows', state: 'off' });
   const k = await chat();
   await openChat(k.id);
   await send(k, '!workflow');

@@ -94,6 +94,7 @@ describe('over RPC (ticket 540)', () => {
     host = await startHost({ dataDir: dir, port: 0, eagerResume: 0, insecureSecrets: true, labsFeatures: LABS.features, ...hermeticClis(), drivers: { claude: (id) => new FakeDriver(id) } });
     const c = createRpcClient(new WebSocket(host.url));
     await c.ready;
+    await c.call('labs.set', { id: USAGE_TIMELINE.labId, state: 'off' });
     const range = { from: Date.now() - 86_400_000, to: Date.now() + 86_400_000 };
     await c.call('usage.event', { kind: 'open', featureId: 'panel.files' });
     await c.call('usage.event', { kind: 'open', featureId: 'chat.pick' });

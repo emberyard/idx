@@ -65,6 +65,6 @@ describe('IDX-757 diffContextSnapshots', () => {
   });
 
   it('the Labs switch ships off', () => {
-    expect(LABS.features.find((f) => f.id === CONTEXT_CHANGES.labId)).toMatchObject({ name: 'Context changes', ships: 'off' });
+    expect(LABS.features.find((f) => f.id === CONTEXT_CHANGES.labId)).toMatchObject({ name: 'Context changes', ships: 'on' });
   });
 });

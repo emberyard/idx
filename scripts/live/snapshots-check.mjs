@@ -52,7 +52,7 @@ try {
   writeFileSync(notes, 'v1\n');
   const alpha = await host.call('project.create', { path });
   const lab = await host.call('labs.set', { id: LAB, state: 'limited', projects: [alpha.id] });
-  check('Labs row exists, ships Limited, now limited to this project', lab.features.some((f) => f.id === LAB && f.ships === 'limited' && f.state === 'limited' && f.projects.includes(alpha.id)), lab.features.map((f) => f.id));
+  check('Labs row exists, ships On, now limited to this project', lab.features.some((f) => f.id === LAB && f.ships === 'on' && f.state === 'limited' && f.projects.includes(alpha.id)), lab.features.map((f) => f.id));
 
   const s = await host.call('session.create', { projectId: alpha.id, kind: 'gemini', profileId: 'gemini', permissionMode: 'ask' });
   const settled = (n) => until(`turn ${n} done`, async () => {

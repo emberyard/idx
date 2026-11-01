@@ -306,6 +306,9 @@ try {
 
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
+  // IDX-763: New look ships On and Auto at 3840 then picks Large (1.3x), not Extra large. This suite measures the classic column and zoom table, so it turns New look Off.
+  await host.call('labs.set', { id: 'look.new', state: 'off' });
+  await host.call('labs.set', { id: 'usage.cost-bar', state: 'off' });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
