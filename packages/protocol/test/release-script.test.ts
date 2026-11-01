@@ -55,6 +55,30 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(gone).toEqual(['packages/protocol/changelog.d/IDX-9.json', 'packages/protocol/changelog.d/IDX-8.json']);
   });
 
+  it('builds the version entry from fragments when the file has no NEXT marker', () => {
+    const fragments = [
+      { key: 'IDX-20', fragment: { headline: 'Later', new: ['from later'] } },
+      { key: 'IDX-3', fragment: { headline: 'Earlier', fixed: ['patched'] } },
+    ];
+    const out = lib.rewriteChangelogNext(log(''), '0.1.63', '2026-11-02', fragments);
+    expect(out).not.toMatch(/NEXT/);
+    expect(out).toContain("version: '0.1.63', date: '2026-11-02'");
+    expect(out).toContain("headlines: [\n      'Earlier',\n      'Later',\n    ]");
+    expect(out).toContain("'from later'");
+    expect(out).toContain("'patched'");
+    expect(out.indexOf("'0.1.63'")).toBeLessThan(out.indexOf("'0.1.59'"));
+    expect(lib.releaseChangelog(log(''), '0.1.63', '2026-11-02', fragments).delete).toEqual([
+      'packages/protocol/changelog.d/IDX-20.json',
+      'packages/protocol/changelog.d/IDX-3.json',
+    ]);
+    const real = readFileSync(`${ROOT}packages/protocol/src/changelog.ts`, 'utf8');
+    expect(real).not.toMatch(/\/\/ NEXT \(not yet released\)/);
+    const onFile = lib.rewriteChangelogNext(real, '0.1.63', '2026-11-02', fragments);
+    expect(onFile.indexOf("version: '0.1.63'")).toBeLessThan(onFile.indexOf("version: '0.1.62'"));
+    expect(onFile).toContain("'Earlier'");
+    expect(onFile).toContain("version: '0.1.62'");
+  });
+
   it('refuses a changelog it cannot rewrite safely', () => {
     expect(() => lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08')).toThrow(/no "\/\/ NEXT/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry + nextEntry), '0.1.60', '2026-11-08')).toThrow(/more than one/);

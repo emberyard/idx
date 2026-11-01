@@ -2,7 +2,7 @@
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
 //   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
-//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a `// NEXT (not yet released)` changelog entry exists
+//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
 //   3 bump        the 12 package.json files the release flow bumps (BUMPED), README header line, changelog NEXT -> <version>, previous version into ROLLBACK.knownSchemas
 //   4 check       check-readme-version, check-rollback-schemas, release-notes --check, then typecheck / test / build as three separate commands (--skip-gate skips the last three)
@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
-import { foldNextEntry } from '../../packages/protocol/src/changelog.ts';
+import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
 import { CHANGELOG_LIMITS } from '../../packages/protocol/src/config.ts';
 
 export const RELEASE = {
@@ -68,9 +68,10 @@ export function bumpReadme(text, from, to) {
 
 /**
  * Pure: turns the changelog's NEXT entry into `version`. The entry is the `{` right after a `// NEXT (not yet released)` comment line; its
- * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is no NEXT marker, more than one,
- * the entry does not follow the marker, or the version already has an entry. With no fragments, everything else is kept byte for byte.
- * With fragments, the NEXT object is rewritten with those lines folded in (headlines capped, extras become New).
+ * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is no NEXT marker and no
+ * fragments, more than one marker, the entry does not follow the marker, or the version already has an entry. With no fragments, everything
+ * else is kept byte for byte. With fragments, those lines are folded in (headlines capped, extras become New). No NEXT marker and fragments:
+ * the entry is built from the fragments and inserted at the top of the array.
  */
 function quoteLine(s) {
   return `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -109,8 +110,18 @@ export function rewriteChangelogNext(text, version, date, fragments = []) {
   if (!SEMVER.test(version)) throw new Error(`bad version ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
   const markers = text.match(new RegExp(RELEASE.nextMarker.source, 'gm')) ?? [];
-  if (markers.length === 0) throw new Error('changelog has no "// NEXT (not yet released)" entry: the feature PRs write their lines there');
   if (markers.length > 1) throw new Error('changelog has more than one NEXT marker');
+  if (markers.length === 0) {
+    if (fragments.length === 0) throw new Error('changelog has no "// NEXT (not yet released)" entry and no changelog fragments to build one');
+    const folded = entryFromFragments(fragments, version, date, CHANGELOG_LIMITS.maxHeadlines);
+    const marker = text.match(/export const CHANGELOG\b[^\[]*\[/);
+    if (!marker) throw new Error('changelog array not found');
+    const bracket = marker.index + marker[0].length;
+    const nl = text[bracket] === '\n' ? 1 : 0;
+    const out = text.slice(0, bracket + nl) + renderChangelogEntry(folded) + text.slice(bracket + nl);
+    if ((out.match(new RegExp(`version:\\s*'${version.replace(/\./g, '\\.')}'`, 'g')) ?? []).length !== 1) throw new Error(`changelog already has an entry for ${version}`);
+    return out;
+  }
   const lines = text.split('\n');
   const at = lines.findIndex((l) => RELEASE.nextMarker.test(l));
   if (!/^\s*\{\s*$/.test(lines[at + 1] ?? '')) throw new Error('the NEXT marker must be followed by the entry\'s "{" line');
@@ -236,7 +247,11 @@ export async function main(argv) {
     for (const f of RELEASE.bumped) { const next = bumpPackageJson(o.dry ? show(f) : rd(f), previous, o.version); wr(f, next); }
     wr('README.md', bumpReadme(o.dry ? show('README.md') : rd('README.md'), previous, o.version));
     const fragments = readFragments(join(root, RELEASE.fragmentDir));
-    const folded = releaseChangelog(o.dry ? show(RELEASE.changelog) : rd(RELEASE.changelog), o.version, o.date, fragments);
+    const changelogText = o.dry ? show(RELEASE.changelog) : rd(RELEASE.changelog);
+    const hadNext = RELEASE.nextMarker.test(changelogText);
+    const folded = releaseChangelog(changelogText, o.version, o.date, fragments);
+    const built = folded.text.match(/version: '([^']+)', date: '([^']+)'/);
+    say(`changelog ${built[1]} (${built[2]}) ${hadNext ? 'from the NEXT entry' : 'built from fragments'} (${fragments.length} fragment${fragments.length === 1 ? '' : 's'})`);
     wr(RELEASE.changelog, folded.text);
     for (const f of folded.delete) { say(`delete ${f}`); if (!o.dry) rmSync(join(root, f)); }
     const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));

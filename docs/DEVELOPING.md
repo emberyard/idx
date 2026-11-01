@@ -7,7 +7,8 @@ IDX is private and closed ("IDX" is a working name: UI strings read `PRODUCT_NAM
 so a rename is one constant; the codename `idx` is fixed: `@idx/*`, `dev.emberyard.idx`). Open source is undecided and
 a separate ticket owns the licence; do not state one. What changed in each version is the in-app What's new list
 (`packages/protocol/src/changelog.ts`) and the Confluence IDX "Release history" page.
-Add a changelog fragment (`packages/protocol/changelog.d/<TICKET>.json`), never edit the NEXT entry.
+PRs add only a changelog fragment (`packages/protocol/changelog.d/<TICKET>.json`).
+Never edit `packages/protocol/src/changelog.ts`.
 
 ## Repo layout
 
@@ -74,6 +75,10 @@ Output: `apps/desktop/release/mac-arm64/IDX.app` (plus a zip). Check it with `co
 
 Config is `apps/desktop/electron-builder.ts`. It reads `APP_ID` and `PRODUCT_NAME` from protocol config and
 has no signing identity.
+
+## Landing a batch
+
+`node scripts/batch/land.mjs --prs 604,611,613 [--branch integ-N] [--live] [--push]` fetches `origin/main` and each `pull/N/head` into `refs/rev/N`, then merges those PRs in order onto a new branch in a new worktree at `/Users/rahulsoni/idx-wt/W-batch-<time>`. It does not reuse a worktree and stops if that worktree is dirty. Known conflicts it will fix: a NEXT changelog entry with more than two headlines (the extra lines move into `improved`), an import both sides only added names to (the names are unioned), and `packages/protocol/changelog.d/*.json` (lines are unioned). Two migrations that take the same version number stop the run; it never renumbers them. It rewrites `docs/KT.md` with the guide test's `renderKnowledgeTransfer` helper (`UPDATE_KT=1`) and the working-rules default markdown the same way, then runs `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test`. `--live` runs `pnpm live:affected --full` and reruns each failed suite once: `switch`, `modelmenu` and `sidebar` passing alone are load flakes; a suite that fails alone is real. The summary is `/tmp/land-<branch>.md`. `--push` pushes the branch and opens one PR. It does not merge that PR and it does not close the source PRs.
 
 ## Release
 
