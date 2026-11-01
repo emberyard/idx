@@ -1,4 +1,4 @@
-import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { PlanUsageChip } from '../accounts/PlanUsageChip';
@@ -10,6 +10,7 @@ import { foldersOf, readDrop } from '../lib/dropModel';
 import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
+import { ContextReviewAboveSend, useContextReviewGate } from '../chat/ContextReviewCard';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -168,6 +169,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
+  const reviewOpen = useContextReviewGate((s) => s.open);
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
   // ticket 401: the CLI's predicted next messages (Labs ▸ Next-step chips); shown only for an idle chat with an empty box.
@@ -449,6 +451,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
     const body = text.trim();
     if (!body && att.items.length === 0) return;
+    // Ticket 757: a compaction or a fork pack waits for Approve or Dismiss. Nothing is sent by the card.
+    if (useContextReviewGate.getState().open) {
+      toast({ title: CONTEXT_REVIEW.blocksSend, tone: 'warning' });
+      return;
+    }
     // ticket 224: a picture that could not be read is never silently left out of the message: fix it (Retry) or remove it first.
     if (att.failed.length > 0) {
       toast({ title: `${att.failed[0]!.name} didn't attach`, description: 'Retry it or remove it, then send.', tone: 'warning' });
@@ -737,6 +744,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
       {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
+      <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messages.length} />
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
           onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
@@ -883,7 +891,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (
             <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
+              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || reviewOpen || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />
               </IconButton>
             </Tooltip>

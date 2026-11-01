@@ -6764,6 +6764,44 @@ export const CONTEXT_CHANGES = {
 } as const;
 
 /**
+ * Ticket 757 slice 2: review a new compaction summary or a fork pack before the next send.
+ * Labs `chats.context-review`. Needs `chats.context-changes` (the snapshot). Rules live in `context-review.ts`.
+ */
+export const CONTEXT_REVIEW = {
+  labId: 'chats.context-review',
+  /** The snapshot switch. Review stays hidden while this is off. */
+  needs: 'chats.context-changes',
+  /** Longest text the review call accepts (a summary or a hand-off pack). */
+  textMax: 64_000,
+  /** Paths taken from the text. */
+  pathMax: 24,
+  /** Flags returned. */
+  flagMax: 8,
+  /** How much of a decision line is kept on a flag. */
+  decisionDetailMax: 160,
+  /** How much of the summary the card shows. The flag rules still read the whole text. */
+  displayMax: 4_000,
+  /** A path token: at least one slash and a short extension. Not a URL (the caller skips `://`). */
+  pathPattern: /(?:^|[\s`'"(])((?:[\w.-]+\/)+[\w.-]+\.[A-Za-z0-9]{1,8})/g,
+  /** A ticket key such as ABC-12. */
+  ticketPattern: /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/g,
+  titleCompaction: 'Review the compaction',
+  titleFork: 'Review the hand-off',
+  applied: 'The CLI already applied this summary. A note you write is for you and the next fork. It does not replace the summary inside the CLI.',
+  approve: 'Approve',
+  edit: 'Edit',
+  dismiss: 'Dismiss',
+  saveNote: 'Save note',
+  savePack: 'Save in the box',
+  noteLabel: 'Note for you and the next fork',
+  blocksSend: 'Approve or dismiss this review before sending.',
+  missingPath: (path: string): string => `Path not in this folder: ${path}`,
+  newerNote: (key: string): string => `Ticket ${key} has a newer memory line than this summary.`,
+  decisionAfter: 'A decision is dated after this compaction.',
+  cut: '[cut]',
+} as const;
+
+/**
  * IDX-239: "What the CLI loaded", one read-only panel per chat in Details. Every word and number of it is here.
  * Honest per CLI (`cli`): Claude lists memory files, hooks, skills, agents and commands from the running CLI; Gemini, Grok and Cursor list the slash
  * commands their ACP session advertised (`available_commands_update`) and nothing else; Antigravity is a terminal. A kind a CLI does not report
@@ -11038,6 +11076,12 @@ export const LABS = {
       id: 'chats.context-changes', name: 'Context changes',
       what: 'After each turn, and after a compaction, remembers what filled the context and what changed since the previous reading: tokens, the breakdown, loaded files, and memory lines. The context popover and Details show "Since last turn". A compaction summary is kept for a later review and is not added to the chat.',
       writes: 'Only a short snapshot per chat in the app database on this Mac. It reads files\' modified times and, for Claude, the summary the CLI already wrote. Nothing is sent and nothing in your folders is changed.',
+      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.context-review', name: 'Review compaction and hand-off',
+      what: 'When Context changes is also on, a card above Send asks you to approve, edit or dismiss a new compaction summary or a hand-off pack before the next message. It flags a path that is not in the project folder, a ticket key whose newest memory line is newer than the summary, and a decision dated after the compaction. Nothing is sent until you send it yourself.',
+      writes: 'A note you type stays in this window until you quit. Nothing is sent to a CLI and nothing in your folders is changed. The CLI has already applied its own compaction; the note is for you and the next fork.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
     {
