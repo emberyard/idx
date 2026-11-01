@@ -27,7 +27,7 @@ describe('FilesWatcher', { timeout: 30_000 }, () => {
       writeFileSync(join(root, 'node_modules', `y${n}.js`), 'x')
       writeFileSync(join(root, `new${n}.txt`), 'x')
       n++
-    }, 200)
+    }, 50)
     try {
       await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && /^new\d+\.txt$/.test(c.path))).toBe(true), { timeout: 18_000 })
     } finally { clearInterval(poke) }
@@ -55,7 +55,7 @@ describe('FilesWatcher errors', { timeout: 30_000 }, () => {
       w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m))
       expect(await w.set(root, true)).toMatchObject({ watching: true })
       let n = 0
-      const poke = setInterval(() => { writeFileSync(join(root, `a${n++}.txt`), 'x') }, 200)
+      const poke = setInterval(() => { writeFileSync(join(root, `a${n++}.txt`), 'x') }, 50)
       try {
         await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add')).toBe(true), { timeout: 18_000 })
       } finally { clearInterval(poke) }

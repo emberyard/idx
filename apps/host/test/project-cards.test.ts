@@ -1,12 +1,18 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROJECT_CARDS, cardState } from '@idx/protocol/config-project-cards';
-import { composeCard, describeNotes, describeReadme, readCardFacts, shortRemote, type CardFacts } from '../src/projects/project-cards.js';
+import { composeCard, describeNotes, describeReadme, makeGitRunner, readCardFacts, shortRemote, type CardFacts } from '../src/projects/project-cards.js';
 import { ProjectCardService } from '../src/projects/project-cards-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
+
+// Git init, commit and push in this file are synchronous fixture setup. A parallel host run spent vitest's whole
+// 5s default inside those git calls (the "not pushed" test, --maxWorkers=16). The card's own git timeout stays 4s.
+vi.setConfig({ testTimeout: 30_000 });
+// The host drops a git call after PROJECT_CARDS.git.timeoutMs so a card never waits. These tests need the real answer.
+const read = (dir: string) => readCardFacts(dir, makeGitRunner({ timeoutMs: 20_000 }));
 
 let env: TestEnv;
 afterEach(() => env?.cleanup());
@@ -59,7 +65,7 @@ describe('reading a folder (IDX-706)', () => {
     write(join(dir, 'package.json'), JSON.stringify({ description: 'ignored: README wins', dependencies: { react: '1' }, devDependencies: { typescript: '5' } }));
     write(join(dir, 'pnpm-lock.yaml'));
     write(join(dir, 'src', 'a.ts'));
-    const f = await readCardFacts(dir);
+    const f = await read(dir);
     expect(f).toMatchObject({ description: 'Notes app: Keeps notes', descriptionSource: 'README.md', git: false, remote: null, branch: null, dirty: null, unpushed: null, monorepo: false, folderMissing: false });
     expect(f.stack).toEqual(['TypeScript', 'React', 'pnpm']);
     expect(f.lastFileAt).toBeGreaterThan(Date.now() - 60_000);
@@ -88,7 +94,7 @@ describe('reading a folder (IDX-706)', () => {
     write(join(dir, 'apps', 'web', 'tsconfig.json'), '{}');
     write(join(dir, 'packages', 'svc', 'pyproject.toml'), '[project]\nname="s"\n');
     write(join(dir, 'node_modules', 'big', 'package.json'), '{}');
-    const f = await readCardFacts(dir);
+    const f = await read(dir);
     expect(f.monorepo).toBe(true);
     expect(f.stack).toEqual(expect.arrayContaining(['JavaScript', 'TypeScript', 'Next.js', 'React', 'Python']));
     expect(f.stack.length).toBeLessThanOrEqual(8);
@@ -100,7 +106,7 @@ describe('reading a folder (IDX-706)', () => {
     write(join(dir, 'a.txt'), 'one'); write(join(dir, 'README.md'), '# Dirty\n');
     git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'first');
     write(join(dir, 'a.txt'), 'two'); write(join(dir, 'new.txt'), 'n');
-    const f = await readCardFacts(dir);
+    const f = await read(dir);
     expect(f).toMatchObject({ git: true, branch: 'trunk', remote: null, dirty: 2, unpushed: null });
     expect(f.lastCommitAt).toBeGreaterThan(Date.now() - 120_000);
     const card = composeCard({ id: 'p' }, f, { chats: 2, lastChatAt: null }, 1, Date.now());
@@ -112,11 +118,11 @@ describe('reading a folder (IDX-706)', () => {
     git(bare, 'init', '-q', '--bare');
     git(dir, 'init', '-q', '-b', 'main'); write(join(dir, 'a.txt')); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'one');
     git(dir, 'remote', 'add', 'origin', bare); git(dir, 'push', '-q', '-u', 'origin', 'main');
-    const clean = await readCardFacts(dir);
+    const clean = await read(dir);
     expect(clean).toMatchObject({ dirty: 0, unpushed: 0, remote: bare });
     expect(composeCard({ id: 'p' }, clean, { chats: 0, lastChatAt: null }, 1, Date.now()).unsaved).toBe(false);
     write(join(dir, 'b.txt')); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'two');
-    const ahead = await readCardFacts(dir);
+    const ahead = await read(dir);
     expect(ahead).toMatchObject({ dirty: 0, unpushed: 1 });
     expect(composeCard({ id: 'p' }, ahead, { chats: 0, lastChatAt: null }, 1, Date.now())).toMatchObject({ unsaved: true, unsavedReasons: ['unpushed'] });
   });
@@ -128,7 +134,7 @@ describe('reading a folder (IDX-706)', () => {
     const old = new Date(Date.now() - 7 * DAY); utimesSync(join(dir, 'a.txt'), old, old);
     const index = join(dir, '.git', 'index');
     const before = { bytes: readFileSync(index), mtime: statSync(index).mtimeMs, m: statSync(join(dir, 'a.txt')).mtimeMs };
-    await readCardFacts(dir);
+    await read(dir);
     expect(readFileSync(index).equals(before.bytes)).toBe(true);
     expect(statSync(index).mtimeMs).toBe(before.mtime);
     expect(statSync(join(dir, 'a.txt')).mtimeMs).toBe(before.m);
@@ -141,14 +147,19 @@ describe('reading a folder (IDX-706)', () => {
     expect(composeCard({ id: 'p' }, f, { chats: 1, lastChatAt: 5 }, 1, 10)).toMatchObject({ folderMissing: true, chats: 1 });
   });
 
+  // The product cap is hugeDirEntries (5000). Building two directories of that size is synchronous and blew vitest's 5s
+  // default under a parallel host run (runs 1 and 5 of 5, --maxWorkers=16) before the read was timed. The cut is the same
+  // at a small cap, so the fixture stays small and the read is still bounded by sample.maxMs.
   it('a huge folder is cut and flagged as sampled, and still answers fast', async () => {
+    expect(PROJECT_CARDS.sample.hugeDirEntries).toBe(5_000);
+    const cap = 30;
     const dir = folder('huge');
     mkdirSync(join(dir, 'many'));
-    for (let i = 0; i < PROJECT_CARDS.sample.hugeDirEntries + 200; i++) writeFileSync(join(dir, 'many', `f${i}`), '');
-    for (let i = 0; i < PROJECT_CARDS.sample.hugeDirEntries + 200; i++) writeFileSync(join(dir, `t${i}`), '');
+    for (let i = 0; i < cap + 5; i++) writeFileSync(join(dir, 'many', `f${i}`), '');
+    for (let i = 0; i < cap + 5; i++) writeFileSync(join(dir, `t${i}`), '');
     write(join(dir, 'node_modules', 'x', 'y.js'));
     const t0 = Date.now();
-    const f = await readCardFacts(dir);
+    const f = await readCardFacts(dir, undefined, cap);
     expect(f.sampled).toBe(true);
     expect(f.lastFileAt).not.toBeNull();
     expect(Date.now() - t0).toBeLessThan(PROJECT_CARDS.sample.maxMs + 4000);

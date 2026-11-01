@@ -193,14 +193,14 @@ async function readManifest(dir: string, name: string): Promise<string | null> {
 interface Listing { names: Set<string>; dirs: string[]; total: number; cut: boolean }
 
 /** The entries of a folder, capped: a folder with a huge number of entries is cut and flagged, never read to the end. */
-async function list(dir: string): Promise<Listing | null> {
+async function list(dir: string, huge: number = C.sample.hugeDirEntries): Promise<Listing | null> {
   try {
     const d = await opendir(dir);
     const names = new Set<string>(); const dirs: string[] = [];
     let total = 0; let cut = false;
     try {
       for await (const e of d) {
-        if (total >= C.sample.hugeDirEntries) { cut = true; break; }
+        if (total >= huge) { cut = true; break; }
         total++;
         names.add(e.name);
         if (e.isDirectory()) dirs.push(e.name);
@@ -296,9 +296,9 @@ const EMPTY: CardFacts = {
   lastCommitAt: null, lastFileAt: null, folderMissing: false, sampled: false,
 };
 
-/** Reads one folder. Never throws: a folder that cannot be read reads as "missing". */
-export async function readCardFacts(path: string, run: RunGit = makeGitRunner()): Promise<CardFacts> {
-  const top = await list(path);
+/** Reads one folder. Never throws: a folder that cannot be read reads as "missing". `hugeDirEntries` overrides the sample cap for tests. */
+export async function readCardFacts(path: string, run: RunGit = makeGitRunner(), hugeDirEntries: number = C.sample.hugeDirEntries): Promise<CardFacts> {
+  const top = await list(path, hugeDirEntries);
   if (!top) return { ...EMPTY, folderMissing: true };
   const names = top.names;
   const isGit = names.has('.git');
