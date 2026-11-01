@@ -9,7 +9,7 @@ import { ConnContext, hrefOf, parseRoute } from './app';
 import { Connection } from './connection';
 import { ChatTag } from './parts/ui';
 import { AlertsScreen } from './screens/Alerts';
-import { OPEN_MESSAGE, openFromAlert, parseAlert, routeFromMessage, safeUrl } from './sw-logic';
+import { OPEN_MESSAGE, keepPendingTap, openFromAlert, parseAlert, routeFromMessage, safeUrl } from './sw-logic';
 import { badgeCount, unreadIds, usePhone } from './store';
 
 const session = (id: string, over: Partial<Session> = {}): Session => ({
@@ -36,6 +36,8 @@ describe('service worker logic (IDX-624 S2)', () => {
     expect(openWindow).not.toHaveBeenCalled();
     expect(await openFromAlert({ matchAll: async () => [], openWindow }, '/#/c/s1')).toBe('opened');
     expect(openWindow).toHaveBeenCalledWith('/#/c/s1');
+    expect(keepPendingTap('focused')).toBe(false);
+    expect(keepPendingTap('opened')).toBe(true);
     expect(routeFromMessage({ type: OPEN_MESSAGE, url: '/#/c/s1' })).toBe('#/c/s1');
     expect(routeFromMessage({ type: 'other', url: '/#/c/s1' })).toBeNull();
     expect(parseRoute(routeFromMessage({ type: OPEN_MESSAGE, url: PHONE_REMOTE.push.chatUrl('s 1') })!)).toEqual({ name: 'chat', id: 's 1' });

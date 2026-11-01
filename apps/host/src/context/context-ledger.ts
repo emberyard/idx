@@ -29,6 +29,11 @@ export interface ContextLedgerDeps {
   folder(projectId: string): string | undefined;
   /** The Labs switch at this moment, for this project. */
   allowed(projectId: string): boolean;
+  /**
+   * An explicit hand-off (Limit card → Continue in another CLI) may build a pack when the memory record is off for this
+   * project. That path only reads stored messages; it does not write a record.
+   */
+  handoffAllowed?(projectId: string): boolean;
   /** A chat's record changed (every window's open view reads it again). */
   changed(sessionId: string, projectId: string): void;
 }
@@ -233,8 +238,10 @@ export class ContextLedger {
   pack(chatId: string, transcriptPath: string | null): ForkPack {
     const session = this.d.getSession(chatId);
     if (!session) throw new Error(`Unknown chat ${chatId}`);
-    if (!this.d.allowed(session.projectId)) throw new Error('Labs > Chat memory record is off for this project');
-    this.rebuild(chatId);
+    const memoryOn = this.d.allowed(session.projectId);
+    // Limit card ships On and promises this hand-off. The memory record staying Limited must not refuse it.
+    if (!memoryOn && this.d.handoffAllowed?.(session.projectId) !== true) throw new Error('Labs > Chat memory record is off for this project');
+    if (memoryOn) this.rebuild(chatId);
     return buildForkPack({
       chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
       entries: this.rowsOf(chatId), messages: this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), transcriptPath,
