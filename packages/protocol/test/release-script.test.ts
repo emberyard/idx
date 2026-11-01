@@ -78,6 +78,9 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(onFile.indexOf("version: '0.1.63'")).toBeLessThan(onFile.indexOf("version: '0.1.62'"));
     expect(onFile).toContain("'Earlier'");
     expect(onFile).toContain("version: '0.1.62'");
+    // The new entry goes right after `= [` of the array literal; the type annotation `readonly ChangelogEntry[]` stays intact (IDX-769 bug: it was cut at the `[` of the type).
+    expect(onFile).toContain('export const CHANGELOG: readonly ChangelogEntry[] = [\n  {\n    version: \'0.1.63\'');
+    expect(onFile.match(/^export const CHANGELOG\b/gm)).toHaveLength(1);
   });
 
   it('refuses a changelog it cannot rewrite safely', () => {
