@@ -13,7 +13,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (17 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Labs switches: `LABS.features` in that file (16 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
 - Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
 
 ### Labs switches
@@ -27,7 +27,6 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Try it N ways (`chats.try-n-ways`) ships on
 - Background agents (`agents.background`) ships on
 - Found folders (`projects.found-folders`) ships on
-- Background work survives restart: no switch any more, the job record is always on (IDX-566)
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
 - Context changes (`chats.context-changes`) ships on
 - Review compaction and hand-off (`chats.context-review`) ships on
