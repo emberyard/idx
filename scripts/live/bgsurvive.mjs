@@ -56,9 +56,12 @@ const crash = async () => {
   await sleep(1500);
 };
 const startJob = async (steps) => {
+  // detachPids() already holds earlier jobs. until() returns the first truthy value, so "the last pid" would hand this
+  // chat the previous job's pid. Stop would then look like it killed a sibling. Wait for a pid this call has not seen.
+  const seen = new Set(detachPids());
   const s = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   await host.call('session.send', { id: s.id, input: { text: `!detach ${steps}` } });
-  const pid = await until('job started', () => detachPids().at(-1) ?? null, 30000);
+  const pid = await until('job started', () => detachPids().find((p) => !seen.has(p)) ?? null, 30000);
   await until('record written', () => ledger().find((r) => r.pid === pid) ?? null, 15000);
   return { chat: s, pid };
 };
