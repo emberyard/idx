@@ -53,7 +53,16 @@ jobs:
 
       - name: Package unsigned (dry run)
         working-directory: apps/desktop
-        run: pnpm run package:dir
+        # Hosted macos-15 ships actool 16.4. electron-builder compiles a .icon bundle only with actool 26+.
+        # The committed icns is the same glyph; release.yml (self-hosted, Xcode 26) is unchanged.
+        run: |
+          IDX_BUILD_FLAVOR=dev CSC_IDENTITY_AUTO_DISCOVERY=false \
+            pnpm exec electron-builder --mac zip --arm64 --publish never \
+            -c.mac.identity=null -c.mac.notarize=false \
+            -c.mac.icon=build/icon-dev.icns
+          rc=$?
+          bash ../../scripts/unregister-built-apps.sh release || true
+          exit $rc
 
       - name: Print step timings
         env:
