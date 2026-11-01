@@ -126,7 +126,11 @@ export function entryFromFragments(fragments: readonly NamedFragment[], version:
     const { [section]: _dropped, ...kept } = withHeadline;
     return { key: item.key, fragment: kept };
   });
-  return foldNextEntry(blank, promoted, maxHeadlines);
+  const entry = foldNextEntry(blank, promoted, maxHeadlines);
+  // One fragment with one line: promoting it to the headline leaves the entry with nothing under New, Improved or Fixed, which the check rejects. Keep the line in its section too.
+  const lineCount = (entry.new?.length ?? 0) + (entry.improved?.length ?? 0) + (entry.fixed?.length ?? 0);
+  if (lineCount === 0 && entry.headlines[0] !== undefined) return { ...entry, [section]: [entry.headlines[0]] };
+  return entry;
 }
 
 /**
