@@ -54,7 +54,9 @@ export class OrchestrationService {
   private byId(childId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE child_id = ?').get(childId) as Row | undefined; }
   private bySession(sessionId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE session_id = ?').get(sessionId) as Row | undefined; }
   private running(mainId?: string): number {
-    const sql = `SELECT COUNT(*) AS n FROM orch_children WHERE session_id IS NOT NULL AND finished_at IS NULL AND stopped = 0${mainId ? ' AND main_id = ?' : ''}`;
+    // A child occupies a slot from the moment it is claimed (started_at), not only after its chat id is written.
+    // Otherwise a second delegate in the same moment also sees zero running and both start.
+    const sql = `SELECT COUNT(*) AS n FROM orch_children WHERE started_at IS NOT NULL AND finished_at IS NULL AND stopped = 0${mainId ? ' AND main_id = ?' : ''}`;
     return ((mainId ? this.d.db.prepare(sql).get(mainId) : this.d.db.prepare(sql).get()) as { n: number }).n;
   }
 
@@ -95,7 +97,9 @@ export class OrchestrationService {
     await this.pump();
     const row = this.byId(id);
     if (!row) throw new RpcError(RpcErrorCode.InternalError, ORCHESTRATION.errors.gone);
-    const out = this.toRow(row, this.d.now());
+    const queuedAll = this.d.db.prepare('SELECT child_id FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Array<{ child_id: string }>;
+    const place = queuedAll.findIndex((q) => q.child_id === id);
+    const out = this.toRow(row, this.d.now(), place >= 0 ? place : undefined);
     return { status: out.state === 'queued' ? 'queued' : 'started', row: out };
   }
 

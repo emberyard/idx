@@ -296,7 +296,9 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
     // ticket 53: through main (the close button's path: a pop-out docks back, a closed window can be reopened).
     closeThisWindow: () => { if (b.window.closeSelf) void b.window.closeSelf().catch(() => window.close()); else window.close(); },
-    async openExternal(url) { await b.shell.openExternal(url); },
+    // Read the bridge at call time. A live check replaces `shell.openExternal` after the window has booted;
+    // a copy taken here would keep opening the real browser.
+    async openExternal(url) { await window.idx.shell.openExternal(url); },
     setReminder: (r) => (b.reminders ? b.reminders.set(r).catch(() => false) : Promise.resolve(false)),
     cancelReminder: (key) => (b.reminders ? b.reminders.cancel(key).catch(() => {}) : Promise.resolve()),
     reportNeedsYou: (ids) => { if (b.attention) void b.attention.report(ids).catch(() => {}); },

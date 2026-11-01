@@ -101,6 +101,9 @@ describe('OrchestrationService', () => {
     h.advance(1);
     const c = await h.svc.delegate(task({ task: 'third' }));
     expect([a.status, b.status, c.status]).toEqual(['started', 'queued', 'queued']);
+    if (b.status !== 'queued' || c.status !== 'queued') throw new Error('expected queued');
+    expect(b.row.ahead).toBe(0);
+    expect(c.row.ahead).toBe(1);
     expect(h.svc.board('main').rows.map((r) => [r.state, r.ahead])).toEqual([['working', undefined], ['queued', 0], ['queued', 1]]);
     h.finish('child1', 'All done.');
     await new Promise((r) => setTimeout(r, 0));

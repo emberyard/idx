@@ -126,11 +126,17 @@ function StateWord({ id }: { id: string }) {
 }
 
 function DensityControl({ id, name, density }: { id: string; name: string; density: TileDensity }) {
+  const actions = useActions();
+  const store = useIdxStore();
   return (
     <div role="group" aria-label={`Density for ${name}`} className="flex shrink-0 overflow-hidden rounded-control border border-border">
       {TILES.densities.map((d) => (
         <button key={d} type="button" aria-pressed={density === d} aria-label={TILES.copy.densityLabel(name, TILES.copy.density[d])}
-          title={TILES.copy.densityHint[d]} data-density-option={d} onClick={() => tileActions.density(id, d)}
+          title={TILES.copy.densityHint[d]} data-density-option={d} onClick={() => {
+            tileActions.density(id, d);
+            // Full is the live chat, and only the focused tile hosts it. Choosing Full focuses this tile.
+            if (d === 'full') { tileActions.focus(id); void actions.openProject(id); store.setState({ view: 'tiles' }); }
+          }}
           className={cn('px-2 text-xs transition-quick', density === d ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover')}>
           {TILES.copy.density[d]}
         </button>

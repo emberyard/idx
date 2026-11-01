@@ -1,0 +1,8 @@
+{
+  "fixed": [
+    "Sync check stays off until a project is chosen or the switch is On, so an empty Limited list is not reported as a run.",
+    "A queued child reports how many are ahead of it, and the Orchestration cap counts a child from the moment it starts until its turn ends.",
+    "Project tiles use the full window width, and Full on a tile opens that project's chat in the tile.",
+    "The usage bar panel's Re-check all control has the same name as the one on the bar."
+  ]
+}

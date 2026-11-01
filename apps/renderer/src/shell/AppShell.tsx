@@ -29,7 +29,9 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 61: user-opened surfaces animate in; whatever the window restores at launch is simply there.
   useEffect(() => { const t = window.setTimeout(markMotionSettled, RENDERER.motionSettleMs); return () => window.clearTimeout(t); }, []);
   // Spec §9: the sidebar collapses under the `wide` breakpoint; its handle goes with it.
-  const sidebarDocked = wide && sidebarOpen;
+  const view = useIdx((s) => s.view);
+  // Tiles need the full width: three columns of the minimum tile width do not fit beside the sidebar at 1440.
+  const sidebarDocked = wide && sidebarOpen && view !== 'tiles';
   const sb = sidebarBounds();
   const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
   const docked = sidebarDocked ? sidebarWidth : 0;

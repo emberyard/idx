@@ -50,7 +50,8 @@ try {
   const r = await host.call('compare.start', { projectId: project.id, task: 'Add a flag', mode: 'code', lanes: lanes(3), testCommand: 'true' });
   check('code mode: three lanes, each with its own worktree on the base commit and a branch idx/try-…', r.lanes.length === 3 && r.baseSha === base && r.lanes.every((l) => l.worktree && l.branch?.startsWith('idx/try-') && git(l.worktree, ['rev-parse', 'HEAD']).trim() === base), r.lanes.map((l) => l.worktree));
   check('the project folder and its branch are untouched', git(proj, ['rev-parse', '--abbrev-ref', 'HEAD']).trim() === 'main' && git(proj, ['status', '--porcelain']).trim() === '', null);
-  const chats = await Promise.all(r.lanes.map((l) => host.call('session.get', { id: l.sessionId }).catch(() => null)));
+  const listed = await host.call('session.list', { projectId: project.id });
+  const chats = r.lanes.map((l) => listed.find((s) => s.id === l.sessionId) ?? null);
   check('each lane is an ordinary chat in the project', chats.every((c) => c && c.projectId === project.id), chats.map((c) => c?.title));
   writeFileSync(join(r.lanes[1].worktree, 'new.txt'), 'precious\n');
   const tests = await host.call('compare.runTests', { id: r.id, n: 1 });

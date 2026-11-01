@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useLayoutEffect, useState } from 'react';
 
 /**
  * Live content-box width of an element via ResizeObserver; `null` until the first measurement,
@@ -6,12 +6,16 @@ import { type RefObject, useEffect, useState } from 'react';
  */
 export function useElementWidth(ref: RefObject<HTMLElement | null>): number | null {
   const [width, setWidth] = useState<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
+    // A hidden window often never delivers ResizeObserver entries. The laid-out width is already on the element.
+    const apply = (w: number): void => { if (w > 0) setWidth(Math.round(w)); };
+    apply(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
-      const w = entries[entries.length - 1]?.contentRect.width;
-      if (w !== undefined && w > 0) setWidth(Math.round(w));
+      const box = entries[0]?.contentRect.width;
+      apply(box && box > 0 ? box : el.clientWidth);
     });
     ro.observe(el);
     return () => ro.disconnect();

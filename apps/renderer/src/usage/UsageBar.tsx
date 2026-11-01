@@ -103,7 +103,7 @@ export function UsageBar() {
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
             <span>{C.panelTitle}</span>
-            <button type="button" disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:opacity-50">
+            <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:opacity-50">
               <RefreshCw aria-hidden className={cn('size-icon-sm', busy === 'all' && 'animate-spin')} />{busy === 'all' ? C.rechecking : C.recheckAll}
             </button>
           </p>
