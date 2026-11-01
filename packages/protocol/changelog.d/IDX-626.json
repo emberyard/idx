@@ -1,8 +1,0 @@
-{
-  "new": [
-    "Settings > Labs > Cost bar (off): a chat header shows that chat’s cost and today’s cost from the usage ledger, only when a CLI reported a figure, labelled as an API-equivalent estimate. A turn with no figure says not reported. The prompt-cache countdown still appears only when the CLI reports how long the cache lasts."
-  ],
-  "switches": [
-    "Cost bar"
-  ]
-}

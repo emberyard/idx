@@ -1,8 +1,0 @@
-{
-  "new": [
-    "Annotate (Settings > Labs > Annotate, on): in the Browser panel, the crosshair button (or Option+Command+A) lets you point at an element or drag over an area of the page, then Ask, Comment or Request a change. Ask and Request change add the address, selector, trimmed HTML, key styles, selected text and a cropped screenshot to your next message (nothing is sent for you), for any CLI. Comments are kept for that page, listed under it and can be marked resolved."
-  ],
-  "switches": [
-    "Annotate"
-  ]
-}

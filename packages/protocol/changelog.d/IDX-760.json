@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "The Browser panel address field stays inside its slot at the narrowest panel, so Open in my browser stays clickable."
-  ]
-}
