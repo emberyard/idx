@@ -3,7 +3,8 @@
 //   claude --version | claude auth status --json | claude auth login | claude auth logout
 // and never talks to any network or opens any browser. Its "login" is a file in CLAUDE_CONFIG_DIR.
 // The scenario is read at run time from `<this script's folder>/../auth-control.json`:
-//   { "login": "succeed" | "fail", "delayMs": 1500, "statusHangMs": 0, "email": "second@example.com" }
+//   { "login": "succeed" | "fail", "delayMs": 1500, "statusHangMs": 0, "email": "second@example.com", "statusBroken": false }
+// IDX-291: "statusBroken": true makes `auth status` print nothing usable on stdout and exit 3 (stderr says why), like a CLI that crashed.
 import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -18,6 +19,7 @@ if (args[0] === 'auth' && args[1] === 'status') {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '.claude.json'), '{}\n'); // the real CLI leaves this behind after a status call
   if (control.statusHangMs) await sleep(control.statusHangMs);
+  if (control.statusBroken) { console.error('fake claude: could not read its settings (broken on purpose)'); process.exit(3); }
   if (existsSync(file)) {
     const { email } = JSON.parse(readFileSync(file, 'utf8'));
     console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email, subscriptionType: 'max', configDirectory: dir }, null, 2));
