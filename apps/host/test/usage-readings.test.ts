@@ -36,6 +36,25 @@ describe('parseUsageReport (SDK get_usage answer)', () => {
     const empty = parseUsageReport({ rate_limits_available: true, rate_limits: { five_hour: { utilization: null, resets_at: null } } });
     expect(empty).toEqual({ ok: true, info: { unifiedWindows: {} } });
   });
+  it('keeps the weekly bar and maps the credit codename, with dollars when the API sends them', () => {
+    const creditAt = T0 + 5 * 86_400_000;
+    const r = parseUsageReport(report({
+      rate_limits: {
+        seven_day: { utilization: 40, resets_at: iso(T0 + 86_400_000) },
+        five_hour: { utilization: 12, resets_at: iso(T0 + 3_600_000) },
+        iguana_necktie: { utilization: 94, resets_at: iso(creditAt), remaining: 15, limit: 250 },
+      },
+      extra_usage: { is_enabled: true, monthly_limit: 40, used_credits: 0, utilization: 0 },
+    }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.info.unifiedWindows.seven_day).toEqual({ utilization: 0.4, resetsAt: (T0 + 86_400_000) / 1000 });
+    expect(r.info.unifiedWindows.iguana_necktie).toMatchObject({ utilization: 0.94, left: 15, cap: 250 });
+    expect(r.info.unifiedWindows.usage_credits).toEqual({ left: 40, cap: 40 });
+    const merged = mergeRateLimit(undefined, 'a', r.info, T0)!;
+    expect(merged.windows.map((w) => w.id)[0]).toBe('five_hour');
+    expect(merged.windows.find((w) => w.id === 'iguana_necktie')).toMatchObject({ percent: 94, left: 15, cap: 250 });
+  });
 });
 
 function rig(opts: { enabled?: boolean } = {}) {

@@ -16,7 +16,7 @@ export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT,
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
-export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, CACHE_WARM, COST_BAR, usagePercent } from '@idx/protocol/config';
+export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, CACHE_WARM, COST_BAR, usagePercent, usageLimitLabel, USAGE_LIMIT_LABELS } from '@idx/protocol/config';
 export { HEADLESS } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
@@ -34,6 +34,7 @@ export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCa
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId } from '@idx/protocol/config';
 export { PROJECT_ROLLUP } from '@idx/protocol/config';
+export { DEV_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle } from '@idx/protocol/config';
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';

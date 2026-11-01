@@ -68,6 +68,8 @@ export interface IdxPreload {
   appVersion: string;
   /** The running app's name: PRODUCT_NAME, or PRODUCT_NAME + " Dev" for dev builds. */
   productName: string;
+  /** Ticket 773: set on a dev-flavor build. `at` is the commit time in ms. */
+  devCommit?: { short: string; at: number } | null;
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
   /** Ticket 719: move a detached window's project back into the main window. */
   reattach(projectId: string): Promise<void>;
@@ -284,6 +286,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     hostToken: b.hostToken,
     appVersion: b.appVersion,
     productName: b.productName || PRODUCT_NAME,
+    devCommit: b.devCommit ?? null,
     focusProjectElsewhere: (projectId) => b.window.focusProject(projectId).catch(() => false),
     // A bridge without openPlace (older main in tests) or a failed call opens in place: never nothing.
     openPlace: (projectId, opts) => (b.window.openPlace ? b.window.openPlace(projectId, opts).then((r) => ({ here: r.here })) : Promise.resolve({ here: true })).catch(() => ({ here: true })),

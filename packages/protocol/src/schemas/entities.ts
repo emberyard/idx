@@ -283,6 +283,9 @@ export const UsageWindow = z.object({
   id: z.string().max(60),
   percent: z.number().min(0).max(1000).optional(),
   resetsAt: Timestamp.optional(),
+  /** Ticket 770: dollars left and the cap, when the usage API reports money rather than a percent. */
+  left: z.number().nonnegative().optional(),
+  cap: z.number().nonnegative().optional(),
   status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional(),
   /** IDX-364: when `status` is rejected, extra usage was allowed or in use at that time, so the CLI can still send. */
   covered: z.boolean().optional(),

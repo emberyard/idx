@@ -407,10 +407,10 @@ export class AccountService {
    * IDX-747: a reading failed. The last figures stay (never 0, never blanked); only the check says when it failed and why, in plain words.
    * With no figures yet the account still gets an (empty) usage so "Could not check" has somewhere to show.
    */
-  recordCheckFailure(id: string, source: UsageSampleSource, kind: string, nextAt?: number): AccountUsage {
+  recordCheckFailure(id: string, source: UsageSampleSource, kind: string, nextAt?: number, messageOverride?: string): AccountUsage {
     const now = this.d.now();
     const prev = this.d.meta?.get(id).usage;
-    const message = USAGE_SAMPLES.copy.failure[kind] ?? USAGE_SAMPLES.copy.failure.failed!;
+    const message = messageOverride ?? USAGE_SAMPLES.copy.failure[kind] ?? USAGE_SAMPLES.copy.failure.failed!;
     const check: UsageCheck = { at: now, source, basis: 'measured', ok: false, failure: { kind, message }, ...(nextAt !== undefined ? { nextAt } : {}) };
     const next: AccountUsage = prev ? { ...prev, check } : { accountId: id, windows: [], check, updatedAt: now };
     if (this.d.meta) this.d.meta.patch(id, { usage: next });

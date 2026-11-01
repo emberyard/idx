@@ -1,0 +1,3 @@
+cursor-agent 2026.10.22-27dcf5f
+status|whoami shows authentication status. No usage percent.
+Measured 2026-11-01. cursor.com was not called.

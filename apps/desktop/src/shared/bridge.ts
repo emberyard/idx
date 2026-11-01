@@ -48,7 +48,13 @@ export interface HostInfo { url: string; port: number; token: string }
  * What the preload fetches synchronously from main once, before exposing the bridge. `host` is null while the
  * host is still booting (IDX-30: the first window opens early); the endpoint then arrives via `onHost`.
  */
-export interface BridgeBootstrap { host: HostInfo | null; appVersion: string; productName: string; /** IDX-549: set while the Recovery screen is up (the host refused a database that needs the person). */ recovery?: RecoveryReport | null }
+export interface BridgeBootstrap {
+  host: HostInfo | null; appVersion: string; productName: string;
+  /** IDX-549: set while the Recovery screen is up (the host refused a database that needs the person). */
+  recovery?: RecoveryReport | null;
+  /** Ticket 773: dev flavor only. `at` is the commit time in ms. Absent or null in prod. */
+  devCommit?: { short: string; at: number } | null;
+}
 
 /** IDX-549: what a Recovery screen exit asks main to do. `choose a backup` and `copy details` need no main (renderer only). */
 export type RecoveryRun = 'restoreLatest' | 'restoreBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'quit';
@@ -223,6 +229,8 @@ export interface IdxBridge {
   readonly appVersion: string;
   /** IDX-52: the running identity's name ("IDX", or "IDX Dev" for dev builds); window titles and copy use it. */
   readonly productName: string;
+  /** Ticket 773: commit badge for a dev build. Null in prod. */
+  readonly devCommit: { short: string; at: number } | null;
   /** Stable id of this window (matches protocol Window.id). */
   readonly windowId: string;
   /** IDX-7: 'view' = a popped-out window showing one view (slim chrome); else a project window. */

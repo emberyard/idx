@@ -1,4 +1,4 @@
-import { USAGE_SAMPLES, type UsageFailureKind } from '@idx/protocol/config';
+import { USAGE_READERS, USAGE_SAMPLES, type UsageFailureKind } from '@idx/protocol/config';
 import type { AccountUsage, UsageCheck, UsageRecheckRow } from '@idx/protocol/schemas';
 import { parseUsageReport } from './sdk-usage.js';
 
@@ -9,11 +9,13 @@ export interface MonitorDeps {
   readable: () => readonly string[];
   /** The raw SDK usage answer for one account (promptless start, then closed). Absent = this build has no reader (fake driver, tests). */
   read?: ((accountId: string) => Promise<unknown>) | undefined;
+  /** Ticket 770: a non-Claude account. Returns a rate_limit_info object, or a plain reason. Absent = not readable. */
+  readCli?: ((accountId: string) => Promise<{ info?: unknown; error?: string }>) | undefined;
   /** Unused. The background poll is gone. Re-check and chat events refresh usage. */
   pollOn?: () => boolean;
   accounts: {
     recordReading(id: string, info: unknown): AccountUsage | undefined;
-    recordCheckFailure(id: string, source: 'sdk-usage', kind: string, nextAt?: number): AccountUsage;
+    recordCheckFailure(id: string, source: 'sdk-usage', kind: string, nextAt?: number, message?: string): AccountUsage;
     recordNextCheck(id: string, nextAt: number | undefined): AccountUsage | undefined;
     usageOf(id: string): AccountUsage | undefined;
   };
@@ -64,8 +66,7 @@ export class UsageMonitor {
   async #do(id: string): Promise<UsageRecheckRow> {
     const now = this.d.now();
     if (!this.d.readable().includes(id)) {
-      // Not a Claude account: nothing is stored (no empty usage for a CLI IDX cannot read yet).
-      return { accountId: id, ok: false, check: this.#failure(id, 'no_reader', now) };
+      return this.#cli(id, now);
     }
     this.#lastAt.set(id, now);
     const out = await this.#attempt(id);
@@ -75,6 +76,23 @@ export class UsageMonitor {
     if (usage) this.d.broadcast(usage);
     const check = usage?.check ?? this.#failure(id, 'failed', now);
     return { accountId: id, ok: out.ok, check, ...(usage ? { usage } : {}) };
+  }
+
+  async #cli(id: string, now: number): Promise<UsageRecheckRow> {
+    if (!this.d.readCli) return { accountId: id, ok: false, check: this.#failure(id, 'no_reader', now) };
+    this.#lastAt.set(id, now);
+    let out: { info?: unknown; error?: string };
+    try { out = await this.d.readCli(id); } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.d.log(`usage read failed for ${id}: ${msg.slice(0, USAGE_SAMPLES.logMax)}`);
+      out = { error: msg };
+    }
+    let usage: AccountUsage | undefined;
+    if (out.info) usage = this.d.accounts.recordReading(id, out.info);
+    else usage = this.d.accounts.recordCheckFailure(id, 'sdk-usage', 'no_reader', undefined, out.error?.slice(0, USAGE_READERS.storedReasonMaxChars));
+    if (usage) this.d.broadcast(usage);
+    const check = usage?.check ?? this.#failure(id, out.info ? 'failed' : 'no_reader', now);
+    return { accountId: id, ok: Boolean(out.info), check, ...(usage ? { usage } : {}) };
   }
 
   async #attempt(id: string): Promise<Outcome> {

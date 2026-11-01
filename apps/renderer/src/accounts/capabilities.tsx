@@ -1,7 +1,8 @@
-import { ACCOUNT_CAPABILITIES, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountCapabilities, type CapabilityCell, type CapabilityId } from '#config';
+import { ACCOUNT_CAPABILITIES, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, USAGE_READERS, type AccountCapabilities, type CapabilityCell, type CapabilityId } from '#config';
 import { useState, type ReactNode } from 'react';
 import type { Profile } from '../host/rpc';
-import { useIdx } from '../store/context';
+import { useAsync } from '../lib/useAsync';
+import { useClient, useIdx } from '../store/context';
 import { accountKind } from './parts';
 
 /**
@@ -53,10 +54,31 @@ export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 
 }
 
 /** The usage area adapts to the account (design 6): plan meters, or a tokens-and-cost line, or "not reported". */
-export function UsageArea({ account, meter }: { account: Pick<Profile, 'kind' | 'provider'>; meter: ReactNode }) {
+export function UsageArea({ account, meter }: { account: Pick<Profile, 'kind' | 'provider' | 'id' | 'env'>; meter: ReactNode }) {
   const style = capabilitiesOf(account).usageStyle;
-  if (style === 'plan-windows') return <>{meter}</>;
-  return <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-2xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>;
+  return (
+    <>
+      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-2xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>}
+      {account.id ? <GeminiShellKey account={account} /> : null}
+    </>
+  );
+}
+
+function GeminiShellKey({ account }: { account: Pick<Profile, 'kind' | 'provider' | 'id' | 'env'> }) {
+  const client = useClient();
+  const shell = useAsync(() => client.call('shellEnv.status', {}), [client]);
+  const [saved, setSaved] = useState(false);
+  if (account.provider !== 'gemini') return null;
+  if (account.env?.GEMINI_API_KEY || saved) return null;
+  if (!shell.data?.imported.includes('GEMINI_API_KEY')) return null;
+  return (
+    <p data-testid="gemini-shell-key" className="mt-1 text-2xs text-muted-foreground">
+      {USAGE_READERS.gemini.shellKey}{' '}
+      <button type="button" className="underline" onClick={() => { void client.call('gemini.adoptShellKey', { id: account.id }).then((r) => { if (r.saved) setSaved(true); }); }}>
+        {USAGE_READERS.gemini.useIt}
+      </button>
+    </p>
+  );
 }
 
 /** "What this account can do": billing, usage, and each feature (greyed with its reason when it does not apply). Closed by default. */
