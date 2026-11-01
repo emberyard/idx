@@ -1,4 +1,6 @@
 {
+  "generatedAt": "2026-10-26T09:00:00Z",
+  "changed": "Sample: first version of this report",
   "title": "Weekly usage review",
   "subtitle": "Sample data: shows every block the report kit can draw",
   "generated": "Sample report, figures are made up",
@@ -63,6 +65,13 @@
       "title": "Next",
       "blocks": [
         { "type": "list", "items": ["Look at the Thursday cache drop.", "Try one approval batch per hour on Project Alpha.", "Re-run this report next Monday."] }
+      ]
+    },
+    {
+      "title": "Sources and unknowns",
+      "blocks": [
+        { "type": "list", "items": ["Sources: every table and chart above names its own source and how sure it is.", "Sample data: the figures are made up to show the layout."] },
+        { "type": "callout", "title": "Unknowns", "body": "Cost for subscription accounts is not reported by the CLI. The Thursday cache drop has no known cause yet." }
       ]
     }
   ]

@@ -154,6 +154,14 @@ Every update shows a one-card "What's new" (not on a first install) and the same
 About. The text comes from one changelog file that also writes the update button's headlines and the release notes.
 Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and fold keys. A quiet tip names the key for what you keep doing with the mouse (switching project or chat included); it comes back now and then while you still click, and "Don't remind me about this" stops it for good (Settings ▸ Shortcuts turns it back on).
 
+### Reports
+
+`scripts/report-kit` builds a single-file HTML report from a JSON spec (answer first, KPI tiles, sortable tables, charts,
+source and confidence on every table and chart). `gate.mjs` checks a finished report in headless Chrome at 3840x2160,
+1440 and 390 wide and prints a pass / fail table; `catalogue.mjs` writes an `index.html` listing a folder of reports newest
+first, with frozen checkpoints; `publish-confluence.mjs` appends a summary to a Confluence page only when you run it
+yourself with `--send`. Instructions any CLI can follow: [docs/report-kit.md](docs/report-kit.md). No app screen is involved.
+
 ## Honest scope
 
 - **Claude Code** is the main driver, through the Agent SDK and your installed `claude`. **Gemini CLI**, **Grok Build**
