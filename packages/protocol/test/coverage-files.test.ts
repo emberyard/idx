@@ -1,5 +1,7 @@
 // IDX-774: V8 coverage offsets map back to repo source files through a source map.
 import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ROOT = new URL('../../../', import.meta.url);
@@ -30,9 +32,16 @@ describe('coverage file mapping', () => {
   });
 
   it('maps a localhost renderer URL onto apps/renderer/dist', () => {
-    const root = new URL('../../../', import.meta.url).pathname.replace(/\/$/, '');
-    const hit = scriptPath('http://127.0.0.1:23456/index.html', root);
-    expect(hit).toBe(join(root, 'apps/renderer/dist/index.html'));
+    const root = mkdtempSync(join(tmpdir(), 'idx-cov-'));
+    const file = join(root, 'apps/renderer/dist/index.html');
+    try {
+      mkdirSync(join(root, 'apps/renderer/dist'), { recursive: true });
+      writeFileSync(file, '<!doctype html>');
+      const hit = scriptPath('http://127.0.0.1:23456/index.html', root);
+      expect(hit).toBe(file);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('drops node_modules and tests', () => {
