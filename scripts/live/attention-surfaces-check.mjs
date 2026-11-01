@@ -64,7 +64,7 @@ const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications 
 const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
 let C;
 const surfaces = () => C.eval(`(() => ({
-  title: document.title,
+  title: document.title.replace(/^DEV · /, ''),
   // IDX-652: a tab may also carry the new-reply roll-up (the chat row's ink dot, never a spinner, check or count); it is read on its own.
   marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((t) => t.getAttribute('data-strip-tab')),
   tabGlyphs: [...document.querySelectorAll('[data-strip-tab] [data-glyph]:not([data-glyph="unread"])')].map((g) => g.getAttribute('data-glyph')),
