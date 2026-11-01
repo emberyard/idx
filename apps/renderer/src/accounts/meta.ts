@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS, usagePercent } from '#config';
+import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS, usageLimitLabel, usagePercent } from '#config';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { AccountDetails, AccountStatus, AccountUsage, HostClient, Profile } from '../host/rpc';
@@ -70,13 +70,17 @@ export function autoLabel(account: Pick<Profile, 'provider' | 'kind'>, d: Accoun
 /** The plan for the header / composer chip ("Max", "Local", "Bedrock"…), or undefined when unknown. */
 export const planOf = (d: AccountDetails | undefined): string | undefined => d?.plan;
 
-export const windowInfo = (id: string): { label: string; short: string } =>
-  ACCOUNTS.usage.windows.find((w) => w.id === id) ?? { label: id.replace(/_/g, ' '), short: id.replace(/_/g, ' ') };
+export const windowInfo = (id: string, resetsAt?: number): { label: string; short: string; tooltip: string; role: string; applies?: string } => {
+  const named = usageLimitLabel(id, resetsAt);
+  return { label: named.label, short: named.short, tooltip: named.tooltip, role: named.role, ...(named.applies ? { applies: named.applies } : {}) };
+};
 
-/** The window that matters most now: the highest percentage still before its reset. */
+const PLAN_ROLE = new Set(['weekly', 'session']);
+
+/** The window that matters most now: a plan window (weekly, then the 5-hour window) before any credit pot. */
 export function topWindow(u: AccountUsage | undefined, now = Date.now()): UsageWindowShape | undefined {
   if (!u) return undefined;
-  const live = u.windows.filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
+  const live = u.windows.filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now) && PLAN_ROLE.has(usageLimitLabel(w.id, w.resetsAt).role));
   return live.sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0];
 }
 

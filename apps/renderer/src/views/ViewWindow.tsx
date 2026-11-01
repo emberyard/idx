@@ -4,6 +4,7 @@ import { ArrowDownToLine, PictureInPicture2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { View } from '../host/rpc';
 import { productName } from '../lib/productName';
+import { markedWindowTitle } from '../lib/devMarker';
 import { ChatView } from '../app/ChatView';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
@@ -87,7 +88,8 @@ export function ViewWindow() {
     else if (had.current) void actions.dockBack();
   }, [view, actions]);
   const title = useIdx((s) => (view ? viewWindowTitle(s, view, productName()) : productName()));
-  useEffect(() => { document.title = title; }, [title]);
+  const shownTitle = markedWindowTitle(title);
+  useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
   const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === view.ref.sessionId);
   const working = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.status === 'working' : false; });

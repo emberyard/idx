@@ -5,5 +5,5 @@ import type { UsageReadResult } from './types.js';
  * Neither reports how much of the plan is used. IDX does not call Cursor's dashboard with the saved sign-in.
  */
 export async function read(): Promise<UsageReadResult> {
-  return { error: 'Cursor CLI does not report usage' };
+  return { error: 'Cursor CLI does not report how much of the plan is used. Run: cursor-agent status' };
 }

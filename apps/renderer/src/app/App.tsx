@@ -40,6 +40,7 @@ import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { acceptWindowPush, adoptFromMain } from '../store/adoptEcho';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
+import { markedWindowTitle } from '../lib/devMarker';
 import { useNeedsYouSurfaces } from './useNeedsYouSurfaces';
 import { useMarkSeen } from './useMarkSeen';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
@@ -159,7 +160,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
   const needsYou = useNeedsYouSurfaces();
   const title = useIdx((s) => windowTitle(s, productName(), needsYou.length));
-  useEffect(() => { document.title = title; }, [title]);
+  const shownTitle = markedWindowTitle(title);
+  useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
   const boot = useIdx((s) => s.boot);
   // …once the window is usable and the main thread is idle, so it never competes with startup.

@@ -444,6 +444,8 @@ export interface RpcMap {
   'profile.list': { params: Empty; result: Profile[] };
   /** Sets (null clears) one env var; returns the profile with every value masked. */
   'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
+  /** Ticket 770: copy GEMINI_API_KEY from the login shell. The value is never returned. */
+  'gemini.adoptShellKey': { params: { id: string }; result: { saved: boolean } };
   /** ticket 68 Accounts (a profile with a kind). Secret config fields come back masked. */
   'account.create': { params: { kind: AccountKind; label: string; config?: Partial<AccountConfig>; sharing?: 'share' | 'clean' | 'selected' }; result: Profile };
   /** `config`: a value sets a field, null clears it, absent keeps it. */
