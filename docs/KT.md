@@ -44,6 +44,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Connections (`connections`)
 - Phone (`phone`)
 - Working rules (`rules`)
+- Shared instructions (`instructions`)
 - Shared context (`context`)
 - Shortcuts (`shortcuts`)
 - Archive (`archive`)
