@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { CHAT_LIST } from '#config';
+import { appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -24,6 +24,27 @@ const sessions = {
 };
 // ticket 410: a chat waits on you when the host holds an attention item for it (the host derives one from needs_you).
 const base = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], activeProjectId: null, windowProjectIds: ['p1', 'p2'] as string[] };
+
+describe('Sidebar (ticket 779): dev footer', () => {
+  it('names the commit on the footer, with the same text as its hover title', () => {
+    const preload = pm();
+    const prevName = preload.productName;
+    const prevCommit = preload.devCommit;
+    preload.productName = appIdentity('dev').productName;
+    preload.devCommit = { short: '35b3b3d', at: now - 3_600_000 };
+    try {
+      renderWithIdx(<Sidebar />, { state: base });
+      const badge = screen.getByTestId('dev-badge');
+      const label = devBadgeLabel('35b3b3d', 3_600_000);
+      expect(badge.textContent).toBe(label);
+      expect(badge).toHaveAttribute('title', label);
+    } finally {
+      preload.productName = prevName;
+      if (prevCommit === undefined) delete preload.devCommit;
+      else preload.devCommit = prevCommit;
+    }
+  });
+});
 
 describe('Sidebar (ticket 66): project-first', () => {
   it('New chat, Home (ticket 727) and Projects first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
