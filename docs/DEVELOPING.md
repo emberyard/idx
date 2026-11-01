@@ -7,7 +7,8 @@ IDX is private and closed ("IDX" is a working name: UI strings read `PRODUCT_NAM
 so a rename is one constant; the codename `idx` is fixed: `@idx/*`, `dev.emberyard.idx`). Open source is undecided and
 a separate ticket owns the licence; do not state one. What changed in each version is the in-app What's new list
 (`packages/protocol/src/changelog.ts`) and the Confluence IDX "Release history" page.
-Add a changelog fragment (`packages/protocol/changelog.d/<TICKET>.json`), never edit the NEXT entry.
+PRs add only a changelog fragment (`packages/protocol/changelog.d/<TICKET>.json`).
+Never edit `packages/protocol/src/changelog.ts`.
 
 ## Repo layout
 
