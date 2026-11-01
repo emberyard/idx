@@ -71,6 +71,21 @@ describe('WindowManager.restore', () => {
     expect(wm.getState('w1')).toEqual({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { windowRole: 'main' } });
   });
 
+  it('an early-window bounds event does not wipe the roster before restore reads it', async () => {
+    const saved = [win('w1', ['p1'], 'p1')];
+    let roster: unknown[] = [{ id: 'w1', role: 'main', bounds: BOUNDS, displayId: 0, originX: 0, originY: 25, projectIds: ['p1'], activeProjectId: 'p1', closed: false }];
+    const { wm, handle } = setup(saved, [proj('p1')]);
+    (wm as unknown as { d: { roster: { read(): unknown[]; write(e: readonly unknown[]): void } } }).d.roster = {
+      read: () => roster as never,
+      write: (e) => { roster = [...e]; },
+    };
+    const id = wm.openEarly({ id: 'w1', bounds: BOUNDS });
+    handle(id).fire('bounds-changed');
+    expect(roster[0]).toMatchObject({ projectIds: ['p1'], closed: false });
+    await wm.restore();
+    expect(wm.getState('w1')?.projectIds).toEqual(['p1']);
+  });
+
   it('opens one fresh centred window when nothing restores', async () => {
     const { wm, calls, created } = setup([], []);
     expect(await wm.restore()).toEqual({ opened: 1, skipped: 0 });

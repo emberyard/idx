@@ -727,7 +727,9 @@ export class WindowManager {
 
   /** Writes place and role now (ticket 719), ahead of the debounced host save. */
   private publishRoster(): void {
-    if (!this.d.roster) return;
+    // The early window is created with no projects, and a bounds event can fire while the host is still booting.
+    // Writing that empty row would make the next restore treat the real window as closed (ticket 719).
+    if (!this.d.roster || !this.d.persister.isArmed) return;
     const live = this.model.all().filter((r) => !isViewWindow(r)).map((r) => this.rosterEntry(r));
     const closed = [...this.closedIds].filter((id) => !this.handles.has(id)).map((id) => this.closedEntry(id));
     this.d.roster.write([...live, ...closed]);

@@ -84,6 +84,7 @@ try {
   run = await launch(DIR, PORTS);
   host = await hostRpc(DIR);
   await until('host ready again', () => host.call('host.ping', {}).then(() => true), 20000);
+  await openWindow();
   check('the lessons survive a relaunch', (await host.call('lesson.search', {})).length === 2);
 
   // 5. ranked search, tags, contradiction check, supersede, evidence, context.

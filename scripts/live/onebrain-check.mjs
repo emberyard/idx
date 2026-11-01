@@ -119,7 +119,8 @@ try {
   await C.eval(`window.__idxTest.actions.openSettings('instructions')`);
   await until('page shown', () => C.eval(`!!document.querySelector('[data-shared-instructions]')`), 30000);
   check('the Shared instructions page is shown and names the source', await C.eval(`document.querySelector('[data-shared-instructions]').innerText.includes('CLAUDE.md')`), null);
-  const badges = await C.eval(`[...document.querySelectorAll('[data-status]')].map((b) => b.dataset.status)`);
+  // The intro names CLAUDE.md before the status call returns, so wait for the rows themselves.
+  const badges = await until('status rows', () => C.eval(`(() => { const b = [...document.querySelectorAll('[data-shared-instructions] [data-status]')].map((e) => e.dataset.status); return b.length > 0 ? b : null; })()`), 15000);
   check('status badges are shown (in sync / not available)', badges.includes('in-sync') && badges.includes('not-available'), badges);
   for (const w of [900, 1440]) {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:900})`);
