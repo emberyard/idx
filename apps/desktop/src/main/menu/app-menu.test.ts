@@ -10,7 +10,7 @@ const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[]
 
 function setup(isDev = false) {
   const sent: MenuCommand[] = [];
-  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn() };
+  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), reattach: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn() };
   const items = flat(buildAppMenuTemplate(deps));
   const run = (accel: string): void => { (items.find((i) => i.accelerator === accel)?.click as (() => void) | undefined)?.(); };
   return { sent, deps, items, run };
@@ -171,7 +171,7 @@ describe('update item follows the update state (IDX-226)', () => {
   });
   it('a ready update restarts from the menu; otherwise the item checks', () => {
     const installUpdate = vi.fn();
-    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn(), installUpdate };
+    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), reattach: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn(), installUpdate };
     const find = (update: Parameters<typeof updateMenuItem>[0]) => flat(buildAppMenuTemplate({ ...deps, ...(update ? { update } : {}) })).find((i) => /Update/.test(String(i.label)));
     (find({ phase: 'ready', version: '0.1.24' })?.click as () => void)();
     expect(installUpdate).toHaveBeenCalledOnce();

@@ -47,6 +47,10 @@ export function createElectronWindowFactory(o: {
       else void win.loadFile(o.renderer.path);
       return toHandle(win, o.hidden === true);
     },
+    displays() {
+      const primary = screen.getPrimaryDisplay();
+      return [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => ({ id: d.id, area: { ...d.workArea } }));
+    },
     workAreas() {
       const primary = screen.getPrimaryDisplay();
       return [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => ({ ...d.workArea }));
