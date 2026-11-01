@@ -468,7 +468,8 @@ transcript ends in a tool call with no result or a prompt with no reply (not for
 "Interrupted by restart" row (chat view, `chat/RestartedRow.tsx`), a banner above the terminal (`chat/ChatTerminal.tsx`) and the hollow status shape on the
 sidebar row (the same "not running" shape as a stopped chat, its tooltip says why). One Continue: `session.continueAfterRestart` takes the mark first (so the note
 goes at most once; a failed send puts it back), then sends `RESTART_RESUME.note` as a message (chat view) or types it into the CLI (terminal chat: after the
-tab resumes and Claude's SessionStart hook arrives; Gemini CLI once its output is quiet; Antigravity is only resumed, never typed into). Any new message or turn in
+tab resumes and Claude's SessionStart hook arrives; Antigravity is only resumed, never typed into). A Gemini, Grok or Cursor terminal chat
+(no hooks) comes back as a shell in the same folder with the row "Interrupted: Continue"; Continue re-runs that CLI's own resume (`gemini --resume <uuid>` on Gemini CLI 0.65.0, whose `--help` names latest and an index and whose session resolver also takes a full UUID) and sends no message. Any new message or turn in
 the chat, or Dismiss, ends the mark.
 
 Setting `autoContinueInterrupted` (off) + `autoContinueByProject` (per project, beats the setting): only chats that were WORKING, only projects that reopened, never a metered
