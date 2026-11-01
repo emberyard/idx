@@ -91,19 +91,37 @@ export const RewindPlan = z.object({
   retentionDays: z.number().int().positive(),
 });
 export type RewindPlan = z.output<typeof RewindPlan>;
-/** IDX-625 P1: "Restore files to before this turn" from the turn snapshots (any CLI). Paths are relative to the chat's folder. */
+/** IDX-625 / IDX-684: "Undo this turn" from the turn snapshots (any CLI). Paths are relative to the chat's folder. */
+export const SnapshotChangedBy = z.object({
+  /** `turn` = a later turn changed the file again; `hand` = nothing recorded did (by hand, or another tool). */
+  kind: z.enum(['turn', 'hand']),
+  sessionId: Id.optional(),
+  messageId: Id.optional(),
+  /** The later turn's number in its chat, and the start of its prompt. */
+  turn: z.number().int().positive().optional(),
+  prompt: z.string().optional(),
+  /** Set when the later turn is in another chat: that chat's name. */
+  chat: z.string().optional(),
+});
+export type SnapshotChangedBy = z.output<typeof SnapshotChangedBy>;
 export const SnapshotPlan = z.object({
   messageId: Id,
   available: z.boolean(),
   /** Plain words, present when unavailable. */
   reason: z.string().optional(),
-  /** When the snapshot it would restore was stored. */
+  /** When the snapshot it would put back was stored. */
   snapshotAt: Timestamp.nullable(),
-  /** `restore` = the file comes back, `revert` = it goes back to its old content, `remove` = it did not exist then. */
-  files: z.array(z.object({ path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean() })),
+  /**
+   * `restore` = the file comes back, `revert` = it goes back to its old content, `remove` = it did not exist then.
+   * `changed` = changed again since the turn: refused (never put back); `changedBy` says by what.
+   */
+  files: z.array(z.object({
+    path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean(),
+    status: z.enum(['ready', 'changed']), changedBy: SnapshotChangedBy.optional(),
+  })),
   /** On disk but not snapshotted (too big, ignored): left as they are. */
   skipped: z.array(z.string()),
-  /** The last restore made to this turn, while it can still be undone. */
+  /** The last undo made to this turn, while it can still be undone. */
   undo: z.object({ undoId: z.string(), at: Timestamp, files: z.number().int().nonnegative() }).nullable(),
 });
 export type SnapshotPlan = z.output<typeof SnapshotPlan>;
@@ -113,10 +131,30 @@ export const SnapshotRestoreResult = z.object({
   written: z.array(z.string()),
   deleted: z.array(z.string()),
   skipped: z.array(z.string()),
+  /** Chosen files that were changed again before the undo ran: left as they are. */
+  refused: z.array(z.string()),
   /** The snapshot taken just before; `session.snapshotUndo` puts it back. */
   undoId: z.string(),
 });
 export type SnapshotRestoreResult = z.output<typeof SnapshotRestoreResult>;
+/** What undoing a turn does to one file, as a unified diff (the turn's own change, turned around). */
+export const SnapshotFileDiff = z.object({ patch: z.string(), binary: z.boolean(), truncated: z.boolean() });
+export type SnapshotFileDiff = z.output<typeof SnapshotFileDiff>;
+/** IDX-684: the answer to "Why did this line change". */
+export const LineWhy = z.object({
+  /** `turn` = a recorded turn; `outside` = changed between turns; `committed` = from the project's git; `none` = nothing explains it. */
+  kind: z.enum(['turn', 'outside', 'committed', 'uncommitted', 'none', 'off']),
+  at: Timestamp.nullable(),
+  turn: z.object({
+    sessionId: Id, projectId: Id, messageId: Id, ts: Timestamp, number: z.number().int().positive(),
+    /** The person's message that began the turn (start of it). */
+    prompt: z.string(), /** The agent's own first sentences of its last reply in the turn, when recorded. */ explanation: z.string().nullable(),
+    /** Set when the turn is in another chat. */
+    chat: z.string().nullable(),
+  }).nullable(),
+  commit: z.object({ id: z.string(), author: z.string(), date: Timestamp, summary: z.string() }).nullable(),
+});
+export type LineWhy = z.output<typeof LineWhy>;
 export const RewindResult = z.object({
   mode: RewindMode,
   /** The chat to show: the new fork after a conversation rewind, else the same chat. */
@@ -470,8 +508,12 @@ export const methods = {
   'session.rewind': { params: z.object({ id: Id, messageId: Id, mode: RewindMode }), result: RewindResult },
   /** IDX-625: what "Restore files to before this turn" would change (a snapshot of now is taken to compare). */
   'session.snapshotPlan': { params: z.object({ id: Id, messageId: Id }), result: SnapshotPlan },
-  /** IDX-625: restore the chat's folder to the snapshot before this turn; the current files are saved first (undo). */
-  'session.snapshotRestore': { params: z.object({ id: Id, messageId: Id }), result: SnapshotRestoreResult },
+  /** IDX-625 / IDX-684: put the chosen files this turn changed back to before it (files changed again since are refused); the current files are saved first (undo). */
+  'session.snapshotRestore': { params: z.object({ id: Id, messageId: Id, paths: z.array(z.string().min(1)).min(1).max(5000) }), result: SnapshotRestoreResult },
+  /** IDX-684: what undoing the turn does to one file (a unified diff; read-only). */
+  'session.snapshotFileDiff': { params: z.object({ id: Id, messageId: Id, path: z.string().min(1) }), result: SnapshotFileDiff },
+  /** IDX-684: which turn last changed a line of a turn's diff (`side` new = the turn's result, old = before it). Read-only. */
+  'session.lineWhy': { params: z.object({ id: Id, messageId: Id, path: z.string().min(1), side: z.enum(['new', 'old']), line: z.number().int().positive() }), result: LineWhy },
   /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
   'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },

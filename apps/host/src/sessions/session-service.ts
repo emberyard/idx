@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
@@ -58,7 +58,9 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
-import type { SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
+import type { LineWhy, SnapshotFileDiff, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
+import { spokenSummary } from '@idx/protocol/spoken';
+import { committedBlame } from '../snapshots/committed-blame.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
@@ -78,7 +80,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
-import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -1681,25 +1683,102 @@ export class SessionService {
     try { await this.turnSnaps.before(session.projectId, this.cwdFor(session), reason, session.id); } catch (err) { this.deps.log(`snapshot before ${reason} failed`, err); }
   }
 
-  /** What "Restore files to before this turn" would change. */
-  async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
-    const session = this.get(sessionId);
-    const message = this.store.getMessage(messageId);
-    if (!message || message.sessionId !== sessionId || message.role !== 'user') throw notFound('prompt', messageId);
-    return this.turnSnaps.plan(this.turnOwner(session), messageId);
+  /** The prompt as plain words: its text parts, shortened. */
+  private quotePrompt(message: Message, chars: number): string {
+    const prompt = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ').replace(/\s+/g, ' ').trim();
+    return prompt.length > chars ? `${prompt.slice(0, chars).trimEnd()}…` : prompt;
   }
 
-  async snapshotRestore(sessionId: string, messageId: string): Promise<SnapshotRestoreResult> {
-    const session = this.get(sessionId);
+  /** A chat's prompts in order (the person's own text messages), for "turn N". */
+  private promptsOf(sessionId: string): Message[] {
+    return this.store.listMessages(sessionId, { limit: LINE_WHY.scanMessages })
+      .filter((m) => m.role === 'user' && !m.parentToolUseId && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+  }
+
+  private ownMessage(sessionId: string, messageId: string): Message {
     const message = this.store.getMessage(messageId);
     if (!message || message.sessionId !== sessionId || message.role !== 'user') throw notFound('prompt', messageId);
+    return message;
+  }
+
+  /** What "Undo this turn" would change, each file with whether it was changed again since (and by which turn). */
+  async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
+    const session = this.get(sessionId);
+    this.ownMessage(sessionId, messageId);
+    const plan = await this.turnSnaps.plan(this.turnOwner(session), messageId);
+    const prompts = new Map<string, Message[]>();
+    const files = plan.files.map((f) => {
+      const by = f.changedBy;
+      if (by?.kind !== 'turn' || !by.sessionId || !by.messageId) return f;
+      const list = prompts.get(by.sessionId) ?? this.promptsOf(by.sessionId);
+      prompts.set(by.sessionId, list);
+      const at = list.findIndex((m) => m.id === by.messageId);
+      const other = by.sessionId === sessionId ? undefined : this.store.getSession(by.sessionId)?.title ?? 'another chat';
+      return { ...f, changedBy: { ...by, ...(at >= 0 ? { turn: at + 1, prompt: this.quotePrompt(list[at]!, SNAPSHOTS.undo.promptChars) } : {}), ...(other ? { chat: other } : {}) } };
+    });
+    return { ...plan, files };
+  }
+
+  /** What undoing the turn does to one file (a diff; read-only). */
+  async snapshotFileDiff(sessionId: string, messageId: string, path: string): Promise<SnapshotFileDiff> {
+    const session = this.get(sessionId);
+    this.ownMessage(sessionId, messageId);
+    try { return await this.turnSnaps.fileDiff(this.turnOwner(session), messageId, this.relativeIn(session, path)); } catch (err) { throw conflict(errorMessage(err)); }
+  }
+
+  /** A path as the snapshots know it: relative to the chat's folder (the Diff panel may send an absolute one). Never outside it. */
+  private relativeIn(session: Session, path: string): string {
+    const root = this.cwdFor(session);
+    const rel = isAbsolute(path) ? relative(root, path) : path;
+    if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw invalid('That file is not inside this chat\'s folder');
+    return rel;
+  }
+
+  async snapshotRestore(sessionId: string, messageId: string, paths: readonly string[]): Promise<SnapshotRestoreResult> {
+    const session = this.get(sessionId);
+    const message = this.ownMessage(sessionId, messageId);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(SNAPSHOTS.copy.working);
     let r: SnapshotRestoreResult;
-    try { r = await this.turnSnaps.restore(this.turnOwner(session), messageId); } catch (err) { throw conflict(errorMessage(err)); }
-    const prompt = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ').trim();
-    const quote = prompt.length > REWIND.quoteChars ? `${prompt.slice(0, REWIND.quoteChars).trimEnd()}…` : prompt || 'an earlier prompt';
-    this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeTitle(quote), r.files);
+    try { r = await this.turnSnaps.restore(this.turnOwner(session), messageId, paths.map((p) => this.relativeIn(session, p))); } catch (err) { throw conflict(errorMessage(err)); }
+    if (r.files > 0) {
+      const quote = this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt';
+      this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeTitle(quote), r.files);
+    }
     return r;
+  }
+
+  /** IDX-684: the turn that last changed a line of a turn's diff. Read-only; no model, nothing leaves the Mac. */
+  async lineWhy(sessionId: string, messageId: string, path: string, side: 'new' | 'old', line: number): Promise<LineWhy> {
+    const session = this.get(sessionId);
+    this.ownMessage(sessionId, messageId);
+    const none: LineWhy = { kind: 'none', at: null, turn: null, commit: null };
+    const rel = this.relativeIn(session, path);
+    const raw = await this.turnSnaps.whyLine(this.turnOwner(session), messageId, rel, side, line);
+    if (raw.kind === 'off') return { ...none, kind: 'off' };
+    if (raw.kind === 'none') return none;
+    if (raw.kind === 'outside') return { kind: 'outside', at: raw.at, turn: null, commit: null };
+    if (raw.kind === 'predates') {
+      const c = await committedBlame(this.cwdFor(session), rel, raw.content, line);
+      if (!c) return none;
+      if (c === 'uncommitted') return { kind: 'uncommitted', at: null, turn: null, commit: null };
+      const summary = c.summary.length > LINE_WHY.summaryChars ? `${c.summary.slice(0, LINE_WHY.summaryChars).trimEnd()}…` : c.summary;
+      return { kind: 'committed', at: c.date, turn: null, commit: { id: c.id.slice(0, 8), author: c.author, date: c.date, summary } };
+    }
+    const owner = this.store.getSession(raw.sessionId);
+    const prompts = this.promptsOf(raw.sessionId);
+    const at = prompts.findIndex((m) => m.id === raw.messageId);
+    const prompt = at >= 0 ? prompts[at]! : this.store.getMessage(raw.messageId);
+    if (!owner || !prompt) return none;
+    // The agent's own words: the first sentences of its last reply in that turn (between this prompt and the next).
+    const next = at >= 0 ? prompts[at + 1] : undefined;
+    const rows = this.store.listMessages(raw.sessionId, { limit: LINE_WHY.scanMessages }).filter((m) => m.ts >= prompt.ts && (!next || m.ts < next.ts));
+    const reply = rows.filter((m) => m.role === 'assistant' && !m.parentToolUseId).map((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim()).filter(Boolean).at(-1);
+    const said = spokenSummary(reply);
+    const explanation = said && said.length > LINE_WHY.explanationChars ? `${said.slice(0, LINE_WHY.explanationChars).trimEnd()}…` : said ?? null;
+    return {
+      kind: 'turn', at: raw.at, commit: null,
+      turn: { sessionId: raw.sessionId, projectId: owner.projectId, messageId: raw.messageId, ts: prompt.ts, number: at >= 0 ? at + 1 : 1, prompt: this.quotePrompt(prompt, REWIND.panelPromptChars), explanation, chat: raw.sessionId === sessionId ? null : owner.title },
+    };
   }
 
   async snapshotUndo(sessionId: string, messageId: string, undoId: string): Promise<SnapshotRestoreResult> {

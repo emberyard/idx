@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS, FOLDS } from '#config';
+import { DANGER_DIALOGS, FOLDS, LINE_WHY } from '#config';
 import { Check, Code, FileDiff, Undo2 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
@@ -19,15 +19,32 @@ import { projectRelative } from '../chat/paths';
 import { useFoldRegion } from '../store/foldRegions';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 import { diffNum, diffTone } from './DiffLines';
+import { LineWhyBar, type PickedLine, promptBefore } from './LineWhy';
 import { plural } from '../lib/format';
 
 const tone = diffTone;
 const num = diffNum;
 
-function Cell({ line }: { line: DiffLine | null }) {
+/** A row's pick: a deleted line is read on the old side, every other line on the new one. */
+const pickOf = (path: string, l: DiffLine): PickedLine | null => {
+  const line = l.kind === 'del' ? l.oldNo : l.newNo;
+  return line === null ? null : { path, side: l.kind === 'del' ? 'old' : 'new', line };
+};
+const samePick = (a: PickedLine | null, b: PickedLine | null): boolean => !!a && !!b && a.path === b.path && a.side === b.side && a.line === b.line;
+/** Props that make a diff row pickable (a click, or Enter / Space on it): ticket 684 "Why did this line change". */
+function pickProps(p: PickedLine | null, picked: PickedLine | null, onPick?: (p: PickedLine) => void) {
+  if (!p || !onPick) return {};
+  return {
+    'data-pickable': true, 'aria-selected': samePick(p, picked) || undefined, tabIndex: -1, title: LINE_WHY.copy.action,
+    onClick: () => onPick(p),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } },
+  };
+}
+
+function Cell({ line, path, picked, onPick }: { line: DiffLine | null; path: string; picked: PickedLine | null; onPick?: (p: PickedLine) => void }) {
   if (!line) return <div className="min-w-0 flex-1 bg-well-raised" />;
   return (
-    <div className={cn('flex min-w-0 flex-1', tone[line.kind])}>
+    <div {...pickProps(pickOf(path, line), picked, onPick)} className={cn('flex min-w-0 flex-1 cursor-pointer aria-selected:outline aria-selected:outline-1 aria-selected:-outline-offset-1 aria-selected:outline-primary', tone[line.kind])}>
       <span className={num}>{line.kind === 'add' ? line.newNo : line.oldNo}</span>
       <span className="whitespace-pre">{line.text}</span>
     </div>
@@ -50,9 +67,11 @@ function RevertButton({ label, doneLabel, done, onClick }: { label: string; done
 interface FileSectionProps {
   file: FileDiffData; path: string; abs: string; mode: 'unified' | 'split'; target: boolean;
   reverted: ReadonlySet<string>; onRevert: (ask: RevertAsk) => void;
+  /** ticket 684: the line picked for "Why did this line change" (wire path), and the pick handler (absent = not offered). */
+  picked: PickedLine | null; onPick?: (p: PickedLine) => void;
 }
 
-function FileSection({ file, path, abs, mode, target, reverted, onRevert }: FileSectionProps) {
+function FileSection({ file, path, abs, mode, target, reverted, onRevert, picked, onPick }: FileSectionProps) {
   const editor = useEditor();
   // ticket 365: the same file menu as everywhere on the header (the click stays the fold).
   const deps = useFileDeps();
@@ -101,7 +120,7 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
               </div>
               {mode === 'unified'
                 ? h.lines.map((l, i) => (
-                    <div key={i} data-testid="diff-row" data-kind={l.kind} className={cn('flex', tone[l.kind])}>
+                    <div key={i} data-testid="diff-row" data-kind={l.kind} {...pickProps(pickOf(file.path, l), picked, onPick)} className={cn('flex cursor-pointer aria-selected:outline aria-selected:outline-1 aria-selected:-outline-offset-1 aria-selected:outline-primary', tone[l.kind])}>
                       <span className={num}>{l.oldNo ?? ''}</span>
                       <span className={num}>{l.newNo ?? ''}</span>
                       <span className="whitespace-pre">{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
@@ -109,8 +128,8 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
                   ))
                 : toSplitRows(h).map((r, i) => (
                     <div key={i} data-testid="split-row" className="flex">
-                      <Cell line={r.left} />
-                      <Cell line={r.right} />
+                      <Cell line={r.left} path={file.path} picked={picked} {...(onPick ? { onPick } : {})} />
+                      <Cell line={r.right} path={file.path} picked={picked} {...(onPick ? { onPick } : {})} />
                     </div>
                   ))}
             </div>
@@ -161,6 +180,10 @@ function ProjectDiff({ projectId }: { projectId: string }) {
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const messageId = (target?.sessionId === sessionId ? target.messageId : null) ?? picked ?? turns.at(-1)?.messageId ?? null;
   const [asking, setAsking] = useState<RevertAsk | null>(null);
+  // ticket 684: the picked line, and the prompt that opened this turn (the host traces lines from it). Picking is offered only when both are known.
+  const [pickedLine, setPickedLine] = useState<{ messageId: string; pick: PickedLine } | null>(null);
+  const promptId = useMemo(() => (messageId ? promptBefore(messages, messageId) : null), [messages, messageId]);
+  const pickedLn = pickedLine && pickedLine.messageId === messageId ? pickedLine.pick : null;
   const [reverted, setReverted] = useState<{ turn: string | null; keys: ReadonlySet<string> }>({ turn: null, keys: new Set() });
   const revertedKeys = reverted.turn === messageId ? reverted.keys : new Set<string>();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -209,12 +232,13 @@ function ProjectDiff({ projectId }: { projectId: string }) {
           {(diff.data ?? []).map((f) => {
             const rel = projectRelative(root, f.path);
             const abs = f.path.startsWith('/') ? f.path : joinPath(root, f.path);
-            return <FileSection key={f.path} file={f} path={rel} abs={abs} mode={mode} target={rel === wanted} reverted={revertedKeys} onRevert={setAsking} />;
+            return <FileSection key={f.path} file={f} path={rel} abs={abs} mode={mode} target={rel === wanted} reverted={revertedKeys} onRevert={setAsking} picked={pickedLn} {...(promptId && messageId ? { onPick: (pick: PickedLine) => setPickedLine({ messageId, pick }) } : {})} />;
           })}
           {diff.data && diff.data.length > 0 ? <DiffEnd files={diff.data} /> : null}
         </AsyncBoundary>
         </FoldScopeContext.Provider>
       </div>
+      {pickedLn && promptId ? <LineWhyBar sessionId={sessionId} promptId={promptId} picked={pickedLn} onClose={() => setPickedLine(null)} /> : null}
       <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} severity="danger" title={asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileTitle : DANGER_DIALOGS.revert.hunkTitle} initialFocusRef={cancelRef}>
         <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
           <p>{asking?.hunk === undefined ? DANGER_DIALOGS.revert.fileLost(asking?.path ?? '') : DANGER_DIALOGS.revert.hunkLost(asking.hunk + 1, asking.path)}</p>

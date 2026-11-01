@@ -105,7 +105,7 @@ try {
   check('restore: notes.md is byte-for-byte v1 and new.md is gone', readFileSync(notes, 'utf8') === 'v1\n' && !existsSync(join(path, 'new.md')), { result, notes: readFileSync(notes, 'utf8') });
   check('restore: the folder still holds nothing of IDX\'s', JSON.stringify(listing(path)) === JSON.stringify(['notes.md']), listing(path));
   const note = await until('record', () => C.eval(`[...document.querySelectorAll('[data-notice=rewind]')].map((e) => e.innerText).join(' | ') || null`), 8000).catch(() => null);
-  check('the chat records it ("… (turn snapshot)")', /turn snapshot/.test(note ?? ''), note);
+  check('the chat records it ("Undid the turn …")', /Undid the turn/.test(note ?? ''), note);
 
   // 3. Undo puts turn 2's files back
   await C.eval(`document.querySelector('[data-testid=snapshot-undo]').click()`);
