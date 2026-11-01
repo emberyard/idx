@@ -104,6 +104,7 @@ describe('HomePage', () => {
     const ids = [...document.querySelectorAll('[data-home-section]')].map((e) => e.getAttribute('data-home-section'));
     expect([...ids].sort()).toEqual([...HOME_PAGE.sections].sort());
     expect(document.querySelector('[data-home-section=needsYou] [data-home-row=wait]')).not.toBeNull();
+    expect(document.querySelector('[data-home-row=wait]')?.textContent).not.toMatch(/Approve|Answer/);
     expect(document.querySelector('[data-home-section=working] [data-home-row=work]')).not.toBeNull();
     expect(document.querySelector('[data-home-section=unsaved] [data-home-unsaved=p2]')).not.toBeNull();
     expect(document.querySelector('[data-home-ticket=IDX-702]')).not.toBeNull();
