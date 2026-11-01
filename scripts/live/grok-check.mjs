@@ -195,13 +195,16 @@ try {
   check('IDX-503: no set_config_option ever carried the nested {value} object', events().filter((e) => e.event === 'set_config_option').every((e) => e.shape === 'string'), events().filter((e) => e.event === 'set_config_option').map((e) => e.shape));
 
   // ---------- 3b. IDX-661: what Grok says between its steps is in the chat flow while it works, not inside the steps fold ----------
+  // Follow mode ships On and opens the live work row on purpose. This check is "nothing opens by itself", so Follow is Off here.
+  await host.call('labs.set', { id: 'chats.follow-mode', state: 'off' });
+  await sleep(300);
   await host.call('session.send', { id: s.id, input: { text: '!story' } });
   const STORY_LIVE = `(() => {
     const log = document.querySelector('[role=log]');
     const says = [...log.querySelectorAll('[data-interim]')].map((e) => e.innerText.trim());
     // This string is eval'd in the page. "\\b" is a word boundary there (IDX-755: the row says "Working", the clock is in the header).
     const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working\\b/.test(e.innerText)).length;
-    return { says, live, open: log.querySelectorAll('[data-steps]').length };
+    return { says, live, open: [...log.querySelectorAll('[data-steps]')].filter((e) => !e.hasAttribute('data-command') && e.getAttribute('data-open') !== 'false').length };
   })()`;
   const mid = await until('both sentences in the flow mid-turn', async () => {
     const o = await M.eval(STORY_LIVE);

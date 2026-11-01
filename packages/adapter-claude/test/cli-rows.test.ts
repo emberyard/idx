@@ -40,6 +40,8 @@ describe('IDX-144/145 transcript read-back after /compact (real SDK reader, reda
   it('no compaction summary, no raw wrappers: the command reads "/compact", its "Compacted" output is gone', async () => {
     const h = await loadClaudeHistory(ID, 'idx-s1', { dir: DIR, now: () => 1 });
     expect(h.compacted).toBe(true);
+    expect(h.compactSummary).toMatch(/being continued/);
+    expect(h.messages.some((m) => m.parts.some((p) => p.type === 'text' && p.text === h.compactSummary))).toBe(false);
     const text = h.messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' ? [`${m.role}:${p.text}`] : [])));
     expect(text.some((t) => /<local-command|<command-name|being continued/.test(t))).toBe(false);
     expect(text).toContain('user:/compact');

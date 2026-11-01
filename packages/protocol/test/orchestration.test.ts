@@ -13,7 +13,7 @@ describe('IDX-729 orchestration rules', () => {
   it('the Labs row is Limited with the cap the table names', () => {
     const f = LABS.features.find((x) => x.id === ORCHESTRATION.labId)!;
     expect(f.name).toBe('Orchestration');
-    expect(f.ships).toBe('limited');
+    expect(f.ships).toBe('on');
     expect(f.limited).toMatchObject({ kind: 'cap', default: ORCHESTRATION.perMainDefault, min: 1, max: ORCHESTRATION.perMainMax });
     expect(labCap({ ...f, state: 'limited', projects: [], cap: null } as never)).toBe(4);
   });

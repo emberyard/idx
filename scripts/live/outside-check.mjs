@@ -53,7 +53,8 @@ try {
   const host = await hostRpc(DIR);
   const alpha = await host.call('project.create', { path });
 
-  // ---- 1. Labs Limited, project not chosen: only Claude Code (the old Import from terminal) ----
+  // ---- 1. Switch Off for this project: only Claude Code (the old Import from terminal). It ships On. ----
+  await host.call('labs.set', { id: LAB, state: 'off' });
   const off = await host.call('outside.list', { projectId: alpha.id });
   check('switch not on here: allowed=false, only the Claude Code chat is listed', off.allowed === false && off.chats.map((c) => c.cli).join() === 'claude', off.chats.map((c) => c.cli));
   check('switch not on here: a Grok preview is refused', await host.call('outside.preview', { projectId: alpha.id, cli: 'grok', nativeId: IDS.grok }).then(() => false, () => true));

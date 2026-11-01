@@ -248,12 +248,19 @@ export async function main(argv) {
     } finally { rmSync(tmp, { recursive: true, force: true }); }
     say(`ROLLBACK.knownSchemas gains '${previous}': ${schema} (read from the v${previous} tag)`);
     wr(RELEASE.config, addKnownSchema(o.dry ? show(RELEASE.config) : rd(RELEASE.config), previous, schema));
+    // IDX-746 P2: the phone-facing protocol of the release that just shipped becomes the baseline the next releases are checked against.
+    say(`phone protocol snapshot for v${previous}: packages/protocol/fixtures/host/${previous}.json (read from the v${previous} tag)`);
+    if (!o.dry) {
+      const rec = spawnSync('node', ['scripts/compat/snapshot.mjs', '--record', previous], { cwd: root, stdio: 'inherit' });
+      if (rec.status !== 0) throw new Error(`could not record the v${previous} phone protocol snapshot (node scripts/compat/snapshot.mjs --record ${previous})`);
+    }
 
     step(4, 'checks');
     const checks = [
       ['node', ['scripts/check-readme-version.mjs']],
       ['node', ['scripts/check-rollback-schemas.mjs']],
       ['node', ['scripts/release-notes.ts', '--check']],
+      ['node', ['scripts/compat/snapshot.mjs', '--check']],
       ...(o.skipGate ? [] : [['pnpm', ['typecheck']], ['pnpm', ['test']], ['pnpm', ['build']]]),
     ];
     for (const [c, a] of checks) {

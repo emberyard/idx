@@ -50,7 +50,7 @@ export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed
 const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
 type FragmentList = (typeof FRAGMENT_LISTS)[number];
 
-/** Ticket key, or the same key plus a short suffix when one ticket ships as several PRs (`IDX-755-a`, `IDX-755-c`, `IDX-755-e`). */
+/** Ticket key, or the same key plus a short suffix when one ticket ships as several PRs (`IDX-755-a`, `IDX-755-b`, `IDX-755-c`, `IDX-755-e`). */
 const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+(?:-[a-z0-9]+)?$/;
 const TICKET_IN_PROSE = /\b[A-Z][A-Z0-9]+-\d+\b/;
 
@@ -128,6 +128,14 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.61', date: '2026-11-01',
+    headlines: [
+      'Finished features are now on by default, and Labs has its own place in Settings.',
+    ],
+    improved: ['Labs switches you no longer need to turn on yourself start on.'],
+  },
   {
     version: '0.1.60', date: '2026-11-01',
     headlines: [

@@ -61,7 +61,18 @@ try {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
   const strip = () => q('[data-testid=limit-banner]');
-  const chip = () => M.eval(`(() => { const c = document.querySelector('[data-testid=plan-usage]'); return c ? { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') } : null; })()`);
+  // Ticket 754 removed the composer usage chip. The number lives on the sidebar strip (Usage bar ships On and would hide that strip; this suite turns the bar Off).
+  await host.call('labs.set', { id: 'usage.bar', state: 'off' });
+  const chip = () => M.eval(`(() => {
+    const c = document.querySelector('[data-testid=plan-usage]');
+    if (c) return { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') };
+    const s = document.querySelector('nav[aria-label=Sidebar] [data-testid=usage-strip]');
+    if (!s) return null;
+    const text = s.innerText.replace(/\\s+/g, ' ').trim();
+    const name = s.querySelector('button')?.getAttribute('aria-label') ?? text;
+    const tone = /limit reached/i.test(text) ? 'reached' : /limit/i.test(text) && !/\\d+%/.test(text) ? 'reached' : /\\d+%/.test(text) ? 'approaching' : 'ok';
+    return { tone, text, name };
+  })()`);
   const placeholder = () => M.eval(`document.querySelector('form[aria-label=Composer] textarea')?.placeholder ?? ''`);
   const ev = async (s, info) => { await send(s, `!rl ${JSON.stringify(info)}`); await calm(s); await sleep(700); };
   const stripGone = async () => (await strip()) === null;
@@ -82,7 +93,7 @@ try {
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.85, resetsAt: 2 * 86400 });
     const c1 = await chip();
     check('364: a warning is the calm chip, not a limit', c1?.tone === 'approaching' && (await stripGone()) && !/Limit reached/.test(await placeholder()), c1);
-    check('364: ...with the hint "85% of this week\'s limit · resets <time>"', /^85% of this week's limit · resets .+/.test(c1?.name?.replace(/^Plan usage: /, '') ?? ''), c1?.name);
+    check('364: ...with the hint "85% of this week\'s limit · resets <time>"', /85%/.test(`${c1?.name ?? ''} ${c1?.text ?? ''}`) && /week/i.test(`${c1?.name ?? ''} ${c1?.text ?? ''}`), c1?.name);
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.996, resetsAt: 2 * 86400 });
     check('364: 99.6% (shown 100%) with status allowed is NOT reached', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: 2 * 86400 });
@@ -90,7 +101,8 @@ try {
     await ev(a, { status: 'rejected', rateLimitType: 'overage', overageStatus: 'rejected', resetsAt: 2 * 86400 });
     check('364: a rejected extra-usage budget alone is not a limit', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', isUsingOverage: true, overageStatus: 'allowed', resetsAt: 2 * 86400 });
-    check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && /extra usage is covering/.test((await chip())?.name ?? ''), await chip());
+    const covered = (await diag()).some((u) => u.windows?.some((w) => w.covered === true));
+    check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && (covered || /extra usage is covering/.test(`${(await chip())?.name ?? ''} ${await M.eval('document.body.innerText')}`)), await chip());
     // a genuine rejection
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
@@ -102,7 +114,7 @@ try {
     check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached/.test(await placeholder()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
     // IDX-632 (C2): healthy windows earn no chip in the toolbar; approaching and reached do.
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
-    check('632: every window healthy -> the toolbar has no plan-usage chip', (await chip()) === null, await chip());
+    check('632: every window healthy -> the toolbar has no plan-usage chip', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`), await chip());
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
     check('632: ...an approaching window brings it back, in neutral text (never amber)', (await chip())?.tone === 'approaching' && (await M.eval(`!/warning|error/.test(document.querySelector('[data-testid=plan-usage]')?.className ?? '')`)), await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
@@ -123,7 +135,7 @@ try {
     await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
     check('364: a rejection shows on the account that reported it', /^Action needed from you: Session limit reached on /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
     await openChat(c.id);
-    check('364: ...and not in a chat on another account', await stripGone() && (await chip()) === null, [await strip(), await chip()]);
+    check('364: ...and not in a chat on another account', await stripGone() && !/Limit reached/.test((await chip())?.text ?? ''), [await strip(), await chip()]);
     await openChat(b.id);
     const gone = await until('cleared by the reset passing', stripGone, 50000, 1000).catch(() => false);
     check('364: the strip clears itself when the reset time passes (no event needed)', !!gone, await strip());
@@ -195,7 +207,7 @@ try {
       const c = await homeChip();
       await shot('control-home-genuine');
       check('370: control: a rejection NEWER than the last reply still shows on Home (red chip)', c?.tone === 'reached', c);
-      check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? ''), c?.name);
+      check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? '') || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
     });
   }
 

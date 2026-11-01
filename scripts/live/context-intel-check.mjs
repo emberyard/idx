@@ -78,6 +78,7 @@ console.log(`${passed}/${list.length} passed — results in ${OUT}`);
 process.exit(passed === list.length && list.length > 0 ? 0 : 1);
 
 async function expectOff(host) {
+  await host.call('labs.set', { id: 'chats.context-intel', state: 'off' });
   const refused = await host.call('context.layers', { projectId: '11111111-1111-4111-8111-111111111111' }).then(() => false, (e) => String(e?.message ?? e).includes('Context layers is off'));
   check('Off: the call is refused', refused);
 }

@@ -43,9 +43,12 @@ function Section({ id, count, children, empty, foot }: { id: HomeSectionId; coun
   );
 }
 
-/** The row's state word: an attention word (no new vocabulary), or the pull request it names; Pick up rows have none. */
+/**
+ * The row's state word. A chat that needs you sits under that section title, so Approve and Answer are not printed again.
+ * Error, Stuck and Failing stay: they are a different fact. Pick up rows have none.
+ */
 const sourceOf = (r: HomeChat): string =>
-  r.kind === 'needsYou' && r.reason ? ATTENTION_STATE.reasons[r.reason].word
+  r.kind === 'needsYou' && r.reason && r.reason !== 'approve' && r.reason !== 'answer' ? ATTENTION_STATE.reasons[r.reason].word
     : r.kind === 'unread' ? ATTENTION_STATE.states.new_reply.word
     : r.kind === 'prSeen' ? C.prSeen(r.session.labels?.pr ?? 0)
     : r.kind === 'working' ? ATTENTION_STATE.states.running.word : '';

@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { resetUsageAnnouncements, useAccountMeta } from '../accounts/meta';
 import { renderWithIdx } from '../test/render';
 import { UsageWarning } from '../accounts/UsageWarning';
 import type { Part } from '../host/rpc';
@@ -72,9 +73,15 @@ describe('ticket 222: quiet work blocks', () => {
     const prompt = msg('u', 'user', 1, [textPart('go')]);
     expect(buildTimeline([prompt, warn], false).filter((i) => i.kind === 'notice')).toHaveLength(0);
     expect(buildTimeline([prompt, hit], false).filter((i) => i.kind === 'notice')).toHaveLength(1);
-    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, projects: { p1: makeProject({ id: 'p1' }) }, messages: { s1: [prompt, warn] } } });
-    expect(screen.getAllByText(/Approaching your weekly limit/)).toHaveLength(1);
+    resetUsageAnnouncements();
+    const soon = Date.now() + 3 * 3600_000;
+    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 70, resetsAt: soon }] } } });
+    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal' }) }, profiles: [makeProfile({ id: 'personal', label: 'Personal' })], projects: { p1: makeProject({ id: 'p1' }) }, messages: { s1: [prompt, warn] } } });
+    expect(screen.queryByTestId('usage-warning')).toBeNull();
+    act(() => useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, resetsAt: soon }] } } }));
+    expect(screen.getAllByText(/Approaching your weekly limit · 96% used/)).toHaveLength(1);
     expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Resets in/);
+    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('80%');
   });
 
   it('a hook that failed names itself, reads calm, and opens to the hook\'s own message plus where it comes from', async () => {

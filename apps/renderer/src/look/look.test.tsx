@@ -30,7 +30,7 @@ afterEach(() => {
 describe('New look switch (ticket 670 P0)', () => {
   it('is registered once, ships Off, and its name is in the release switches', () => {
     expect(LABS.features.filter((f) => f.id === NEW_LOOK.labId)).toHaveLength(1);
-    expect(row.ships).toBe('off');
+    expect(row.ships).toBe('on');
     expect(row.name).toBe('New look');
   });
 

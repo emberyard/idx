@@ -7,7 +7,7 @@
 // Proves, with output, for Claude, Gemini, Grok and Cursor on the real 27 Oct request (aws describe x2 + a token check):
 //   1. the first line is plain language ("<CLI> wants to run 3 read-only checks (2 on AWS)"), the command is shown once (no
 //      "Execute `...`" title), one row per step with its tag, folded after 3 with "Show all 6", Copy;
-//   2. the card is the amber needs-you card (no "High risk"); the live line says "Needs your OK to continue";
+//   2. the card is the amber needs-you card (no "High risk"); the live line does not repeat the wait;
 //   3. "Always allow" names what it allows, per CLI; key 1 answers Allow once and the fake gets a shape it accepts;
 //   4. a terminate is the red card; key 3 denies; Gemini "Always allow" covers the next `git status --short` (no second card);
 //      Cursor's Always never sends allow-always; a Grok chat in Bypass that asks anyway says why;
@@ -150,7 +150,7 @@ try {
       !!c && c.commandTimes === 1 && !/Execute `/.test(c.text) && c.steps === 6 && c.rows === 3 && c.showAll === 'Show all 6' && c.copy, c && { times: c.commandTimes, steps: c.steps, rows: c.rows, showAll: c.showAll });
     check(`${cli}: tags say what each step does`, JSON.stringify(c?.tags) === JSON.stringify(['AWS · reads', 'reads']), c?.tags);
     check(`${cli}: amber needs-you card, no "High risk"`, c?.accent === 'needs' && !/High risk/.test(c?.text ?? ''), { accent: c?.accent, risk: c?.risk });
-    check(`${cli}: the live line says "Needs your OK to continue"`, /^Needs your OK to continue/.test(c?.live ?? ''), c?.live);
+    check(`${cli}: the live line does not repeat the wait`, c?.live == null, c?.live);
     check(`${cli}: Always allow says what it allows`, ALWAYS[cli].test(c?.always ?? ''), c?.always);
     await M.eval(`[...document.querySelectorAll('[data-permission-card] button')].find((b) => /^Show all/.test(b.innerText))?.click(); 0`);
     await sleep(300);

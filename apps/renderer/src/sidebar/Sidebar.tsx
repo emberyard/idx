@@ -26,6 +26,7 @@ import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
+import { SupervisorEngine } from './SupervisorEngine';
 import { WatchList } from './WatchList';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
@@ -111,6 +112,7 @@ export function Sidebar() {
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
         {showFilter ? <TurnFilter /> : <TurnReminders />}
         <ObserverEngine />
+        <SupervisorEngine />
         <FrecencyEngine />
         {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         <NeedsYouRail />

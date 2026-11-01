@@ -74,6 +74,18 @@ describe('phone alert settings', () => {
     expect(alertKindOf('error')).toBe('failed');
   });
 
+  it('ticket 506: the Supervisor is an alert kind with its own switch, words and urgency', () => {
+    const P = PHONE_REMOTE.push;
+    expect(P.kinds).toContain('supervisor');
+    for (const k of P.kinds) {
+      expect(P.copy.state[k]).toBeTruthy();
+      expect(P.copy.kindLabel[k]).toBeTruthy();
+      expect(P.urgency[k]).toBeTruthy();
+    }
+    expect(alertState({ kinds: { supervisor: false } })).toMatchObject({ custom: true, kinds: { supervisor: false, approval: true } });
+    expect(alertState(undefined).kinds.supervisor).toBe(true);
+  });
+
   it('a phone can only ever act on its own alerts (the device id comes from its cookie, never the params)', async () => {
     const g = await guardCall('phone.alerts.set', { deviceId: 'someone-else', enabled: false }, { folders: async () => [], caller: { deviceId: 'me', origin: 'https://mac.ts.net' } });
     expect(g).toEqual({ ok: true, params: { deviceId: 'me', enabled: false } });
@@ -262,7 +274,8 @@ describe('phone alerts end to end', () => {
     const notice = (mid: string, detail: string) => ({ type: 'message', message: { id: mid, sessionId: s.id, role: 'system', ts: 1, parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', detail, limitStatus: 'rejected' }] } });
     const push = host!.context.phone.push;
 
-    // Lab Off (ships Off): nothing is sent, and the phone's Usage answer says it is off.
+    // Explicit Off: nothing is sent, and the phone's Usage answer says it is off. The switch ships On.
+    await desk!.call('labs.set', { id: 'phone.usage', state: 'off' });
     expect(await c.call('phone.usage', {})).toEqual({ enabled: false, accounts: [] });
     push.observe('session.event', { sessionId: s.id, event: notice('limit:1', 'weekly cap hunter2') });
     await settle();

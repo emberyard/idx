@@ -1,0 +1,107 @@
+import { SUPERVISOR, resolveSupervisorLimit, supervisorRuleOn, type SupervisorRuleId } from '@idx/protocol/config-supervisor';
+import type { SupervisorChat } from '@idx/protocol/supervisor';
+import { useCallback, useEffect, useState } from 'react';
+import { formatDuration, formatUsd } from '../lib/format';
+import { useActions, useClient, useIdx } from '../store/context';
+import { Switch, toast } from '../ui';
+import { PrefRow } from './BrowserSettings';
+import { Card, Row } from './parts';
+import type { SupervisorList } from '../host/rpc';
+
+const whole = (id: SupervisorRuleId, v: string): boolean => /^\d+$/.test(v.trim()) && resolveSupervisorLimit(id, Number(v)) === Number(v);
+
+/**
+ * ticket 506, Settings ▸ Diagnostics ▸ Supervisor: the chats the Supervisor flagged right now, each with why (the sentence and the numbers
+ * behind it), and the rules' switches and thresholds with their defaults and Reset. The host does the looking; this only reads
+ * `supervisor.list` while it is open. A flag never stops or changes a chat.
+ */
+export function SupervisorCard() {
+  const C = SUPERVISOR.copy;
+  const client = useClient();
+  const [list, setList] = useState<SupervisorList | null>(null);
+  const [off, setOff] = useState<readonly string[]>([]);
+  const [limits, setLimits] = useState<Readonly<Record<string, number>>>({});
+  const read = useCallback(() => { void Promise.resolve().then(() => client.call('supervisor.list', {})).then((l) => { if (l && Array.isArray(l.chats)) setList(l); }, () => undefined); }, [client]);
+  useEffect(() => {
+    read();
+    void Promise.resolve().then(() => client.call('settings.get', {})).then((s) => { setOff(s?.supervisorOff ?? []); setLimits(s?.supervisorLimits ?? {}); }, () => undefined);
+    const t = window.setInterval(read, SUPERVISOR.uiRefreshMs);
+    return () => { window.clearInterval(t); };
+  }, [client, read]);
+  const save = (patch: { supervisorOff?: SupervisorRuleId[]; supervisorLimits?: Record<string, number> }) => {
+    void client.call('settings.set', patch).then(() => { read(); }, () => { toast({ title: "Setting wasn't saved", tone: 'error' }); });
+  };
+  const setRuleOn = (id: SupervisorRuleId, want: boolean) => {
+    const next = (want ? off.filter((x) => x !== id) : [...off, id]) as SupervisorRuleId[];
+    setOff(next);
+    save({ supervisorOff: next });
+  };
+  const setLimit = (id: SupervisorRuleId, v: number | undefined) => {
+    const next = { ...limits };
+    if (v === undefined || v === SUPERVISOR.rules[id].defaultValue) delete next[id]; else next[id] = v;
+    setLimits(next);
+    save({ supervisorLimits: next });
+  };
+  // The host decides (it checks the Labs switch); until it answers nothing is claimed.
+  const enabled = list !== null && list.enabled;
+  return (
+    <div className="flex flex-col gap-3" data-supervisor-card>
+      <Card>
+        <Row label={C.section} description={C.hint}><span /></Row>
+        {list !== null && !enabled ? <p className="px-3 py-2 text-xs text-muted-foreground" data-supervisor-off>{C.off}</p> : null}
+        {enabled && list ? <p className="px-3 pt-2 text-xs text-muted-foreground">{C.watching(list.watching)}</p> : null}
+        {enabled && list && list.chats.length === 0 ? <p className="px-3 py-2 text-xs text-muted-foreground" data-supervisor-empty>{C.empty}</p> : null}
+        {enabled && list && list.chats.length > 0 ? (
+          <ul aria-label={C.flagsAria} className="flex flex-col divide-y divide-border">
+            {list.chats.map((c) => <FlagRow key={c.sessionId} chat={c} />)}
+          </ul>
+        ) : null}
+      </Card>
+      <Card>
+        <Row label={C.settingsTitle} description={C.settingsNote}><span /></Row>
+        {SUPERVISOR.ids.map((id) => {
+          const r = SUPERVISOR.rules[id];
+          const isOn = supervisorRuleOn(id, off);
+          return (
+            <div key={id} data-supervisor-setting={id}>
+              <Row label={`${r.word}: ${r.label}`} description={r.help}>
+                <Switch aria-label={`${r.word}: ${r.label}`} checked={isOn} onChange={(e) => setRuleOn(id, e.target.checked)} />
+              </Row>
+              {r.limits.max > 0 && isOn ? (
+                <PrefRow label={`${r.word}: ${r.unit}`} help="" value={limits[id] === undefined ? null : String(limits[id])} placeholder={String(r.defaultValue)}
+                  invalid={C.invalid(r.limits.min, r.limits.max)} resetLabel={C.reset} check={(v) => whole(id, v)}
+                  onCommit={(v) => setLimit(id, v === '' ? undefined : Number(v))} onReset={() => setLimit(id, undefined)} />
+              ) : null}
+            </div>
+          );
+        })}
+      </Card>
+    </div>
+  );
+}
+
+function FlagRow({ chat }: { chat: SupervisorChat }) {
+  const C = SUPERVISOR.copy;
+  const actions = useActions();
+  const projectId = useIdx((s) => s.sessions[chat.sessionId]?.projectId);
+  const st = chat.stats;
+  const facts = [
+    st.agentMs !== null && st.waitMs !== null ? `${C.waitingOnAgent} ${formatDuration(st.agentMs)} · ${C.waitingOnYou} ${formatDuration(st.waitMs)}` : null,
+    `${C.burn}: ${st.burnUsdPerHour === null ? C.notMeasured : C.burnPerHour(formatUsd(st.burnUsdPerHour))}`,
+    st.costUsd !== null && st.budgetUsd !== null ? `${formatUsd(st.costUsd)} / ${formatUsd(st.budgetUsd)}` : null,
+  ].filter((x): x is string => x !== null);
+  return (
+    <li data-supervisor-chat={chat.sessionId} className="flex flex-col gap-1 px-3 py-2">
+      <div className="flex items-baseline gap-2">
+        <span className="min-w-0 truncate text-sm font-medium" title={`${chat.projectName} · ${chat.chatName}`}>{chat.projectName} · {chat.chatName}</span>
+        {projectId ? <button type="button" className="shrink-0 text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => void actions.openChat(projectId, chat.sessionId)}>{C.open}</button> : null}
+      </div>
+      <ul className="flex flex-col gap-0.5">
+        {chat.flags.map((f) => (
+          <li key={f.rule} data-supervisor-flag={f.rule} className="text-xs"><span className="font-medium text-warning-foreground">{SUPERVISOR.rules[f.rule].word}</span> <span className="text-muted-foreground">{f.text}</span></li>
+        ))}
+      </ul>
+      <p className="text-2xs text-muted-foreground" data-supervisor-facts>{facts.join(' · ')}</p>
+    </li>
+  );
+}

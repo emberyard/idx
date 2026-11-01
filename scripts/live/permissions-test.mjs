@@ -35,6 +35,11 @@ try {
   appendFileSync(`${FAKE}.calls`, '');
   setStatus({ fullDisk: 'denied', accessibility: 'granted', camera: 'granted' });
   let C = await open();
+  const host0 = await hostRpc(DIR);
+  // First-run setup ships On and, while it is pending, the permissions walk stays hidden. This suite is the permissions walk.
+  await host0.call('labs.set', { id: 'setup.first-run', state: 'off' });
+  host0.close();
+  await sleep(400);
   const click = (sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => new RegExp(${JSON.stringify(re)}).test((e.getAttribute('aria-label') || e.innerText || '').trim())); if (e) e.click(); return !!e; })()`);
   const has = (sel) => C.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
   const txt = (sel) => C.eval(`(document.querySelector(${JSON.stringify(sel)})?.innerText ?? '').replace(/\\s+/g, ' ').trim()`);

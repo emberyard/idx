@@ -332,7 +332,10 @@ try {
   const devNow = (await host.call('phone.status', {})).devices[0];
   check('S2: the reconnected phone is listed as connected again', devNow?.connected > 0, devNow?.connected);
 
-  // IDX-674 P0: the result card and its read-only changes. A turn that edits a file ends with a summary row and a kept diff.
+  // IDX-674 P0: the result card and its read-only changes. Phone: new screens ships On and replaces this chat; this section turns it Off (a later section turns it back On).
+  await host.call('labs.set', { id: 'phone.new-screens', state: 'off' });
+  await P.eval('location.reload()');
+  await sleep(800);
   const sR = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Notes edit' });
   await host.call('session.send', { id: sR.id, input: { text: 'edit notes.md' } });
   const resR = await until('result on the Mac', async () => { const r = await host.call('session.result', { id: sR.id }); return r?.files.count > 0 && r.files.diff ? r : null; }, 15000).catch(() => null);
@@ -436,6 +439,9 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   // IDX-746 P7: Labs > Phone: new screens. Off = the v1 screens and no `detail` on the wire; On (after a reload) = the one-sheet New chat,
   // the detailed Result, Usage ("Unknown", never 0%) and Settings. NOT yet run on a Mac: written against the unit tests, run live:phone first.
+  await host.call('labs.set', { id: 'phone.new-screens', state: 'off' });
+  await P.eval('location.reload()');
+  await sleep(800);
   const labOff = await P.eval(`(() => { location.hash = '#/'; return !document.querySelector('[data-testid=v2-usage]'); })()`);
   check('P7: with the switch Off the phone shows no new-screen links', labOff);
   await host.call('labs.set', { id: 'phone.new-screens', state: 'on' });

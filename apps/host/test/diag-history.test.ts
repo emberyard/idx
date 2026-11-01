@@ -136,6 +136,8 @@ describe('time.insights and release.event through the real host', () => {
   let dir = '';
   afterEach(async () => { await host?.close(); host = undefined; rmSync(dir, { recursive: true, force: true }); });
 
+  // Two real host boots plus polls for a permission and a span. vitest's 5s default is the whole budget; a parallel
+  // host run spends that on startup before the assertions run. port: 0, so this is not a fixed-port collision.
   it('turns, waits (Mac vs phone), jobs that survive a restart, releases, coverage, and the ticket address setting', async () => {
     dir = mkdtempSync(join(tmpdir(), 'idx-diag-'));
     const clock = { t: T0 };
@@ -198,5 +200,5 @@ describe('time.insights and release.event through the real host', () => {
     expect(cleared.jobs).toEqual([]);
     expect(cleared.releases).toEqual([]);
     client.close();
-  });
+  }, 30_000);
 });

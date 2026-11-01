@@ -30,7 +30,7 @@ function rig(opts: { lab?: 'off' | 'on'; path?: string } = {}) {
   const path = opts.path ?? repo();
   const db = openDatabase(':memory:');
   const labs = new LabsService({ db, log: () => undefined, features: LABS.features });
-  if ((opts.lab ?? 'on') === 'on') labs.set({ id: TRY_N_WAYS.labId, state: 'on' });
+  labs.set({ id: TRY_N_WAYS.labId, state: opts.lab ?? 'on' });
   const project = { id: 'p1', name: 'proj', path } as unknown as Project;
   const sessions = new Map<string, Session>();
   const sent: Array<{ id: string; text: string }> = [];

@@ -58,6 +58,8 @@ import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
+import { SupervisorService } from './supervisor/supervisor-service.js';
+import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { MacPresence } from './phone/mac-presence.js';
@@ -74,6 +76,8 @@ import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
+import { ContextChanges } from './context/context-changes.js';
+import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { HealthService } from './health/health-service.js';
@@ -90,7 +94,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_INTEL, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -455,6 +459,28 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-732 P5: background-job and release history for the Diagnostics cards (same switch as the usage ledger). Jobs a crash left open end at the last heartbeat, before anything is watched again.
   const history = new DiagHistory({ db, now, log, enabled: () => settings.get().usageTracking !== false });
   history.recover(now());
+  // Ticket 757: context snapshots (Labs, ships Off). The session service is assigned just below; reads go through sessionsRef.
+  const contextChanges = new ContextChanges({
+    db, now, log,
+    allowed: (id) => { try { const s = sessionsRef?.get(id); return !!s && labs.allows(CONTEXT_CHANGES.labId, { projectId: s.projectId }); } catch { return false; } },
+    tokens: (id) => {
+      const messages = sessionsRef?.messages(id).messages ?? [];
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const part = messages[i]!.parts.find((p) => p.type === 'context');
+        if (part && part.type === 'context') return { used: part.usedTokens, max: part.maxTokens };
+      }
+      return null;
+    },
+    map: async (id) => {
+      try {
+        const m = await sessionsRef!.contextMap(id);
+        return m.level === 'breakdown' && !m.waiting ? m : null;
+      } catch { return null; }
+    },
+    memoryIds: (id) => { try { return memory.read({ chatId: id }).entries.map((e) => e.id); } catch { return null; } },
+    summary: (id) => sessionsRef?.compactSummary(id) ?? Promise.resolve(null),
+    cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
+  });
   const sessions = new SessionService({
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
@@ -466,7 +492,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -574,6 +600,31 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
+  // ticket 506: the Supervisor (rules only, read-only). `phone` is created below; the timer only fires after start-up, so the lazy reference is safe.
+  const supervisor = new SupervisorService({
+    now, log,
+    allowed: () => labs.allows(SUPERVISOR.labId),
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
+    messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    settings: () => {
+      const st = settings.get();
+      const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;
+      return { off: st.supervisorOff ?? [], limits: st.supervisorLimits ?? {}, budgetUsd: chatUsd > 0 ? chatUsd : null };
+    },
+    names: (id) => {
+      try {
+        const s = sessions.get(id);
+        if (s.archived || s.kind === 'shell') return null;
+        const p = projects.get(s.projectId);
+        return { project: p.quick ? PHONE_REMOTE.push.copy.noProject : p.name, chat: s.title || DEFAULT_SESSION_TITLE };
+      } catch { return null; }
+    },
+    time: (id) => {
+      try { if (!time.enabled()) return null; const t = time.session(id); return { agentMs: t.agent, waitMs: t.wait }; } catch { return null; }
+    },
+    raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
+  });
+  supervisor.start();
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
@@ -583,7 +634,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextIntel, keepAwake, snooze, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+    const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
+    let projectPath: string | null = null;
+    try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
+    let lines: { kind: string; text: string; at: number }[] = [];
+    if (p.chatId) {
+      try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
+    }
+    return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
+  }, keepAwake, snooze, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
   });
@@ -756,6 +816,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       keepAwake.stop();
       smokeScheduler.stop();
       usageMonitor.stop();
+      supervisor.stop();
       projectCards.dispose();
       foundFolders.dispose();
       memory.dispose();

@@ -22,7 +22,8 @@ try {
   const proj = await host.call('project.createSandbox', { asProject: true, name: 'cost bar' });
   const session = await host.call('session.create', { projectId: proj.id, kind: 'claude', title: 'Cost bar chat', deferStart: true });
   const row = (await host.call('labs.get', {})).features.find((f) => f.id === LAB);
-  check('Cost bar ships off', row?.ships === 'off' && row?.name === 'Cost bar', row);
+  check('Cost bar ships on', row?.ships === 'on' && row?.name === 'Cost bar', row);
+  await host.call('labs.set', { id: LAB, state: 'off' });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await until('window ready', () => C.eval('!!window.__idxTest'), 30000);

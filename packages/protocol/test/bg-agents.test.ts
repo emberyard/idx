@@ -55,6 +55,6 @@ describe('IDX-236 projectFor', () => {
 describe('IDX-236 Labs row', () => {
   it('is registered, ships Off, and its id is the config id', () => {
     const f = LABS.features.find((x) => x.id === BG_AGENTS.labId);
-    expect(f).toMatchObject({ ships: 'off', name: 'Background agents' });
+    expect(f).toMatchObject({ ships: 'on', name: 'Background agents' });
   });
 });

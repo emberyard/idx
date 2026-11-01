@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ACCOUNTS, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, PHONE_REMOTE, UNITS, usagePercent } from '@idx/protocol/config';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
 import type { Connection } from './connection';
 
@@ -85,7 +85,7 @@ export function usageRows(profiles: readonly Profile[], usage: readonly AccountU
     const meters = (u?.windows ?? [])
       .filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now) && !infoOnly.has(w.id))
       .map((w): UsageMeter => {
-        const percent = Math.min(ACCOUNTS.usage.percent, Math.round(w.percent!));
+        const percent = Math.min(ACCOUNTS.usage.percent, usagePercent(w.percent ?? 0, 'points') ?? 0);
         return { id: w.id, label: windowLabel(w.id), percent, resetsAt: w.resetsAt, reached: w.status === 'rejected' && w.covered !== true, warn: percent >= ACCOUNTS.usage.warnAtPercent };
       })
       .sort((a, b) => b.percent - a.percent);

@@ -68,7 +68,8 @@ try {
   const host = await hostRpc(DIR);
   await host.call('project.create', { path: repo });
 
-  // Off: nothing is read.
+  // Off: nothing is read. The switch ships On; this section sets it Off.
+  await host.call('labs.set', { id: LAB, state: 'off' });
   const off = await host.call('syncCheck.run', {});
   check('Off: syncCheck.run answers enabled:false with nothing listed', off.enabled === false && off.findings.length === 0, off);
 

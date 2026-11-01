@@ -122,8 +122,8 @@ try {
   await sleep(1500);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await sleep(500);
-  // IDX-670: the root carries data-look only while Settings ▸ Labs ▸ New look allows it; with the switch at its default (Off) it never does.
-  check('New look Off by default: no data-look on the root', await M.eval(`document.documentElement.dataset.look === undefined`));
+  // IDX-763: New look ships On, so a fresh window carries data-look="v2" with no click.
+  check('New look On by default: data-look="v2" on the root', await M.eval(`document.documentElement.dataset.look === 'v2'`));
   if (LOOK_ON) {
     await host.call('labs.set', { id: 'look.new', state: 'on' });
     await until('new look on, no restart', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 10000).catch(() => undefined);

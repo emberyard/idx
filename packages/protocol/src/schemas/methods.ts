@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
+import { SupervisorList } from '../supervisor.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
@@ -29,6 +30,8 @@ import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, Les
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
+import { ContextChangesView } from './context-changes.js';
+import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 import { ContextLayers, ContextLayersParams } from './context-layers.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -681,6 +684,10 @@ export const methods = {
    * their `level` (CONTEXT_MAP.cli) with no slices. Never starts a process and never sends a prompt.
    */
   'session.contextMap': { params: z.object({ sessionId: Id }), result: ContextMap },
+  /** Ticket 757: the last context snapshot and the diff against the one before it. Null when Labs does not allow the chat. */
+  'session.contextChanges': { params: z.object({ sessionId: Id }), result: ContextChangesView.nullable() },
+  /** Ticket 757 slice 2: rule flags for a compaction summary or a hand-off pack. Empty when the Labs switch is off. */
+  'session.contextReview': { params: ContextReviewParams, result: ContextReviewResult },
   /** IDX-239: what the CLI loaded for a chat (memory files, hooks, skills, agents, commands). Never starts a process, never sends a prompt. */
   'session.cliLoaded': { params: z.object({ sessionId: Id }), result: CliLoaded },
   /** IDX-350: the project's earlier prompts, newest first, distinct, across all its chats (Up and Ctrl+R in the message box). */
@@ -896,6 +903,8 @@ export const methods = {
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */
   'time.summary': { params: TimeSummaryParams, result: TimeSummary },
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
+  /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
+  'supervisor.list': { params: Empty, result: SupervisorList },
   'time.session': { params: z.object({ sessionId: Id }), result: TimeSessionTotals },
   /** IDX-732: desktop main's presence sample: seconds since the last keyboard / pointer input, screen locked, Mac asleep, an IDX window in front. */
   'time.presence': {

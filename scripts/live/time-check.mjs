@@ -218,6 +218,7 @@ try {
   check('8 the Diagnostics cards render: turn row, wait row, release rows, coverage percent', /Finished|Needed you|running/.test(cards.turns) && /Answered on Mac/.test(cards.waits) && /Update failed/.test(cards.releases) && /\d+%/.test(cards.coverage), cards);
   // 9 (ticket 540) How I use IDX
   const wide = { from: Date.now() - 7 * 86_400_000, to: Date.now() + 86_400_000 };
+  await host.call('labs.set', { id: 'usage.timeline', state: 'off' });
   const off = await host.call('usage.timeline', wide);
   check('9 the Labs switch ships Off: the answer says so and holds nothing', off.on === false && off.coverage.length === 0, off);
   await M.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'files' } }); true`);

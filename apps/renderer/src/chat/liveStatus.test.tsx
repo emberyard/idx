@@ -112,9 +112,9 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const wait = liveStatus(input([prompt], { status: 'needs_you' }))!;
     expect(wait.kind).toBe('waiting-you');
     expect(wait.stoppable).toBe(false);
-    expect(wait.label).toBe('Waiting for your answer');
-    // IDX-660: a tool approval says it needs your OK (IDX-646 wording), a question still waits for your answer.
-    expect(liveStatus(input([prompt], { status: 'needs_you', pending: 1, approval: true }))?.label).toBe('Needs your OK to continue');
+    expect(wait.label).toBe(LIVE_STATUS.copy.waitingYou);
+    // ticket 755: a tool approval and a question share the one word. The thread line does not print it.
+    expect(liveStatus(input([prompt], { status: 'needs_you', pending: 1, approval: true }))?.label).toBe(LIVE_STATUS.copy.waitingYou);
     expect(liveStatus(input([prompt], { connection: 'closed' }))?.kind).toBe('reconnecting');
   });
   it('queued messages are said quietly beside the step', () => {
@@ -180,5 +180,9 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.getByRole('status').textContent).toBe(first);
     expect(first).toBe('Working · Bash npm test');
+  });
+  it('ticket 755: a wait is not said again on the thread line', () => {
+    renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
+    expect(screen.queryByTestId('live-status')).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS } from '#config';
+import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS, usagePercent } from '#config';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { AccountDetails, AccountStatus, AccountUsage, HostClient, Profile } from '../host/rpc';
@@ -81,6 +81,64 @@ export function topWindow(u: AccountUsage | undefined, now = Date.now()): UsageW
 }
 
 export const usageWarns = (w: UsageWindowShape | undefined): boolean => w?.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent;
+
+/**
+ * ticket 754: the one displayed percent. Stored points are already rounded by `usagePercent` on the way in;
+ * this applies that same function again so a surface can never invent its own rounding.
+ */
+export function displayUsagePercent(points: number | undefined): number | undefined {
+  if (points === undefined) return undefined;
+  const n = usagePercent(points, 'points');
+  if (n === undefined) return undefined;
+  return Math.min(ACCOUNTS.usage.percent, n);
+}
+
+/** When the account's current figures were written (the freshest merged reading). */
+export function readingMeasuredAt(u: AccountUsage | undefined): number | undefined {
+  return u?.updatedAt;
+}
+
+/** A reading older than the config window is shown with "as of HH:MM". */
+export function usageIsStale(measuredAt: number | undefined, now: number): boolean {
+  return measuredAt !== undefined && now - measuredAt >= ACCOUNTS.usage.staleAfterMs;
+}
+
+/**
+ * ticket 754: the approaching line is for a threshold crossed while this chat is open, not for a high number
+ * that was already true when the chat appeared, and not for a notice left in the transcript.
+ * A later message from the person clears it. Module state so a re-render does not treat the new number as the baseline.
+ */
+const usageBaseline = new Map<string, number>();
+const usageAnnouncedAt = new Map<string, number>();
+
+export function resetUsageAnnouncements(): void {
+  usageBaseline.clear();
+  usageAnnouncedAt.clear();
+}
+
+export function usageAnnouncement(sessionId: string | null, percent: number | undefined, latestUserTs: number | undefined, now: number): boolean {
+  if (!sessionId || percent === undefined) return false;
+  const warn = ACCOUNTS.usage.warnAtPercent;
+  if (percent < warn) {
+    usageAnnouncedAt.delete(sessionId);
+    usageBaseline.set(sessionId, percent);
+    return false;
+  }
+  const at = usageAnnouncedAt.get(sessionId);
+  if (at !== undefined && latestUserTs !== undefined && latestUserTs >= at) {
+    usageAnnouncedAt.delete(sessionId);
+    usageBaseline.set(sessionId, percent);
+    return false;
+  }
+  const prev = usageBaseline.get(sessionId);
+  if (prev === undefined) {
+    usageBaseline.set(sessionId, percent);
+    return false;
+  }
+  if (prev < warn && !usageAnnouncedAt.has(sessionId)) usageAnnouncedAt.set(sessionId, now);
+  usageBaseline.set(sessionId, percent);
+  return usageAnnouncedAt.has(sessionId);
+}
 
 /** "3:30 PM" today, "Sun 3:30 PM" another day (the device's own clock style): the one reset-time format everywhere. */
 export function whenText(at: number, now = Date.now()): string {

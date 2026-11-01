@@ -38,7 +38,8 @@ try {
   run = await launch(DIR, PORTS);
   const host = await hostRpc(DIR);
   const row = (await host.call('labs.get')).features.find((f) => f.id === LAB);
-  check('the Try it N ways switch is registered and ships Off', row?.state === 'off' && row?.ships === 'off', row);
+  check('the Try it N ways switch is registered and ships On', row?.ships === 'on', row);
+  await host.call('labs.set', { id: LAB, state: 'off' });
   const project = await host.call('project.create', { path: proj });
   const lanes = (n) => Array.from({ length: n }, () => ({}));
   check('Off: compare.list is disabled', (await host.call('compare.list', { projectId: project.id })).enabled === false, null);

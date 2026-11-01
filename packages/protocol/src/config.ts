@@ -943,15 +943,15 @@ export const PHONE_REMOTE = {
    * The text is the project, the chat name and the state: never message content, tool output or paths.
    */
   push: {
-    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished. */
-    kinds: ['approval', 'finished', 'failed', 'stopped', 'limit'] as const,
+    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished; supervisor (ticket 506) = the Supervisor flagged a working chat (stuck, failing, looping or over its budget); limit = a chat hit a usage limit. */
+    kinds: ['approval', 'finished', 'failed', 'stopped', 'supervisor', 'limit'] as const,
     /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
     channels: ['webpush'] as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
-    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, limit: true } },
+    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
     ttlSec: 4 * 60 * 60,
-    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
+    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', supervisor: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
     /** VAPID JWT lifetime (at most 24 h) and how long one is reused per push service (Apple: refresh at most once an hour). */
     jwtTtlSec: 12 * 60 * 60,
     jwtReuseMs: 60 * 60_000,
@@ -982,7 +982,7 @@ export const PHONE_REMOTE = {
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {
       /** The alert's second line: the chat name, then its state. */
-      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
+      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', supervisor: 'Needs a look', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit', string>>,
       /** The alert's first line for a chat with no project. */
       noProject: 'Chats',
       testBody: 'Alerts work on this phone.',
@@ -990,7 +990,7 @@ export const PHONE_REMOTE = {
       title: 'Alerts',
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
-      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
+      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit', string>>,
       reset: 'Reset alerts to default',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
@@ -1531,7 +1531,8 @@ export const STOPPED_ASK = {
     failed: "Couldn't resume the chat",
     failedDetail: 'Your answer is kept on the card. Try again, or type a message below.',
     railQuestion: 'Stopped · question waiting',
-    railApproval: 'Needs your OK to continue',
+    /** ticket 755: the wait itself is the header word (`NEEDS_YOU.label`) plus the sidebar count. This rail used to add a second name. */
+    railApproval: '',
     railPlan: 'Stopped · plan waiting',
     railOpen: 'Open to resume and answer',
   },
@@ -3534,7 +3535,8 @@ export const LIVE_STATUS = {
     thinking: 'Thinking',
     writing: 'Writing the answer',
     working: 'Working',
-    waitingYou: 'Waiting for your answer',
+    /** ticket 755: the same word as the header. The thread line does not print it again. */
+    waitingYou: NEEDS_YOU.label,
     reconnecting: 'Reconnecting to the app',
     reconnectingDetail: 'Your chat is safe; the line comes back when the connection does',
     retrying: (attempt: number, max: number): string => `Retrying\u2026${max > 0 ? ` (${attempt}/${max})` : ''}`,
@@ -6734,6 +6736,74 @@ export const CONTEXT_MAP = {
 } as const;
 
 /**
+ * Ticket 757 slice 1: what changed in one chat since the previous turn (or compaction).
+ * Labs `chats.context-changes`. The snapshot type and `diffContextSnapshots` live in `context-changes.ts`.
+ */
+export const CONTEXT_CHANGES = {
+  labId: 'chats.context-changes',
+  /** Snapshots kept per chat (the current one and the one before it). */
+  keep: 2,
+  /** Wait after a turn or a compaction before reading, so a burst is one snapshot. */
+  debounceMs: 400,
+  /** Claude's compaction summary, stored for a later review. Cut here; never shown in the transcript. */
+  summaryMax: 8_000,
+  /** How many file paths get an mtime on one snapshot. */
+  fileStatCap: 40,
+  title: 'Since last turn',
+  kind: 'Kind',
+  now: 'Now',
+  since: 'Since last turn',
+  same: 'same',
+  noEarlier: 'No earlier reading yet.',
+  nothing: 'Nothing changed.',
+  compacted: 'Context was compacted. The summary is kept for review and is not shown in the chat.',
+  notReported: (cli: string): string => `Not reported by ${cli}.`,
+  added: (n: number): string => (n === 1 ? '1 added' : `${n} added`),
+  fileEditedShort: (name: string): string => `${name} edited`,
+  fileEdited: (name: string): string => `${name} edited · memory file`,
+  skillAdded: (name: string): string => `Skill added · ${name}`,
+  memoryLine: (n: number): string => (n === 1 ? 'Memory line added' : `${n} memory lines added`),
+} as const;
+
+/**
+ * Ticket 757 slice 2: review a new compaction summary or a fork pack before the next send.
+ * Labs `chats.context-review`. Needs `chats.context-changes` (the snapshot). Rules live in `context-review.ts`.
+ */
+export const CONTEXT_REVIEW = {
+  labId: 'chats.context-review',
+  /** The snapshot switch. Review stays hidden while this is off. */
+  needs: 'chats.context-changes',
+  /** Longest text the review call accepts (a summary or a hand-off pack). */
+  textMax: 64_000,
+  /** Paths taken from the text. */
+  pathMax: 24,
+  /** Flags returned. */
+  flagMax: 8,
+  /** How much of a decision line is kept on a flag. */
+  decisionDetailMax: 160,
+  /** How much of the summary the card shows. The flag rules still read the whole text. */
+  displayMax: 4_000,
+  /** A path token: at least one slash and a short extension. Not a URL (the caller skips `://`). */
+  pathPattern: /(?:^|[\s`'"(])((?:[\w.-]+\/)+[\w.-]+\.[A-Za-z0-9]{1,8})/g,
+  /** A ticket key such as ABC-12. */
+  ticketPattern: /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/g,
+  titleCompaction: 'Review the compaction',
+  titleFork: 'Review the hand-off',
+  applied: 'The CLI already applied this summary. A note you write is for you and the next fork. It does not replace the summary inside the CLI.',
+  approve: 'Approve',
+  edit: 'Edit',
+  dismiss: 'Dismiss',
+  saveNote: 'Save note',
+  savePack: 'Save in the box',
+  noteLabel: 'Note for you and the next fork',
+  blocksSend: 'Approve or dismiss this review before sending.',
+  missingPath: (path: string): string => `Path not in this folder: ${path}`,
+  newerNote: (key: string): string => `Ticket ${key} has a newer memory line than this summary.`,
+  decisionAfter: 'A decision is dated after this compaction.',
+  cut: '[cut]',
+} as const;
+
+/**
  * IDX-239: "What the CLI loaded", one read-only panel per chat in Details. Every word and number of it is here.
  * Honest per CLI (`cli`): Claude lists memory files, hooks, skills, agents and commands from the running CLI; Gemini, Grok and Cursor list the slash
  * commands their ACP session advertised (`available_commands_update`) and nothing else; Antigravity is a terminal. A kind a CLI does not report
@@ -8000,6 +8070,11 @@ export const ACCOUNTS = {
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
+    /**
+     * IDX-754: a reading older than this is labelled "as of HH:MM" on every surface that shows it.
+     * Newer than this, the number stands alone.
+     */
+    staleAfterMs: 10 * 60 * 1000,
     overageStatusMax: 40,
     /** Window ids in display order, with their names. */
     windows: [
@@ -8024,6 +8099,11 @@ export const ACCOUNTS = {
     signOut: 'Sign out',
     signIn: 'Sign in',
     usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
+    /** IDX-754: the one approaching sentence (chat line and anywhere else that says the limit was crossed). */
+    approachingLine: (window: string, percent: number, reset: string | null) =>
+      `Approaching your ${window.toLowerCase()} limit · ${percent}% used${reset ? ` · Resets ${reset}` : ''}`,
+    /** IDX-754: appended when the reading is older than `usage.staleAfterMs`. `time` is a clock, e.g. "09:12". */
+    usageStaleAsOf: (time: string) => `as of ${time}`,
     usageResets: 'Resets',
     usageChipTitle: 'Plan usage',
     usageAsOf: (time: string) => `As last reported at ${time}`,
@@ -8435,6 +8515,17 @@ export const USAGE_BAR = {
     label: 'Usage bar',
   },
 } as const;
+
+/**
+ * IDX-754: the only rounding for a plan-usage percent.
+ * `fraction` is a provider utilization (0–1). `points` is a percent already in points.
+ * Undefined for a missing or nonsense figure (never 0 for unknown).
+ */
+export function usagePercent(value: number, from: 'fraction' | 'points' = 'fraction'): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
+  const points = from === 'fraction' ? value * ACCOUNTS.usage.percent : value;
+  return Math.min(ACCOUNTS.usage.percentMax, Math.round(points));
+}
 
 /**
  * IDX-747 P1: usage readings. Every report of an account's plan windows is kept as `usage_samples` rows (source + time + measured/estimated),
@@ -10831,33 +10922,40 @@ export const LABS = {
       id: 'phone.v2', name: 'Phone app v2',
       what: 'Gives the iPhone app four tabs (Inbox, Projects, Search, Activity), an Inbox with Needs you, Running and Done, a risk chip on each approval and swipe to allow a low or medium risk request. Off keeps the single Inbox screen.',
       writes: 'Nothing on the Mac. A swipe to allow answers that chat\'s approval exactly as the Allow button in the chat does.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // ticket 506: reads rows IDX already stores and raises notes; it never stops or changes a chat, so it ships On.
+      id: 'supervisor', name: 'Supervisor',
+      what: 'Watches every working chat by rules (no model, no cost): no progress for a while, tool steps failing again and again, the same call repeated, or the chat budget crossed. Flags are listed in Settings > Diagnostics > Supervisor, show as an attention note in the app and can alert your phone. Thresholds are in Diagnostics.',
+      writes: 'Nothing. It reads the chats\' stored rows and the time ledger; it never stops, answers or changes a chat.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'defaults.layered', name: 'Layered defaults',
       what: 'Settings > Working rules shows every built-in instruction and template (working rules, the hand-off message, the rules header) with where its text comes from: built-in, yours, or one project. You can edit it for every project or for one, see what changed from the default, and reset it. Off keeps the built-in text for templates and instructions.',
       writes: 'Only IDX\'s own settings on this Mac. Nothing is written into a project folder.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // ticket 540: a read-only page over the usage and time ledgers; also counts which panels, pages and shortcuts are used.
       id: 'usage.timeline', name: 'Usage timeline',
       what: 'Settings > Diagnostics > Time gets a "How I use" page: a weekday-by-hour map of when you are active, time by project and CLI, which panels, pages and shortcuts you have used or never opened, and where things got in the way or flowed. While it is on, IDX also counts each panel, Settings page, menu and shortcut you open (a name and a time, never what you typed).',
       writes: 'Only counts of feature names and times in the IDX database on this Mac. Nothing is sent anywhere. Turning it Off stops counting at once and keeps what was counted until you reset the usage ledger.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-626: read-only over the usage ledger. Ships Off.
       id: 'usage.cost-bar', name: 'Cost bar',
       what: 'In a chat’s header, shows what that chat and today cost from the usage ledger, and how many turns reported no cost. A dollar appears only when a CLI reported one, and it is labelled an API-equivalent estimate. Off hides the bar; the ledger is unchanged.',
       writes: 'Nothing. It reads the usage ledger this app already keeps.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'usage.bar', name: 'Usage bar',
       what: 'A thin bar along the bottom edge of the window with every account\'s fullest usage window and its reset time. Click it for every window, an even-pace marker, when each was last checked, Re-check, and which account has the most room. It replaces the usage strip while on; turning it Off brings the strip back.',
       writes: 'Nothing. It reads the plan usage IDX already stores and asks Claude again only when you press Re-check (or Keep usage up to date is on).',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-747 P4: a read-only page over data IDX already keeps; ships On.
@@ -10883,7 +10981,7 @@ export const LABS = {
       id: 'chats.close-helpers', name: 'Close helper pages with their chat',
       what: 'When you put a chat away, closes the Browser tabs the app itself opened for it (a page or report it showed from that chat). A tab you opened yourself, or one you were already on, is never closed. Undo on the toast opens them again.',
       writes: 'Nothing on disk. It closes Browser tabs in this app and remembers, in memory only, which tabs it opened for which chat.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'chats.reopen-cost', name: 'Reopen cost hint',
@@ -10897,7 +10995,7 @@ export const LABS = {
       id: NEXT_STEPS.labId, name: 'Next-step chips',
       what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
       writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-235: a read-only list of the chat's own jobs; the idle-stop guard is not behind this switch.
@@ -10918,7 +11016,7 @@ export const LABS = {
       id: 'chats.workflow-rows', name: 'Workflow rows',
       what: 'When a Claude chat runs a multi-agent Workflow, shows it as one collapsed row (name, declared phases, tokens and steps so far, link to its transcripts folder). Anything Claude Code does not report is shown as "Not reported", never guessed.',
       writes: 'Nothing new. The row reads the chat\'s stored task rows; "Open transcripts folder" only reveals a folder in Finder.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
@@ -10932,7 +11030,7 @@ export const LABS = {
       id: 'phone.usage', name: 'Phone usage',
       what: 'On a paired phone, adds a Usage screen (each account\'s plan windows as the CLI last reported them, with "Unknown" where nothing was reported) and an alert when a chat hits a usage limit.',
       writes: 'Nothing on the Mac. The alert says only the project, the chat name and "Hit a usage limit", like every other phone alert.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
@@ -10946,14 +11044,14 @@ export const LABS = {
       id: 'chats.correct-course', name: 'Correct course',
       what: 'While a chat works, a Correct course button turns what you typed into a short correction (what to stop, what to do instead) and sends it the strongest safe way for that CLI: Claude reads it in the same turn, Grok queues it, Gemini and Cursor get it when the turn ends. The sent message shows Queued, Seen, then Applied. It never stops a running tool; Redirect stays your own choice.',
       writes: 'Only a message in that chat, like Send. Nothing is stopped, killed or changed in your folders.',
-      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-522: writes only to the IDX database and only when the person saves a lesson, but it is a new ledger, so it ships Off.
       id: 'lessons.ledger', name: 'Lessons',
       what: 'A ledger of issues, errors and fixes you save from a chat answer. Search it from the command palette (Lessons…) or the host call lesson.search. Nothing is ever added to a chat by itself.',
       writes: 'Only a lessons table in the IDX database, when you save one. Entries are never deleted; a wrong one is marked false, an outdated one superseded.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
@@ -10967,7 +11065,7 @@ export const LABS = {
       id: 'chats.try-n-ways', name: 'Try it N ways',
       what: 'Sends one task to 2 to 4 agents (any CLI, model and account mix), each in its own copy of the project (a git worktree on the same starting commit) or, for research, with no copy. A compare view shows the answers, changes, tests, time, cost and risk notes side by side. You keep one and discard the others.',
       writes: 'Makes git worktrees and branches named idx/try-… for the runs, under IDX\'s data folder, and starts one chat per run. Your project folder and its current branch are not touched. Discard removes a copy after saving its work to its branch; the branch stays.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
@@ -10975,73 +11073,85 @@ export const LABS = {
       name: 'Background agents',
       what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can open one in a terminal or stop it (after a question).',
       writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, and its stop command when you confirm a Stop. It never starts an agent and writes no file.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'projects.found-folders', name: 'Found folders',
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
-      since: '0.1.57', ships: 'off', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+      since: '0.1.57', ships: 'on', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
     },
     {
       // IDX-566: keeps a record of the detached background jobs IDX watches, in IDX's own database, and watches them again after a restart.
       id: 'jobs.survive-restart', name: 'Background work survives restart',
       what: 'Remembers each background job IDX watches (a command a chat sent to the background with &) and, after you quit and reopen IDX, watches the ones still running again. A job that finished meanwhile is shown as finished with its last output. IDX never stops a job because it restarted.',
       writes: 'Only a small list in IDX\'s own database: process number, command, folder, start time, the chat it belongs to, and the last few lines of output once it ends. It reads the process list to make sure a number is still the same program. It never kills or starts anything. Limited = only jobs of chats in the chosen projects. Off: the older behaviour (jobs are watched again by process number alone); nothing saved is deleted.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-539: remembers opens (projects, chats, files, page addresses) in IDX's own database and orders existing lists by it.
       id: 'nav.frecency', name: 'Frecency',
       what: 'Remembers how often and how lately you open each project, chat, file and web page, and uses that to put the ones you use most first in ⌘K, Go to project and the New chat project row. No new screens; typed matches still win.',
       writes: 'Only a small list on this Mac: ids, file paths and page addresses without the part after ?, never titles, messages or contents. Limited = only opens inside the chosen projects are remembered. Turning it Off stops recording and restores the usual order; Forget clears the list.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each CLI saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',
       writes: 'Writes nothing outside the app: reads Claude, Gemini, Grok, Cursor and Antigravity chat files read-only, in the background now and then.',
-      since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.58', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.context-changes', name: 'Context changes',
+      what: 'After each turn, and after a compaction, remembers what filled the context and what changed since the previous reading: tokens, the breakdown, loaded files, and memory lines. The context popover and Details show "Since last turn". A compaction summary is kept for a later review and is not added to the chat.',
+      writes: 'Only a short snapshot per chat in the app database on this Mac. It reads files\' modified times and, for Claude, the summary the CLI already wrote. Nothing is sent and nothing in your folders is changed.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      id: 'chats.context-review', name: 'Review compaction and hand-off',
+      what: 'When Context changes is also on, a card above Send asks you to approve, edit or dismiss a new compaction summary or a hand-off pack before the next message. It flags a path that is not in the project folder, a ticket key whose newest memory line is newer than the summary, and a decision dated after the compaction. Nothing is sent until you send it yourself.',
+      writes: 'A note you type stays in this window until you quit. Nothing is sent to a CLI and nothing in your folders is changed. The CLI has already applied its own compaction; the note is for you and the next fork.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // Ticket 757 slice 3: read-only join. It runs git log only when Details ▸ Layers is opened.
       id: 'chats.context-intel', name: 'Context layers',
       what: 'Details ▸ Layers lists dated evidence for the open project: memory-record links, memory files the CLI loaded, git subjects and hand-off packs linked on the chat. Each row shows its source, date and age. Two rows on the same ticket or path whose claims differ are marked as a conflict; a row older than 14 days is stale. Confluence stays "Not connected".',
       writes: 'Nothing. It reads the memory record, file dates and local git history. It does not call Confluence, Jira or GitHub.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'chats.memory-record', name: 'Chat memory record',
       what: 'After each turn, records what the chat is about: your goal, decisions you approved, open items, files touched, notable commands, tickets and PRs, and where it stands. Every line quotes its source and links to it. Details ▸ What IDX knows shows it, per chat and per project; pin, edit or delete any line. Rules only, no AI.',
       writes: `Only its own table in the ${PRODUCT_NAME} database on this Mac. Nothing in your folders, CLIs or accounts.`,
-      since: '0.1.58', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.58', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-625 P1: SNAPSHOTS.labId.
       id: 'files.turn-snapshots', name: 'Turn snapshots',
       what: 'Saves the project folder at the start and end of every turn, for every CLI, so "Restore files to before this turn" works in any chat and can itself be undone. Says so when a second chat starts editing a folder another chat is working in.',
       writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
-      since: '0.1.59', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-726 + IDX-627: JIRA_LINKS.labId (config-jira.ts). Read-only on both sides.
       id: 'integrations.jira-pr', name: 'Jira and PR beside the chat',
       what: 'Type a ticket key like IDX-123 in New chat to load its title and description from Jira into the message box. The chat keeps the key as a chip in its header, and shows the pull request of its branch with the state of its checks.',
       writes: `Reads from your Jira site with a token you paste (sealed in ${PRODUCT_NAME}'s own database) and runs your own gh command in the chat's folder. Never writes to Jira or GitHub; the only things saved are the site, the email, the sealed token and each chat's ticket key.`,
-      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-729: starts processes and acts for a main chat (hands work to other chats), so it is a Labs feature. Limited = the cap is "children at once".
       id: 'orchestration', name: 'Orchestration',
       what: 'A chat can hand tasks to child chats on any CLI. A board shows each child (state, CLI, model, time, last line, needs you), a usage check runs before a child starts and asks only when an account is near its limit, and each result comes back to the main chat as one summary card.',
       writes: `Child chats in the ${PRODUCT_NAME} database, started only when you press Start child. A child runs in the same project folder as its main chat. It never answers an approval for you and never hands work on.`,
-      since: '0.1.60', ships: 'limited', limited: { kind: 'cap', unit: 'children at once', default: 4, min: 1, max: 8 },
+      since: '0.1.60', ships: 'on', limited: { kind: 'cap', unit: 'children at once', default: 4, min: 1, max: 8 },
     },
     {
       // IDX-737 S0: the simplify wave ships On with a way back for its first days (SIMPLER.wayBackDays). Off brings back every old control.
       id: SIMPLER_LAB_ID, name: `Simpler ${PRODUCT_NAME}`,
-      what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 9 sections with the rarely used rows under Advanced.',
+      what: 'One Put away instead of Done with this, Snooze, Come back to this and Mark as handled; no Watch list or Your turn filter (Stuck and Failing stay in Needs you); one line under each chat; the recap also holds the end-of-turn summary and the size to re-read; a shorter chat menu; Settings in 10 sections with the rarely used rows under Advanced.',
       writes: 'Only the IDX database and this Mac\'s settings: parked chats and come-back reminders are copied into Put away once. The old values are kept, so Off shows everything as before.',
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
@@ -11057,56 +11167,56 @@ export const LABS = {
       id: 'diagnostics.sync-check', name: 'Sync check',
       what: 'A list in Settings > Diagnostics of drift between git, your chats, Jira and the docs: merged work with no ticket key, a chat with changes and no pull request, a merged ticket Jira still shows as open, and code changed with no docs. Each line opens the chat, pull request or ticket.',
       writes: 'Nothing. It reads each project\'s git history of the last 14 days and your chats, and, only if Jira is connected, the status of the ticket keys it finds (read-only requests to your Jira site). It never changes git, a pull request or a ticket. Limited = only the chosen projects.',
-      since: '0.1.60', ships: 'limited', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-746 P6: the phone app's new Chat screen. A display and answer change on the phone; it writes nothing on the Mac.
       id: PHONE_CHAT_LAB_ID, name: 'Phone chat v2',
       what: 'The iPhone app\'s new Chat screen: tool steps as cards, read-only diffs, a risk level on every approval (low and medium answer with one tap, high needs a press and hold), the approval pinned above the message box, a sheet for model and mode, and Stop / Continue. Off is the current screen.',
       writes: 'Nothing new. Answers and mode changes use the same calls the phone already makes; "always allow" is never offered on the phone.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-521: HEALTH.labId. The log de-duplication itself is always on (it only writes fewer lines); the panel, notice and timeline are the switch.
       id: 'diagnostics.health', name: 'Health panel and chat timeline',
       what: 'Settings ▸ Diagnostics ▸ Log health lists warnings and errors from the last hour or day, grouped by message with counts, first and last seen and a plain explanation where known; a warning that keeps repeating raises one notice. Details ▸ Timeline lists a chat\'s start, turns, failed tools, approvals and waits.',
       writes: `Nothing outside the ${PRODUCT_NAME} data folder: it reads the log files and the chat's stored rows. The log files stay where they are.`,
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-519: several projects in one window as a tile grid. It writes only this window's layout (local storage) and acts on the person's own pick.
       id: 'windows.project-tiles', name: 'Several projects in one window',
       what: 'Lay up to six of a window\'s open projects out side by side as tiles, each at Glance, Compact or Full density. Drag a tile header to reorder; one tile is focused and gets the keyboard. The layout is saved per window.',
       writes: 'Nothing outside this window: the layout is kept in its own local storage. It never opens, closes or moves a project or chat. Limited = only windows showing one of the chosen projects.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-670: the new look (B revised) arrives phase by phase behind one switch, so the old look stays one click away.
       id: 'look.new', name: 'New look',
       what: 'The new look, phase by phase: new colours (blue for working, finer lines, a Balanced theme), the bundled Inter and JetBrains Mono fonts, and Display size Large on a 4K window. Flips at once, no restart; Off is the old look.',
       writes: 'Nothing. It changes only how windows draw. Limited = only windows showing one of the chosen projects.',
-      since: '0.1.59', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-746 P7: the phone app's new screens (New chat sheet, detailed Result, Usage, Settings) ship behind one switch; Off keeps the v1 screens.
       id: 'phone.new-screens', name: 'Phone: new screens',
       what: 'The phone app gets four redesigned screens: New chat as one sheet (project, CLI, model, mode, templates), a detailed Result (what changed, why, what was not done, checks, files, one next action), a read-only Usage glance, and Settings with the paired Mac. Switch it On and reload the phone app.',
       writes: 'Nothing. The phone only reads what the Mac already holds (usage the CLIs reported, the models an account offers); the Mac builds the detailed summary from stored messages with no model call.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-517: the first-run setup card for a brand-new data folder.
       id: 'setup.first-run', name: 'First-run setup',
       what: 'On a brand-new install, one skippable card shows which of the five CLIs are installed and signed in, lets you pick the CLI new chats start with, shows how the theme follows your system and where your data lives.',
       writes: 'Only two settings on this Mac (New chats start with, and that the card was shown). It checks the CLIs read-only: it never signs in, installs, updates or sends a message.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-400: follow mode in the chat transcript. Renderer only.
       id: 'chats.follow-mode', name: 'Follow mode',
       what: 'While a chat works, the newest step opens by itself and older passing steps fold. Scrolling or clicking in the chat pauses it until the turn ends. A failed step stays open.',
       writes: 'Nothing. It changes only which steps are open on screen while a turn runs; your own open and close clicks always win. Limited = only windows showing one of the chosen projects.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,
@@ -11146,7 +11256,7 @@ export const SIMPLER = {
   maxMenuRows: 15,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
-    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections. Nothing was deleted.',
+    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 10 sections. Nothing was deleted.',
     wayBack: 'Use the old layout',
     wayBackDone: `The old layout is back. Settings > Labs > Simpler ${PRODUCT_NAME} turns it on again.`,
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
@@ -11166,7 +11276,7 @@ export const SIMPLER = {
     rowLineLabel: 'Line under each chat',
     rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
   },
-  /** Settings ▸ the nine sections, in order. Each lists the old sections it holds (their pages become tabs inside it). */
+  /** Settings ▸ the sections, in order. Each lists the old sections it holds (their pages become tabs inside it). Labs is its own section, between Data and About. */
   sections: [
     { id: 'general', label: 'General', holds: ['general'] },
     { id: 'chats', label: 'Chats', holds: ['chats'] },
@@ -11176,7 +11286,8 @@ export const SIMPLER = {
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
     { id: 'data', label: 'Data', holds: ['data', 'archive'] },
-    { id: 'about', label: 'About', holds: ['about', 'diagnostics', 'labs'] },
+    { id: 'labs', label: 'Labs', holds: ['labs'] },
+    { id: 'about', label: 'About', holds: ['about', 'diagnostics'] },
   ] as const,
 } as const;
 export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];

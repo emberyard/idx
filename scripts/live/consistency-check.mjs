@@ -165,6 +165,8 @@ try {
   const chatId = sid(1);
   // One chat with history (the header is hidden on an empty chat): the fake agent answers one prompt, so Retry and Rewind… are live.
   const hostNow = await hostRpc(DIR);
+  // This section checks the classic chat-action words (Archive chat). Simpler IDX ships On and says Put away instead; its own suite covers that.
+  await hostNow.call('labs.set', { id: 'ui.simpler', state: 'off' });
   await hostNow.call('session.send', { id: chatId, input: { text: 'first question' } });
   await until('answered', async () => (await hostNow.call('session.messages', { id: chatId, limit: 50 })).messages.some((m) => m.role === 'assistant'), 15000);
   await sleep(800);
@@ -198,7 +200,7 @@ try {
       await until('row menu', () => C.eval(`!!document.querySelector('[role=menu][aria-label="Chat actions"]')`), 8000);
       const t = await menuTexts();
       const header = ['rename', 'pin', 'fork', 'archive', 'popOut']; // ticket 632: Stop chat shows only while the chat runs
-      check(`${theme}: the sidebar chat row menu uses the same words as the header menu`, header.every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename…|Open in new window|Fork(?! chat)|Archive(?! chat))/.test(x)), t);
+      check(`${theme}: the sidebar chat row menu uses the same words as the header menu`, header.every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename…|Open in new window|Fork(?! chat)(?! to)|Archive(?! chat))/.test(x)), t);
       check(`${theme}: the row of the chat in front shows the same keys, and carries Rewind… and Retry last answer`,
         t.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith('Rewind…')) && t.some((x) => x.startsWith('Retry last answer')), t);
       await shot(`chat-menu-sidebar-${theme}`);

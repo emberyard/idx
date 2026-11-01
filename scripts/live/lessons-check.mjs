@@ -43,6 +43,7 @@ try {
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   await openWindow();
+  await host.call('labs.set', { id: 'lessons.ledger', state: 'off' });
   const add = { title: 'Port already in use', symptom: 'EADDRINUSE on 3000', fix: 'Kill the old dev server with lsof -i :3000' };
 
   check('Off: lesson.search and lesson.add are refused', (await refused(host.call('lesson.search', {}))) && (await refused(host.call('lesson.add', add))));

@@ -186,12 +186,16 @@ describe('one attention vocabulary', () => {
   });
 });
 
-describe('Settings in nine sections', () => {
+describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists the nine sections', () => {
+  it('the nav lists every section, with Labs between Data and About', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent).slice(0, 9)).toEqual(SIMPLER.sections.map((g) => g.label));
+    const labels = within(nav).getAllByRole('button').map((b) => b.textContent).slice(0, SIMPLER.sections.length);
+    expect(labels).toEqual(SIMPLER.sections.map((g) => g.label));
+    const data = labels.indexOf('Data');
+    expect(labels[data + 1]).toBe('Labs');
+    expect(labels[data + 2]).toBe('About');
   });
   it(`General and Chats show at most ${SIMPLER.maxVisibleRows} rows together before Advanced is opened; Advanced opens the rest`, async () => {
     let total = 0;
@@ -217,7 +221,7 @@ describe('Settings in nine sections', () => {
   it('a section that holds old pages shows them as tabs; the time view opens from Diagnostics', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'about' } });
     expect(screen.getByRole('tab', { name: 'Diagnostics' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Labs' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Labs' })).toBeNull();
     expect(SIMPLER_SECTIONS.every((g) => g.holds.every((h) => h !== 'time'))).toBe(true);
   });
   it('the way back is the first row of General while it is offered, and turns the switch Off', async () => {

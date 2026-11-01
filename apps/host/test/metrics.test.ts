@@ -106,6 +106,8 @@ describe('host diagnostics RPC', () => {
   let dir = '';
   afterEach(async () => { await host?.close(); rmSync(dir, { recursive: true, force: true }); });
 
+  // Starts a host and two sandboxes. vitest's 5s default is that whole budget; a parallel host run timed out here
+  // before the project-switch counts were checked. port is 0, so this is not a fixed port.
   it('answers diagnostics.info and metrics.week; counts project switches; records timings', async () => {
     dir = mkdtempSync(join(tmpdir(), 'idx-diag-'));
     host = await startHost({ dataDir: dir, port: 0, eagerResume: 0, insecureSecrets: true, drivers: { claude: (id) => new FakeDriver(id) } });
@@ -125,7 +127,7 @@ describe('host diagnostics RPC', () => {
     expect(week.days.at(-1)?.values.projectSwitches).toBe(2);
     expect(week.timings.chatSwitch).toMatchObject({ count: 1, lastMs: 42 });
     client.close();
-  });
+  }, 30_000);
 });
 
 describe('MetricsService across a DST change (verifier round)', () => {

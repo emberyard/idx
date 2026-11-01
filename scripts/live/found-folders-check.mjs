@@ -138,7 +138,8 @@ try {
   const host = await hostRpc(DIR);
   const labs0 = await host.call('labs.get');
   const row0 = labs0.features.find((f) => f.id === LAB);
-  check('the Found folders switch is registered and ships Off', row0?.state === 'off' && row0?.ships === 'off', row0);
+  check('the Found folders switch is registered and ships On', row0?.ships === 'on', row0);
+  await host.call('labs.set', { id: LAB, state: 'off' });
   const off = await host.call('found.list', { kick: true });
   check('Off: found.list is empty and does no work, even when asked to kick a scan', off.enabled === false && off.folders.length === 0 && off.scan.running === false, off);
   const offScan = await host.call('found.scan');

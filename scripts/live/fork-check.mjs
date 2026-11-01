@@ -98,6 +98,9 @@ try {
   check('2 nothing was created or sent yet (draft rule)', mid === before && !events().some((e) => e.event === 'prompt' && e.pid !== undefined && JSON.stringify(e).includes('Hand-off')), { before, mid });
 
   // ---------- 3. send -> linked fork ----------
+  // Review compaction and hand-off ships On: a fork pack waits for Approve, and Approve does not send.
+  await C.eval(`document.querySelector('[data-testid=context-review-approve]')?.click()`);
+  await sleep(400);
   await C.eval(`document.querySelector('button[aria-label=Send]').click()`);
   const child = await until('fork chat', async () => (await host.call('session.list', {})).find((s) => s.kind === 'grok' && s.projectId === project.id) ?? null, 20000).catch(() => null);
   check('3 Enter creates one Grok chat in the same project', !!child && (await host.call('session.list', {})).length === before + 1, child && { id: child.id, kind: child.kind });
