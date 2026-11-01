@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LABS, finishedLab } from '../src/config.js';
 import { TILES } from '../src/config-tiles.js';
-import { addTile, densityOf, EMPTY_TILES, focusTile, initialTiles, moveTile, parseTiles, planGrid, reconcileTiles, removeTile, setDensity, stepFocus } from '../src/tiles.js';
+import { addTile, densityOf, displaySlot, EMPTY_TILES, focusTile, glanceLine, initialTiles, moveTile, paintsStream, parseTiles, planGrid, reconcileTiles, removeTile, setDensity, stepFocus, tailLines } from '../src/tiles.js';
 
 const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
@@ -9,6 +9,9 @@ describe('tile layout (IDX-519)', () => {
   it('is finished, so it is not a Labs switch', () => {
     expect(finishedLab(TILES.labId)).toBe(true);
     expect(LABS.features.find((x) => x.id === TILES.labId)).toBeUndefined();
+    expect(TILES.max).toBe(6);
+    expect(TILES.minTileWidth).toBe(420);
+    expect(TILES.compactLines).toBeGreaterThan(0);
   });
 
   it('initialTiles caps at six and focuses the active project', () => {
@@ -83,5 +86,19 @@ describe('tile layout (IDX-519)', () => {
     expect(parseTiles(null)).toBeNull();
     expect(parseTiles({ projects: [1] })).toBeNull();
     expect(parseTiles({ projects: ['a'], density: { a: 'full', b: 'nope' }, focus: 3 })).toEqual({ projects: ['a'], density: { a: 'full' }, focus: null });
+  });
+
+  it('two screens of the same size get different slots; Glance and an unfocused Full tile do not paint a stream', () => {
+    const a = displaySlot({ id: '1', width: 3840, height: 2160 });
+    const b = displaySlot({ id: '2', width: 3840, height: 2160 });
+    expect(a).not.toBe(b);
+    expect(a).toBe(displaySlot({ id: '1', width: 3840.4, height: 2160 }));
+    expect(paintsStream('glance', true)).toBe(false);
+    expect(paintsStream('compact', false)).toBe(true);
+    expect(paintsStream('full', false)).toBe(false);
+    expect(paintsStream('full', true)).toBe(true);
+    expect(tailLines('one\n\ntwo\nthree\nfour', 2)).toEqual(['three', 'four']);
+    expect(glanceLine('  hello   there  ', 80)).toBe('hello there');
+    expect(glanceLine('abcdef', 4)).toBe('abc…');
   });
 });

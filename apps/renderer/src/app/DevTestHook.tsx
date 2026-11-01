@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useBgAgentsView } from '../bgagents/state';
 import { productName } from '../lib/productName';
 import { useActions, useIdxStore } from '../store/context';
+import { setTileDisplay, useTilesStore } from '../store/tiles';
+import { acceptTileDelta, resetTileStreamStats, tileStreamStats } from '../store/tileStream';
 import { useTerminalRegistry } from '../terminal';
 import { usePrefs } from '../theme/prefs';
 
@@ -16,7 +18,22 @@ export function DevTestHook() {
   useEffect(() => {
     if (!productName().endsWith(' Dev')) return undefined;
     const w = window as { __idxTest?: unknown; __idxTerm?: unknown };
-    w.__idxTest = { getState: store.getState, setState: store.setState, actions, prefs: usePrefs, bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) } };
+    w.__idxTest = {
+      getState: store.getState, setState: store.setState, actions, prefs: usePrefs,
+      bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
+      setTileDisplay,
+      tileStream: {
+        reset: resetTileStreamStats,
+        stats: () => ({ dropped: tileStreamStats.dropped, kept: tileStreamStats.kept }),
+        offer: (sessionId: string) => {
+          const s = store.getState();
+          return acceptTileDelta(
+            { type: 'delta', sessionId, messageId: 'm', kind: 'text', text: 'x' },
+            s.view, useTilesStore.getState().layout, s.sessions[sessionId]?.projectId ?? null,
+          );
+        },
+      },
+    };
     w.__idxTerm = { inspect: (id: string) => terminals.inspect(id), fit: (id: string) => terminals.fitAndSync(id), redraw: (id: string) => terminals.redraw(id), redrawVisible: () => terminals.redrawVisible() };
     return () => { delete w.__idxTest; delete w.__idxTerm; };
   }, [store, actions, terminals]);

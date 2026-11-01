@@ -20,6 +20,9 @@ export const IPC = {
   windowProjectMenu: 'idx:window:project-menu',
   /** IDX-211: the asking window's page zoom (Display size). Main clamps it and answers with the factor it applied. */
   displaySetZoom: 'idx:display:set-zoom',
+  /** Ticket 519: the display this window sits on (id and size), so each screen keeps its tile arrangement. */
+  displayCurrent: 'idx:display:current',
+  displayChanged: 'idx:display:changed',
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',

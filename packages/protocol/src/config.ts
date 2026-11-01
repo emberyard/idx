@@ -11013,6 +11013,25 @@ export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 // IDX-708 "Don't break my main tool": Settings ▸ Labs and the rollback kit.
 
 /** IDX-708: the three positions of every Labs switch. Limited = only the chosen projects, or up to a cap (the feature says which). */
+/**
+ * Ticket 519: numbers for several projects in one window. Words stay in `config-tiles.ts`.
+ * A tile is never narrower than `minTileWidth` (fewer columns instead) or shorter than `minTileHeight` (the board scrolls).
+ */
+export const TILE_LIMITS = {
+  /** Most projects in one window's tile layout. */
+  max: 6,
+  minTileWidth: 420,
+  minTileHeight: 240,
+  /** Board width assumed until the first measurement arrives. */
+  fallbackWidth: 1280,
+  /** Columns wanted for N tiles (index = N), before the width limit. */
+  preferredCols: [1, 1, 2, 3, 2, 3, 3] as const,
+  /** Compact shows this many trailing lines of the chat in front. */
+  compactLines: 6,
+  /** Glance keeps one line, cut at this many characters. */
+  glanceChars: 120,
+} as const;
+
 export const LAB_STATES = ['off', 'limited', 'on'] as const;
 export type LabState = (typeof LAB_STATES)[number];
 /** What Limited means for one feature: a list of projects the person picks, or a number (for example "2 children at once"). */
