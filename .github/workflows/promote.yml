@@ -18,6 +18,7 @@ on:
 permissions:
   contents: read
   statuses: read
+  checks: read
 
 concurrency:
   group: promote-${{ inputs.tag }}

@@ -11,6 +11,7 @@
 # Env: IDX_REPO (default emberyard/idx), IDX_FEED_REPO (default emberyard/idx-releases), GH_TOKEN (reads statuses on IDX_REPO),
 #      RELEASES_GH_TOKEN (write access to IDX_FEED_REPO; default: the same ambient gh auth).
 set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"
 CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
 TAG=""; DRY=0
@@ -60,6 +61,19 @@ case "$ST" in
   failure|error) refuse "$CONTEXT is $ST on ${SHA:0:8}: NOT promoting; the draft stays invisible to users" ;;
   *) refuse "cannot read $CONTEXT (got '${ST:-nothing}')" ;;
 esac
+
+# IDX-771: the CI check named "gate" (post-merge tests) must be green before the feed moves. Pending retries; red refuses.
+GROW="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "gate")] | sort_by(.started_at) | last | "\(.status) \(.conclusion)"' 2>/dev/null)"
+say "CI gate on ${SHA:0:8}: ${GROW:-none}"
+case "$GROW" in
+  "completed success") GATE_V=green ;;
+  "completed "*) GATE_V=red ;;
+  *) GATE_V=pending ;;
+esac
+if ! node "$HERE/parallel-policy.mjs" may-promote "$GATE_V" >/dev/null; then
+  if [ "$GATE_V" = "red" ]; then refuse "CI gate is ${GROW} on ${SHA:0:8}: NOT promoting; the draft stays invisible to users"; fi
+  not_ready "CI gate is ${GROW:-missing} (post-merge gate is not green yet)"
+fi
 
 # Never move Latest backwards (a stale re-run must not downgrade users).
 ver_gt() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ] && [ "$1" != "$2" ]; }

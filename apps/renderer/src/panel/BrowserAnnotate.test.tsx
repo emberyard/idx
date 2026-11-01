@@ -160,9 +160,11 @@ describe('Annotate in the Browser panel (ticket 516)', () => {
     await waitFor(() => expect(screen.queryByTestId('annotate-target')).toBeNull());
     expect(screen.getByTestId('annotate-bar')).toBeInTheDocument(); // still annotating
     esc = true;
-    // The bar leaves on the render that sets the mode off; `stop` runs in the effect after that paint, so wait for the call.
-    await waitFor(() => expect(pm().browser.annotate).toHaveBeenCalledWith('t1', 'stop'));
-    expect(screen.queryByTestId('annotate-bar')).toBeNull();
+    // The bar leaves on the render that turns the mode off. `stop` runs in that effect's cleanup, which can commit a turn later, so both are waited together.
+    await waitFor(() => {
+      expect(screen.queryByTestId('annotate-bar')).toBeNull();
+      expect(pm().browser.annotate).toHaveBeenCalledWith('t1', 'stop');
+    });
     // A navigation replaces the page's script: the mode puts it back by itself.
     await userEvent.click(screen.getByRole('button', { name: C.action }));
     vi.mocked(pm().browser.annotate).mockClear();
