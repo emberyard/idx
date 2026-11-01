@@ -240,7 +240,9 @@ export interface IdxBridge {
     /** IDX-165: lock this window to its one project (opt-in), or unlock it. */
     setLocked(locked: boolean): Promise<{ ok: boolean; reason?: string }>;
     /** IDX-165: project windows, newest state, with their lock (the "Move to Window" lists). */
-    list(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean }>>;
+    list(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean; detached?: boolean }>>;
+    /** Ticket 719: move a detached window's project back into the main window. */
+    reattach(projectId: string): Promise<MoveOutcome>;
     /** IDX-165: a move or Bring Here targeted this locked window: ask to unlock. */
     onUnlockPrompt(cb: (p: { projectId: string }) => void): Unsubscribe;
     openNew(projectIds?: string[]): Promise<string>;

@@ -1,10 +1,11 @@
-import { LAYOUT, LIFECYCLE } from '@idx/protocol/config';
+import { LAYOUT, LIFECYCLE, WINDOW_PLACE } from '@idx/protocol/config';
 import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
 import type { Log } from '../log';
-import { clampWindowBounds, contains, defaultWindowBounds, type Rect } from './bounds';
+import { clampWindowBounds, contains, defaultWindowBounds, recallBounds, type DisplayArea, type Rect, type SavedDisplay } from './bounds';
+import { mergeRoster, type WindowRosterEntry, type WindowRole } from './window-roster';
 import type { WindowPersister } from './persister';
 import { planRestore } from './restore-planner';
 import { isViewWindow, type SavedWindow, type WindowKind } from './types';
@@ -31,6 +32,8 @@ export interface WindowFactory {
   create(windowId: string, bounds: Rect, kind?: WindowKind): WindowHandle;
   /** Display work areas, primary first. */
   workAreas(): Rect[];
+  /** Ticket 719: displays with ids, primary first. Absent in tests that predate it (work areas are used, ids 0, 1, …). */
+  displays?(): DisplayArea[];
 }
 
 export type WindowEvent =
@@ -50,6 +53,8 @@ export interface WindowManagerDeps {
   log: Log;
   /** IDX-7: popped-out views for restore (absent in tests that predate views = no view windows restore). */
   viewHost?: Pick<HostApi, 'viewList' | 'viewClose' | 'sessionTitles'>;
+  /** Ticket 719: place and role of every window, written as they change (a crash reads this, not only the debounced host save). */
+  roster?: { read(): WindowRosterEntry[]; write(entries: readonly WindowRosterEntry[]): void };
 }
 
 const FALLBACK_AREA: Rect = { x: 0, y: 0, width: WINDOW_DEFAULT_SIZE.width, height: WINDOW_DEFAULT_SIZE.height };
@@ -71,6 +76,15 @@ export const DEDICATED_KEY = 'dedicatedProjectId';
 /** IDX-165: where main keeps the lock (opt-in, never automatic). Only meaningful while the window holds exactly one project. */
 export const LOCK_KEY = 'windowLocked';
 const layoutObj = (l: unknown): Record<string, unknown> => (l && typeof l === 'object' ? l as Record<string, unknown> : {});
+const PLACE_KEYS = [WINDOW_PLACE.roleKey, WINDOW_PLACE.displayKey, WINDOW_PLACE.originXKey, WINDOW_PLACE.originYKey] as const;
+function savedDisplay(layout: unknown): SavedDisplay | undefined {
+  const l = layoutObj(layout);
+  const id = l[WINDOW_PLACE.displayKey];
+  const originX = l[WINDOW_PLACE.originXKey];
+  const originY = l[WINDOW_PLACE.originYKey];
+  if (typeof id !== 'number' || typeof originX !== 'number' || typeof originY !== 'number') return undefined;
+  return { id, originX, originY };
+}
 const lockedOf = (r: SavedWindow): string | undefined => (layoutObj(r.layout)[LOCK_KEY] === true && r.projectIds.length === 1 ? r.projectIds[0] : undefined);
 /**
  * The layout main stores and sends: no legacy role key; while the window is validly locked (exactly one project) both
@@ -101,6 +115,8 @@ export class WindowManager {
   private viewsUnreadable = false;
   /** Polish A: project windows the user closed this run, newest last (Window ▸ Reopen Closed Window, ⌘⇧T). */
   private readonly closedWindows: SavedWindow[] = [];
+  /** Ticket 719: ids the user closed, so a crash before the host save does not bring them back. */
+  private readonly closedIds = new Set<string>();
 
   constructor(private readonly d: WindowManagerDeps) {}
 
@@ -117,7 +133,10 @@ export class WindowManager {
       this.d.log('error', `restore: could not read window state from host: ${String(err)}`);
     }
     const views = await this.readViews();
-    const plan = planRestore(saved, live, this.d.factory.workAreas(), { min: WINDOW_MIN_SIZE, topBarPx: TOP_BAR_HEIGHT_PX, viewMin: VIEW_WINDOW.minSize }, views);
+    saved = mergeRoster(saved, this.d.roster?.read() ?? []);
+    const displays = this.displays();
+    saved = saved.map((w) => ({ ...w, bounds: recallBounds(w.bounds, savedDisplay(w.layout), displays, isViewWindow(w) ? VIEW_WINDOW.minSize : WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX) }));
+    const plan = planRestore(saved, live, displays.map((d) => d.area), { min: WINDOW_MIN_SIZE, topBarPx: TOP_BAR_HEIGHT_PX, viewMin: VIEW_WINDOW.minSize }, views);
     for (const s of plan.skipped) this.d.log('info', `restore: skipped window ${s.id}: ${s.reason}`);
     for (const n of plan.notes) this.d.log('info', `restore: ${n}`);
     for (const dv of plan.dropViews) {
@@ -129,6 +148,7 @@ export class WindowManager {
     // A view window alone has no strip or sidebar: a launch always has at least one project window (Home if empty).
     if (![...this.handles.keys()].some((id) => !this.isView(id))) this.createFrom(this.freshRecord([]));
     this.d.persister.arm();
+    this.publishRoster();
     await Promise.all(this.model.all().map((w) => this.register(w)));
     await this.pruneClosed(saved);
     await Promise.all(replaced.map((id) => this.unregister(id)));
@@ -155,7 +175,7 @@ export class WindowManager {
    */
   openEarly(hint: WindowHint | null): string {
     const record: SavedWindow = hint
-      ? { id: hint.id, bounds: clampWindowBounds(hint.bounds, this.d.factory.workAreas(), WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX), projectIds: [], activeProjectId: null, layout: null }
+      ? { id: hint.id, bounds: clampWindowBounds(hint.bounds, this.d.factory.workAreas(), WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX), projectIds: [], activeProjectId: null, layout: { [WINDOW_PLACE.roleKey]: WINDOW_PLACE.roleMain } }
       : this.freshRecord([]);
     this.createFrom(record);
     this.early = record.id;
@@ -168,13 +188,14 @@ export class WindowManager {
     return undefined;
   }
 
-  openNew(projectIds: string[] = [], bounds?: Rect, opts: { sessionId?: string } = {}): string {
+  openNew(projectIds: string[] = [], bounds?: Rect, opts: { sessionId?: string; role?: WindowRole } = {}): string {
     const free = projectIds.filter((p) => {
       const owner = this.model.windowOf(p);
       if (owner) this.d.log('info', `openNew: ${p} already open in ${owner}; not duplicated`);
       return owner === undefined;
     });
     const record = this.freshRecord(free, bounds ?? this.cascadeBounds());
+    record.layout = { ...layoutObj(record.layout), [WINDOW_PLACE.roleKey]: opts.role ?? (this.mainWindowId() === undefined ? WINDOW_PLACE.roleMain : WINDOW_PLACE.roleDetached) };
     if (opts.sessionId && free[0]) record.layout = { ...layoutObj(record.layout), activeSessionByProject: { [free[0]]: opts.sessionId } };
     this.createFrom(record);
     void this.register(record);
@@ -257,11 +278,36 @@ export class WindowManager {
     void this.unregister(windowId);
   }
 
-  /** IDX-7 live check: every window's kind and native content area. */
-  describe(): Array<{ id: string; kind: WindowKind; bounds: Rect; content: Rect | undefined; focused: boolean }> {
+  /** IDX-7 live check: every window's kind and native content area. Ticket 719: role is main or detached. */
+  /** Live checks set a frame without waiting for the OS move event. The roster is written now, before a crash. */
+  noteBounds(windowId: string): void {
+    const h = this.handles.get(windowId);
+    if (!h || h.isDestroyed()) return;
+    this.model.setBounds(windowId, h.getBounds());
+    this.schedule(windowId);
+  }
+
+  describe(): Array<{ id: string; kind: WindowKind; role: WindowRole | 'view'; bounds: Rect; content: Rect | undefined; focused: boolean }> {
     return [...this.handles].filter(([, h]) => !h.isDestroyed()).map(([id, h]) => ({
-      id, kind: this.kindOf(id) ?? 'project', bounds: h.getBounds(), content: h.getContentBounds?.(), focused: h.isFocused(),
+      id, kind: this.kindOf(id) ?? 'project', role: this.isView(id) ? 'view' as const : this.roleOf(id), bounds: h.getBounds(), content: h.getContentBounds?.(), focused: h.isFocused(),
     }));
+  }
+
+  /**
+   * Ticket 719: move a detached window's project back into the main window. The detached window closes when it
+   * has nothing left. A locked main window is unlocked: Re-attach is an explicit request to put the project there.
+   */
+  reattach(projectId: string): MoveOutcome {
+    const from = this.model.windowOf(projectId);
+    if (from === undefined) return { ok: false, reason: `project ${projectId} is not open in any window` };
+    const main = this.mainWindowId();
+    if (main === undefined || main === from || this.roleOf(from) !== WINDOW_PLACE.roleDetached) return { ok: false, reason: 'already in the main window' };
+    if (this.isLocked(main)) this.setLocked(main, false);
+    const out = this.moveProject(projectId, main);
+    if (!out.ok) return out;
+    const left = this.model.get(from);
+    if (left && left.projectIds.length === 0) this.handles.get(from)?.close();
+    return out;
   }
 
   /**
@@ -290,7 +336,7 @@ export class WindowManager {
       if (to !== 'new') return { ok: false, reason: `project ${projectId} is not open in any window` };
       const at = opts.at;
       const base = this.cascadeBounds();
-      const target = this.openNew([projectId], at && base ? { ...base, x: at.x - TEAR_OFF_GRAB.x, y: at.y - TEAR_OFF_GRAB.y } : base);
+      const target = this.openNew([projectId], at && base ? { ...base, x: at.x - TEAR_OFF_GRAB.x, y: at.y - TEAR_OFF_GRAB.y } : base, { role: WINDOW_PLACE.roleDetached });
       this.focus(target);
       return { ok: true, windowId: target };
     }
@@ -318,7 +364,7 @@ export class WindowManager {
       const bounds = opts.at
         ? { x: opts.at.x - TEAR_OFF_GRAB.x, y: opts.at.y - TEAR_OFF_GRAB.y, width: b.width, height: b.height }
         : { ...b, x: b.x + CASCADE_PX, y: b.y + CASCADE_PX };
-      target = this.openNew([projectId], bounds);
+      target = this.openNew([projectId], bounds, { role: WINDOW_PLACE.roleDetached });
     } else {
       this.model.attachProject(to, projectId, opts.index);
       target = to;
@@ -361,7 +407,9 @@ export class WindowManager {
     const keep = this.model.get(windowId);
     if (patch.layout !== undefined && patch.layout !== null && typeof patch.layout === 'object' && keep) {
       const { [DEDICATED_KEY]: _role, [LOCK_KEY]: _lock, ...mine } = patch.layout as Record<string, unknown>;
-      patch = { ...patch, layout: { ...mine, ...(layoutObj(keep.layout)[LOCK_KEY] === true ? { [LOCK_KEY]: true } : {}) } };
+      const kept = layoutObj(keep.layout);
+      for (const key of PLACE_KEYS) if (kept[key] !== undefined) mine[key] = kept[key];
+      patch = { ...patch, layout: { ...mine, ...(kept[LOCK_KEY] === true ? { [LOCK_KEY]: true } : {}) } };
     }
     const r = this.model.patch(windowId, patch);
     this.dropStaleLock(windowId);
@@ -453,8 +501,8 @@ export class WindowManager {
   }
 
   /** Project windows ("Move to Window ›", tab targets); view windows hold no projects. */
-  list(): Array<{ id: string; projectIds: string[]; locked: boolean }> {
-    return this.model.all().filter((r) => !isViewWindow(r)).map((r) => ({ id: r.id, projectIds: r.projectIds, locked: lockedOf(r) !== undefined }));
+  list(): Array<{ id: string; projectIds: string[]; locked: boolean; detached: boolean }> {
+    return this.model.all().filter((r) => !isViewWindow(r)).map((r) => ({ id: r.id, projectIds: r.projectIds, locked: lockedOf(r) !== undefined, detached: this.roleOf(r.id) === WINDOW_PLACE.roleDetached }));
   }
 
   count(): number { return this.handles.size; }
@@ -485,7 +533,7 @@ export class WindowManager {
     const projects = planned.filter((w) => !isViewWindow(w));
     const mine = projects.find((w) => w.id === id) ?? projects[0];
     if (!mine) return { open: [...planned], replaced: [] };
-    this.model.upsert({ ...mine, id });
+    this.model.upsert(this.ensureRole({ ...mine, id }));
     const b = handle.getBounds();
     if (b.x !== mine.bounds.x || b.y !== mine.bounds.y || b.width !== mine.bounds.width || b.height !== mine.bounds.height) handle.setBounds(mine.bounds);
     return { open: planned.filter((w) => w !== mine), replaced: mine.id === id ? [] : [mine.id] };
@@ -577,7 +625,8 @@ export class WindowManager {
   }
 
   private createFrom(w: SavedWindow): void {
-    this.model.upsert({ ...w, layout: w.kind === 'view' ? w.layout : cleanLayout(w) });
+    const stamped = this.ensureRole(w);
+    this.model.upsert({ ...stamped, layout: stamped.kind === 'view' ? stamped.layout : cleanLayout(stamped) });
     const h = this.d.factory.create(w.id, w.bounds, w.kind ?? 'project');
     this.handles.set(w.id, h);
     h.on('bounds-changed', () => {
@@ -592,12 +641,15 @@ export class WindowManager {
       this.pushSeq.delete(w.id);
       this.appliedRev.delete(w.id);
       this.model.remove(w.id);
+      this.publishRoster();
       this.emit({ type: 'closed', windowId: w.id });
     });
   }
 
   private onClose(windowId: string): void {
     if (this.quitting) return; // keep the record: quit-time windows restore next launch
+    this.closedIds.add(windowId);
+    this.publishRoster();
     const r = this.model.get(windowId);
     if (!r) return;
     if (isViewWindow(r)) {
@@ -635,8 +687,81 @@ export class WindowManager {
   }
 
   private schedule(windowId: string, structural = false): void {
+    this.publishRoster();
     if (structural) this.d.persister.scheduleNow(windowId, () => this.snapshot(windowId));
     else this.d.persister.schedule(windowId, () => this.snapshot(windowId));
+  }
+
+  /** The project window marked main, else the first project window. */
+  private mainWindowId(): string | undefined {
+    const projects = this.model.all().filter((r) => !isViewWindow(r));
+    return projects.find((r) => layoutObj(r.layout)[WINDOW_PLACE.roleKey] === WINDOW_PLACE.roleMain)?.id ?? projects[0]?.id;
+  }
+
+  private roleOf(windowId: string): WindowRole {
+    const role = layoutObj(this.model.get(windowId)?.layout)[WINDOW_PLACE.roleKey];
+    return role === WINDOW_PLACE.roleDetached ? WINDOW_PLACE.roleDetached : WINDOW_PLACE.roleMain;
+  }
+
+  private ensureRole(w: SavedWindow): SavedWindow {
+    if (isViewWindow(w)) return w;
+    const layout = layoutObj(w.layout);
+    const role = layout[WINDOW_PLACE.roleKey];
+    if (role === WINDOW_PLACE.roleMain || role === WINDOW_PLACE.roleDetached) return { ...w, layout };
+    const main = this.mainWindowId();
+    const next = main === undefined || main === w.id ? WINDOW_PLACE.roleMain : WINDOW_PLACE.roleDetached;
+    return { ...w, layout: { ...layout, [WINDOW_PLACE.roleKey]: next } };
+  }
+
+  private displays(): DisplayArea[] {
+    const listed = this.d.factory.displays?.();
+    if (listed && listed.length > 0) return listed;
+    return this.d.factory.workAreas().map((area, i) => ({ id: i, area }));
+  }
+
+  private displayOf(bounds: Rect): DisplayArea | undefined {
+    const displays = this.displays();
+    const grab = { x: bounds.x + 8, y: bounds.y + 8 };
+    return displays.find((d) => contains(d.area, grab)) ?? displays[0];
+  }
+
+  /** Writes place and role now (ticket 719), ahead of the debounced host save. */
+  private publishRoster(): void {
+    if (!this.d.roster) return;
+    const live = this.model.all().filter((r) => !isViewWindow(r)).map((r) => this.rosterEntry(r));
+    const closed = [...this.closedIds].filter((id) => !this.handles.has(id)).map((id) => this.closedEntry(id));
+    this.d.roster.write([...live, ...closed]);
+  }
+
+  private rosterEntry(r: SavedWindow): WindowRosterEntry {
+    const b = this.handles.get(r.id)?.getBounds() ?? r.bounds;
+    const home = this.displayOf(b);
+    return {
+      id: r.id,
+      role: this.roleOf(r.id),
+      bounds: { ...b },
+      displayId: home?.id ?? null,
+      originX: home?.area.x ?? 0,
+      originY: home?.area.y ?? 0,
+      projectIds: [...r.projectIds],
+      activeProjectId: r.activeProjectId,
+      closed: false,
+    };
+  }
+
+  private closedEntry(id: string): WindowRosterEntry {
+    const remembered = this.closedWindows.find((w) => w.id === id);
+    return {
+      id,
+      role: WINDOW_PLACE.roleDetached,
+      bounds: remembered?.bounds ?? { x: 0, y: 0, width: WINDOW_MIN_SIZE.width, height: WINDOW_MIN_SIZE.height },
+      displayId: null,
+      originX: 0,
+      originY: 0,
+      projectIds: [],
+      activeProjectId: null,
+      closed: true,
+    };
   }
 
   /** User-closed windows (projectIds: []) were just skipped by restore; drop their records so they don't pile up. */

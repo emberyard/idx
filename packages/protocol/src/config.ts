@@ -1657,6 +1657,24 @@ export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
  * menu for the sidebar row (⋯ and right-click), the project tab (⌄ and right-click), the Projects page and the Project menu in the
  * menu bar; ⌘K lists the same rows. Settings of the project sit under Project settings ▸, the rare rows under More ▸.
  */
+/**
+ * Ticket 719: every open window is remembered (where it sat, which display, main or detached) and opened again
+ * after a restart or a crash. A window that would sit off a display that is gone is moved onto one that is there.
+ */
+export const WINDOW_PLACE = {
+  roleMain: 'main',
+  roleDetached: 'detached',
+  /** Layout keys stored with the window (the host row). Not shown. */
+  roleKey: 'windowRole',
+  displayKey: 'displayId',
+  originXKey: 'displayOriginX',
+  originYKey: 'displayOriginY',
+  reattach: 'Re-attach',
+  reattachDetail: 'Moves this project back into the main window',
+  /** px of the title bar that must sit on a visible display; less than this and the window is moved onto one. */
+  minOnScreenPx: 100,
+} as const;
+
 export const PROJECT_MENU = {
   rename: 'Rename project…',
   unpin: 'Unpin project',

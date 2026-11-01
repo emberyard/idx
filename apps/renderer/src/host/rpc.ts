@@ -98,6 +98,8 @@ export interface RendererLayout {
   chatHistory?: { places: Array<{ projectId: string; sessionId: string | null }>; index: number };
   /** ticket 76: this window was made for one project (its own window); the sidebar then shows only that project. */
   dedicatedProjectId?: string;
+  /** Ticket 719: main or detached. Absent on a window saved before that. */
+  windowRole?: 'main' | 'detached';
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }

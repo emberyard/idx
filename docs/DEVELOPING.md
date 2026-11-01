@@ -232,6 +232,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:consistency` | IDX-469 one wording per action (Go to project…, Import from Yantra…, no ⌘T on New chat in this project), the New chat "In:" row rule, Projects page at 1440 to 5120 wide and 390, Archive with 28+ rows (no page scroll, Restore always in reach, sticky header), and (IDX-529) the chat header ⋯, sidebar chat row and ⌘K spelling and keying every chat action from `CHAT_ACTIONS`, dimmed actions kept with their reason; `--shots` saves pictures |
 | `live:termattn` | IDX-416 terminal attention: fake hook CLI + every surface (sidebar, rail, tab, title, Dock, notifications, chip), IDX_LIVE_SHOTS=1 for screenshots |
 | `live:restart` | IDX-422 restart and resume: crash and quit mid-turn (chat view and terminal chats, fake CLIs), reopen of projects/tabs, "Interrupted by restart" mark, Continue sends the note exactly once, auto-continue rules |
+| `live:windows` | Ticket 719: two windows (main and a detached project) come back in place after a crash, and Re-attach moves the project into the main window |
 | `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
 | `live:dock` | the Dock menu and window titles |
 | `live:accounts` | Settings ▸ Accounts: sign-in inside the row, folders, Share my setup, existing folder, capabilities |

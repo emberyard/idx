@@ -200,6 +200,10 @@ export interface IdxState {
    * still holds it, the sidebar shows only that project; null = a main window (full Pinned / Active sidebar).
    */
   dedicatedProjectId: string | null;
+  /** Ticket 719: this window is a detached project window (Re-attach puts its project back in the main window). */
+  windowRole: 'main' | 'detached' | null;
+  /** Ticket 719: which other windows are detached (the project menu's Re-attach). */
+  windowDetached: Record<string, boolean>;
   /** ticket 76: the projects each window holds (host `window.list` + `window.changed`): "open in any window" for Active. */
   openByWindow: Record<string, string[]>;
   /** ticket 165: which windows are locked to their one project (from main; for the "Move to Window" lists). */
@@ -296,6 +300,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     paletteScope: 'all',
     nav: DEFAULT_NAV,
     dedicatedProjectId: null,
+    windowRole: null,
+    windowDetached: {},
     openByWindow: {},
     windowLocks: {},
     unlockFor: null,

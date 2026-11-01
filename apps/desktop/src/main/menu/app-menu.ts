@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, WINDOW_PLACE, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -12,6 +12,8 @@ export interface AppMenuDeps {
   reopenClosedWindow(): void;
   /** Ticket 165: Window ▸ Lock Window to Its Project (toggles the focused window's opt-in lock). */
   toggleWindowLock(): void;
+  /** Ticket 719: Window ▸ Re-attach. Moves the focused window's project back into the main window. */
+  reattach(): void;
   checkForUpdates(): void;
   /** ticket 304: Edit ▸ Select All. A terminal has no text field for the page to select in, so the renderer decides (a native view, e.g. the Browser panel, selects itself). */
   selectAll(): void;
@@ -211,6 +213,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { role: 'zoom' },
         sep,
         { label: 'Reopen Closed Window', click: () => d.reopenClosedWindow() },
+        { label: menuBarLabel(WINDOW_PLACE.reattach), click: () => d.reattach() },
         { label: 'Lock Window to Its Project', click: () => d.toggleWindowLock() },
         sep,
         { role: 'front' },

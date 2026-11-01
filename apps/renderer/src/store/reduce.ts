@@ -122,11 +122,13 @@ export function applyWindowChanged(s: IdxState, w: IdxWindow): Partial<IdxState>
 }
 
 /** Main pushed this window's projects (restore, a tab dragged in, "Move to window"). */
-export function adoptWindowState(_s: Pick<IdxState, 'windowProjectIds' | 'projects'>, w: { projectIds: readonly string[]; activeProjectId: string | null; layout?: { dedicatedProjectId?: string } }): Partial<IdxState> {
+export function adoptWindowState(_s: Pick<IdxState, 'windowProjectIds' | 'projects'>, w: { projectIds: readonly string[]; activeProjectId: string | null; layout?: { dedicatedProjectId?: string; windowRole?: string } }): Partial<IdxState> {
   const activeProjectId = activeFrom(w);
+  const role = w.layout?.windowRole;
   return {
     windowProjectIds: [...w.projectIds], activeProjectId,
     // ticket 76: main owns the window role (set when it made the window, cleared when a second project is dragged in).
     ...(w.layout ? { dedicatedProjectId: w.layout.dedicatedProjectId ?? null } : {}),
+    ...(role === 'detached' || role === 'main' ? { windowRole: role } : {}),
   };
 }

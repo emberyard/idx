@@ -31,6 +31,7 @@
     "live:attach": "node --no-warnings scripts/live/attach-check.mjs",
     "live:status": "node --no-warnings scripts/live/status-check.mjs",
     "live:layout": "node --no-warnings scripts/live/layout-check.mjs",
+    "live:windows": "node --no-warnings scripts/live/windows.mjs",
     "live:menus": "node --no-warnings scripts/live/menu-check.mjs",
     "live:paneltabs": "node --no-warnings scripts/live/panel-tabs-check.mjs",
     "live:modelmenu": "node --no-warnings scripts/live/model-menu-check.mjs",
