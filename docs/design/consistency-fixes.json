@@ -12,7 +12,8 @@
       "apps/renderer/src/chat/MeasuredChip.tsx",
       "apps/renderer/src/chat/LiveStatusLine.tsx"
     ],
-    "estMinutes": 90
+    "estMinutes": 90,
+    "status": "done on main (IDX-755 #564); selectors pinned by packages/protocol/test/measured.test.ts and the consistency-audit suite"
   },
   {
     "title": "One background-work count and name",
@@ -28,7 +29,8 @@
       "apps/renderer/src/chat/liveStatus.ts",
       "packages/protocol/src/config.ts"
     ],
-    "estMinutes": 120
+    "estMinutes": 120,
+    "status": "count done here (runningWorkCount, one phrase 'N running' on chip, list, sidebar fold, live line, Details board). The transcript card for a background worker stays: IDX-518 requires its live line"
   },
   {
     "title": "One Needs you signal",
@@ -41,7 +43,8 @@
       "apps/renderer/src/home/HomePage.tsx",
       "apps/renderer/src/chat/LiveStatusLine.tsx"
     ],
-    "estMinutes": 60
+    "estMinutes": 60,
+    "status": "done on main (rail wording removed, Home row does not repeat Approve/Answer)"
   },
   {
     "title": "One usage surface",
@@ -54,7 +57,8 @@
       "apps/renderer/src/settings/UsagePage.tsx",
       "apps/renderer/src/accounts/UsageWarning.tsx"
     ],
-    "estMinutes": 45
+    "estMinutes": 45,
+    "status": "done on main except the approaching-limit line above the composer, kept on purpose (IDX-754 test pins it); reset copy fixed"
   },
   {
     "title": "One mode word",
@@ -68,7 +72,8 @@
       "apps/renderer/src/settings/AutonomousOffer.tsx",
       "packages/protocol/src/config.ts"
     ],
-    "estMinutes": 45
+    "estMinutes": 45,
+    "status": "done on main (IDX-755 #562)"
   },
   {
     "title": "Sidebar casing and section names",
@@ -81,12 +86,18 @@
       "apps/renderer/src/shell",
       "apps/renderer/src/home/homeSections.ts"
     ],
-    "estMinutes": 40
+    "estMinutes": 40,
+    "status": "done on main (IDX-755 #561)"
   },
   {
     "title": "Phone pair only when none are paired",
-    "items": ["Hide Pair a phone and the QR actions while Audit phone is listed"],
-    "files": ["apps/renderer/src/settings/PhoneSettings.tsx"],
-    "estMinutes": 20
+    "items": [
+      "Hide Pair a phone and the QR actions while Audit phone is listed"
+    ],
+    "files": [
+      "apps/renderer/src/settings/PhoneSettings.tsx"
+    ],
+    "estMinutes": 20,
+    "status": "done on main (IDX-755 #557)"
   }
 ]

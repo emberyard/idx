@@ -1870,6 +1870,15 @@ export const PERMISSION_MODE_IDS = ['ask', 'accept-edits', 'plan', 'auto', 'dont
 export type PermissionModeId = (typeof PERMISSION_MODE_IDS)[number];
 export const DEFAULT_PERMISSION_MODE: PermissionModeId = 'ask';
 
+/**
+ * IDX-178: Claude Code writes its Shift+Tab mode into the conversation file as `{"type":"permission-mode","permissionMode":"plan"}`
+ * (a new line every time the mode changes). Return to chat reads the LAST one so the mode IDX shows (and resumes with) is the one the
+ * terminal ended in. Values are the CLI's own names (sdk.d.ts `PermissionMode`); an unknown one is ignored, never guessed.
+ */
+export const CLAUDE_TRANSCRIPT_MODES: Readonly<Record<string, PermissionModeId>> = {
+  default: 'ask', acceptEdits: 'accept-edits', plan: 'plan', auto: 'auto', dontAsk: 'dont-ask', bypassPermissions: 'bypass',
+};
+
 export interface PermissionModeInfo {
   readonly id: PermissionModeId;
   /**
@@ -3398,11 +3407,9 @@ export const BACKGROUND_WORK = {
   /** Stop, with the ellipsis that means a question follows. */
   stopAsk: 'Stop…',
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
-  summary: (jobs: number, agents: number, oldest: string | null, failed: number): string => {
-    const parts: string[] = [];
-    if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
-    if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
-    let line = parts.length > 0 ? `${parts.join(' · ')} running` : '';
+  summary: (running: number, oldest: string | null, failed: number): string => {
+    // IDX-755: the count first and in the one phrase every surface uses (`count`); the rows say which is a job and which a sub-agent.
+    let line = running > 0 ? BACKGROUND_WORK.count(running) : '';
     if (oldest) line += `${line ? ' · ' : ''}oldest ${oldest}`;
     if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background job failed' : `${failed} background jobs failed`}`;
     return line;
@@ -3563,7 +3570,8 @@ export const LIVE_STATUS = {
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
     /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
     workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
-    alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
+    /** IDX-755: the same count and words as the Background work list and the header chip. */
+    alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,
@@ -7795,7 +7803,7 @@ export const SUBAGENT_BOARD = {
     notReported: (cli: string): string => `${cli} does not report sub-agents, so none can be shown.`,
     notReportedShort: 'not reported',
     scopeNote: 'Only chats opened in this window are listed.',
-    running: (n: number): string => `${n} running`,
+    running: (n: number): string => BACKGROUND_WORK.count(n),
     treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
     /** The fold under a chat. Shell work is a background job; an agent task is a sub-agent. */
     treeSummary: (agents: number, jobs: number, running: number): string => {
@@ -9931,7 +9939,7 @@ export const START_OVER = {
 /** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
 export const TASKS_CHIP = {
   /** IDX-632 (H2): the one running count of a chat; the header chip and the Background work list say it in the same words. */
-  running: (n: number): string => `${n} running`,
+  running: (n: number): string => BACKGROUND_WORK.count(n),
   listLabel: 'Jobs and sub-agents of this chat',
   /** IDX-632 (H3): finished jobs are no longer a header chip; the chat menu opens the same list. */
   menu: 'Background jobs\u2026',

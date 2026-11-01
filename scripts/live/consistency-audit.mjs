@@ -6,8 +6,11 @@
 // Seeds one project and four chats (working with sub-agents and background jobs, waiting on an approval, done,
 // a stopped background job), a weekly usage reading and one paired phone. Visits Home, the project sidebar, each
 // chat state, Details, every Settings section, Usage, Diagnostics, the time page and the command bar at 1440 and
-// 3840, and writes a jpeg plus the visible text for each. Exit 0 when every visit wrote a dump. Does not judge
-// the copy; docs/design/consistency-audit-2026-11-01.md is the reading of these dumps.
+// 3840, and writes a jpeg plus the visible text for each. IDX-755 adds the agreement check at the end: the same fact must
+// read the same on every surface (one running count for the working chat in the sidebar, the chat and Details; one clock
+// in the header, none on the Worked row; the host's measured and phone result times equal the header). Exit 0 when every
+// visit wrote a dump AND the numbers agree; exit 1 lists each disagreement. It does not judge other copy;
+// docs/design/consistency-audit-2026-11-01.md is the reading of these dumps. NOT RUN in the session that wrote the check.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +27,8 @@ const SIZES = [[1440, 900], [3840, 2160]];
 const HASH = 'a'.repeat(64);
 let run;
 const visits = [];
+const texts = {};
+const problems = [];
 
 const now = Date.now();
 const MIN = 60_000;
@@ -109,8 +114,52 @@ async function shot(C, name) {
     if (r?.data) writeFileSync(join(OUT, `${name}.jpg`), Buffer.from(r.data, 'base64'));
     else log('picture skipped', name);
   } catch (e) { log('picture skipped', name, String(e).slice(0, 100)); }
+  texts[name] = text;
   visits.push({ name, chars: text.length });
   log('visit', name, text.length);
+}
+
+
+// IDX-755: the same fact reads the same everywhere. The seeded working chat has exactly three things running in the background
+// (a dev server, a log monitor and the "Read the sidebar copy" sub-agent), a finished turn of 53 min and one of 3 h 3 min, then an
+// open turn; the finished chat has one 6 min turn.
+const SEEDED_RUNNING = 3;
+const CLOCK = /\b(Worked|Working for) ((?:\d+h )?\d+m(?: \d+s)?|\d+s)\b/g;
+const fail = (msg) => { problems.push(msg); log('DISAGREE', msg); };
+
+function runningNumbers(text) {
+  return [...text.matchAll(/(\d+) running\b/g)].map((m) => Number(m[1]));
+}
+
+function agree(measuredMs, resultMs) {
+  for (const size of SIZES) {
+    const tag = String(size[0]);
+    // The chat list row itself no longer prints a running count. The fold under the row still does when it is on screen.
+    // The chat and Details always say it; the sidebar must match when the fold is in the dump.
+    for (const name of ['sidebar', 'chat-working', 'details']) {
+      const text = texts[`${name}-${tag}`] ?? '';
+      const found = runningNumbers(text);
+      if (name !== 'sidebar' && found.length === 0) fail(`${name}-${tag}: no "N running" count on screen`);
+      for (const n of found) if (n !== SEEDED_RUNNING) fail(`${name}-${tag}: says ${n} running, the chat has ${SEEDED_RUNNING}`);
+    }
+    for (const name of Object.keys(texts).filter((k) => k.endsWith(`-${tag}`) && k.startsWith('chat-'))) {
+      const text = texts[name];
+      for (const old of [/\d+ jobs? in the background/, /\d+ sub-agents? running/, /\d+ background jobs? running/, /Worked for \d/, /Working for [^\n]* · \d+ steps?/, /Needs your OK/]) {
+        if (old.test(text)) fail(`${name}: old wording still on screen (${old})`);
+      }
+    }
+    // One clock per chat: the header value, once, never a second duration for the same chat.
+    const work = texts[`chat-working-${tag}`] ?? '';
+    const clocks = new Set([...(work.matchAll(CLOCK))].map((m) => m[2]));
+    if (clocks.size > 1) fail(`chat-working-${tag}: ${clocks.size} different chat times on screen (${[...clocks].join(', ')})`);
+    const done = texts[`chat-done-${tag}`] ?? '';
+    const doneClocks = [...done.matchAll(CLOCK)].map((m) => m[2]);
+    if (doneClocks.length === 0) fail(`chat-done-${tag}: no chat time on screen`);
+    for (const c of doneClocks) if (c !== '6m 0s') fail(`chat-done-${tag}: shows ${c}, the chat's one turn took 6m 0s`);
+  }
+  // The host's own figures (the recap and the phone read them) equal the header: 6 min.
+  if (measuredMs !== 6 * MIN) fail(`session.measured says ${measuredMs} ms, the header says 6m 0s`);
+  if (resultMs !== 6 * MIN) fail(`session.result (phone) says ${resultMs} ms, the header says 6m 0s`);
 }
 
 async function main() {
@@ -147,7 +196,7 @@ async function main() {
     if (id === ${JSON.stringify(CHAT.wait)}) {
       patch.sessions[id] = { ...sess, status: 'needs_you', permissionMode: 'bypass' };
       patch.attention = [...st.attention.filter((a) => a.sessionId !== id), { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 8 * 60000, summary: 'Run pnpm test?' }];
-      patch.permissions = { ...st.permissions, [id]: [{ id: 'perm-audit', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 8 * 60000, title: 'Run pnpm test?', description: 'Needs your OK to continue' }] };
+      patch.permissions = { ...st.permissions, [id]: [{ id: 'perm-audit', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 8 * 60000, title: 'Run pnpm test?', description: 'Run the test suite' }] };
     }
     s.setState(patch);
     return 'ok';
@@ -213,8 +262,14 @@ async function main() {
     await shot(C, `command-bar-${tag}`);
     await C.eval(`window.__idxTest.actions.setPaletteOpen(false)`);
   }
-  writeFileSync(join(OUT, 'index.json'), JSON.stringify({ out: OUT, visits }, null, 2));
-  log(`wrote ${visits.length} dumps to ${OUT}`);
+  const rpc = await hostRpc(DIR);
+  const measured = await rpc.call('session.measured', { id: CHAT.done }).catch(() => null);
+  const result = await rpc.call('session.result', { id: CHAT.done }).catch(() => null);
+  rpc.close();
+  agree(measured?.ms ?? null, result?.workedMs ?? null);
+  writeFileSync(join(OUT, 'index.json'), JSON.stringify({ out: OUT, visits, problems }, null, 2));
+  log(`wrote ${visits.length} dumps to ${OUT}; ${problems.length} disagreement(s)`);
+  if (problems.length > 0) process.exitCode = 1;
 }
 
 try {

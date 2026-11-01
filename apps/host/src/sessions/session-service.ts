@@ -16,7 +16,7 @@ import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, 
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
-import { decideTerminalLaunch, transcriptFileState } from './transcript-file.js';
+import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, type SendingKind } from '@idx/protocol/config';
@@ -2048,6 +2048,8 @@ export class SessionService {
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    // IDX-178: Shift+Tab in the terminal changed the CLI's mode; the chat shows (and resumes with) the mode the transcript ended in.
+    if (h) await this.adoptTerminalMode(id);
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
     if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
@@ -2063,6 +2065,19 @@ export class SessionService {
     if (entry && !entry.paused) await this.stop(id);
     if (!eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
     return this.resume(id, { quietIfCliMissing: true });
+  }
+
+  /** IDX-178: a Claude chat takes the mode its terminal ended in (the last `permission-mode` line of its conversation file). Never throws. */
+  private async adoptTerminalMode(id: string): Promise<void> {
+    try {
+      const s = this.get(id);
+      if (s.kind !== 'claude' || !s.providerSessionId) return;
+      const mode = await transcriptPermissionMode(await this.claudeConfigDir(s), this.cwdFor(s), s.providerSessionId);
+      if (mode !== null && mode !== (s.permissionMode ?? 'ask')) {
+        this.deps.log(`session ${id}: mode ${s.permissionMode ?? 'ask'} -> ${mode} (read back from the terminal)`);
+        this.update(id, { permissionMode: mode });
+      }
+    } catch (err) { this.deps.log(`mode read-back for ${id} failed`, err); }
   }
 
   /**
