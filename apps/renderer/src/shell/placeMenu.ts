@@ -1,4 +1,4 @@
-import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, keysFor } from '#config';
+import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, WINDOW_PLACE, keysFor } from '#config';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
 import { Archive, ArchiveRestore, Bot, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -41,13 +41,16 @@ const trustWord = (projectId: string): string => {
   return `${level ? TRUST_LEVELS[level].label : 'Custom'}${own ? '' : ' · Settings'}`;
 };
 
-export interface PlaceTargets { elsewhere: boolean; windows: Array<{ id: string; label: string; locked: boolean }> }
+export interface PlaceTargets { elsewhere: boolean; windows: Array<{ id: string; label: string; locked: boolean }>; /** Ticket 719: the project sits in a detached window. */ detached?: boolean }
 
 /** ticket 165: the windows a project can move to (not this one), and whether it is open in another window now. */
-export function placeTargets(s: Pick<IdxState, 'openByWindow' | 'windowLocks' | 'windowId' | 'projects'>, projectId: string): PlaceTargets {
+export function placeTargets(s: Pick<IdxState, 'openByWindow' | 'windowLocks' | 'windowId' | 'projects'> & Partial<Pick<IdxState, 'windowDetached' | 'windowRole' | 'windowProjectIds'>>, projectId: string): PlaceTargets {
   const entries = Object.entries(s.openByWindow);
+  const here = (s.windowProjectIds ?? []).includes(projectId) && s.windowRole === 'detached';
+  const elsewhereDetached = entries.some(([w, ids]) => w !== s.windowId && ids.includes(projectId) && s.windowDetached?.[w] === true);
   return {
     elsewhere: entries.some(([w, ids]) => w !== s.windowId && ids.includes(projectId)),
+    detached: here || elsewhereDetached,
     windows: entries.flatMap(([w, ids], i) => (w === s.windowId || ids.includes(projectId) ? [] : [{ id: w, label: windowLabel(ids, s.projects, i + 1), locked: s.windowLocks[w] === true }])),
   };
 }
@@ -72,6 +75,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
   return menuModel([
     { kind: 'item', id: 'new-chat', label: SIDEBAR_NAV.copy.newChatIn(noun), icon: Plus, onSelect: () => void actions.newChatInProject(p.id) },
     { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, icon: ExternalLink, keys: keysFor('palette.openNewWindow'), onSelect: () => void actions.openProjectWindow(p.id) },
+    ...(o.places?.detached ? [{ kind: 'item' as const, id: 'reattach', label: WINDOW_PLACE.reattach, icon: ArrowRightToLine, description: WINDOW_PLACE.reattachDetail, onSelect: () => void actions.reattachProject(p.id) }] : []),
     ...(o.places?.elsewhere ? [{ kind: 'item' as const, id: 'bring-here', label: 'Bring here', description: 'Moves it into this window', icon: ArrowRightToLine, keys: keysFor('palette.bringHere'), onSelect: () => void actions.bringProjectHere(p.id) }] : []),
     ...(windows.length > 0 ? [{ kind: 'item' as const, id: 'move-to-window', label: PROJECT_MENU.moveToWindow, icon: AppWindow, onSelect: () => undefined,
       submenu: windows.map((w): MenuEntry => ({ kind: 'item', id: `move-${w.id}`, label: `Move to ${w.label}`, icon: w.locked ? Lock : AppWindow, ...(w.locked ? { description: 'Locked: asks to unlock' } : {}),
@@ -121,7 +125,7 @@ export function leafRows(entries: readonly MenuEntry[]): Array<Extract<MenuEntry
 }
 
 /** ticket 639: the project rows ⌘K lists for the project in front (no settings choices, no inline rename; New chat has its own key there). */
-const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'open-now', 'close', 'archive', 'discard']);
+const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'reattach', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'open-now', 'close', 'archive', 'discard']);
 export function projectPaletteRows(p: Project, actions: Actions, places: PlaceTargets): Array<Extract<MenuEntry, { kind: 'item' }>> {
   return leafRows(placeMenu(p, actions, { openIn: () => [], places, close: () => actions.closeProject(p.id) })).filter((e) => PALETTE_ROWS.has(e.id));
 }

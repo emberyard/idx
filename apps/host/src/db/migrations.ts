@@ -827,8 +827,13 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (session_id, seq)
   ) WITHOUT ROWID;
   `,
-  // v47 (ticket 625): a copy per chat. One row per chat that got a worktree; `removed_at` set when the copy is removed (the branch stays; undo clears it within 10 minutes).
+  // v47 (IDX-522): tags on a lesson, a JSON array of short words searched like the title. Additive: one defaulted column; an older build ignores it.
+  `
+  ALTER TABLE lessons ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
+  `,
+  // v48 (ticket 625): a copy per chat. One row per chat that got a worktree; `removed_at` set when the copy is removed (the branch stays; undo clears it within 10 minutes).
   // The project's one setup command, and the paths a setup command already ran in. Additive: an older build ignores the tables.
+  // Renumbered from v47 after IDX-522 took that number on main.
   `
   CREATE TABLE chat_copies (
     session_id TEXT PRIMARY KEY,

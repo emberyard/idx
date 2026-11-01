@@ -68,7 +68,22 @@ describe('WindowManager.restore', () => {
     expect(calls.slice(2)).toEqual(['register:w1', 'register:w3']);
     expect(created.map((h) => [h.windowId, h.armedAtCreate])).toEqual([['w1', false], ['w3', false]]);
     expect(persister.isArmed).toBe(true);
-    expect(wm.getState('w1')).toEqual({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: null });
+    expect(wm.getState('w1')).toEqual({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { windowRole: 'main' } });
+  });
+
+  it('an early-window bounds event does not wipe the roster before restore reads it', async () => {
+    const saved = [win('w1', ['p1'], 'p1')];
+    let roster: unknown[] = [{ id: 'w1', role: 'main', bounds: BOUNDS, displayId: 0, originX: 0, originY: 25, projectIds: ['p1'], activeProjectId: 'p1', closed: false }];
+    const { wm, handle } = setup(saved, [proj('p1')]);
+    (wm as unknown as { d: { roster: { read(): unknown[]; write(e: readonly unknown[]): void } } }).d.roster = {
+      read: () => roster as never,
+      write: (e) => { roster = [...e]; },
+    };
+    const id = wm.openEarly({ id: 'w1', bounds: BOUNDS });
+    handle(id).fire('bounds-changed');
+    expect(roster[0]).toMatchObject({ projectIds: ['p1'], closed: false });
+    await wm.restore();
+    expect(wm.getState('w1')?.projectIds).toEqual(['p1']);
   });
 
   it('opens one fresh centred window when nothing restores', async () => {
@@ -226,7 +241,7 @@ describe('WindowManager.openEarly (IDX-30: the window opens while the host boots
     expect(await s.wm.restore()).toEqual({ opened: 2, skipped: 0 });
     expect(s.created.map((h) => h.windowId)).toEqual(['w1', 'w3']);
     expect(s.handle('w1').bounds).toEqual(BOUNDS);
-    expect(s.wm.getState('w1')).toEqual({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: null });
+    expect(s.wm.getState('w1')).toEqual({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { windowRole: 'main' } });
     expect(s.calls).toEqual(expect.arrayContaining(['register:w1', 'register:w3']));
     expect(s.calls.some((c) => c.startsWith('unregister:'))).toBe(false);
   });
@@ -345,7 +360,7 @@ describe('IDX-165 placement: windows are containers, the lock is opt-in, one pro
     const { wm } = await two();
     const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
     expect(wm.isLocked(id)).toBe(false);
-    expect(wm.getState(id)?.layout).toBeNull();
+    expect(wm.getState(id)?.layout).toEqual({ windowRole: 'detached' });
     expect(wm.moveProject('p1', id)).toMatchObject({ ok: true }); // a second project can join it
     expect(wm.getState(id)?.projectIds).toEqual(['p2', 'p1']);
   });
@@ -354,7 +369,7 @@ describe('IDX-165 placement: windows are containers, the lock is opt-in, one pro
     const s = setup([saved], [proj('p1'), proj('p2')]);
     await s.wm.restore();
     expect(s.wm.isLocked('w1')).toBe(false);
-    expect(s.wm.getState('w1')?.layout).toEqual({ nav: { expanded: [] } });
+    expect(s.wm.getState('w1')?.layout).toEqual({ nav: { expanded: [] }, windowRole: 'main' });
     expect(s.wm.moveProject('p2', 'w1')).toMatchObject({ ok: false }); // p2 is not open anywhere: nothing to move
   });
   it('the lock is main\'s: needs exactly one project, survives a renderer layout save, and the renderer cannot set it', async () => {
@@ -362,7 +377,7 @@ describe('IDX-165 placement: windows are containers, the lock is opt-in, one pro
     expect(wm.setLocked('w1', true)).toMatchObject({ ok: false }); // two projects
     const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
     expect(wm.setLocked(id, true)).toEqual({ ok: true });
-    expect(wm.getState(id)?.layout).toEqual({ windowLocked: true, dedicatedProjectId: 'p2' });
+    expect(wm.getState(id)?.layout).toEqual({ windowLocked: true, dedicatedProjectId: 'p2', windowRole: 'detached' });
     wm.update(id, { layout: { nav: { expanded: [] } } });
     expect(wm.isLocked(id)).toBe(true);
     wm.update('w1', { layout: { windowLocked: true, dedicatedProjectId: 'p1' } });
@@ -547,6 +562,34 @@ describe('WindowManager window-state sequence numbers (IDX-731)', () => {
     wm.update('w1', { activeProjectId: 'p1', rev: 9, seenSeq: 0 });
     expect(wm.getState('w1')?.activeProjectId).toBe('p2');
     expect(wm.pushNumbers('w1').rev).toBe(10);
+  });
+
+  it('ticket 719: a detached window comes back on its display, and Re-attach puts its project in the main window', async () => {
+    const second = { id: 2, area: { x: 2000, y: 0, width: 2560, height: 1440 } };
+    const main: SavedWindow = { ...win('w1', ['p1']), layout: { windowRole: 'main' } };
+    const detached: SavedWindow = { ...win('w2', ['p2']), bounds: { x: 100, y: 80, width: 900, height: 700 }, layout: { windowRole: 'detached' } };
+    const created: FakeHandle[] = [];
+    const factory: WindowFactory = {
+      create: (id, b) => { const h = new FakeHandle(id, b, false); created.push(h); return h; },
+      workAreas: () => [AREA, second.area],
+      displays: () => [{ id: 0, area: AREA }, second],
+    };
+    const wm = new WindowManager({
+      factory,
+      host: { windowList: async () => [main, detached], projectList: async () => [proj('p1'), proj('p2')], windowRegister: async () => {}, windowUnregister: async () => {} },
+      persister: new WindowPersister(async () => {}, 0, () => {}),
+      newId: () => 'new-x', log: () => {},
+      // The host row is stale (x 100). The roster was written as the window moved: display 2 has since shifted from x 1000 to x 2000.
+      roster: { read: () => [{ id: 'w2', role: 'detached', bounds: { x: 1100, y: 80, width: 900, height: 700 }, displayId: 2, originX: 1000, originY: 0, projectIds: ['p2'], activeProjectId: 'p2', closed: false }], write: () => {} },
+    });
+    await wm.restore();
+    const back = wm.describe().find((w) => w.id === 'w2');
+    expect(back?.role).toBe('detached');
+    expect(back?.bounds.x).toBe(1100 + (2000 - 1000));
+    expect(wm.reattach('p2')).toMatchObject({ ok: true, windowId: 'w1' });
+    expect(wm.getState('w1')?.projectIds).toEqual(['p1', 'p2']);
+    expect(wm.getState('w2')).toBeUndefined();
+    expect(created.find((h) => h.windowId === 'w2')?.destroyed).toBe(true);
   });
 
   it('a window\'s numbers are forgotten when it closes', async () => {

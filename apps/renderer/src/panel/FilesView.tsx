@@ -1,14 +1,12 @@
 import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT } from '#config';
-import { ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, Search } from 'lucide-react';
+import { ChevronLeft, File, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { preload } from '../host/preload';
-import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
-import { fileMenu, openInEditor, wayFor, type FileOpenDeps } from '../files/openFile';
+import { fileMenu, openInEditor, useFileLine, wayFor, type FileOpenDeps } from '../files/openFile';
 import { usePrefs } from '../theme/prefs';
 import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -18,14 +16,12 @@ import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, Tooltip, TruncatePath, useScopeFolds } from '../ui';
-import { FilePreview } from './FilePreview';
+import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
+import { FileView } from '../details/FileView';
 import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
 
-export { previewKind } from './FilePreview';
-
 export function FilesView({ projectId }: { projectId: string }) {
-  const editor = useEditor();
+  useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
@@ -125,6 +121,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const deps = useMemo<FileOpenDeps>(() => ({ actions, chat: null, projectId, root }), [actions, projectId, root]);
   const pick = (path: string, other = false) => {
     if (wayFor(prefs.fileOpen, other) === 'editor') { openInEditor(deps, { abs: joinPath(root, path) }); return; }
+    useFileLine.getState().set(joinPath(root, path), undefined); // a tree click has no line: clear a stale one
     setSelected(path); setShowPreview(true);
   };
   const previewOnly = narrow && showPreview && selected !== null;
@@ -211,22 +208,13 @@ export function FilesView({ projectId }: { projectId: string }) {
         <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col">
           {selected && abs ? (
             <>
-              <div className="flex h-control items-center gap-1 border-b border-border px-2">
-                {previewOnly ? (
+              {previewOnly ? (
+                <div className="flex h-control items-center gap-1 border-b border-border px-2">
                   <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
-                ) : null}
-                <TruncatePath path={selected} className="flex-1 font-mono text-2xs text-muted-foreground" />
-                <Tooltip label="Copy path" side="bottom">
-                  <IconButton label="Copy path" size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'Path')}><Copy /></IconButton>
-                </Tooltip>
-                <Tooltip label="Reveal in Finder" side="bottom">
-                  <IconButton label="Reveal in Finder" size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen /></IconButton>
-                </Tooltip>
-                <Tooltip label={`Open in ${editor.label}`} side="bottom">
-                  <IconButton label={`Open in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
-                </Tooltip>
-              </div>
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} {...(fileTarget?.path === selected && fileTarget.line !== undefined ? { line: fileTarget.line, lineNonce: fileTarget.nonce } : {})} /></div>}
+                  <TruncatePath path={selected} className="flex-1 font-mono text-2xs text-muted-foreground" />
+                </div>
+              ) : null}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={abs} root={root} path={abs} /></div>}
             </>
           ) : (
             <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>

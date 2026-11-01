@@ -10,6 +10,7 @@ import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
+import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
@@ -234,6 +235,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
+      <InAppGuide />
       <StopChatDialogs />
       <SnoozePicker />
       <ForkToCli />

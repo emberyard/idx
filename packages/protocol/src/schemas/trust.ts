@@ -7,6 +7,8 @@ export type TrustOutcomeWire = z.infer<typeof Outcome>;
 export const AllowRule = z.object({ projectId: ProjectId, projectName: z.string(), rule: z.string() });
 export type AllowRule = z.infer<typeof AllowRule>;
 const QuietCli = z.enum(['claude', 'gemini']);
+/** IDX-736: a change can also be a shared-instructions file for Gemini CLI or Cursor. */
+const ChangeCli = z.enum(['claude', 'gemini', 'cursor']);
 /** IDX-623: one change IDX would make in another program's own file, shown before it is made. */
 export const OtherFileAsk = z.object({
   projectId: ProjectId, cli: QuietCli, file: z.string(), before: z.array(z.string()), after: z.array(z.string()),
@@ -16,7 +18,7 @@ export const OtherFileAsk = z.object({
 export type OtherFileAsk = z.infer<typeof OtherFileAsk>;
 /** IDX-623: one line of Settings > Files IDX changed. `source: 'earlier'` = found on first run of this version (not recorded then). */
 export const OtherFileChange = z.object({
-  id: z.string(), at: z.number(), cli: QuietCli, kind: z.enum(['trust', 'old-backup', 'claude-md-import']), projectId: z.string().nullable(), projectName: z.string().nullable(),
+  id: z.string(), at: z.number(), cli: ChangeCli, kind: z.enum(['trust', 'old-backup', 'claude-md-import', 'shared-instructions']), projectId: z.string().nullable(), projectName: z.string().nullable(),
   file: z.string(), backup: z.string().nullable(), source: z.enum(['idx', 'earlier']), choice: z.enum(['once', 'always']).nullable(),
   undoneAt: z.number().nullable(),
 });

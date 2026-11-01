@@ -186,6 +186,8 @@ export interface Actions {
    * window holds it, opens) into a new window; the only project of this window just comes to the front here.
    */
   openProjectWindow(projectId: string): Promise<void>;
+  /** Ticket 719: move a detached window's project back into the main window. */
+  reattachProject(projectId: string): Promise<void>;
   /** ticket 165: Bring Here (⌥↵ / ⌥-click): a project open in another window MOVES into this one (never copied); a locked window asks to unlock. */
   bringProjectHere(projectId: string): Promise<void>;
   /** ticket 165: lock this window to its one project (opt-in) or unlock it; refreshes the lock map. */
@@ -1089,6 +1091,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return { nav: { ...s.nav, expanded: want ? [...s.nav.expanded, projectId] : s.nav.expanded.filter((id) => id !== projectId) } };
       });
     },
+    async reattachProject(projectId) {
+      try { await preload().reattach(projectId); } catch (e) { fail("Couldn't re-attach")(e); }
+    },
     async openProjectWindow(projectId) {
       const s = get();
       const offset = { kind: 'new-window' as const, screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx };
@@ -1216,7 +1221,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async refreshWindowLocks() {
       const ws = await preload().listWindows();
-      set({ windowLocks: Object.fromEntries(ws.map((w) => [w.id, w.locked])) });
+      set({
+        windowLocks: Object.fromEntries(ws.map((w) => [w.id, w.locked])),
+        windowDetached: Object.fromEntries(ws.map((w) => [w.id, w.detached === true])),
+      });
     },
     async openChat(projectId, sessionId, mode) {
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.

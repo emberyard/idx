@@ -134,6 +134,17 @@ export function splitCommand(cmd: string): { segments: Segment[]; substitution: 
 const isFlag = (w: string): boolean => w.startsWith('-') && w.length > 1;
 const hasFlag = (words: string[], ...f: string[]): boolean => words.some((w) => f.includes(w) || (f.some((x) => x.length === 2) && /^-[a-zA-Z]+$/.test(w) && f.some((x) => x.length === 2 && w.includes(x[1]!))));
 const pathArgs = (words: string[]): string[] => words.slice(1).filter((w) => !isFlag(w));
+/** Words that are not flags. Flags in `valueFlags` also skip the value that follows. */
+function positionals(words: string[], valueFlags: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i]!;
+    if (valueFlags.includes(w)) { i++; continue; }
+    if (isFlag(w)) continue;
+    out.push(w);
+  }
+  return out;
+}
 
 /** IDX-739: one simple command of a line, judged on its own (the Bypass held list reads each step, not only the worst). */
 export function judgeSegment(seg: Segment, ctx: JudgeContext): Judgement { return segment(seg, ctx); }
@@ -162,8 +173,15 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   const serious = APPROVALS.seriousCommands[cmd];
   if (serious !== undefined) return worst(out, j('serious', serious, `${cmd}: ${serious === 'sudo' ? 'runs with admin rights' : serious === 'ssh' ? 'uses remote access and your keys' : serious === 'keychain' ? 'touches the keychain' : serious === 'publish' ? 'publishes' : serious === 'send' ? 'sends a message' : 'changes system settings'}`));
   if (APPROVALS.publishPairs.some((pp) => `${cmd} ${words.slice(1).join(' ')}`.startsWith(pp))) return worst(out, j('serious', 'publish', `${cmd} ${sub} publishes or posts`));
+  if (cmd === 'docker' || cmd === 'podman') {
+    const pos = positionals(words, APPROVALS.dockerValueFlags);
+    const grouped = (APPROVALS.dockerGroups as readonly string[]).includes(pos[0] ?? '');
+    const action = grouped ? (pos[1] ?? '') : (pos[0] ?? '');
+    if ((APPROVALS.dockerReadSubs as readonly string[]).includes(action)) return worst(out, j('safe', 'docker.read', `${cmd} ${action}: only reads containers`));
+    return worst(out, j('caution', 'docker.mutate', `${cmd} ${action || pos[0] || ''}: can change containers`.trim()));
+  }
   if (cmd === 'git') {
-    const gsub = words.slice(1).find((w) => !isFlag(w)) ?? '';
+    const gsub = positionals(words, APPROVALS.gitValueFlags)[0] ?? '';
     if (gsub === 'push') return worst(out, hasFlag(words, '--force', '-f', '--force-with-lease', '--mirror', '--delete') || words.some((w) => w.startsWith('+') || w.startsWith('--force'))
       ? j('serious', 'force-push', 'Force-push can overwrite shared history') : j('caution', 'git.push', 'Sends commits to a remote'));
     if (gsub === 'reset' && words.includes('--hard')) return worst(out, j('caution', 'git.destructive', 'Throws away uncommitted work'));
@@ -247,6 +265,9 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     return worst(out, sub === 'install' || sub === 'add' || sub === 'sync' ? j('caution', 'pkg.global', `${cmd} ${sub}: may install outside the project`) : j('safe', 'dev.run', `${cmd} ${sub}`.trim()));
   }
   if (cmd === 'brew' || cmd === 'apt' || cmd === 'apt-get' || cmd === 'port') return worst(out, j('caution', 'pkg.global', `${cmd} installs system-wide`));
+  if (['node', 'python', 'python3', 'ruby', 'deno', 'perl'].includes(cmd) && words.length > 1 && words.slice(1).every((w) => (APPROVALS.versionFlags as readonly string[]).includes(w))) {
+    return worst(out, j('safe', 'dev.run', `${cmd} version`));
+  }
   if (cmd === 'node' || cmd === 'python' || cmd === 'python3' || cmd === 'bash' || cmd === 'sh' || cmd === 'zsh' || cmd === 'ruby' || cmd === 'deno' || cmd.startsWith('./') || words[0]!.startsWith('./')) {
     return worst(out, j('caution', 'bash.script', `Runs a program: ${words.slice(0, 2).join(' ')}`));
   }
@@ -324,6 +345,15 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
     if (new RegExp(APPROVALS.mcpSeriousVerb, 'i').test(name)) return j('serious', 'mcp.serious', `${mcp[1]}: ${name} can send, spend or delete`);
     if (new RegExp(APPROVALS.mcpReadVerb, 'i').test(name)) return j('safe', 'mcp.read', `${mcp[1]}: ${name} only reads`);
     return j('caution', 'mcp.write', `${mcp[1]}: ${name} may change something`);
+  }
+  // IDX-206: MCP tools that are not `mcp__server__tool` (underscores only) use the same read / spend verb lists.
+  if (/^mcp[_-]/i.test(rawTool)) {
+    const parts = rawTool.split(/[_-]/);
+    const readRe = new RegExp(APPROVALS.mcpReadVerb, 'i');
+    const seriousRe = new RegExp(APPROVALS.mcpSeriousVerb, 'i');
+    if (parts.some((p) => seriousRe.test(p))) return j('serious', 'mcp.serious', `${rawTool}: can send, spend or delete`);
+    if (parts.some((p) => readRe.test(p))) return j('safe', 'mcp.read', `${rawTool}: only reads`);
+    return j('caution', 'mcp.write', `${rawTool}: may change something`);
   }
   return j('caution', 'tool.unknown', `Unrecognised tool: ${rawTool}`);
 }

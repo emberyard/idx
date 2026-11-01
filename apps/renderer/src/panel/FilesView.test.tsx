@@ -8,7 +8,7 @@ import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre class="shiki">${c}</pre>` }));
-const { FilesView, previewKind } = await import('./FilesView');
+const { FilesView } = await import('./FilesView');
 
 // The markdown preview is a lazy chunk (react-markdown + remark). Its first import in a worker is a
 // cold transform that can take seconds when the machine is busy (e.g. a build running alongside), so
@@ -25,23 +25,14 @@ const tree = [
 const state = { projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } };
 
 describe('FilesView', () => {
-  it('preview header: labelled icon actions with tooltips, plus Copy path', async () => {
+  it('the preview is the one file viewer: name, path, kind and the shared actions', async () => {
     const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: 'x' }) });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
-    await user.keyboard('{Shift}'); // keyboard focus shows a tooltip; focus handed back after a mouse click does not (ticket 204)
-    for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) {
-      act(() => screen.getByRole('button', { name }).focus());
-      expect(screen.getByRole('tooltip')).toHaveTextContent(name);
-    }
+    expect(await screen.findByTestId('file-view')).toHaveAttribute('data-kind', 'markdown');
+    for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy path' }));
     expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
-  });
-  it('classifies previews', () => {
-    expect(previewKind('a.md')).toBe('markdown');
-    expect(previewKind('a.MOV')).toBe('video');
-    expect(previewKind('a.pdf')).toBe('pdf');
-    expect(previewKind('a.ts')).toBe('code');
   });
   it('loading → error → retry', async () => {
     let fail = true;
@@ -69,7 +60,7 @@ describe('FilesView', () => {
     await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
     expect(await screen.findByRole('heading', { name: 'IDX' }, { timeout: LAZY_RENDER_TIMEOUT_MS })).toBeInTheDocument();
     await user.click(screen.getByRole('treeitem', { name: 'shot.png' }));
-    expect(screen.getByRole('img', { name: 'shot.png' })).toHaveAttribute('src', 'idx-file://local/work/idx/shot.png');
+    expect(await screen.findByRole('img', { name: 'Preview of shot.png' })).toHaveAttribute('src', 'idx-file://local/work/idx/shot.png');
     await user.click(screen.getByRole('button', { name: 'Reveal in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/shot.png');
     await user.click(screen.getByRole('button', { name: 'Open in Cursor' }));
@@ -97,11 +88,10 @@ describe('FilesView', () => {
     });
     const { user, unmount } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'a.bin' }));
-    expect(await screen.findByText('Binary file')).toBeInTheDocument();
+    expect(await screen.findByText('No preview for this file type')).toBeInTheDocument();
     await user.click(screen.getByRole('treeitem', { name: 'big.log' }));
-    expect(await screen.findByText('Too large to preview')).toBeInTheDocument();
-    const big = screen.getByText('Too large to preview').closest('[role=status]') as HTMLElement;
-    await user.click(await within(big).findByRole('button', { name: 'Open in Cursor' }));
+    expect(await screen.findByText(/Too large to preview/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Open in Cursor' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'cursor');
     unmount();
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false, owner: expect.any(String) } });

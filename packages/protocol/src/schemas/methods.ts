@@ -16,6 +16,7 @@ import { trustMethods } from './trust.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
+import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from './shared-instructions.js';
 import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult } from './bg-agents.js';
@@ -26,7 +27,7 @@ import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } fro
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
-import { Lesson, LessonAddParams, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
+import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -351,6 +352,12 @@ export const methods = {
    * `refresh` = read them again even if the cache is young (still not more often than PROJECT_CARDS.forceMinMs). Reads files and git; writes only the card cache.
    */
   'project.cards': { params: z.object({ ids: z.array(ProjectId).max(500).optional(), refresh: z.boolean().optional() }), result: ProjectCardsResult },
+  /** IDX-736 Shared instructions: what each other CLI loads of the person's own CLAUDE.md (user or one project), nothing written. */
+  'instructions.status': { params: SharedScopeParams, result: SharedScopeView },
+  /** IDX-736: the exact lines Apply would write for one CLI, nothing written. */
+  'instructions.preview': { params: SharedScopeParams.extend({ cli: SharedCliId }), result: SharedPreview },
+  /** IDX-736: writes it (backed up, listed in Files IDX changed, with Undo). Only for the CLI the person pressed Apply on. */
+  'instructions.apply': { params: SharedScopeParams.extend({ cli: SharedCliId }), result: SharedScopeView },
   /**
    * IDX-520 (Labs `diagnostics.sync-check`): the Sync check list in Settings ▸ Diagnostics. Reads each allowed project's git history of
    * the last SYNC_CHECK.windowDays days and the chats' stored rows, and (only if Jira is connected) the status of the ticket keys in merged
@@ -743,6 +750,8 @@ export const methods = {
   'lesson.add': { params: LessonAddParams, result: Lesson },
   'lesson.update': { params: LessonUpdateParams, result: Lesson },
   'lesson.setStatus': { params: LessonSetStatusParams, result: Lesson },
+  'lesson.check': { params: LessonCheckParams, result: z.array(LessonConflict) },
+  'lesson.context': { params: LessonContextParams, result: LessonContextResult },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
