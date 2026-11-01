@@ -1,0 +1,78 @@
+name: Mac probe
+
+# IDX-778: time three live suites on a GitHub-hosted Apple silicon runner.
+# Manual only. A pull request must not start this job (hosted macOS minutes).
+# No secrets. Nothing is signed, published or cached for release.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      IDX_LIVE_SLOTS: "2"
+    steps:
+      - name: Machine
+        run: |
+          echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          uptime
+          sw_vers
+          sysctl hw.ncpu hw.memsize
+
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: live:search
+        id: search
+        continue-on-error: true
+        run: bash .github/workflows/mac-probe-suite.sh search "pnpm live:search"
+
+      - name: live:switch
+        id: switch
+        continue-on-error: true
+        run: bash .github/workflows/mac-probe-suite.sh switch "pnpm live:switch"
+
+      - name: live:dock
+        id: dock
+        continue-on-error: true
+        run: bash .github/workflows/mac-probe-suite.sh dock "pnpm live:dock"
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "| step | seconds | result |"
+            echo "| --- | --- | --- |"
+            echo "| live:search | ${{ steps.search.outputs.seconds }} | ${{ steps.search.outcome }} |"
+            echo "| live:switch | ${{ steps.switch.outputs.seconds }} | ${{ steps.switch.outcome }} |"
+            echo "| live:dock | ${{ steps.dock.outputs.seconds }} | ${{ steps.dock.outcome }} |"
+            echo ""
+            echo "Electron without a display: see each suite log. The harness already sets IDX_HIDE_WINDOWS=1. A suite that dies before the inspector answers is retried once with that variable set in the job env (the one attempt). No other workaround."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "search=${{ steps.search.outcome }} ${{ steps.search.outputs.seconds }}s"
+          echo "switch=${{ steps.switch.outcome }} ${{ steps.switch.outputs.seconds }}s"
+          echo "dock=${{ steps.dock.outcome }} ${{ steps.dock.outputs.seconds }}s"
+          test "${{ steps.search.outcome }}" = "success"
+          test "${{ steps.switch.outcome }}" = "success"
+          test "${{ steps.dock.outcome }}" = "success"
