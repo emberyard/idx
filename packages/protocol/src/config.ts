@@ -7235,9 +7235,12 @@ export const RESTART_RESUME = {
   transcriptWindowMs: 6 * 60 * 60 * 1000,
   /** How many of the latest stored rows decide where a transcript stands. */
   transcriptTailRows: 60,
-  /** Terminal chats: after the CLI is back (hook SessionStart, or output quiet for Gemini) wait this long, then type the note. */
+  /** Claude terminal chats: after SessionStart, wait this long, then type the note. */
   terminalTypeDelayMs: 600,
-  /** Hook-less terminal CLIs (Gemini CLI): the note is typed once the tab's output has been quiet this long, at most `terminalReadyCapMs` after the resume. */
+  /**
+   * Kept for older callers. Hook-less terminal CLIs (Gemini, Grok, Cursor) are not typed into after a restart:
+   * Continue only re-runs the CLI's own resume in the same folder (IDX-429).
+   */
   terminalQuietMs: 2_500,
   terminalReadyCapMs: 25_000,
   /** Auto-continue waits this long after launch so windows and chats settle first, and sends at most this many at once. */
@@ -7264,6 +7267,9 @@ export const RESTART_RESUME = {
     glyphTitle: 'Interrupted by restart: open the chat and press Continue',
     glyphLabel: 'interrupted by restart',
     terminalBanner: 'Interrupted by restart',
+    /** IDX-429: a terminal chat with no hooks. The shell is already in the folder; Continue resumes the CLI and sends nothing. */
+    hooklessRow: 'Interrupted: Continue',
+    hooklessDetail: 'The terminal is open in this folder. Continue resumes the CLI there. Nothing is sent on its own.',
     terminalContinue: 'Resume and continue',
     terminalAgy: 'Antigravity opens in its terminal only: IDX resumes the conversation and does not type for you. Say "continue" yourself.',
     terminalAgyLabel: 'Resume',
