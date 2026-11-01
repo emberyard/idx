@@ -26,11 +26,11 @@ function rig(o: { alive?: Set<number>; ps?: ProcRow[]; psCpu?: JobCpuRow[]; file
     log: (msg) => { logs.push(msg); },
     home: '/Users/me',
     alive: (pid) => { if (!Number.isInteger(pid) || pid <= 0) throw new Error(`bad pid ${pid}`); return alive.has(pid); },
-    ps: async () => (o.ps ?? []).map((r) => { if (typeof r.pid !== 'number' || typeof r.elapsedMs !== 'number' || typeof r.args !== 'string') throw new Error('bad ps row'); return r; }),
+    ps: async () => (o.ps ?? []).map((r) => { if (typeof r.pid !== 'number' || typeof r.pgid !== 'number' || typeof r.elapsedMs !== 'number' || typeof r.args !== 'string') throw new Error('bad ps row'); return r; }),
     psCpu: async () => (o.psCpu ?? []).map((r) => { if (typeof r.pid !== 'number' || typeof r.pgid !== 'number' || typeof r.cpu !== 'number') throw new Error('bad cpu row'); return r; }),
     readTail: (path, bytes) => { if (!path.startsWith('/')) throw new Error(`relative read ${path}`); expect(bytes).toBeGreaterThan(0); reads.push(path); return o.files?.[path] ?? null; },
     realpath: (p) => { if (!(p in (o.files ?? {}))) throw new Error('ENOENT'); return p; },
-    kill: (pid) => { killed.push(pid); alive.delete(pid); },
+    kill: (t) => { killed.push(t.pid); alive.delete(t.pid); },
     setInterval: () => 1,
     clearInterval: () => undefined,
   });
@@ -111,8 +111,8 @@ describe('IDX-398 detached shell jobs', () => {
 
   it('no pid printed: the process is matched by program, first argument and start time; none found = it already ended', async () => {
     const r = rig({ alive: new Set([777]), ps: [
-      { pid: 555, elapsedMs: 3_600_000, args: 'node server.js' }, // too old: started long before the call
-      { pid: 777, elapsedMs: 1000, args: '/usr/bin/node /work/proj/server.js --port 3000' },
+      { pid: 555, pgid: 1, elapsedMs: 3_600_000, args: 'node server.js' }, // too old: started long before the call
+      { pid: 777, pgid: 1, elapsedMs: 1000, args: '/usr/bin/node /work/proj/server.js --port 3000' },
     ] });
     r.bash('tu2', 'node server.js --port 3000 &');
     r.result('tu2', '');
@@ -138,15 +138,15 @@ describe('IDX-398 detached shell jobs', () => {
   });
 
   it('Stop sends SIGTERM to that pid only and marks it stopped; adopt() re-watches running rows after a restart', async () => {
-    const r = rig({ alive: new Set([901, 902]) });
+    const r = rig({ alive: new Set([901, 902]), ps: [{ pid: 901, pgid: 50, elapsedMs: 1000, args: 'a.sh' }, { pid: 902, pgid: 50, elapsedMs: 1000, args: 'b.sh' }] });
     r.bash('tu7', 'a.sh & b.sh & echo started', {});
     r.result('tu7', '[1] 901\n[2] 902\n');
     await r.flush();
     expect(r.jobs.isDetached('s1', 'detached-tu7-1')).toBe(true);
-    expect(r.jobs.stop('s1', 'detached-tu7-1')).toBe(true);
+    expect(await r.jobs.stop('s1', 'detached-tu7-1')).toBe(true);
     expect(r.killed).toEqual([902]);
     expect(r.task('detached-tu7-1')).toMatchObject({ status: 'stopped', error: 'Stopped by you' });
-    expect(r.jobs.stop('s1', 'not-a-job')).toBe(false);
+    expect(await r.jobs.stop('s1', 'not-a-job')).toBe(false);
     const fresh = rig({ alive: new Set() });
     for (const [id, m] of r.stored) fresh.stored.set(id, m);
     fresh.jobs.adopt([...r.stored.values()]);
@@ -201,7 +201,7 @@ describe('ps parsing', () => {
   it('reads pid, elapsed and args; skips junk', () => {
     expect(etimeMs('01:02')).toBe(62_000);
     expect(etimeMs('1-02:03:04')).toBe(((24 + 2) * 3600 + 3 * 60 + 4) * 1000);
-    expect(parsePs('  12 00:05 node a.js\nbad line\n 99 2-00:00:00 /bin/sh -c x\n')).toEqual([{ pid: 12, elapsedMs: 5000, args: 'node a.js' }, { pid: 99, elapsedMs: 172_800_000, args: '/bin/sh -c x' }]);
+    expect(parsePs('  12 12 00:05 node a.js\nbad line\n 99 7 2-00:00:00 /bin/sh -c x\n')).toEqual([{ pid: 12, pgid: 12, elapsedMs: 5000, args: 'node a.js' }, { pid: 99, pgid: 7, elapsedMs: 172_800_000, args: '/bin/sh -c x' }]);
   });
 });
 

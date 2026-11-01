@@ -238,6 +238,22 @@ export const AccountDiagnosis = z.object({
   outranking: z.array(z.string()),
   credentialsNote: z.string(),
   text: z.string(),
+  /** IDX-289: how the account signs in (a `ACCOUNT_DIAGNOSE.classLabel` key) and the folder's state. */
+  signInClass: z.enum(['subscription', 'api-key', 'cloud', 'none']).optional(),
+  folderState: z.enum(['ok', 'missing', 'unreadable', 'not-a-folder']).optional(),
+  /** IDX-289: each shared-setup link: where it points and whether it is intact. */
+  links: z.array(z.object({ id: z.string(), label: z.string(), target: z.string(), source: z.string(), state: z.string(), ok: z.boolean() })).optional(),
+  /** IDX-289: who the CLI reports (or the app last knew), the plan/usage line, and when the app last checked. Never a token. */
+  identity: z.string().optional(),
+  usageLine: z.string().optional(),
+  lastCheckedAt: Timestamp.optional(),
+  /** IDX-289: a key or token is saved for a key/cloud account (present or not; never the value). */
+  credentialPresent: z.boolean().optional(),
+  /** IDX-289: one plain next step per problem; a Repair only where it is small and local. */
+  findings: z.array(z.object({
+    id: z.string(), title: z.string(), next: z.string(),
+    repair: z.object({ id: z.string(), label: z.string(), willDo: z.string() }).optional(),
+  })).optional(),
 });
 export type AccountDiagnosis = z.infer<typeof AccountDiagnosis>;
 

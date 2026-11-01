@@ -214,7 +214,8 @@ try {
     await host.call('session.send', { id: c.id, input: { text: `back again ${kind}` } });
     const replied = await until(`resumed reply (${kind})`, async () => (await host.call('session.messages', { id: c.id })).messages.filter((m) => m.role === 'assistant').length >= 2, 30_000).then(() => true, () => false);
     const afterS = await host.call('session.list', { projectId: project.id }).then((l) => l.find((s) => s.id === c.id));
-    const starts = readLog(kind === 'claude' ? CLAUDE_LOG : GEMINI_LOG).filter((e) => e.event === 'start' && e.t >= since);
+    // Ticket 770: a reply starts a promptless usage read (`--no-session-persistence`). That is not a second conversation.
+    const starts = readLog(kind === 'claude' ? CLAUDE_LOG : GEMINI_LOG).filter((e) => e.event === 'start' && e.t >= since && !(e.args ?? []).some((a) => a === '--no-session-persistence'));
     const ok = starts.length === 1 && starts[0].mode === (kind === 'claude' ? 'resume' : 'load')
       && afterS.providerSessionId === before.providerSessionId
       && (kind === 'claude' ? starts[0].sessionId === before.providerSessionId : before.providerSessionId.endsWith(starts[0].sessionId));

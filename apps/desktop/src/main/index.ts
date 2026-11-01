@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -832,7 +832,7 @@ async function main(): Promise<void> {
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;
-        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current, devCommit: devCommit() };
+        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current, devCommit: devCommit(), devMarker: devTitleMarker(FLAVOR === 'dev', process.env[ENV_DEV_MARKER]) };
       },
       rollback,
       recovery: {

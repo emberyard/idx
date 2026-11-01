@@ -194,11 +194,10 @@ try {
     check('E: the row is gone', (await until('row gone', async () => (await row(t.taskId)) === null, 5000).catch(() => false)) === true);
   });
 
-  // IDX-566 (written without a Mac run): Labs "Background work survives restart" On keeps a record, and the quiet row of a finished job
+  // IDX-566 (written without a Mac run): the background-job record (always on), and the quiet row of a finished job
   // carries the last lines of its log. The restart cases (same process watched again, reused pid, gone) are unit-tested in
   // apps/host/test/background-jobs-survive.test.ts; a relaunch walk belongs to the integrator's run.
   await section('G', async () => {
-    await host.call('labs.set', { id: 'jobs.survive-restart', state: 'on' });
     const g = await chat();
     await openChat(g.id);
     await send(g, '!detach 3');
@@ -206,8 +205,7 @@ try {
     const msgs = async () => (await host.call('session.messages', { id: g.id, limit: 200 })).messages;
     const job = await until('detached job row stored', async () => (await msgs()).find((m) => m.id.startsWith('job:')) ?? null, 10000);
     const notice = await until('ended row', async () => (await msgs()).find((x) => x.id === `job-ended:${job.id}`)?.parts[0] ?? null, 25000).catch(() => null);
-    check('G: with the switch On the quiet row also shows the last lines of the job\'s log', /Last output: .*step \d+\/3/.test(notice?.detail ?? ''), notice);
-    await host.call('labs.set', { id: 'jobs.survive-restart', state: 'off' });
+    check('G: the quiet row also shows the last lines of the job\'s log', /Last output: .*step \d+\/3/.test(notice?.detail ?? ''), notice);
   });
 
   await section('F', async () => {

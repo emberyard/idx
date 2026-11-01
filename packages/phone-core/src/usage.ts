@@ -1,4 +1,4 @@
-import { ACCOUNTS, PHONE_USAGE, usagePercent } from '@idx/protocol/config';
+import { ACCOUNTS, PHONE_REMOTE, PHONE_USAGE, usagePercent } from '@idx/protocol/config';
 import type { PhoneUsage, PhoneUsageAccount } from '@idx/protocol/schemas';
 
 export type UsageState = 'limited' | 'near' | 'ok' | 'unknown';
@@ -34,6 +34,21 @@ function windowState(w: PhoneUsageAccount['windows'][number], percent: number | 
   if (w.status === 'rejected' || (percent !== null && percent >= 100)) return 'limited';
   if (w.status === 'allowed_warning' || (percent !== null && percent >= PHONE_USAGE.nearPercent)) return 'near';
   return percent === null ? 'unknown' : 'ok';
+}
+
+/**
+ * One line for the inbox and Activity: the fullest reported window, or null when nothing was reported (never 0% invented).
+ * Words are `PHONE_REMOTE.v2.usage.glance`.
+ */
+export function usageGlance(u: PhoneUsage | null): string | null {
+  let best: { name: string; window: string; percent: number } | null = null;
+  for (const a of usageView(u)) {
+    for (const w of a.windows) {
+      if (w.percent === null) continue;
+      if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent };
+    }
+  }
+  return best ? PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, best.percent) : null;
 }
 
 /** The Usage screen's rows: windows fullest first (unknown last), accounts with the one closest to its limit first. Nothing invented. */

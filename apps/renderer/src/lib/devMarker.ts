@@ -7,9 +7,11 @@ export function devFlavor(): boolean {
   return productName() === appIdentity('dev').productName;
 }
 
-/** Window title with the DEV prefix on a dev-flavor build. */
+/** Window title with the DEV prefix on a dev-flavor build, unless the live harness turned it off. */
 export function markedWindowTitle(title: string): string {
-  return devMarkedTitle(title, devFlavor());
+  let on = devFlavor();
+  try { if (preload().devMarker === false) on = false; } catch { /* tests with no bridge keep the flavor */ }
+  return devMarkedTitle(title, on);
 }
 
 /** Sidebar footer badge, or null in prod and when the commit is unknown. */

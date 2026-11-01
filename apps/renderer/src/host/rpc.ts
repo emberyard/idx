@@ -457,6 +457,8 @@ export interface RpcMap {
   'account.lastStatus': { params: Empty; result: AccountStatus[] };
   /** ticket 274: Diagnose (no secrets). */
   'account.diagnose': { params: { id: string }; result: AccountDiagnosis };
+  /** ticket 289: one Repair from a Diagnose finding; asks nothing itself (the window asks first). */
+  'account.repair': { params: { id: string; repair: string }; result: AccountDiagnosis };
   'account.info': { params: { id: string }; result: AccountInfo };
   'account.setNote': { params: { id: string; note: string }; result: { ok: true } };
   'account.validateFolder': { params: { provider: 'claude' | 'gemini'; path: string; selfId?: string }; result: FolderValidation };

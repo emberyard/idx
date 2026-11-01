@@ -54,6 +54,8 @@ export interface BridgeBootstrap {
   recovery?: RecoveryReport | null;
   /** Ticket 773: dev flavor only. `at` is the commit time in ms. Absent or null in prod. */
   devCommit?: { short: string; at: number } | null;
+  /** Ticket 773: false when the title prefix is off (`IDX_DEV_MARKER=0`). Absent means on for a dev build. */
+  devMarker?: boolean;
 }
 
 /** IDX-549: what a Recovery screen exit asks main to do. `choose a backup` and `copy details` need no main (renderer only). */
@@ -231,6 +233,8 @@ export interface IdxBridge {
   readonly productName: string;
   /** Ticket 773: commit badge for a dev build. Null in prod. */
   readonly devCommit: { short: string; at: number } | null;
+  /** Ticket 773: prefix window titles. False in the live harness. */
+  readonly devMarker: boolean;
   /** Stable id of this window (matches protocol Window.id). */
   readonly windowId: string;
   /** IDX-7: 'view' = a popped-out window showing one view (slim chrome); else a project window. */

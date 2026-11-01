@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
@@ -631,28 +631,79 @@ export function Accounts() {
   );
 }
 
-/** Ticket 274: Diagnose. Facts only (no token, key or login file is opened); Copy puts the same text on the clipboard. */
+/**
+ * Ticket 274 / 289: Diagnose. It only reads (no token, key or login file is opened). Each problem has ONE next step in plain words;
+ * a Repair, where there is one, shows exactly what it will do and asks first. Copy puts the same text on the clipboard.
+ */
 function DiagnoseDialog({ target, onClose }: { target: { id: string; label: string } | null; onClose(): void }) {
   const client = useClient();
-  const [report, setReport] = useState<{ text?: string; error?: string; busy: boolean }>({ busy: false });
+  const C = ACCOUNT_DIAGNOSE.copy;
+  const [report, setReport] = useState<{ d?: AccountDiagnosis; error?: string; busy: boolean; note?: string }>({ busy: false });
+  const [asking, setAsking] = useState<string | null>(null);
   const close = useRef<HTMLButtonElement>(null);
   const run = useCallback((id: string) => {
     setReport({ busy: true });
+    setAsking(null);
     client.call('account.diagnose', { id }).then(
-      (d: AccountDiagnosis) => setReport({ busy: false, text: d.text }),
+      (d: AccountDiagnosis) => setReport({ busy: false, d }),
       (e: unknown) => setReport({ busy: false, error: errText(e) }),
     );
   }, [client]);
+  const repair = useCallback((id: string, repairId: string) => {
+    setAsking(null);
+    setReport((r) => ({ ...r, busy: true }));
+    client.call('account.repair', { id, repair: repairId }).then(
+      (d: AccountDiagnosis) => setReport({ busy: false, d, note: C.repairDone }),
+      (e: unknown) => setReport((r) => ({ ...r, busy: false, error: errText(e) })),
+    );
+  }, [client, C.repairDone]);
   useEffect(() => { if (target) run(target.id); else setReport({ busy: false }); }, [target, run]);
+  const d = report.d;
+  const text = d?.text;
+  const rows: Array<[string, string]> = d ? [
+    [C.folderLabel, d.folder ? `${d.folder} · ${d.folderState === 'ok' ? 'exists, readable' : d.folderState === 'unreadable' ? 'cannot be read' : d.folderState === 'not-a-folder' ? 'is a file' : 'missing'}` : 'The CLI\'s own default'],
+    [C.linksLabel, !d.links || d.links.length === 0 ? C.noLinks : d.links.map((l) => `${l.label}: ${l.ok ? (l.state === 'linked' ? C.linkOk : C.linkOwn) : l.state === 'broken' ? C.linkBroken : C.linkMissing}`).join(' · ')],
+    ...(d.credentialPresent !== undefined ? [['Key or token', d.credentialPresent ? C.credentialPresent : C.credentialMissing] as [string, string]] : []),
+    [C.identityLabel, d.identity ?? C.notReported],
+    [C.usageLabel, d.usageLine ?? C.notReported],
+    [C.checkedLabel, d.lastCheckedAt !== undefined ? new Date(d.lastCheckedAt).toLocaleString() : C.neverChecked],
+  ] : [];
   return (
-    <Dialog open={target !== null} onOpenChange={(o) => { if (!o) onClose(); }} title={`Diagnose ${target?.label ?? ''}`} initialFocusRef={close}
-      description={`What ${PRODUCT_NAME} can see about this account. No token, key or login file is opened. Send this text if sign-in still fails.`}>
+    <Dialog open={target !== null} onOpenChange={(o) => { if (!o) onClose(); }} title={C.title(target?.label ?? '')} initialFocusRef={close}
+      description={C.intro(PRODUCT_NAME)}>
       <div className="flex flex-col gap-3 p-4">
         {report.busy ? <p role="status" className="text-xs text-muted-foreground">Checking…</p> : null}
         {report.error ? <p role="alert" className="text-xs text-error-foreground">{report.error}</p> : null}
-        {report.text ? <pre data-testid="diagnose-text" className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs">{report.text}</pre> : null}
+        {report.note ? <p role="status" className="text-xs text-muted-foreground">{report.note}</p> : null}
+        {d ? (
+          <>
+            <dl data-testid="diagnose-summary" className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs">
+              {rows.map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-words">{v}</dd></div>))}
+            </dl>
+            {(d.findings ?? []).length === 0 ? <p data-testid="diagnose-ok" className="text-xs">{C.allGood}</p> : (
+              <ol data-testid="diagnose-findings" className="flex flex-col gap-2">
+                {(d.findings ?? []).map((f) => (
+                  <li key={f.id} data-finding={f.id} className="rounded-md border border-border p-2 text-xs">
+                    <p className="font-medium">{f.title}</p>
+                    <p className="mt-0.5"><span className="text-muted-foreground">{C.nextStep}: </span>{f.next}</p>
+                    {f.repair ? (asking === f.repair.id ? (
+                      <div data-testid="repair-ask" className="mt-2 flex flex-col gap-2 rounded-md bg-muted p-2">
+                        <p>{C.repairAsk(f.repair.willDo)}</p>
+                        <div className="flex gap-2">
+                          <Button size="sm" onClick={() => repair(d.id, f.repair!.id)}>{C.repairConfirm}</Button>
+                          <Button size="sm" variant="outline" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
+                        </div>
+                      </div>
+                    ) : <Button size="sm" variant="outline" className="mt-2" disabled={report.busy} onClick={() => setAsking(f.repair!.id)}>{f.repair.label}</Button>) : null}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <pre data-testid="diagnose-text" className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs">{text}</pre>
+          </>
+        ) : null}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={!report.text} onClick={() => { void navigator.clipboard?.writeText(report.text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
+          <Button variant="outline" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
           <Button variant="outline" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
           <Button ref={close} onClick={onClose}>Close</Button>
         </div>
