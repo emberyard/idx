@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { LABS } from '../src/config.js';
+import { LABS, finishedLab } from '../src/config.js';
 import { TILES } from '../src/config-tiles.js';
 import { addTile, densityOf, EMPTY_TILES, focusTile, initialTiles, moveTile, parseTiles, planGrid, reconcileTiles, removeTile, setDensity, stepFocus } from '../src/tiles.js';
 
 const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
 describe('tile layout (IDX-519)', () => {
-  it('is registered as a Labs switch that ships Off', () => {
+  it('is finished, so it is not a Labs switch', () => {
+    expect(finishedLab(TILES.labId)).toBe(true);
     expect(LABS.features.find((x) => x.id === TILES.labId)).toBeUndefined();
   });
 

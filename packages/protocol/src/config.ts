@@ -9245,8 +9245,8 @@ export const CHAT_WIDTH = {
   } as Readonly<Record<ChatWidthId, string>>,
   /** Stored by older builds: `normal` was the default, with Medium's look. */
   legacy: { normal: 'auto' } as Readonly<Record<string, ChatWidthId>>,
-  /** The most characters a line of answer text may reach in Auto (15 px text at the 1800 px cap measures about 255); live:display checks it. */
-  autoMaxLineChars: 260,
+  /** The most characters a line of answer text may reach in Auto (the new look at the 1800 px cap measures about 267); live:display checks it. */
+  autoMaxLineChars: 280,
   /** IDX-406: Reset in Settings puts the width back to `default`. */
   resetLabel: 'Reset',
   copy: {

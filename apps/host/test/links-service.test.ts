@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
-import { LABS } from '@idx/protocol/config';
+import { LABS, finishedLab } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { LabsService } from '../src/labs/labs-service.js';
 import { LinksService, type RunGh } from '../src/links/links-service.js';
@@ -67,7 +67,8 @@ function make(o: { state?: 'on' | 'off' | 'limited'; projects?: string[]; jira?:
 }
 
 describe('Jira (IDX-726)', () => {
-  it('ships Limited, in the registry', () => {
+  it('is finished, so it is not a Labs switch', () => {
+    expect(finishedLab(JIRA_LINKS.labId)).toBe(true);
     expect(LABS.features.find((f) => f.id === JIRA_LINKS.labId)).toBeUndefined();
   });
 

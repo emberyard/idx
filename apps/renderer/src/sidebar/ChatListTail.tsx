@@ -72,9 +72,10 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
 function PutAwayLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   const z = useIdx((s) => s.snoozes[sessionId]);
   const ops = usePutAwayOps();
+  const when = z && z.wakeAt !== null ? wakeWords(z.wakeAt, Date.now()) : PUT_AWAY.copy.untilReply;
   return (
     <div data-put-away-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-2xs text-sidebar-subtle-foreground', pad)}>
-      <span className="min-w-0 flex-1 truncate">{z && z.wakeAt !== null ? wakeWords(z.wakeAt, Date.now()) : PUT_AWAY.copy.untilReply}</span>
+      <span className="min-w-0 flex-1 truncate" title={when}>{when}</span>
       <button type="button" data-put-away-back={sessionId} onClick={() => ops.bringBack(sessionId)}
         className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{PUT_AWAY.copy.back}</button>
     </div>

@@ -43,10 +43,11 @@ describe('Settings ▸ Connections ▸ Jira (IDX-726)', () => {
     expect(await screen.findByText(JIRA_LINKS.copy.notConnected)).toBeInTheDocument();
   });
 
-  it('says where each credential lives, and that the switch is off', async () => {
+  it('says where each credential lives; a snapshot that says Off does not hide the card', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
     renderWithIdx(<JiraCard />, { client: createFakeHost({ 'jira.status': () => none }) });
     for (const line of JIRA_LINKS.copy.whereLines) expect(screen.getByText(line)).toBeInTheDocument();
-    expect(screen.getByText(JIRA_LINKS.copy.switchOff)).toBeInTheDocument();
+    expect(screen.queryByText(JIRA_LINKS.copy.switchOff)).toBeNull();
+    expect(document.querySelector('[data-jira-off]')).toBeNull();
   });
 });

@@ -174,7 +174,11 @@ export function registerCoreHandlers(
   // IDX-708: Settings ▸ Labs. Without the service (old test wiring) the list is empty: every feature reads Off.
   server.handle('labs.get', () => s.labs?.get() ?? { features: [] });
   server.handle('labs.set', (p) => {
-    if (!s.labs?.row(p.id) && !finishedLab(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
+    if (!s.labs) {
+      if (finishedLab(p.id)) return { features: [] };
+      throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
+    }
+    if (!s.labs.row(p.id) && !finishedLab(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
     return s.labs.set(p);
   });
   // IDX-460: the chat memory record (IDX-625 interface context.read / context.append). Without the service the RPC is a Conflict.
