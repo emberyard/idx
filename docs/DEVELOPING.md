@@ -126,12 +126,57 @@ Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LI
 
 Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
 
-Per PR: run `pnpm live:affected`. It takes `git diff origin/main...HEAD` (plus uncommitted files), maps the paths to suites with the single table in `scripts/live/suite-map.mjs`, and runs each suite behind the shared queue (`scripts/live/live-lock.sh`). Only `SLOTS` suites are started at once (default 6; `IDX_LIVE_SLOTS` or `SLOTS` in the environment wins over `scripts/live/live-slots.conf`). `--serial` runs one after the other. A second `pnpm live:affected --run` or `--full` refuses while one runner holds the lock under the live state dir and names that owner pid; `--queue` waits instead. The same check guards the live step in `scripts/batch/land.mjs`. Before each suite the runner waits while the 1-minute load average is above `LIVE_MAX_LOAD` (default 12). If the load stays above three times that for 60 seconds it stops launching, prints a loud line and exits non-zero; suites already running are left to finish. Each suite command starts with `taskpolicy -b` (or `nice -n 10` when taskpolicy is missing). `scripts/live/stop-all.sh` reads the runner-lock owner pid, signals that process and every descendant by exact pid (SIGTERM, then SIGKILL), removes their slot dirs, and also reaps orphans whose parent is gone when the command line names this worktree. It prints each pid it killed. Do not run all suites per PR.
-- `pnpm live:affected --list` prints the selection without running; `--explain` shows the row behind each file; `--base <ref>` changes the diff base.
-- Unknown paths and shared core (`packages/protocol`, `apps/desktop` main/preload/shared, host core, `package.json`, lockfile, `scripts/live/lib.mjs`) select the full set. Docs, unit tests and CI files select none. Any renderer change adds `live:layout`.
+Per PR: run `pnpm live:affected`. It takes `git diff origin/main...HEAD` (plus uncommitted files). When `scripts/live/coverage-map.json` is under 30 days old (IDX-774), a changed file selects the suites whose recorded set contains that file: the set is the repo source files that suite's hidden app actually executed (V8 coverage of the built main and host bundles, CDP precise coverage of the renderer, mapped back through source maps, file level). A file in no set (docs, tests, tools) selects nothing. A source file the map has never seen, or a map older than 30 days, falls back to the table in `scripts/live/suite-map.mjs` for that file. A source file recorded for at least 90% of suites (`BASE_SHARE` in `scripts/live/select-suites.mjs`) is a base file: a change that touches only base files, plus docs and tests, selects the smoke list in `scripts/live/smoke-suites.json` and the selection line says so (the nightly run still covers the rest). A change that also touches a non-base file selects only the union of suites whose recorded set contains that file; `--full` and `scripts/live/nightly.sh` still run the whole release set. Each suite runs behind the shared queue (`scripts/live/live-lock.sh`). Only `SLOTS` suites are started at once (default 6; `IDX_LIVE_SLOTS` or `SLOTS` in the environment wins over `scripts/live/live-slots.conf`). `--serial` runs one after the other. A second `pnpm live:affected --run` or `--full` refuses while one runner holds the lock under the live state dir and names that owner pid; `--queue` waits instead. The same check guards the live step in `scripts/batch/land.mjs`. Before each suite the runner waits while the 1-minute load average is above `LIVE_MAX_LOAD` (default 12). If the load stays above three times that for 60 seconds it stops launching, prints a loud line and exits non-zero; suites already running are left to finish. Each suite command starts with `taskpolicy -b` (or `nice -n 10` when taskpolicy is missing). `scripts/live/stop-all.sh` reads the runner-lock owner pid, signals that process and every descendant by exact pid (SIGTERM, then SIGKILL), removes their slot dirs, and also reaps orphans whose parent is gone when the command line names this worktree. It prints each pid it killed. Do not run all suites per PR. The run prints the files changed and the suites selected; `--explain` adds why.
+- `pnpm live:affected --list` prints the selection without running; `--explain` shows why each file was picked; `--base <ref>` changes the diff base; `--no-coverage` forces the suite-map table.
+- Refresh the map with `node scripts/live/record-coverage.mjs --all` (or `--suites a,b`) after `pnpm build`. It refuses when `uptime` load is above 8. Suites run through `live-lock.sh`.
+- Without a fresh map, unknown paths and shared core (`packages/protocol`, `apps/desktop` main/preload/shared, host core, `package.json`, lockfile, `scripts/live/lib.mjs`) select the full set. Docs, unit tests and CI files select none. Any renderer change adds `live:layout`.
 - `pnpm live:affected --release-gate --base <tag>` is the release gate (IDX-543, used by `scripts/release/regression.sh`); `--with-smoke` and `--except a,b` are its parts.
 - Adding a `live:*` script: put it in a row of `suite-map.mjs` (or in `RELEASE_ONLY` for audits and measurements). `packages/protocol/test/live-suites.test.ts` fails when a script is unreachable, so the table cannot drift.
 Before a release: the release agent runs `scripts/release/regression.sh <version>` (the gate tier, then the rest of `pnpm live:affected --full`, on a build of the release commit, in parallel with the tag build; it skips `live:termmem` and `live:termperf`; read each `N/N passed` line, not only the exit code).
+
+### Nightly run
+
+`scripts/live/nightly.sh` checks out `origin/main` in `~/idx-nightly` (a worktree of this repo; reset hard each night), runs `pnpm install --frozen-lockfile`, `pnpm build`, then `pnpm live:affected --full`. Every suite that failed in that pack is rerun once, alone. A suite that then passes is a load flake; a suite that fails again is real. The report is `~/Library/Caches/rahul-reset/idx/nightly/<date>.md`: what passed, flakes with a count over the last 14 nights, and real failures with the commit range since the last green night and `git log --first-parent`. The script exits non-zero only for real failures. It refuses when `uptime` load is above 8 and prints why. Windows stay hidden. Nothing here installs a scheduler.
+
+The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com.rahulsoni.idx.nightly.plist` and run the one command under it.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.rahulsoni.idx.nightly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/rahulsoni/idx-wt/W9-774/scripts/live/nightly.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/rahulsoni/.nvm/versions/node/v22.22.2/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/rahulsoni</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>15</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/rahulsoni/Library/Caches/rahul-reset/idx/nightly/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/rahulsoni/Library/Caches/rahul-reset/idx/nightly/launchd.err.log</string>
+</dict>
+</plist>
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rahulsoni.idx.nightly.plist
+```
 
 After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
 notarization, stapling, which executable runs, LaunchServices registrations; it never launches or signals the app).

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { APPROVALS, COMPOSER, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { APPROVALS, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
@@ -18,6 +18,13 @@ import { join } from 'node:path';
 import { historyImageSaver } from './sessions/history-images.js';
 import { parseHostArgs } from './headless/options.js';
 import { headlessSecretsKey } from './secrets/headless-key.js';
+
+// IDX-774: Node writes NODE_V8_COVERAGE only on a normal exit. The live harness stops this process by signal, so flush on a timer while coverage is on.
+if (process.env.NODE_V8_COVERAGE) {
+  const flush = () => { try { process.getBuiltinModule('v8').takeCoverage(); } catch { /* coverage not active */ } };
+  const timer = setInterval(flush, COVERAGE_FLUSH_MS);
+  timer.unref();
+}
 
 // IDX-701 B1: `idx-host --headless --data <dir> --bind <addr>` runs the host on its own (Linux box, remote machine).
 // Without --headless nothing changes: the desktop spawns this file and talks to it over loopback.

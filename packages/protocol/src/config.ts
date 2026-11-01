@@ -9,6 +9,8 @@ export const PRODUCT_NAME = 'IDX';
 export const APP_ID = 'dev.emberyard.idx';
 /** Data folder name under ~/Library/Application Support. Fixed codename so renaming the product never moves data. */
 export const DATA_DIR_NAME = 'IDX';
+/** IDX-774: V8 coverage flush while NODE_V8_COVERAGE is set. The live harness stops the process by signal, so Node's exit-only write never runs. */
+export const COVERAGE_FLUSH_MS = 5_000;
 
 /**
  * Build flavour (IDX-41). Dev builds (`electron-vite dev`, the unsigned `package:dir` build) are a separate app

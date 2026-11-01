@@ -106,3 +106,97 @@ describe('release gate (IDX-543)', () => {
     expect(map.rowFor('scripts/live/display-shards.mjs')?.suites).toEqual(['display']);
   });
 });
+
+describe('coverage map selection (IDX-774)', () => {
+  const now = Date.parse('2026-11-01T12:00:00Z');
+  const coverageMap = {
+    date: '2026-11-01',
+    commit: 'abc',
+    sources: [
+      'apps/renderer/src/archive/ArchivePage.tsx',
+      'packages/protocol/src/config.ts',
+      'apps/host/src/router.ts',
+    ],
+    suites: {
+      archive: ['apps/renderer/src/archive/ArchivePage.tsx'],
+      layout: ['apps/renderer/src/archive/ArchivePage.tsx', 'packages/protocol/src/config.ts'],
+      sidebar: ['packages/protocol/src/config.ts'],
+    },
+  };
+  const pick = (files: string[], map = coverageMap, when = now) => sel.select(files, { coverageMap: map, now: when });
+
+  it('a recorded file selects only the suites that executed it', () => {
+    const r = pick(['apps/renderer/src/archive/ArchivePage.tsx', 'packages/protocol/src/config.ts']);
+    expect(r.full).toBe(false);
+    expect(r.suites).toEqual(liveNames.filter((n) => ['archive', 'layout', 'sidebar'].includes(n)));
+    expect(r.why.get('packages/protocol/src/config.ts')).toBe('coverage: layout,sidebar');
+  });
+
+  it('docs, tests and tools that no suite executed select nothing', () => {
+    const r = pick(['docs/DEVELOPING.md', 'apps/renderer/src/archive/ArchivePage.test.tsx', 'scripts/live/archive-check.mjs']);
+    expect(r.suites).toEqual([]);
+    expect(r.full).toBe(false);
+    expect(r.why.get('docs/DEVELOPING.md')).toBe('coverage: not in any suite => none');
+  });
+
+  it('a source file the map has never seen uses the suite-map row', () => {
+    const r = pick(['apps/renderer/src/archive/BrandNew.tsx']);
+    expect(r.full).toBe(false);
+    expect(r.suites).toEqual(expect.arrayContaining(['archive', ...map.SMOKE]));
+    expect(r.why.get('apps/renderer/src/archive/BrandNew.tsx')).toContain('new source file');
+  });
+
+  it('a map older than 30 days uses the suite-map row for that file', () => {
+    const stale = { ...coverageMap, date: '2026-09-01' };
+    const r = pick(['packages/protocol/src/config.ts'], stale);
+    expect(r.full).toBe(true);
+    expect(r.why.get('packages/protocol/src/config.ts')).toContain('older than 30 days');
+  });
+});
+
+describe('base files (IDX-774)', () => {
+  const now = Date.parse('2026-11-01T12:00:00Z');
+  const names = ['archive', 'layout', 'sidebar', 'switch', 'lifecycle', 'dock', 'approvals', 'terminals', 'phone', 'usagepage', 'accounts', 'bgjobs', 'browsertabs'];
+  const base = 'apps/host/src/db/migrations.ts';
+  const leaf = 'apps/renderer/src/archive/ArchivePage.tsx';
+  const suites: Record<string, string[]> = {};
+  for (const n of names) suites[n] = [base];
+  suites.archive = [base, leaf];
+  const coverageMap = { date: '2026-11-01', commit: 'abc', sources: [base, leaf], suites };
+  const pick = (files: string[]) => sel.select(files, { coverageMap, now });
+  const smoke = JSON.parse(readFileSync(new URL('scripts/live/smoke-suites.json', ROOT), 'utf8')) as string[];
+
+  it('names about a dozen real suites', () => {
+    expect(smoke.length).toBeGreaterThanOrEqual(12);
+    expect(smoke.length).toBeLessThanOrEqual(14);
+    for (const n of smoke) expect(liveNames, n).toContain(n);
+  });
+
+  it('a base-only change selects the smoke set', () => {
+    const r = pick([base, 'docs/DEVELOPING.md']);
+    expect(r.full).toBe(false);
+    expect(r.suites).toEqual(liveNames.filter((n) => smoke.includes(n)));
+    expect(r.rule).toBe(`base-file change: smoke set (${r.suites.length}) ; nightly runs the rest`);
+  });
+
+  it('a mixed change selects the union of the non-base file only', () => {
+    const r = pick([base, leaf]);
+    expect(r.full).toBe(false);
+    expect(r.suites).toEqual(['archive']);
+    expect(r.rule).toBe('coverage union (1)');
+  });
+
+  it('docs-only selects nothing', () => {
+    const r = pick(['docs/DEVELOPING.md', 'README.md']);
+    expect(r.suites).toEqual([]);
+    expect(r.full).toBe(false);
+    expect(r.rule).toBe('coverage: none');
+  });
+
+  it('an unknown new source file selects the full set', () => {
+    const r = pick(['apps/host/src/brand-new-module.ts']);
+    expect(r.full).toBe(true);
+    expect(r.suites).toEqual(liveNames.filter((n) => !map.MEASUREMENT.includes(n)));
+    expect(r.why.get('apps/host/src/brand-new-module.ts')).toContain('new source file');
+  });
+});

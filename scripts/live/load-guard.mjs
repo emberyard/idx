@@ -1,6 +1,33 @@
-// Before a suite starts, wait while the 1-minute load average is above the cap.
+// IDX-774: record-coverage and the nightly run refuse to start when the Mac is already busy.
+// IDX-776: before a suite starts, wait while the 1-minute load average is above the cap.
 // If it stays above 3x the cap for 60 s, stop launching. Callers leave suites
 // that already started running.
+import { execFileSync } from 'node:child_process';
+
+/** The 1-minute load average from `uptime`, or null if it cannot be read. */
+export function loadAverage() {
+  let out = '';
+  try { out = execFileSync('uptime', { encoding: 'utf8' }); } catch { return null; }
+  const m = /load averages?: ([\d.]+)/.exec(out);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Exit 2 when the 1-minute load is above `max` (default 8). Prints why on stderr.
+ * Returns the load when it is fine.
+ */
+export function refuseIfBusy(max = 8) {
+  const n = loadAverage();
+  if (n == null) {
+    console.error('[load] refusing: `uptime` did not report a load average');
+    process.exit(2);
+  }
+  if (n > max) {
+    console.error(`[load] refusing: uptime load ${n} > ${max} (the Mac is already busy; hidden live suites wait)`);
+    process.exit(2);
+  }
+  return n;
+}
 
 export const LOAD_ABORT = 'LOAD_ABORT';
 

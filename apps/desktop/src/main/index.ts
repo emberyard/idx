@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -39,6 +39,14 @@ import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
 import { routeMenuCommand } from './menu/route-command';
 import type { MenuCommand } from '../shared/bridge';
+
+// IDX-774: flush V8 coverage while the live harness is recording. Off unless NODE_V8_COVERAGE is set.
+// The renderer is recorded over the remote debugging port (a second debugger.attach would steal it from the harness).
+if (process.env.NODE_V8_COVERAGE) {
+  const flush = () => { try { process.getBuiltinModule('v8').takeCoverage(); } catch { /* coverage not active */ } };
+  const timer = setInterval(flush, COVERAGE_FLUSH_MS);
+  timer.unref();
+}
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
