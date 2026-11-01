@@ -1,4 +1,5 @@
 {
+  "headline": "A chat shows one number for what runs in the background, everywhere.",
   "improved": [
     "One chat now shows one number for what is running in the background: the chat header, the Background work list, the sidebar and the line under the chat all say the same \"N running\"."
   ],

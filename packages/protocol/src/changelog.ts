@@ -158,12 +158,6 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
-  {
-    version: '0.1.63', date: '2026-11-01',
-    headlines: ['More small fixes are on the way.'],
-    improved: ['Open changes keep their own notes until the next release.'],
-  },
   {
     version: '0.1.62', date: '2026-11-01',
     headlines: [
