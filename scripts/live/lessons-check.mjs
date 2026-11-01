@@ -8,6 +8,11 @@
 //    marks it disputed; superseded / false keep the row; there is no delete method.
 // 3. ⌘K lists "Lessons…" and choosing it opens the list with the saved lessons, the disputed one saying what disputes it.
 // 4. labs.set off still answers lesson.search and keeps "Lessons…" in ⌘K; the lessons survive an app relaunch.
+// 5. (IDX-522 remainder) ranked search (title beats tag beats text, a prefix counts, no hit = nothing), tags, lesson.check flags a saved lesson
+//    that says the opposite and ignores agreeing / unrelated / settled ones, add with `supersedes` keeps the old row as superseded pointing at
+//    the new one, evidence with a link back (chat, step, time) survives a relaunch, lesson.context returns only active lessons as text, and
+//    "Copy as context" in the Lessons list puts that text in the message box without sending anything (no session is created).
+//    The evidence picker and the side-by-side compare are covered by renderer tests (Lessons.test.tsx, evidenceSources.test.ts).
 // NOT run in CI (needs a Mac and the built app). Exit 0 only when every check passes.
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -79,7 +84,54 @@ try {
   run = await launch(DIR, PORTS);
   host = await hostRpc(DIR);
   await until('host ready again', () => host.call('host.ping', {}).then(() => true), 20000);
+  await openWindow();
   check('the lessons survive a relaunch', (await host.call('lesson.search', {})).length === 2);
+
+  // 5. ranked search, tags, contradiction check, supersede, evidence, context.
+  const mkAdd = (title, symptom, fix, more = {}) => host.call('lesson.add', { title, symptom, fix, ...more });
+  const inText = await mkAdd('Build is slow', 'the docker layer cache is cold', 'warm it');
+  const inTitle = await mkAdd('Docker cache miss', 'every build starts over', 'pin the base image');
+  const tagged = await mkAdd('CI minutes', 'runs take long', 'split the job', { tags: ['docker'] });
+  const ranked = (await host.call('lesson.search', { query: 'docker' })).map((l) => l.id);
+  check('ranked: title, then tag, then text', JSON.stringify(ranked) === JSON.stringify([inTitle.id, tagged.id, inText.id]), ranked);
+  check('ranked: a word that begins another counts', (await host.call('lesson.search', { query: 'dock' })).some((l) => l.id === inTitle.id));
+  check('ranked: a word that is not there finds nothing', (await host.call('lesson.search', { query: 'zzzzqq' })).length === 0);
+  check('tags are kept', (await host.call('lesson.search', { query: 'docker' })).find((l) => l.id === tagged.id)?.tags?.[0] === 'docker');
+
+  const cache = await mkAdd('Cache for the build', 'build is slow without a cache', 'Enable the cache for the build');
+  const probe = (fix, symptom = 'the build cache gives stale output') => host.call('lesson.check', { title: 'Cache for the build', symptom, fix });
+  const opposite = await probe('Disable the cache for the build');
+  check('check flags the saved lesson that says the opposite', opposite.some((c) => c.lesson.id === cache.id && c.kind === 'words'), opposite);
+  check('check ignores a lesson that agrees', (await probe('Enable the build cache', 'build slow without cache')).length === 0);
+  check('check ignores an unrelated lesson', (await host.call('lesson.check', { title: 'Printer', symptom: 'paper jam in the tray', fix: 'Disable the tray' })).length === 0);
+  check('check changes nothing', (await host.call('lesson.search', { status: 'active' })).every((l) => l.status === 'active'));
+  const replacement = await mkAdd('Cache for the build', 'the build cache gives stale output', 'Disable the cache for the build', { supersedes: [cache.id] });
+  const old = (await host.call('lesson.search', { status: 'superseded' })).find((l) => l.id === cache.id);
+  check('supersede keeps the old lesson, marked superseded, pointing at the new one', old?.byId === replacement.id);
+  check('the superseded lesson is no longer flagged', (await probe('Enable the cache for the build')).every((c) => c.lesson.id !== cache.id));
+
+  const evidence = { kind: 'command', label: 'Failed: pnpm build', ref: 'pnpm build', sessionId: 'sess-1', messageId: 'msg-1', at: 1700000000000 };
+  const withEv = await host.call('lesson.update', { id: inTitle.id, evidence: [evidence] });
+  check('evidence keeps its link back', JSON.stringify(withEv.evidence[0]) === JSON.stringify(evidence));
+  const ctx = await host.call('lesson.context', { query: 'docker' });
+  check('context returns active lessons as text, with the fix and evidence names', ctx.ids.includes(inTitle.id) && ctx.text.includes('pin the base image') && ctx.text.includes('Failed: pnpm build'), ctx);
+  check('context never holds a settled lesson', !ctx.ids.includes(cache.id) && !ctx.ids.includes(b.id));
+  const before = JSON.stringify(await host.call('session.list', {}).catch(() => []));
+
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
+  await sleep(300);
+  await M.eval(`(() => { const i = document.querySelector('[role="dialog"] input'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Lessons'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+  await sleep(400);
+  await M.eval(`document.querySelector('[role="dialog"] input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  await sleep(600);
+  await M.eval(`(() => { const i = document.querySelector('[role="dialog"] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'docker'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sleep(500);
+  check('the list shows the evidence with its Open in the chat link', await M.eval(`!!document.querySelector('[data-evidence="command"] [data-evidence-goto]')`));
+  await M.eval(`document.querySelector('[data-lessons-copy-context]')?.click()`);
+  await sleep(800);
+  check('Copy as context puts the lessons in the message box', await M.eval(`[...document.querySelectorAll('textarea')].some((t) => t.value.includes('Docker cache miss') && t.value.includes('pin the base image'))`));
+  check('and sends nothing: no session was created', JSON.stringify(await host.call('session.list', {}).catch(() => [])) === before);
 } finally {
   host?.close();
   await run?.close();

@@ -11,7 +11,7 @@ import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
 export type { SupervisorFlag, SupervisorList };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 export type { UsageTimeline };
-import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { BgAgentsResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
@@ -24,8 +24,8 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, 
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
-import type { Annotation, Lesson, LessonAddParams, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Annotation, Lesson, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
+import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
+export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
@@ -98,6 +98,8 @@ export interface RendererLayout {
   chatHistory?: { places: Array<{ projectId: string; sessionId: string | null }>; index: number };
   /** ticket 76: this window was made for one project (its own window); the sidebar then shows only that project. */
   dedicatedProjectId?: string;
+  /** Ticket 719: main or detached. Absent on a window saved before that. */
+  windowRole?: 'main' | 'detached';
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }
@@ -282,6 +284,9 @@ export interface RpcMap {
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'instructions.status': { params: { scope: 'user' | 'project'; projectId?: string }; result: SharedScopeView };
+  'instructions.preview': { params: { scope: 'user' | 'project'; projectId?: string; cli: SharedCliRow['cli'] }; result: SharedPreview };
+  'instructions.apply': { params: { scope: 'user' | 'project'; projectId?: string; cli: SharedCliRow['cli'] }; result: SharedScopeView };
   'syncCheck.run': { params: { projectId?: string; refresh?: boolean }; result: SyncCheckResult };
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
   /** ticket 539: frecency (Labs ▸ Frecency): note an open, read the decayed scores of one kind, forget everything. */
@@ -412,8 +417,10 @@ export interface RpcMap {
   /** ticket 522: the lessons ledger (Labs ▸ Lessons). */
   'lesson.search': { params: LessonSearchParams; result: Lesson[] };
   'lesson.add': { params: LessonAddParams; result: Lesson };
-  'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string }; result: Lesson };
+  'lesson.update': { params: { id: string; title?: string; symptom?: string; fix?: string; evidence?: LessonEvidence[]; tags?: string[] }; result: Lesson };
   'lesson.setStatus': { params: { id: string; status: Lesson['status']; byId?: string }; result: Lesson };
+  'lesson.check': { params: LessonCheckParams; result: LessonConflict[] };
+  'lesson.context': { params: LessonContextParams; result: LessonContextResult };
   /** ticket 698: snoozed chats (a time, or until the chat replies), kept by the host. */
   /** ticket 729 */
   'orchestration.board': { params: { mainId: string }; result: OrchBoard };

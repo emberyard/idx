@@ -31,6 +31,7 @@ import { assembleOverview, liveServers, mcpNames, probeClis } from './connection
 import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
+import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
 import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
 import { SessionService, type AnswerExtra } from './sessions/session-service.js';
@@ -755,7 +756,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept) } });
+  const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept) } });
+  // IDX-736 Shared instructions: point the other CLIs at the person's own CLAUDE.md. status/preview write nothing; apply is one click per CLI.
+  const sharedInstructions = new SharedInstructionsService({ home: homedir(), projects, quiet: quietFiles, now, log });
+  server.handle('instructions.status', (p) => sharedInstructions.status(p));
+  server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
+  server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.

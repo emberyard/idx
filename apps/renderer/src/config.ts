@@ -16,7 +16,7 @@ export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT,
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
-export { PROJECT_MENU, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, CACHE_WARM, COST_BAR, usagePercent } from '@idx/protocol/config';
+export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, CACHE_WARM, COST_BAR, usagePercent } from '@idx/protocol/config';
 export { HEADLESS } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
@@ -24,6 +24,7 @@ export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } f
 export { ELICITATION, CHAT_OPTIONS, CHECKLIST, ATTENTION } from '@idx/protocol/config';
 export { BACKGROUND_JOBS, KEEP_AWAKE } from '@idx/protocol/config';
 export { finishedLab, LABS, LAB_STATES, ROLLBACK, NEW_LOOK, type NewLookPhase } from '@idx/protocol/config';
+export { GUIDE, renderKnowledgeTransfer, type GuideSettingsPage } from '@idx/protocol/config-guide';
 export type { LabState, LabFeature } from '@idx/protocol/config';
 export type { KeepAwakeMode } from '@idx/protocol/config';
 export { CHANGELOG_SECTIONS } from '@idx/protocol/changelog';
@@ -88,3 +89,5 @@ export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL } from '@idx/protocol/config';
 export { HEALTH } from '@idx/protocol/config';
 export { REAL_SMOKE } from '@idx/protocol/config';
 export { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, agyPermissionModes } from '@idx/protocol/config';
+export { OPEN_PLACE } from '@idx/protocol/config';
+export type { OpenKind, OpenTab } from '@idx/protocol/config';

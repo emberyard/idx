@@ -846,6 +846,11 @@ export const PanelLayout = z.looseObject({
   /** IDX-13: the composer text area's max height (px), dragged by its top edge. Clamped by the renderer (config LAYOUT). */
   composerMaxHeight: z.number().positive().optional(),
   activeSessionByProject: z.record(z.string(), z.string()).optional(),
+  /** Ticket 719: main or detached, and the display the window sat on (so a moved display keeps the window). */
+  windowRole: z.enum(['main', 'detached']).optional(),
+  displayId: z.number().optional(),
+  displayOriginX: z.number().optional(),
+  displayOriginY: z.number().optional(),
   /** IDX-217: a project's chat columns (`{ slots: (chatId | null)[], focus, weights? }`); the renderer validates the shape. */
   chatColumns: z.record(z.string(), z.unknown()).optional(),
 });

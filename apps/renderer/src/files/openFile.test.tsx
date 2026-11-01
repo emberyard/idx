@@ -133,6 +133,30 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       expect(pm().browser.newTab).toHaveBeenCalledWith('p1', `file://${abs}`);
     });
   });
+  describe('IDX-523: a pinned place', () => {
+    it('with the file pinned to Files, a project file opens in the Files tab even with a chat, and never in Details', () => {
+      act(() => usePrefs.getState().update({ openPins: { file: 'files' } }));
+      const d = deps();
+      openFile(d, { abs: `${ROOT}/src/a.ts`, line: 4 });
+      expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/a.ts', 4);
+      expect(d.actions.openPanel).not.toHaveBeenCalled();
+    });
+    it('a pin never moves a web page, or a file the Files tab cannot read', () => {
+      act(() => usePrefs.getState().update({ openPins: { file: 'files' } }));
+      const d = deps();
+      openFile(d, { abs: `${ROOT}/out/page.html` });
+      expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
+      openFile(d, { abs: '/Users/r/shots/a.png' }); // outside the project: Details shows it
+      expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: '/Users/r/shots/a.png' });
+      expect(d.actions.openFileInPanel).not.toHaveBeenCalled();
+    });
+    it('a stored pin the table does not allow reads as no pin', () => {
+      act(() => usePrefs.getState().update({ openPins: { file: 'terminal', page: 'files' } as never }));
+      const d = deps();
+      openFile(d, { abs: `${ROOT}/a.ts` });
+      expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/a.ts` });
+    });
+  });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
     const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, expect.stringMatching(/^Open in /), 'Reveal in Finder', 'Copy path']);

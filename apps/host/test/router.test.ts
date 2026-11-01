@@ -70,9 +70,9 @@ describe('registerCoreHandlers', () => {
     await expect(call('shellEnv.refresh', {})).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
-  it('registers every method except terminal.*, files.*, yantra.*, trust.*, otherFiles.*, permissions.*, draft.*, rollback.*, phone.* and connections.* (own modules)', () => {
+  it('registers every method except terminal.*, files.*, yantra.*, trust.*, otherFiles.*, permissions.*, draft.*, rollback.*, instructions.*, phone.* and connections.* (own modules)', () => {
     const { handlers } = wire();
-    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('otherFiles.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('rollback.') && !m.startsWith('draft.') && !m.startsWith('phone.') && !m.startsWith('connections.')).sort();
+    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('otherFiles.') && !m.startsWith('permissions.') && !m.startsWith('approvals.') && !m.startsWith('db.') && !m.startsWith('rollback.') && !m.startsWith('draft.') && !m.startsWith('phone.') && !m.startsWith('instructions.') && !m.startsWith('connections.')).sort();
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
