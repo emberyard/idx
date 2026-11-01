@@ -59,7 +59,7 @@ export class SnapshotService {
   }
 
   /** A snapshot that may fail: logged, counted, dropped (null). */
-  private async take(projectId: string, workTree: string, meta: { reason: SnapReason; sessionId?: string | undefined; messageId?: string | undefined }): Promise<SnapEntry | null> {
+  private async take(projectId: string, workTree: string, meta: { reason: SnapReason; sessionId?: string | undefined; messageId?: string | undefined; onContent?: (() => void) | undefined }): Promise<SnapEntry | null> {
     if (!this.active(projectId)) return null;
     try {
       const e = await this.store.snapshot(projectId, workTree, meta);
@@ -92,9 +92,14 @@ export class SnapshotService {
     if (!this.active(owner.projectId)) return;
     const turn: OpenTurn = { ...owner, workTree: canonical(owner.workTree), messageId, startedAt: this.deps.now(), edited: false, warned: false };
     this.open.set(owner.sessionId, turn);
-    void this.take(owner.projectId, turn.workTree, { reason: 'turn-start', sessionId: owner.sessionId, messageId }).then((e) => {
-      // Valid only when stored before the agent's first sign of work (order, not clock: two events can share a millisecond).
-      const startValid = e !== null && turn.activityAt === undefined;
+    // Valid when the file tree was frozen before the agent's first sign of work. Order, not the clock: writing the
+    // snapshot can finish after that sign, and a by-hand edit already on disk would then be blamed on the turn.
+    let contentBeforeActivity = false;
+    void this.take(owner.projectId, turn.workTree, {
+      reason: 'turn-start', sessionId: owner.sessionId, messageId,
+      onContent: () => { contentBeforeActivity = turn.activityAt === undefined; },
+    }).then((e) => {
+      const startValid = e !== null && contentBeforeActivity;
       return this.store.record(owner.projectId, { kind: 'turn', sessionId: owner.sessionId, messageId, startedAt: turn.startedAt, start: e?.id ?? null, startValid });
     }).catch((err: unknown) => this.deps.log(`turn snapshot record for ${owner.sessionId} failed`, err));
   }

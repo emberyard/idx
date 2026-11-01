@@ -10,7 +10,7 @@
 //   - New chat: typing exactly IDX-123 offers "Load IDX-123 from Jira"; nothing is fetched before the click; the click puts title + description in the box;
 //     the first Enter creates ONE chat, tagged with the key; its header shows the ticket chip and "PR #42 failing" (a click opens the address through shell.openExternal, stubbed);
 //   - a chat whose folder has no PR (gh exits 1), and a Mac without gh on PATH, show no PR chip and no error;
-//   - labs.set off leaves the chips and still answers jira.issue; the fixture only ever saw GET.
+//   - the finished feature has no switch: chips stay and jira.issue / pr.status still answer; the fixture only ever saw GET.
 // Pictures of the Settings card and the header go to outDir. A harness that could not run here: read its first run on the Mac.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -67,6 +67,8 @@ const mkRepo = (name) => { const dir = join(DIR, 'projects', name); mkdirSync(di
 try {
   run = await launch(DIR, PORTS, { PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` });
   const host = await hostRpc(DIR);
+  // Ticket 625 ships a copy per chat, on a new branch. This check is the project's own branch and its pull request.
+  await host.call('labs.set', { id: 'chats.worktree-per-task', state: 'off' });
   const labIds = (await host.call('labs.get', {})).features.map((f) => f.id);
   check('finished: no Labs row for Jira and PR', !labIds.includes(LAB), labIds.filter((id) => id.includes('jira')));
 
@@ -136,14 +138,12 @@ try {
   const calls = ghCalls();
   check('gh was run only as `pr view --json …`, in chat folders', calls.length > 0 && calls.every((l) => l.endsWith('|pr view --json number,state,statusCheckRollup,url,isDraft') && (l.startsWith(withPr) || l.startsWith(noPr))), calls);
 
-  // Finished: labs.set off does not hide chips or refuse the host.
-  await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(600);
-  check('finished: chips stay after labs.set off', await C.eval(`!!document.querySelector('[data-testid=link-chips]')`));
+  // Finished: the Jira and PR switch is gone (ticket 599). Nothing here turns it off.
+  check('finished: chips stay (no switch to turn them off)', await C.eval(`!!document.querySelector('[data-testid=link-chips]')`));
   const still = await host.call('jira.issue', { key: 'IDX-1', projectId: pA.id }).then((v) => v, (e) => String(e.message ?? e));
-  check('finished: jira.issue still runs after labs.set off', still?.summary === 'Fix the login redirect' && !/switch is off/.test(String(still?.summary ?? still)), typeof still === 'string' ? still : still?.summary);
+  check('finished: jira.issue still runs (no switch to turn it off)', still?.summary === 'Fix the login redirect' && !/switch is off/.test(String(still?.summary ?? still)), typeof still === 'string' ? still : still?.summary);
   const prStill = await host.call('pr.status', { sessionId: chat.id }).then((v) => v, (e) => String(e.message ?? e));
-  check('finished: pr.status still runs after labs.set off', prStill?.number === 42 && !/switch is off/.test(String(prStill)), prStill?.number ?? prStill);
+  check('finished: pr.status still runs (no switch to turn it off)', prStill?.number === 42 && !/switch is off/.test(String(prStill)), prStill?.number ?? prStill);
   check('the fixture Jira only ever saw GET', requests.every((r) => r.method === 'GET'), requests);
   host.close();
 } catch (err) {

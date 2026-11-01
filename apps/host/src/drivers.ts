@@ -73,7 +73,9 @@ export function defaultUsageReader(
   env: Readonly<Record<string, string | undefined>>,
   ctx: { ensureClaude: () => Promise<string>; cwd: string; resolveLaunch: (accountId: string) => Promise<LaunchEnv> },
 ): ((accountId: string) => Promise<unknown>) | undefined {
-  if (env[ENV_FAKE_DRIVER] === '1') return undefined;
+  // Live checks point a fake `claude` at this host (IDX_FAKE_DRIVER stays 0 so the real driver runs) and log every
+  // spawn. A usage recheck would be a second start beside a chat resume, and it would overwrite the seeded meter.
+  if (env[ENV_FAKE_DRIVER] === '1' || env.FAKE_CLAUDE_LOG) return undefined;
   const cfg = claudeDriverConfig({ env });
   return async (accountId) => {
     const launch = await ctx.resolveLaunch(accountId);
