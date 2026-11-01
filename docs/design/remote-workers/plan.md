@@ -1,7 +1,7 @@
 # IDX-761: remote workers for agent CLI jobs. Design and research only, no build, no spend, no logins
 
-Agent-facing. Researched 2026-10-31. IDX read at origin/main `d7c8d15`. Nothing was started, created, signed in to or bought for this note.
-Tags: **D** read in the vendor's own docs fetched today · **S** web-search result or third-party page (vendor page was blocked, see Sources) · **I** inferred or calculated here · **?** unknown, settled by a probe in §9.
+Agent-facing. Researched 2026-10-31. Daytona limits corrected 2026-11-01. IDX read at origin/main `d7c8d15`. Nothing was started, created, signed in to or bought for this note.
+Tags: **D** read in the vendor's own docs · **S** web-search result or third-party page (vendor page was blocked, see Sources) · **I** inferred or calculated here · **?** unknown, settled by a probe in §9. Org quota figures below are **measured 1 Nov via API**, not a tier guess.
 Companion page with the same numbers as charts: `report.html` in this folder.
 
 ## 0. Answer to Rahul
@@ -9,7 +9,7 @@ Companion page with the same numbers as charts: `report.html` in this folder.
 | Question | Answer |
 |---|---|
 | Can the Mac stop being the ceiling? | Yes. Run each job on its own short-lived Linux box, start it from a prebuilt image, give it the branch by `git`, get the result back as a pushed branch plus PR. The Mac keeps only planning, review and merge. |
-| Best fit | **GCE Spot VMs, one per job, 8 vCPU, from a custom image**, secrets from GCP Secret Manager, self-deleting, labelled `project=idx`. About **$0.09 to $0.15 per hour** each (S), so 12 jobs for 8 hours is **~$9 to $15 a day**. Daytona is the fast-start alternative behind the same interface (§4.1), not the first build: its per-sandbox cap is 4 vCPU / 8 GB unless raised (S) and its docs were unreachable from here. |
+| Best fit | **GCE Spot VMs, one per job, 8 vCPU, from a custom image**, secrets from GCP Secret Manager, self-deleting, labelled `project=idx`. About **$0.09 to $0.15 per hour** each (S), so 12 jobs for 8 hours is **~$9 to $15 a day**. Daytona is the fast-start alternative behind the same interface (§4.1), not the first build. Reason is credits, not a 4 vCPU cap: GCP credits expire Apr 2027 and Daytona credits do not expire, so spend GCE spot first (§1.3). This org's US container pool is 100 vCPU / 200 GiB RAM / 300 GiB disk, nothing in use, per-sandbox max unset (measured 1 Nov via API). |
 | Login once, use everywhere? | **Yes for all four, in different ways** (§2). Claude Code: a one-year token from `claude setup-token` in `CLAUDE_CODE_OAUTH_TOKEN` (D). Grok: `XAI_API_KEY` (S). Cursor: `CURSOR_API_KEY` (S). Gemini: API key or Vertex service account (S). Antigravity (`agy`): **no**, terminal-only on the Mac by IDX rule. |
 | The catch | Terms, not tech. Anthropic's legal page separates OAuth subscription tokens ("ordinary use") from API keys ("developers building products … should use API key authentication") (D). Fifteen parallel agents on one subscription token is not "ordinary, individual usage" in any plain reading. Zero-ambiguity route: Claude on Vertex AI in the same GCP project (metered, no secret at all, §2.3). Rahul decides (D1). |
 | Will it fix the load of 110 and `fseventsd` at 100 %? | Test and build load: yes, it moves off the Mac. `fseventsd` is a Mac-side cause that fewer local worktrees should reduce, but nobody measured which process drives it (§9 U8). Free checks first. |
@@ -23,7 +23,7 @@ Prices are list prices in the US region the source named, per hour, before tax. 
 |---|---|---|---|---|---|---|---|
 | **GCE Spot VM** (c3-standard-8, 8/32) | boot of custom image: **?** (I: 20 to 60) | **0.094 spot**, 0.403 on-demand (S, Holori, 9 Jul 2026). 16 GB shape (c3-highcpu-8) not priced: **?** | vCPU quota of the project (new projects start low, raise by request): **?** | Secret Manager → env at boot; per-VM service account | image holds Node 22 + pnpm store; `git clone` of one branch | self-delete + `max-run-duration`: **?**; janitor by label | **Recommended** |
 | EC2 Spot (c7i.2xlarge, 8/16) | **?** (I: 20 to 60) | **0.12 to 0.17 spot**, 0.357 on-demand (S, DoiT, Holori, Devzero) | vCPU quota: **?** | Secrets Manager/SSM; same pattern | same | terminate on exit; janitor by tag | Same as GCE; only if AWS is preferred |
-| Daytona sandbox | **~0.09** vendor claim, 1.25 stop→start in a competitor's benchmark (S, secondary) | 0.0504/vCPU-h + 0.0162/GiB-h = **0.66** (I, from S rates); org cap **4 vCPU / 8 GB / 10 GB disk** unless raised (S) → 4/8 costs 0.33 | by account tier: **?** | env vars at create; same secrets | snapshots (prebuilt image), volumes, `git clone` | `autoStop` default 15 min, `autoDelete` off by default, `ephemeral` deletes on stop; labels filter the list (S) | Fast, small; second provider |
+| Daytona sandbox | **~0.09** vendor claim, 1.25 stop→start in a competitor's benchmark (S, secondary) | 0.0504/vCPU-h + 0.0162/GiB-h = **0.66** for 8/16 and **0.33** for 4/8 (I, from rates measured 23 Aug 2026 by our helper; Daytona's billing page does not list per-hour prices). Not an org cap | US pool **100 vCPU / 200 GiB / 300 GiB**, in use 0, per-sandbox max **null**; EU **10 / 10 / 30**; Windows **2 / 8 / 30** (measured 1 Nov via API, `GET /organizations/<org>/usage`). Published tiers (D, https://www.daytona.io/docs/en/limits): Tier 1 10 vCPU; Tier 2 100/200/300 (credit card + $25 top-up); Tier 3 250/500/2000; Tier 4 500/1000/5000 | env vars at create; same secrets | snapshots (prebuilt image), volumes, `git clone` | `autoStop` default 15 min, `autoDelete` off by default, `ephemeral` deletes on stop; labels filter the list (S) | Fast; second provider because GCP credits expire first (§1.3). An 8/16 sandbox fits the US pool |
 | Cloud Run job | **?** | 8 vCPU max, 32 GiB max per instance; Tier 1 rates 0.000018/vCPU-s + 0.000002/GiB-s = **0.634** (I from S); 1 min minimum | **?** | Secret Manager mounts natively | image; `git clone` | ends with the task; timeout default 10 min, max 7 days (preview above 24 h) (S) | OK for one-shot; no SSH, no attach |
 | AWS Fargate / Batch | **?** (I: 30 to 90) | Fargate 0.04048/vCPU-h + 0.004445/GB-h = **0.395**; spot ≈ 69 % lower, ~0.12 (S, I). Batch adds no charge itself (S) | Batch queue + vCPU limits: **?** | Secrets Manager | image | job ends | No better than EC2 Spot here |
 | GitHub Actions larger runner | **?** (queue) | 8-core Linux x64 **$0.022/min = 1.32/hr**, includes the $0.002/min platform charge (S). Self-hosted runner fee announced for 1 Mar 2026, later postponed; sources conflict (S) | by plan: **?** | repo/org secrets | `actions/checkout`, cache | job ends | Wrong shape: not interactive, dearest, ties jobs to PR events |
@@ -34,12 +34,22 @@ Reading the table: the money is small either way (a spot 8-core box costs less t
 
 ### 1.1 Cost of the owner's pattern (calculated, I)
 
-| Load | GCE spot @ 0.094 to 0.15 | EC2 spot @ 0.12 to 0.17 | Daytona 4/8 @ 0.33 |
+| Load | GCE spot @ 0.094 to 0.15 | EC2 spot @ 0.12 to 0.17 | Daytona 8/16 @ 0.66 |
 |---|---|---|---|
-| 1 job, 1 h | $0.09 to 0.15 | $0.12 to 0.17 | $0.33 |
-| 12 jobs, 8 h (one day) | $9 to $14 | $12 to $16 | $32 |
-| 15 jobs, 8 h, 22 days | $150 to $240 a month | $190 to $270 | $520 |
+| 1 job, 1 h | $0.09 to 0.15 | $0.12 to 0.17 | $0.66 |
+| 12 jobs, 8 h (one day) | $9 to $14 | $12 to $16 | $63 |
+| 15 jobs, 8 h, 22 days | $150 to $240 a month | $190 to $270 | $1,742 |
 | Model tokens | **Not in these numbers.** Subscription: 0 extra but quota ×N. API/Vertex: metered, the real cost (§6) | same | same |
+
+Daytona dollars are **I** from $0.0504/vCPU-hour and $0.0162/GiB-hour, measured 23 Aug 2026 by our own helper. A 4 vCPU / 8 GiB sandbox is a smaller size at **$0.33/hr**, not a cap. The US pool (100 vCPU / 200 GiB, measured 1 Nov via API) holds about twelve 8/16 sandboxes at once; the per-sandbox maximum is unset.
+
+### 1.2 What cannot move to a Linux worker
+
+IDX's 125 `live:*` suites need the macOS Electron app. They drive Chrome DevTools Protocol against a built app, so they do not run on a Linux box. Linux workers can run write, typecheck, unit and build. CI already does that on `ubuntu-latest`, median **6.2 min** per PR. Moving the live suites needs the Linux port of the harness (IDX-450, about **74** estimated hours, parked) or rented Macs. An AWS EC2 Mac dedicated host has a **24 h** minimum; prices are unverified (**?**).
+
+### 1.3 Credit routing
+
+GCP credits expire in **Apr 2027**. Daytona credits have **no expiry**. Spend the credits that die first: **GCE spot before Daytona**, until the GCP balance is gone. Daytona stays the fast-start second provider.
 
 ## 2. How each CLI logs in without a human
 
@@ -178,10 +188,10 @@ Free changes before any of this (I, not tested): lower vitest workers per job an
 | # | Decision | Default |
 |---|---|---|
 | D1 | Claude credential for workers | **Ask Anthropic first; build API-key/Vertex as the default path and the OAuth token as opt-in** |
-| D2 | First provider | **GCE Spot** (Secret Manager is already the chosen vault) |
+| D2 | First provider | **GCE Spot** (Secret Manager is already the chosen vault, and GCP credits expire Apr 2027 before Daytona's, which do not expire, §1.3) |
 | D3 | Day cap and per-job cap | **$25 / $3**, 8 workers |
 | D4 | Result delivery | Branch + PR only; never merge from a worker |
-| D5 | Daytona | Second provider, Step 3, after its docs are readable and one probe passes |
+| D5 | Daytona | Second provider, Step 3. Org quotas measured 1 Nov via API; published tiers read (D). Still probe startup and snapshot time (U3). Do not spend it while GCP credits remain (§1.3) |
 
 ### 9.2 Unknowns and the cheap probe for each
 
@@ -189,7 +199,7 @@ Free changes before any of this (I, not tested): lower vitest workers per job an
 |---|---|---|---|---|
 | U1 | Does `pnpm install && pnpm typecheck && pnpm test && pnpm build` pass on Linux 8 vCPU, and how long? Does the repo's CI `gate` already run there? | One spot VM, run the gate with the repo's own commands, record wall time and failures; read `.github/workflows` | ~$0.05 | agent |
 | U2 | Real boot-to-ready time of a custom image on a spot VM, and spot availability in the chosen zone | Create and delete 5 VMs, time each to "ssh + `node -v` works" | ~$0.05 | agent |
-| U3 | Daytona real limits, price, startup, snapshot build time, tier parallel cap (site blocked here: `www.daytona.io` is not in the session's allowed domains) | Allow the domain, re-read the docs, create one 4/8 sandbox from a snapshot, time it, delete it | free credits or <$0.10 | agent after allow-list |
+| U3 | Daytona startup and snapshot build time. Quotas are known: US 100 vCPU / 200 GiB / 300 GiB, in use 0, per-sandbox max null; EU 10/10/30; Windows 2/8/30 (measured 1 Nov via API). Tiers are known (D). Per-hour prices are still the 23 Aug helper rates; the billing page lists none | Create one 8/16 sandbox from a snapshot, time it, delete it | free credits or <$0.10 | agent |
 | U4 | May Rahul's subscription token serve ~10 to 15 parallel remote agents? What happens at the limit? | Ask Anthropic support the exact question (see §2.1 quotes). Then two VMs run `claude -p "say ok" --output-format json` at once with the token | $0 plan quota | Rahul (`setup-token`, the email) |
 | U5 | Grok: does `XAI_API_KEY` drive `grok agent stdio` headless, and is it billed as API credits or SuperGrok quota? | Rahul sets a key on one VM, one tiny prompt, read the billing page | cents | Rahul |
 | U6 | Cursor: same two questions for `CURSOR_API_KEY` and `cursor-agent acp`; is an Included model usable by key? | One tiny prompt on a VM with a key, no `--force` | cents | Rahul |
@@ -215,7 +225,8 @@ Direct fetches that worked, read 2026-10-31 (**D**):
 
 Search results and mirrors, vendor page not readable from here (**S**; check against the vendor before relying):
 
-- Daytona pricing and limits: https://www.daytona.io/pricing , https://www.agent37.com/blog/daytona-pricing , https://support.daytona.io/articles/7604001034-understanding-daytona-pricing-and-custom-tier-options , https://makerstack.co/reviews/daytona-review/
+- Daytona limits, read 2026-11-01 (**D**): https://www.daytona.io/docs/en/limits (Tier 1: 10 vCPU; Tier 2: 100 vCPU / 200 GiB RAM / 300 GiB disk after a credit card and a $25 top-up; Tier 3: 250/500/2000; Tier 4: 500/1000/5000). This org's live quotas are not that page: `GET /organizations/<org>/usage`, read-only, 1 Nov 2026 20:08 IST (**measured 1 Nov via API**).
+- Daytona per-hour rates are not on the billing page. $0.0504/vCPU-hour and $0.0162/GiB-hour were measured 23 Aug 2026 by our helper (**I** when multiplied out: 8/16 = $0.66/hr, 4/8 = $0.33/hr). Older third-party pages, not used for the cap: https://www.daytona.io/pricing , https://www.agent37.com/blog/daytona-pricing , https://support.daytona.io/articles/7604001034-understanding-daytona-pricing-and-custom-tier-options , https://makerstack.co/reviews/daytona-review/
 - Daytona sandbox settings (auto-stop 15 min, auto-delete, ephemeral, labels, volumes, snapshots): https://www.daytona.io/docs/en/typescript-sdk/daytona , https://www.daytona.io/docs/typescript-sdk/sandbox
 - Daytona startup claims: https://www.startuphub.ai/ai-news/artificial-intelligence/2026/daytona-vs-e2b-vs-modal-vs-vercel-sandbox-2026.md , https://www.agent37.com/compare/daytona
 - EC2 c7i.2xlarge: https://www.doit.com/compute/spot/us-east-1/c7i.2xlarge , https://calculator.holori.com/aws/ec2/c7i.2xlarge/us-east-1 , https://www.devzero.io/instances/aws/c7i.2xlarge
@@ -227,6 +238,6 @@ Search results and mirrors, vendor page not readable from here (**S**; check aga
 - Gemini CLI auth and terms: https://geminicli.com/docs/get-started/authentication , https://www.geminicli.com/docs/resources/tos-privacy , https://codenote.net/en/posts/gemini-cli-apache-license-tos-gap/
 - Cursor CLI headless: https://techdevnotes.com/releases/cursor-docs/20260626-202020Z-6c7064724f5e/content/pages/cli/headless.txt , https://docs.coreweave.com/fr/products/sandboxes/serverless/agents/cursor
 
-Blocked from this session (hosts not in the allowed network domains; add them to fetch the vendor pages): `www.daytona.io`, `aws.amazon.com`, `docs.x.ai`, `geminicli.com`, `cursor.com`.
+The limits page on `www.daytona.io` was read on 2026-11-01. Still blocked from the 31 Oct session, and not re-fetched here: `aws.amazon.com`, `docs.x.ai`, `geminicli.com`, `cursor.com`.
 
 Local: IDX `docs/headless-host.md`, `docs/design/orchestration/plan.md`, `docs/adapters/README.md`, `docs/DEVELOPING.md` ("Where secrets live", "Headless host"), CLAUDE.md rules cited above.

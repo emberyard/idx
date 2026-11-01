@@ -34,10 +34,10 @@ th{font-weight:600;white-space:nowrap}
 <body>
 <main>
 <h1>Remote workers for agent CLI jobs</h1>
-<p class="mute">IDX-761 · design and research only · researched 2026-10-31 · full text: <code>plan.md</code>. Tags: <b>D</b> vendor docs read today, <b>S</b> search result or third party, <b>I</b> calculated here, <b>?</b> unknown.</p>
+<p class="mute">IDX-761 · design and research only · researched 2026-10-31 · Daytona limits corrected 2026-11-01 · full text: <code>plan.md</code>. Tags: <b>D</b> vendor docs, <b>S</b> search result or third party, <b>I</b> calculated here, <b>?</b> unknown. Org quotas are <b>measured 1 Nov via API</b>.</p>
 
 <div class="grid">
-  <div class="card"><div class="mute">Recommended</div><div class="big">GCE Spot, 1 VM per job</div><div>8 vCPU, custom image, secrets from Secret Manager, self-deleting</div></div>
+  <div class="card"><div class="mute">Recommended</div><div class="big">GCE Spot, 1 VM per job</div><div>8 vCPU, custom image, secrets from Secret Manager, self-deleting. GCP credits expire Apr 2027; Daytona credits do not, so GCE first.</div></div>
   <div class="card"><div class="mute">Cost, 12 jobs × 8 h</div><div class="big">$9 to $14 a day</div><div>VM only, <span class="tag">S+I</span>. Model tokens extra if metered.</div></div>
   <div class="card"><div class="mute">Build</div><div class="big">17 to 24 agent h</div><div>3 steps; step 1 alone is 4 to 6 h</div></div>
 </div>
@@ -47,15 +47,21 @@ th{font-weight:600;white-space:nowrap}
   <div class="row"><div class="lab">GCE Spot c3-standard-8 <span class="tag">S</span></div><div class="track"><div class="fill" style="width:7%"></div><span class="val" style="left:calc(7% + 8px)">$0.094</span></div></div>
   <div class="row"><div class="lab">EC2 Spot c7i.2xlarge <span class="tag">S</span></div><div class="track"><div class="range" style="left:9%;width:3.5%"></div><span class="val" style="left:calc(13% + 8px)">$0.12 to 0.17</span></div></div>
   <div class="row"><div class="lab">Fargate Spot (est.) <span class="tag">I</span></div><div class="track"><div class="fill alt" style="width:9%"></div><span class="val" style="left:calc(9% + 8px)">~$0.12</span></div></div>
-  <div class="row"><div class="lab">Daytona 4 vCPU / 8 GB <span class="tag">I</span></div><div class="track"><div class="fill" style="width:25%"></div><span class="val" style="left:calc(25% + 8px)">$0.33 (cap per sandbox)</span></div></div>
+  <div class="row"><div class="lab">Daytona 4 vCPU / 8 GiB <span class="tag">I</span></div><div class="track"><div class="fill" style="width:25%"></div><span class="val" style="left:calc(25% + 8px)">$0.33 (a smaller size, not a cap)</span></div></div>
   <div class="row"><div class="lab">EC2 on-demand <span class="tag">S</span></div><div class="track"><div class="fill alt" style="width:27%"></div><span class="val" style="left:calc(27% + 8px)">$0.357</span></div></div>
   <div class="row"><div class="lab">Fargate on-demand <span class="tag">S+I</span></div><div class="track"><div class="fill alt" style="width:30%"></div><span class="val" style="left:calc(30% + 8px)">$0.395</span></div></div>
   <div class="row"><div class="lab">GCE on-demand (8/32) <span class="tag">S</span></div><div class="track"><div class="fill alt" style="width:30.5%"></div><span class="val" style="left:calc(30.5% + 8px)">$0.403</span></div></div>
   <div class="row"><div class="lab">Cloud Run job <span class="tag">I</span></div><div class="track"><div class="fill" style="width:48%"></div><span class="val" style="left:calc(48% + 8px)">$0.634</span></div></div>
-  <div class="row"><div class="lab">Daytona 8 vCPU / 16 GB <span class="tag">I</span></div><div class="track"><div class="fill" style="width:50%"></div><span class="val" style="left:calc(50% + 8px)">$0.66 (needs raised limit)</span></div></div>
+  <div class="row"><div class="lab">Daytona 8 vCPU / 16 GiB <span class="tag">I</span></div><div class="track"><div class="fill" style="width:50%"></div><span class="val" style="left:calc(50% + 8px)">$0.66 (fits the US pool)</span></div></div>
   <div class="row"><div class="lab">GitHub Actions 8-core <span class="tag">S</span></div><div class="track"><div class="fill" style="width:100%"></div><span class="val" style="left:8px;color:#fff">$1.32</span></div></div>
   <div class="row"><div class="lab">Claude cloud session <span class="tag">D</span></div><div class="track"><span class="val" style="left:0">$0 for the VM; uses plan limits; Claude only</span></div></div>
-  <p class="mute">Dark bars = options that could be used as-is; light bars = on-demand or estimated. GCE 16 GB shape is not priced here (<b>?</b>).</p>
+  <p class="mute">Dark bars = options that could be used as-is; light bars = on-demand or estimated. GCE 16 GB shape is not priced here (<b>?</b>). Daytona rates: $0.0504/vCPU-hour and $0.0162/GiB-hour, measured 23 Aug 2026 by our helper (billing page lists no per-hour price). This org, measured 1 Nov via API: US 100 vCPU / 200 GiB RAM / 300 GiB disk, nothing in use, per-sandbox max null; EU 10/10/30; Windows 2/8/30. Published tiers (D): Tier 1 10 vCPU; Tier 2 100/200/300 (card + $25); Tier 3 250/500/2000; Tier 4 500/1000/5000.</p>
+</div>
+
+<h2>What cannot move to a Linux worker</h2>
+<div class="card">
+<p>The 125 <code>live:*</code> suites need the macOS Electron app (CDP against a built app). Linux workers can run write, typecheck, unit and build. CI already does, on <code>ubuntu-latest</code>, median 6.2 min per PR. They cannot run the live suites. Moving those needs the Linux port of the harness (IDX-450, about 74 estimated hours, parked) or rented Macs. An AWS EC2 Mac dedicated host has a 24 h minimum; prices unverified (<b>?</b>).</p>
+<p>Credit routing: GCP credits expire Apr 2027. Daytona credits do not expire. GCE spot first.</p>
 </div>
 
 <h2>2. The comparison</h2>
@@ -64,7 +70,7 @@ th{font-weight:600;white-space:nowrap}
 <tbody>
 <tr><td><b>GCE Spot</b></td><td>boot of custom image <b>?</b> (I: 20 to 60 s)</td><td>vCPU quota <b>?</b></td><td>Secret Manager → env, per-VM service account</td><td>image with pnpm store + <code>git clone</code></td><td>self-delete, timer, label janitor</td></tr>
 <tr><td>EC2 Spot</td><td><b>?</b></td><td>vCPU quota <b>?</b></td><td>Secrets Manager</td><td>same</td><td>terminate on exit, tag janitor</td></tr>
-<tr><td>Daytona</td><td>~0.09 s claimed; 1.25 s stop→start (S)</td><td>tier <b>?</b></td><td>env at create</td><td>snapshots, volumes, clone</td><td>auto-stop 15 min; auto-delete off by default; ephemeral; labels (S)</td></tr>
+<tr><td>Daytona</td><td>~0.09 s claimed; 1.25 s stop→start (S)</td><td>US pool 100 vCPU / 200 GiB / 300 GiB, in use 0, per-sandbox max null; EU 10/10/30; Windows 2/8/30 (measured 1 Nov via API)</td><td>env at create</td><td>snapshots, volumes, clone</td><td>auto-stop 15 min; auto-delete off by default; ephemeral; labels (S)</td></tr>
 <tr><td>Cloud Run job</td><td><b>?</b></td><td><b>?</b></td><td>Secret Manager mounts</td><td>image + clone</td><td>ends with task; max 7 days</td></tr>
 <tr><td>Fargate / Batch</td><td><b>?</b> (I: 30 to 90 s)</td><td>queue limits <b>?</b></td><td>Secrets Manager</td><td>image + clone</td><td>job ends</td></tr>
 <tr><td>GitHub Actions</td><td>queue <b>?</b></td><td>plan <b>?</b></td><td>repo secrets</td><td>checkout + cache</td><td>job ends</td></tr>
@@ -110,7 +116,7 @@ th{font-weight:600;white-space:nowrap}
 <tbody>
 <tr><td>U1</td><td>Does the full gate pass on Linux 8 vCPU, how fast?</td><td>One spot VM runs the repo's gate</td><td>~$0.05</td></tr>
 <tr><td>U2</td><td>Real boot time of the custom image</td><td>Create and delete 5 VMs, time each</td><td>~$0.05</td></tr>
-<tr><td>U3</td><td>Daytona real limits, startup, tiers (site blocked here)</td><td>Allow the domain, one 4/8 sandbox from a snapshot</td><td>&lt;$0.10</td></tr>
+<tr><td>U3</td><td>Daytona startup and snapshot time. Quotas and tiers are known (measured 1 Nov via API; D)</td><td>One 8/16 sandbox from a snapshot, then delete</td><td>&lt;$0.10</td></tr>
 <tr><td>U4</td><td>May one subscription token serve 10 to 15 parallel agents?</td><td>Ask Anthropic; two VMs run one prompt at once</td><td>$0</td></tr>
 <tr><td>U5, U6</td><td>Grok and Cursor key billing and headless ACP</td><td>One tiny prompt each, read the bill</td><td>cents</td></tr>
 <tr><td>U7</td><td>Gemini API-key path still worth it?</td><td>Read current auth/terms pages, one prompt</td><td>cents</td></tr>
@@ -120,7 +126,7 @@ th{font-weight:600;white-space:nowrap}
 <tr><td>U11 to U14</td><td>GH runner RAM/limits, Vertex model access, cloud-session CPU, plan eligibility for self-hosted environments</td><td>Read pages / one prompt</td><td>cents</td></tr>
 </tbody></table></div>
 
-<p class="mute">Sources are listed in <code>plan.md</code> §10. Not readable from the research session (hosts not allowed): www.daytona.io, aws.amazon.com, docs.x.ai, geminicli.com, cursor.com, so those figures are tagged S.</p>
+<p class="mute">Sources are listed in <code>plan.md</code> §10. Daytona limits were read 1 Nov 2026 at daytona.io/docs/en/limits. Still tagged S where the vendor page was not fetched: aws.amazon.com, docs.x.ai, geminicli.com, cursor.com.</p>
 </main>
 </body>
 </html>
