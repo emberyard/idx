@@ -71,6 +71,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
     ...(l.chatHistory ? { chatHistory: l.chatHistory } : {}),
     ...(l.dedicatedProjectId ? { dedicatedProjectId: l.dedicatedProjectId } : {}),
+    ...(l.windowRole === 'main' || l.windowRole === 'detached' ? { windowRole: l.windowRole } : {}),
   };
 }
 
@@ -107,7 +108,7 @@ function drawerTerminalsFromWire(v: unknown): Record<string, string> | undefined
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
   const pinned = Array.isArray(w?.pinnedChats) ? w.pinnedChats.filter((x): x is string => typeof x === 'string') : undefined;
-  const fresh = !w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject');
+  const fresh = !w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject' || k === 'windowRole' || k === 'displayId' || k === 'displayOriginX' || k === 'displayOriginY');
   // ticket 211: a brand-new window on a wide screen opens with the panel docked beside the chat (it never reopens one the user closed).
   const wideOpen = fresh && typeof window !== 'undefined' && window.outerWidth >= LAYOUT.wide.autoPanelMinWidth;
   return {
@@ -122,6 +123,7 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     ...(w?.terminalTabs !== undefined ? { terminals: terminalsFromWire(w.terminalTabs) ?? {} } : {}),
     ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
     ...(typeof w?.dedicatedProjectId === 'string' ? { dedicatedProjectId: w.dedicatedProjectId } : {}),
+    ...(w?.windowRole === 'main' || w?.windowRole === 'detached' ? { windowRole: w.windowRole } : {}),
     // ticket 76: main writes the role (and the chat to show) into a window it just made; that is still a fresh window.
     ...(fresh ? { fresh: true as const } : {}),
   };

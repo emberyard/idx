@@ -1657,6 +1657,24 @@ export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
  * menu for the sidebar row (⋯ and right-click), the project tab (⌄ and right-click), the Projects page and the Project menu in the
  * menu bar; ⌘K lists the same rows. Settings of the project sit under Project settings ▸, the rare rows under More ▸.
  */
+/**
+ * Ticket 719: every open window is remembered (where it sat, which display, main or detached) and opened again
+ * after a restart or a crash. A window that would sit off a display that is gone is moved onto one that is there.
+ */
+export const WINDOW_PLACE = {
+  roleMain: 'main',
+  roleDetached: 'detached',
+  /** Layout keys stored with the window (the host row). Not shown. */
+  roleKey: 'windowRole',
+  displayKey: 'displayId',
+  originXKey: 'displayOriginX',
+  originYKey: 'displayOriginY',
+  reattach: 'Re-attach',
+  reattachDetail: 'Moves this project back into the main window',
+  /** px of the title bar that must sit on a visible display; less than this and the window is moved onto one. */
+  minOnScreenPx: 100,
+} as const;
+
 export const PROJECT_MENU = {
   rename: 'Rename project…',
   unpin: 'Unpin project',
@@ -4109,6 +4127,31 @@ export const FILE_OPEN = {
   noLightbox: true,
 } as const;
 export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
+
+/**
+ * IDX-523 / IDX-526: THE rule for where a thing opens in the right panel. Each kind of thing has one home tab and always opens
+ * there; the person can pin a different tab only where `allowed` offers one (Settings > General > Where things open). Nothing else
+ * decides: `openPlace` (renderer, files/openPlace.ts) reads this table and the pins, and every opener goes through it.
+ * The one exception is stated, not hidden: a file with no chat to hold it (a project open with no chat in front) is shown by the
+ * Files tab, with the same viewer, because Details belongs to a chat.
+ */
+export const OPEN_PLACE = {
+  kinds: ['file', 'diff', 'plan', 'todo', 'page', 'output'] as const,
+  /** Home tab per kind. */
+  home: { file: 'details', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
+  /** Tabs a person may pin a kind to. A kind with one entry has no setting. */
+  allowed: { file: ['details', 'files'], diff: ['diff'], plan: ['details'], todo: ['details'], page: ['browser'], output: ['details'] } as const,
+  copy: {
+    section: 'Where things open',
+    fileLabel: 'Files open in',
+    fileHelp: 'A click on a file opens it in this tab of the right panel, every time. Web pages always open in Browser and changes in Diff.',
+    tab: { details: 'Details', files: 'Files' } as Readonly<Record<string, string>>,
+    noChat: 'With no chat open, a file is shown in the Files tab.',
+  },
+} as const;
+export type OpenKind = (typeof OPEN_PLACE.kinds)[number];
+export type OpenTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details';
+
 
 /**
  * IDX-380: the "sent to you" block under an answer (files Claude delivers with SendUserFile). A picture is a readable thumbnail
@@ -7235,9 +7278,12 @@ export const RESTART_RESUME = {
   transcriptWindowMs: 6 * 60 * 60 * 1000,
   /** How many of the latest stored rows decide where a transcript stands. */
   transcriptTailRows: 60,
-  /** Terminal chats: after the CLI is back (hook SessionStart, or output quiet for Gemini) wait this long, then type the note. */
+  /** Claude terminal chats: after SessionStart, wait this long, then type the note. */
   terminalTypeDelayMs: 600,
-  /** Hook-less terminal CLIs (Gemini CLI): the note is typed once the tab's output has been quiet this long, at most `terminalReadyCapMs` after the resume. */
+  /**
+   * Kept for older callers. Hook-less terminal CLIs (Gemini, Grok, Cursor) are not typed into after a restart:
+   * Continue only re-runs the CLI's own resume in the same folder (IDX-429).
+   */
   terminalQuietMs: 2_500,
   terminalReadyCapMs: 25_000,
   /** Auto-continue waits this long after launch so windows and chats settle first, and sends at most this many at once. */
@@ -7264,6 +7310,9 @@ export const RESTART_RESUME = {
     glyphTitle: 'Interrupted by restart: open the chat and press Continue',
     glyphLabel: 'interrupted by restart',
     terminalBanner: 'Interrupted by restart',
+    /** IDX-429: a terminal chat with no hooks. The shell is already in the folder; Continue resumes the CLI and sends nothing. */
+    hooklessRow: 'Interrupted: Continue',
+    hooklessDetail: 'The terminal is open in this folder. Continue resumes the CLI there. Nothing is sent on its own.',
     terminalContinue: 'Resume and continue',
     terminalAgy: 'Antigravity opens in its terminal only: IDX resumes the conversation and does not type for you. Say "continue" yourself.',
     terminalAgyLabel: 'Resume',
@@ -8982,7 +9031,7 @@ export const QUIET_FILES = {
   backupsDir: 'backups',
   /** Most entries kept in the list (oldest dropped first; their backups stay on disk). */
   maxEntries: 500,
-  cliName: { claude: 'Claude Code', gemini: 'Gemini CLI' } as Record<QuietFileCli, string>,
+  cliName: { claude: 'Claude Code', gemini: 'Gemini CLI', cursor: 'Cursor' } as Record<QuietFileCli | 'cursor', string>,
   copy: {
     askTitle: (cli: string) => `Let ${cli} skip its "trust this folder" question?`,
     askBody: (cli: string, project: string) =>
@@ -9259,6 +9308,19 @@ export const APPROVALS = {
   devSubcommands: ['run', 'test', 'build', 'lint', 'format', 'fmt', 'typecheck', 'check', 'vet', 'clippy', 'tsc', 'vitest', 'jest', 'prettier', 'eslint', 'biome', 'tsx', 'turbo', 'playwright', 'exec', 'bench', 'doc', 'ci', 'dev', 'start', 'watch', 'why', 'list', 'ls', 'outdated', 'audit', 'info', 'version', '-v', '--version'],
   installSubcommands: ['install', 'i', 'add', 'ci', 'update', 'up', 'remove', 'rm', 'uninstall', 'link', 'fetch'],
   gitSafe: ['status', 'diff', 'log', 'show', 'branch', 'add', 'commit', 'checkout', 'switch', 'restore', 'stash', 'merge', 'rebase', 'tag', 'blame', 'describe', 'rev-parse', 'ls-files', 'shortlog', 'cherry-pick', 'mv', 'rm', 'worktree', 'fetch', 'remote', 'config', 'apply', 'reflog', 'grep', 'init', 'bisect', 'show-ref', 'rev-list', 'name-rev', 'for-each-ref', 'revert', 'ls-tree', 'cat-file', 'symbolic-ref'],
+  /**
+   * IDX-206: git options that take the next word as a value, so `git -C <dir> status` is still `status`.
+   * Same set the Bypass parser skips. The held list is unchanged.
+   */
+  gitValueFlags: ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'],
+  /** IDX-206: `docker` / `podman` global options that take a value (skipped to find ps / exec / push). */
+  dockerValueFlags: ['-H', '--host', '-c', '--context', '--config', '--log-level'],
+  /** IDX-206: read-only docker/podman actions. Anything else (exec, restart, rm, run, push) still asks. */
+  dockerReadSubs: ['ps', 'images', 'inspect', 'logs', 'version', 'info', 'top', 'stats', 'port', 'history', 'ls', 'list', 'diff'],
+  /** Groups whose next word is the action (`docker compose ps`, `docker image ls`). */
+  dockerGroups: ['compose', 'container', 'image', 'network', 'volume', 'system', 'context', 'plugin', 'buildx', 'builder'],
+  /** IDX-206: `node --version` / `python3 -V` only print a version. A script argument still asks. */
+  versionFlags: ['-v', '-V', '--version'],
   /** Always SERIOUS as the command word; the value is the rule id. */
   seriousCommands: {
     sudo: 'sudo', doas: 'sudo', su: 'sudo', visudo: 'sudo', mkfs: 'system.settings', diskutil: 'system.settings', dd: 'system.settings', launchctl: 'system.settings', defaults: 'system.settings',
@@ -11090,7 +11152,15 @@ export const LABS = {
       what: 'Saves the project folder at the start and end of every turn, for every CLI, so "Restore files to before this turn" works in any chat and can itself be undone. Says so when a second chat starts editing a folder another chat is working in.',
       writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-205: Help ▸ Guide. Read-only. Ships On so a new window can open it before any switch is saved.
+      id: 'help.guide', name: 'Guide',
+      what: 'Help, the command palette and Settings open a short guide: windows and projects, chats and drafts, approvals and trust, Needs you, usage, phone, Labs and shortcuts. Each key is read from the shortcut list.',
+      writes: 'Nothing. It only opens pages that already exist.',
+      since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
     }
+
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -11156,7 +11226,7 @@ export const SIMPLER = {
     { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
     { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
-    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
+    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
     { id: 'data', label: 'Data', holds: ['data', 'archive'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },
@@ -11293,7 +11363,46 @@ export const LESSONS = {
   labId: 'lessons.ledger',
   statuses: ['active', 'disputed', 'superseded', 'false'] as const,
   limits: { title: 160, symptom: 4_000, fix: 4_000, evidence: 8, evidenceLabel: 120, evidenceRef: 400, maxRows: 10_000, listDefault: 50, listMax: 200, queryChars: 200, contradicts: 20, queryWords: 12, searchDebounceMs: 120 },
-  evidenceKinds: ['message', 'file', 'link', 'commit', 'note'] as const,
+  evidenceKinds: ['message', 'file', 'command', 'link', 'commit', 'note'] as const,
+  /** IDX-522: tags (a few short words the person adds; searched like the title, never made up). */
+  tags: { max: 8, chars: 32 },
+  /**
+   * Ranked search (plain TypeScript BM25, no model, no network). A word counts in the title, text (what went wrong and what fixed it) or tags,
+   * each with its own weight; a word that begins another word counts too (typing "dock" finds "docker") at `prefixWeight`. Newer lessons get a
+   * bounded boost that halves every `recencyHalfLifeDays`; a lesson that is not active ranks lower (`statusFactor`). An empty search keeps the
+   * old order (active first, newest first).
+   */
+  rank: {
+    k1: 1.2, b: 0.75, titleWeight: 3, textWeight: 1, tagWeight: 2, prefixWeight: 0.5, prefixMinChars: 3,
+    recencyWeight: 0.25, recencyHalfLifeDays: 90,
+    statusFactor: { active: 1, disputed: 0.6, superseded: 0.3, false: 0.1 } as Readonly<Record<'active' | 'disputed' | 'superseded' | 'false', number>>,
+    /** Words too common to say anything; never searched, never used to compare two lessons. */
+    stopwords: ['a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those', 'as', 'if', 'then', 'so', 'we', 'you', 'i', 'my', 'your', 'our', 'do', 'does', 'did', 'when', 'than', 'but', 'into', 'out', 'up', 'can', 'will', 'would', 'should', 'has', 'have', 'had', 'there', 'here', 'which', 'what', 'also', 'just', 'now'] as readonly string[],
+  },
+  /**
+   * Contradiction check when a lesson is saved (rules only, nothing sent anywhere). Two lessons are about the SAME SUBJECT when their titles and
+   * symptoms share at least `minSharedSubject` words and `minSubjectOverlap` of the smaller set; they SAY THE OPPOSITE when their fixes use
+   * opposite words (one of a pair in `opposites`) or one has a negation and the other not while sharing `minSharedFix` fix words.
+   * Only active and disputed lessons are compared; at most `maxCandidates` are shown.
+   */
+  contradiction: {
+    minSharedSubject: 2, minSubjectOverlap: 0.34, minSharedFix: 1, maxCandidates: 5,
+    negations: ['not', 'no', 'never', 'without', 'cannot', 'dont', 'doesnt', 'didnt', 'isnt', 'arent', 'wont', 'shouldnt', 'mustnt', 'wouldnt', 'cant', 'neither', 'nor'] as readonly string[],
+    opposites: [
+      ['enable', 'disable'], ['add', 'remove'], ['use', 'avoid'], ['allow', 'deny'], ['allow', 'block'], ['increase', 'decrease'], ['raise', 'lower'],
+      ['on', 'off'], ['start', 'stop'], ['always', 'never'], ['open', 'close'], ['install', 'uninstall'], ['upgrade', 'downgrade'], ['include', 'exclude'],
+      ['show', 'hide'], ['accept', 'reject'], ['keep', 'delete'], ['before', 'after'], ['sync', 'async'], ['public', 'private'], ['safe', 'unsafe'],
+      ['require', 'skip'], ['commit', 'revert'], ['true', 'false'], ['yes', 'no'], ['fast', 'slow'], ['more', 'less'], ['mock', 'real'], ['lock', 'unlock'],
+    ] as ReadonlyArray<readonly [string, string]>,
+  },
+  /** The evidence picker lists what the chat in front holds: its messages, the files its tools touched and the commands it ran. */
+  picker: {
+    maxOptions: 200, snippet: 90,
+    fileKeys: ['file_path', 'notebook_path', 'path'] as readonly string[],
+    commandTools: ['Bash', 'run_shell_command', 'shell', 'terminal'] as readonly string[],
+  },
+  /** "Copy as context": the best lessons for the project and the words typed, put into the message box for the person to send. */
+  context: { top: 5, maxChars: 6_000, fixChars: 600, symptomChars: 300 },
   copy: {
     title: 'Lessons',
     palette: 'Lessons…',
@@ -11307,13 +11416,59 @@ export const LESSONS = {
     empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
     noMatch: 'No lesson matches.',
     off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
-    fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts' },
+    fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts', tags: 'Tags (separate with commas)' },
+    tagsLabel: 'Tags',
+    contradiction: {
+      heading: 'These may say the opposite',
+      explain: 'A lesson you saved earlier looks like it is about the same thing but says something different. Compare them, then choose.',
+      yours: 'New lesson',
+      earlier: 'Saved earlier',
+      why: (reason: string) => `Why it looks opposite: ${reason}`,
+      reasonWords: (a: string, b: string) => `one says "${a}", the other "${b}"`,
+      reasonNegation: 'one says not to, the other does not',
+      supersede: 'Replace it with the new one',
+      keepBoth: 'Keep both',
+      supersedeTip: 'The earlier lesson is marked Superseded and points to the new one. Nothing is deleted.',
+      keepBothTip: 'Both stay Active.',
+      saveAnyway: 'Save',
+      checking: 'Checking against saved lessons…',
+    },
+    evidence: {
+      heading: 'Evidence',
+      none: 'No evidence attached.',
+      add: 'Add evidence from this chat',
+      addTip: 'Attach a message, a file or a command output from the chat in front, with a link back to it',
+      pickerTitle: 'Add evidence from this chat',
+      pickerSearch: 'Filter this chat',
+      noChat: 'Open the chat the evidence is in, then add it.',
+      nothing: 'Nothing in this chat to attach.',
+      kinds: { message: 'Message', file: 'File', command: 'Command', link: 'Link', commit: 'Commit', note: 'Note' } as Readonly<Record<'message' | 'file' | 'command' | 'link' | 'commit' | 'note', string>>,
+      groups: { message: 'Messages', file: 'Files', command: 'Command output' } as Readonly<Record<'message' | 'file' | 'command', string>>,
+      goBack: 'Open in the chat',
+      goBackGone: 'This chat is not here any more',
+      attach: 'Attach',
+      attached: 'Attached',
+      remove: 'Remove from this lesson',
+      you: 'You',
+      agent: 'Agent',
+      maxReached: 'This lesson has the most evidence it can hold.',
+    },
+    copyContext: 'Copy as context',
+    copyContextTip: 'Put the best matching lessons into the message box. Nothing is sent until you send it.',
+    contextNone: 'No active lesson matches yet.',
+    contextPut: (n: number) => `${n} lesson${n === 1 ? '' : 's'} put in the message box`,
+    contextHeader: 'Lessons I saved earlier that may help (from my own ledger on this Mac; check they still apply):',
+    contextEvidence: 'Evidence:',
+    contextFix: 'Fix:',
+    contextProblem: 'Problem:',
+    supersededBy: (title: string) => `Replaced by a newer lesson: ${title}`,
     statusLabel: { active: 'Active', disputed: 'Disputed', superseded: 'Superseded', false: 'False' },
     disputedBy: (title: string) => `Disputed by a newer lesson: ${title}`,
     markFalse: 'Mark false',
     markSuperseded: 'Mark superseded',
     markActive: 'Mark active',
     save: 'Save',
+    back: 'Back',
     cancel: 'Cancel',
     close: 'Close',
     noProject: 'No project',
@@ -11352,5 +11507,42 @@ export const WORKFLOW_ROWS = {
     transcripts: 'Open transcripts folder',
     transcriptsUnknown: 'Transcripts folder: not reported',
     expand: (name: string) => `Show details of ${name}`,
+  },
+} as const;
+
+/**
+ * IDX-508 report kit tools (scripts/report-kit/gate.mjs, catalogue.mjs and the Confluence helper). The scripts are standalone
+ * files that cannot import this table, so each keeps a mirror and `report-tools.test.ts` fails when they differ.
+ */
+export const REPORT_TOOLS = {
+  /** Gate: each report is drawn this wide in a headless Chrome (390 is an iframe inside a wider window: headless has a 500 px floor). */
+  gate: {
+    viewports: [
+      { name: '3840x2160', width: 3840, height: 2160 },
+      { name: '1440', width: 1440, height: 900 },
+      { name: '390', width: 390, height: 844 },
+    ],
+    /** A first screen with less visible text than this counts as empty. */
+    minFirstScreenChars: 80,
+    /** Sub-pixel slack for overflow and clipping tests. */
+    tolerancePx: 1,
+    /** The report must have a section whose title says where the numbers come from and what is not known. */
+    sourcesTitle: /\bsources?\b/i,
+    unknownsTitle: /\bunknowns?\b|\bnot (?:measured|reported|known)\b/i,
+    /** Virtual time Chrome may spend before the page is read, in milliseconds. */
+    chromeBudgetMs: 3000,
+    chromeTimeoutMs: 60000,
+  },
+  catalogue: {
+    indexName: 'index.html',
+    latestLabel: 'LATEST',
+    title: 'Reports',
+    columns: ['Time', 'Report', 'What changed'],
+    changedFallbackChars: 200,
+  },
+  publish: {
+    tokenFile: '.atlassian-token',
+    maxKpis: 8,
+    maxTldr: 5,
   },
 } as const;

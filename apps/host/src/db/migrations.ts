@@ -827,4 +827,8 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (session_id, seq)
   ) WITHOUT ROWID;
   `,
+  // v47 (IDX-522): tags on a lesson, a JSON array of short words searched like the title. Additive: one defaulted column; an older build ignores it.
+  `
+  ALTER TABLE lessons ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
+  `,
 ];

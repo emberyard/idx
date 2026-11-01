@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "Read-only checks no longer ask: git in another folder, docker ps and image lists, version checks, and read-only MCP tools. Publishing, spending, force-push, deletes and secrets still wait."
+  ]
+}

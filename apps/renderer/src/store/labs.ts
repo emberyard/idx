@@ -1,4 +1,4 @@
-import { finishedLab, LABS } from '#config';
+import { finishedLab, GUIDE, LABS } from '#config';
 import { labAllows, labRow } from '@idx/protocol/labs';
 import type { LabState } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -38,6 +38,12 @@ export function useLab(id: string): LabHandle {
   return handle(row ? { features: [row] } : null, id);
 }
 
+/** ticket 205: the guide ships On, so it stays available until the host says Off. */
+const guideFrom = (row: LabRow | undefined): boolean => (row ? !row.retired && row.state !== 'off' : true);
+export const isGuideOn = (): boolean => guideFrom(labRow(useLabsStore.getState().snapshot, GUIDE.labId));
+export function useGuideOn(): boolean {
+  return useLabsStore((s) => guideFrom(labRow(s.snapshot, GUIDE.labId)));
+}
 /** The only layout. There is no old-layout switch. */
 export const isSimpler = (): boolean => true;
 export function useSimpler(): boolean { return true; }

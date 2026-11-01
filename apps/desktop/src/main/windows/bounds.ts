@@ -1,8 +1,9 @@
+import { WINDOW_PLACE } from '@idx/protocol/config';
 import { WINDOW_MIN_GRAB_PX } from '@idx/protocol/config-desktop';
 export interface Rect { x: number; y: number; width: number; height: number }
 export interface Size { width: number; height: number }
 
-const MIN_GRAB_WIDTH_PX = WINDOW_MIN_GRAB_PX.width;
+const MIN_GRAB_WIDTH_PX = WINDOW_PLACE.minOnScreenPx;
 const MIN_GRAB_HEIGHT_PX = WINDOW_MIN_GRAB_PX.height;
 
 export function intersect(a: Rect, b: Rect): Rect | null {
@@ -59,4 +60,22 @@ export function clampWindowBounds(bounds: Rect, workAreas: readonly Rect[], min:
     y: Math.round(Math.min(Math.max(bounds.y, home.y), home.y + home.height - size.height)),
     ...size,
   };
+}
+
+export interface DisplayArea { id: number; area: Rect }
+
+/** Where a saved window sat on its display (ticket 719). Absent fields mean "no display was recorded". */
+export interface SavedDisplay { id?: number | null; originX?: number; originY?: number }
+
+/**
+ * Puts a saved window back on the display it was on. If that display moved, the window moves with it.
+ * If that display is gone, or the window would sit off every display, it is pulled onto one that is there.
+ */
+export function recallBounds(bounds: Rect, saved: SavedDisplay | undefined, displays: readonly DisplayArea[], min: Size, topBarPx: number): Rect {
+  let next = { ...bounds };
+  if (saved?.id != null && typeof saved.originX === 'number' && typeof saved.originY === 'number') {
+    const home = displays.find((d) => d.id === saved.id);
+    if (home) next = { ...next, x: next.x + (home.area.x - saved.originX), y: next.y + (home.area.y - saved.originY) };
+  }
+  return clampWindowBounds(next, displays.map((d) => d.area), min, topBarPx);
 }

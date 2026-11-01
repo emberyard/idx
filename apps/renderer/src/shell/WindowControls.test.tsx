@@ -24,3 +24,10 @@ it('the window menu moves the project to another window (locked ones marked), to
   await user.click(screen.getByRole('menuitem', { name: /Window 3/ }));
   expect(pm().moveProject).toHaveBeenCalledWith('a', { kind: 'window', windowId: 'w3', index: Number.MAX_SAFE_INTEGER });
 });
+
+it('ticket 719: a detached window offers Re-attach', async () => {
+  const { user } = renderWithIdx(<WindowMenuButton />, { state: { ...state, windowRole: 'detached' } });
+  await user.click(screen.getByRole('button', { name: 'Window: move this project, lock' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Re-attach' }));
+  expect(pm().reattach).toHaveBeenCalledWith('a');
+});

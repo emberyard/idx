@@ -23,7 +23,7 @@ export interface IpcLike {
 }
 
 export interface IpcDeps {
-  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed' | 'openPlace' | 'setLocked' | 'list'>;
+  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed' | 'openPlace' | 'setLocked' | 'list' | 'reattach'>;
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
@@ -147,6 +147,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     if (front) d.browser.onWindowFront(id, front.activeProjectId);
   });
   handle(IPC.windowMoveProject, (e, [projectId, to, opts]) => { who(e); return d.windows.moveProject(projectId, to, opts?.unlock === true ? { unlock: true } : {}); });
+  handle(IPC.windowReattach, (e, [projectId]) => { who(e); return d.windows.reattach(projectId); });
   handle(IPC.windowSetLocked, (e, [locked]) => d.windows.setLocked(who(e), locked));
   handle(IPC.windowList, (e) => { who(e); return d.windows.list(); });
   handle(IPC.windowOpenNew, (e, [projectIds]) => { who(e); return d.windows.openNew(projectIds ?? []); });

@@ -1,4 +1,5 @@
 export * from './config.js';
+export * from './config-guide.js';
 export * from './driver.js';
 export * from './schemas/index.js';
 export * from './rpc/index.js';
@@ -26,6 +27,8 @@ export * from './config-try-n-ways.js';
 export * from './config-jira.js';
 export * from './config-supervisor.js';
 export * from './config-sync-check.js';
+export * from './config-shared-instructions.js';
+export * from './shared-instructions.js';
 export * from './sync-check.js';
 export * from './context-intel.js';
 export * from './jira-links.js';

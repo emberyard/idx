@@ -112,6 +112,18 @@ describe('ticket 115: Claude chats as a terminal', () => {
     expect(screen.getByRole('radio', { name: 'Terminal' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('IDX-429: a Gemini terminal chat stays a shell until Continue and says Interrupted: Continue', async () => {
+    const s = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', providerSessionId: 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', restartInterrupt: { at: 4, was: 'working' } });
+    const reg = createLazyRegistry(untypedClient(createFakeHost({})));
+    renderWithIdx(<TerminalRegistryProvider registry={reg}><ChatView /></TerminalRegistryProvider>, {
+      state: { ...base, sessions: { s1: s }, activeSessionByProject: { p1: 's1' }, messagesLoad: { s1: { status: 'ready', error: null } },
+        terminals: { p1: [{ id: 'tc', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false }, inChat: true, restored: true }] } },
+    });
+    const view = await screen.findByTestId('terminal-view');
+    expect(view).toHaveAttribute('data-auto', 'false');
+    expect(screen.getByTestId('restarted-banner').textContent).toMatch(/Interrupted: Continue/);
+  });
+
   it('a blank Claude chat offers its terminal; picking it opens the terminal at once (no handoff confirm)', async () => {
     const s = makeSession({ id: 's2', projectId: 'p1' });
     const { user, store } = renderWithIdx(<ChatView />, {

@@ -1,0 +1,8 @@
+{
+  "new": [
+    "Lessons warn you when a new one says the opposite of one you already saved. You see both side by side and choose to replace the old one or keep both. The old one is never deleted.",
+    "Lesson search ranks the best match first. It looks at the title, the text and the tags, prefers newer lessons a little, and ranks settled ones lower. Lessons can have tags.",
+    "You can attach evidence to a lesson from the chat in front: a message, a file or a command with its output. Each one links back to the chat.",
+    "Copy as context puts your best matching lessons in the message box. You read it and send it. Lessons are never added to a chat by themselves."
+  ]
+}

@@ -211,6 +211,8 @@ export function registerCoreHandlers(
   server.handle('lesson.add', (p) => lessons().add(p));
   server.handle('lesson.update', (p) => lessons().update(p));
   server.handle('lesson.setStatus', (p) => lessons().setStatus(p));
+  server.handle('lesson.check', (p) => lessons().check(p));
+  server.handle('lesson.context', (p) => lessons().context(p));
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).
