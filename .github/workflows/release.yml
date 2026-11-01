@@ -191,6 +191,13 @@ jobs:
             # Body only: draft stays true; promote.yml publishes after the regression is green.
             gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"draft \(.tag_name) ready: draft=\(.draft) assets=\(.assets | length)"'
           else
+            # IDX-771: never flip the draft while the post-merge CI gate is still running or red.
+            # release-watch --parallel calls scripts/release/publish-draft.sh once that gate is green (same draft=false / make_latest).
+            GATE="$(bash ../../scripts/release-gate-status.sh "$GITHUB_SHA" 0 | tail -n1)"
+            if [ "$GATE" != "green" ]; then
+              echo "CI gate is not green ($GATE). NOT publishing. The draft stays invisible to users."
+              exit 0
+            fi
             # Publish only when every file is attached, as a non-draft *latest* release (what electron-updater reads).
             gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true -F body=@"$RUNNER_TEMP/release-notes.md" --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'
           fi
@@ -201,7 +208,13 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' && vars.RELEASE_PARALLEL == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f tag="$GITHUB_REF_NAME" || echo "::warning::could not dispatch promote.yml; run scripts/release/promote.sh $GITHUB_REF_NAME"
+        run: |
+          GATE="$(bash scripts/release-gate-status.sh "$GITHUB_SHA" 0 | tail -n1)"
+          if [ "$GATE" != "green" ]; then
+            echo "CI gate is not green ($GATE). Not dispatching promote.yml. The draft stays invisible until the gate is green."
+            exit 0
+          fi
+          gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f tag="$GITHUB_REF_NAME" || echo "::warning::could not dispatch promote.yml; run scripts/release/promote.sh $GITHUB_REF_NAME"
 
       - name: Print step timings
         if: github.event_name == 'workflow_dispatch'

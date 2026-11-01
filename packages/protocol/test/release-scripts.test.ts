@@ -35,6 +35,7 @@ const base = (over: Record<string, string> = {}) => ({
   'repos_o_feed_releases_per_page_100': `77 true ${ASSETS('0.1.42')}`,
   'repos_o_feed_releases_latest': 'v0.1.41',
   'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'success',
+  'repos_o_idx_commits_abc1234567890_check-runs_per_page_100': 'completed success',
   ...over,
 });
 
@@ -69,6 +70,16 @@ describe('promote.sh gates', () => {
       expect(r.result).toMatch(/^REFUSED/); expect(r.code).toBe(1); expect(r.calls).not.toMatch(/PATCH/);
     });
   }
+  it('does not promote while the CI gate is still pending (IDX-771)', () => {
+    const d = setup(base({ 'repos_o_idx_commits_abc1234567890_check-runs_per_page_100': 'in_progress ' }));
+    const r = run(d, ['0.1.42']);
+    expect(r.result).toMatch(/^NOT_READY \(CI gate/); expect(r.code).toBe(0); expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('refuses to promote when the CI gate is red (IDX-771)', () => {
+    const d = setup(base({ 'repos_o_idx_commits_abc1234567890_check-runs_per_page_100': 'completed failure' }));
+    const r = run(d, ['0.1.42']);
+    expect(r.result).toMatch(/^REFUSED \(CI gate/); expect(r.code).toBe(1); expect(r.calls).not.toMatch(/PATCH/);
+  });
   it('dry run checks the gates but never publishes', () => {
     const r = run(setup(base()), ['0.1.42', '--dry-run']);
     expect(r.result).toBe('DRY_RUN (would promote)'); expect(r.calls).not.toMatch(/PATCH/);
@@ -88,6 +99,13 @@ describe('promote.sh gates', () => {
     expect(run(d, ['0.1.42']).result).toMatch(/^REFUSED/);
   });
   it('the three release scripts parse', () => {
-    for (const f of ['promote.sh', 'regression.sh', 'release-watch.sh']) expect(spawnSync('bash', ['-n', join(ROOT, 'scripts/release', f)]).status, f).toBe(0);
+    for (const f of ['promote.sh', 'regression.sh', 'release-watch.sh', 'publish-draft.sh']) expect(spawnSync('bash', ['-n', join(ROOT, 'scripts/release', f)]).status, f).toBe(0);
+    const watch = readFileSync(join(ROOT, 'scripts/release/release-watch.sh'), 'utf8');
+    const decide = watch.indexOf('parallel-policy.mjs" may-promote');
+    const promote = watch.indexOf('promote.sh');
+    const publish = watch.indexOf('publish-draft.sh');
+    expect(decide).toBeGreaterThan(-1);
+    expect(decide).toBeLessThan(promote);
+    expect(decide).toBeLessThan(publish);
   });
 });
