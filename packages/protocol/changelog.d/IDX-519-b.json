@@ -1,8 +1,0 @@
-{
-  "improved": [
-    "Several projects in one window is always on. Each tile can be Glance (the name, a status dot and one line), Compact (the last few lines, read only) or Full, and that choice stays with the project. Each screen keeps its own arrangement, including two screens of the same size. A tile that is not in front pauses its live stream and shows it again as soon as you focus it."
-  ],
-  "removed": [
-    "Settings no longer has a switch for several projects in one window. The tiles are always available."
-  ]
-}
