@@ -128,6 +128,14 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.61', date: '2026-11-01',
+    headlines: [
+      'Finished features are now on by default, and Labs has its own place in Settings.',
+    ],
+    improved: ['Labs switches you no longer need to turn on yourself start on.'],
+  },
   {
     version: '0.1.60', date: '2026-11-01',
     headlines: [
