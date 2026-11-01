@@ -43,7 +43,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
   });
   it('settings of the project under Project settings ▸; rare rows under More ▸ (a row that cannot move is left out)', () => {
     const m = placeMenu(sandbox, actions(), everything);
-    expect(labels(findMenuEntry(m, 'project-settings')!.submenu!)).toEqual(['Project colour…', 'New chats start with…', 'New chats here', 'Trust…']);
+    expect(labels(findMenuEntry(m, 'project-settings')!.submenu!)).toEqual(['Project colour…', 'New chats start with…', 'New chats here', 'Setup command…', 'Trust…']);
     expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Open now…', 'Put away finished chats', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
     expect(labels(findMenuEntry(m, 'move-group')!.submenu!)).toEqual(['Move down']);
   });

@@ -92,6 +92,12 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** Ticket 625: this chat's own copy (a worktree). Null = none. */
+  readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
+  readonly prepareCopy?: ((session: Session) => Promise<void>) | undefined;
+  /** Ticket 625: the setup command, after a launch. Never throws. */
+  readonly afterLaunch?: ((session: Session) => void) | undefined;
   readonly drivers: DriverRegistry;
   /** IDX-747 P5: a plain reason when a NEW chat on this metered account must not start (month spend past the line, action Stop); null = fine. Absent = never. */
   readonly spendGate?: (() => string | null) | undefined;
@@ -575,9 +581,13 @@ export class SessionService {
     this.deps.metrics?.count(`chats.started.${session.kind}`);
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
+    if (input.deferStart !== true && session.kind !== 'shell') {
+      try { await this.deps.prepareCopy?.(session); } catch (err) { this.deps.log('per-chat copy was not made', err); }
+    }
     if (input.deferStart === true) return this.get(session.id);
     try {
       await this.launch(session, { kind: 'start' });
+      this.deps.afterLaunch?.(this.get(session.id));
     } catch (err) {
       this.createFailures.set(session.id, this.deps.now()); // IDX-713: the send that follows shows this failure; it does not start the CLI again
       return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
@@ -1631,6 +1641,8 @@ export class SessionService {
    */
   workspaceFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): Workspace {
     // IDX-597: a Try it N ways run in code mode works in its own git worktree, not in the project folder.
+    const copy = session.id === undefined ? null : this.deps.copyWorkspace?.(session.id) ?? null;
+    if (copy) return { host: 'local', path: copy };
     const lane = session.id === undefined ? null : this.deps.laneWorkspace?.(session.id) ?? null;
     if (lane) return { host: 'local', path: lane };
     return { host: 'local', path: this.deps.projects.get(session.projectId).path };
@@ -1778,6 +1790,20 @@ export class SessionService {
     return r;
   }
 
+  /** Ticket 625: the setup command's output, as a closed Worked row. */
+  recordSetup(sessionId: string, command: string, output: string, failed: boolean, durationMs: number): void {
+    const id = `setup:${newId()}`;
+    const message: Message = {
+      id, sessionId, role: 'system', ts: this.deps.now(),
+      parts: [
+        { type: 'tool_use', id, name: 'Setup', input: { command } },
+        { type: 'tool_result', id, output, isError: failed },
+        { type: 'worked', durationMs, toolCount: 1 },
+      ],
+    };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+  }
+
   private snapshotNotice(sessionId: string, title: string, files: number): void {
     const when = new Date(this.deps.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const message: Message = {
@@ -1916,6 +1942,7 @@ export class SessionService {
       : { kind: 'start' };
     try {
       await this.launch(session, from);
+      this.deps.afterLaunch?.(this.get(id));
     } catch (err) {
       // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
       if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);

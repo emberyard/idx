@@ -49,6 +49,7 @@ import type { ProjectCardService } from './projects/project-cards-service.js';
 import type { FoundFoldersService } from './found/found-service.js';
 import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
+import type { WorktreeService } from './worktree/worktree-service.js';
 import type { LinksService } from './links/links-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
@@ -62,6 +63,8 @@ export interface HostServices {
   views: ViewService;
   attention: AttentionService;
   sessions: SessionService;
+  /** Ticket 625 (optional so older test wiring keeps compiling; startHost always passes it). */
+  worktrees?: WorktreeService | undefined;
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
@@ -466,6 +469,20 @@ export function registerCoreHandlers(
   server.handle('session.snapshotFileDiff', (p) => s.sessions.snapshotFileDiff(p.id, p.messageId, p.path));
   server.handle('session.lineWhy', (p) => s.sessions.lineWhy(p.id, p.messageId, p.path, p.side, p.line));
   server.handle('session.snapshotUndo', (p) => s.sessions.snapshotUndo(p.id, p.messageId, p.undoId));
+  // Ticket 625: branch badge, setup command, safe delete of a chat's copy.
+  const copies = () => {
+    if (!s.worktrees) throw new RpcError(RpcErrorCode.Conflict, 'Copies are not available');
+    return s.worktrees;
+  };
+  const copyCall = <T>(fn: () => T | Promise<T>): Promise<T> => Promise.resolve().then(fn).catch((e: unknown) => {
+    throw new RpcError(RpcErrorCode.Conflict, e instanceof Error ? e.message : String(e));
+  });
+  server.handle('branch.badges', (p) => copyCall(() => copies().badges(p.ids)));
+  server.handle('worktree.setupGet', (p) => copyCall(() => copies().setupGet(p.projectId)));
+  server.handle('worktree.setupSet', (p) => copyCall(() => copies().setupSet(p.projectId, p.command)));
+  server.handle('worktree.preview', (p) => copyCall(() => copies().preview(p.id)));
+  server.handle('worktree.remove', (p) => copyCall(() => copies().remove(p.id)));
+  server.handle('worktree.undo', (p) => copyCall(() => copies().undo(p.undoId)));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
