@@ -4663,35 +4663,89 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
  */
 /**
- * IDX-747: opt-in plan-usage readers. Absent or false in host settings = off (a new install).
- * Each reader is a CLI command only. See docs/adapters/agy.md, grok.md, cursor.md.
+ * Ticket 770: plan-usage readers run when the person checks and when a chat on that account replies.
+ * There is no timer and no Off switch. See docs/design/usage-readers-orca-2026-11-01.md.
  */
 export const USAGE_READERS = {
   timeoutMs: 10_000,
   /** Largest CLI output read (bytes); a reason shown to the user is cut to this many characters; percent is kept to one decimal. */
   maxOutputBytes: 1_000_000,
   reasonMaxChars: 180,
+  /** A window id built from a reader label, and a failure sentence stored on the account. */
+  windowIdMaxChars: 60,
+  storedReasonMaxChars: 300,
   /** Percent kept to one decimal: round(x * pctScale) / pctScale. */
   pctScale: 10,
   agy: {
-    setting: 'readAgyUsage',
-    label: 'Read Antigravity usage',
-    hint: 'Off until you turn it on. When on, IDX runs agy -p "/usage" --output-format json (10 seconds) and shows the weekly and 5-hour limits Antigravity reports. It does not read sign-in files.',
     bin: 'agy',
     args: ['-p', '/usage', '--output-format', 'json', '--print-timeout', '10s'] as readonly string[],
     source: 'agy /usage',
+    /** Shown when the command cannot be run. The command itself is the check. */
+    command: 'agy -p "/usage" --output-format json',
   },
   grok: {
-    setting: 'readGrokUsage',
-    label: 'Read Grok usage',
-    hint: 'Off until you turn it on. The Grok CLI prints tokens for one past session (grok usage) and does not report the plan window. A check says so. IDX does not call Grok billing with the saved sign-in.',
+    /** `grok usage` is one session's tokens, not the plan window. IDX does not call billing with the saved sign-in. */
+    command: 'grok usage',
+    reason: 'Grok CLI does not report a plan window. It prints tokens for one past session: grok usage <session id>. IDX does not call Grok billing.',
   },
   cursor: {
-    setting: 'readCursorUsage',
-    label: 'Read Cursor usage',
-    hint: 'Off until you turn it on. cursor-agent status and about show that you are signed in and the plan name, not how much of the plan is used. A check says so. IDX does not read the Cursor sign-in.',
+    command: 'cursor-agent status',
+    reason: 'Cursor CLI does not report how much of the plan is used. cursor-agent status shows the sign-in. IDX does not call cursor.com with the saved sign-in.',
+  },
+  gemini: {
+    command: 'gemini',
+    reason: 'Gemini CLI does not print a plan window. IDX does not call Google quota with a saved login.',
+    /** Login shell has GEMINI_API_KEY and this account does not. The value is never shown. */
+    shellKey: 'GEMINI_API_KEY is set in your login shell and was not given to this account.',
+    useIt: 'Use it',
+  },
+  codex: {
+    command: 'codex',
+    reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
 } as const;
+
+/**
+ * Ticket 770: names for Claude usage windows. The weekly limit (and the 5-hour window) are the plan.
+ * A codename with a reset date is the included cloud-session credit. Money pots are never drawn as that weekly bar.
+ */
+export const USAGE_LIMIT_LABELS = {
+  weekly: 'Weekly limit',
+  session: '5-hour window',
+  cloud: 'Cloud session credit',
+  cloudApplies: 'Applies to: cloud sessions only',
+  usageCredits: 'Usage credits',
+  usageApplies: 'Applies to: any chat past the plan limit',
+  apiCredits: 'API key credits',
+  apiRenewal: 'balance (renewal unknown)',
+  apiApplies: 'Applies to: API key chats',
+  other: 'Other limit',
+} as const;
+
+export type UsageLimitRole = 'weekly' | 'session' | 'cloud' | 'usage' | 'api' | 'other';
+
+/** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
+export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
+  const raw = id.replace(/_/g, ' ');
+  const known = ACCOUNTS.usage.windows.find((w) => w.id === id);
+  if (id === 'five_hour' || id.endsWith('_5h') || id.endsWith('-5h')) {
+    return { role: 'session', label: USAGE_LIMIT_LABELS.session, short: '5-hour', tooltip: raw };
+  }
+  if (id === 'overage' || id === 'extra_usage' || id === 'usage_credits') {
+    return { role: 'usage', label: USAGE_LIMIT_LABELS.usageCredits, short: USAGE_LIMIT_LABELS.usageCredits, tooltip: raw, applies: USAGE_LIMIT_LABELS.usageApplies };
+  }
+  if (id === 'api_key_credits') {
+    return { role: 'api', label: USAGE_LIMIT_LABELS.apiCredits, short: USAGE_LIMIT_LABELS.apiCredits, tooltip: `${raw}. ${USAGE_LIMIT_LABELS.apiRenewal}`, applies: USAGE_LIMIT_LABELS.apiApplies };
+  }
+  if (id === 'seven_day' || id.startsWith('seven_day') || id.includes('weekly')) {
+    return { role: 'weekly', label: known?.label ?? USAGE_LIMIT_LABELS.weekly, short: known?.short ?? 'Weekly', tooltip: raw };
+  }
+  if (known) return { role: 'weekly', label: known.label, short: known.short, tooltip: raw };
+  if (resetsAt !== undefined) {
+    return { role: 'cloud', label: USAGE_LIMIT_LABELS.cloud, short: USAGE_LIMIT_LABELS.cloud, tooltip: raw, applies: USAGE_LIMIT_LABELS.cloudApplies };
+  }
+  return { role: 'other', label: USAGE_LIMIT_LABELS.other, short: USAGE_LIMIT_LABELS.other, tooltip: raw };
+}
 
 export const AGY_CHAT = {
   binaryName: 'agy',

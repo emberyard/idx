@@ -79,6 +79,7 @@
     "live:observer": "node --no-warnings scripts/live/observer-check.mjs",
     "live:keepawake": "node --no-warnings scripts/live/keep-awake-check.mjs",
     "live:usagepage": "node --no-warnings scripts/live/usage-page-check.mjs",
+    "live:usagereaders": "node --no-warnings scripts/live/usagereaders.mjs",
     "live:connections": "node --no-warnings scripts/live/connections.mjs",
     "live:costbar": "node --no-warnings scripts/live/costbar-check.mjs",
     "live:time": "node --no-warnings scripts/live/time-check.mjs",

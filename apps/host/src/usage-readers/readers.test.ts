@@ -54,7 +54,7 @@ describe('agy usage reader (fixture agy 1.4.12)', () => {
 
 describe('grok and cursor usage readers', () => {
   it('says the CLIs do not report plan usage', async () => {
-    expect(await readGrok()).toEqual({ error: 'Grok CLI does not report usage' });
-    expect(await readCursor()).toEqual({ error: 'Cursor CLI does not report usage' });
+    expect(await readGrok()).toEqual({ error: 'Grok CLI does not report a plan window. Run: grok usage <session id>' });
+    expect(await readCursor()).toEqual({ error: 'Cursor CLI does not report how much of the plan is used. Run: cursor-agent status' });
   });
 });

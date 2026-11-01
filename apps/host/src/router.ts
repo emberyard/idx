@@ -284,6 +284,12 @@ export function registerCoreHandlers(
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
+  server.handle('gemini.adoptShellKey', async (p) => {
+    const value = process.env.GEMINI_API_KEY?.trim();
+    if (!value) return { saved: false };
+    await s.profiles.setEnv(p.id, 'GEMINI_API_KEY', value);
+    return { saved: true };
+  });
   // IDX-68 Accounts.
   // IDX-98: a new account, or one whose sign-in settings changed, gets its model list warmed in the background.
   server.handle('account.create', async (p) => {

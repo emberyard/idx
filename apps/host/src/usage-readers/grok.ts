@@ -6,5 +6,5 @@ import type { UsageReadResult } from './types.js';
  * with the saved sign-in. The Settings switch stays off until the CLI reports a plan window.
  */
 export async function read(): Promise<UsageReadResult> {
-  return { error: 'Grok CLI does not report usage' };
+  return { error: 'Grok CLI does not report a plan window. Run: grok usage <session id>' };
 }
