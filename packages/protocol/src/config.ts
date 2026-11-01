@@ -11212,6 +11212,13 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // Ticket 625: a git worktree per new chat, the branch badge, one setup command, and safe delete. Ships On (the ticket asked for that).
+      id: 'chats.worktree-per-task', name: 'A copy per chat',
+      what: 'A new chat in a git project works in its own copy (a worktree on a new branch). The header and the sidebar show the branch, whether it has unsaved changes, and how far it is ahead or behind. Project settings keeps one setup command that runs once in a new copy. Removing a copy lists what is unsaved or unpushed, refuses while a chat in it is working, saves unsaved work onto the branch, and keeps the branch. Undo lasts 10 minutes.',
+      writes: 'Makes a git worktree and a branch named idx/… under the data folder for each new chat in a git project, and may run the one setup command you wrote, in that copy. Your project folder is not the copy. Removing a copy commits unsaved work onto its branch and deletes only the copy. The branch is never deleted.',
+      since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // IDX-400: follow mode in the chat transcript. Renderer only.
       id: 'chats.follow-mode', name: 'Follow mode',
       what: 'While a chat works, the newest step opens by itself and older passing steps fold. Scrolling or clicking in the chat pauses it until the turn ends. A failed step stays open.',

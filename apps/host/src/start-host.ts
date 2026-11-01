@@ -69,6 +69,8 @@ import { FoundFoldersService } from './found/found-service.js';
 import { BgAgentsService } from './bgagents/bg-agents-service.js';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
+import { WorktreeService } from './worktree/worktree-service.js';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
@@ -481,9 +483,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     summary: (id) => sessionsRef?.compactSummary(id) ?? Promise.resolve(null),
     cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
   });
+  let copies: WorktreeService | undefined;
   const sessions = new SessionService({
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
+    copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
+    prepareCopy: (session) => copies?.prepare(session) ?? Promise.resolve(),
+    afterLaunch: (session) => copies?.maybeSetup(session),
     ...deps, spendGate: () => {
       if (!labs.allows(SPEND_ALERTS.labId)) return null;
       try {
@@ -517,6 +523,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lifecycle,
   });
   sessionsRef = sessions;
+  copies = new WorktreeService({
+    db, now, log, root: paths.root,
+    allows: (projectId) => labs.allows(WORKTREE_TASK.labId, { projectId }),
+    projects,
+    chats: () => sessions.list({ includeArchived: false }),
+    cwd: (session) => sessions.cwdFor(session),
+    note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
+  });
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const orchestration = new OrchestrationService({
     db, now, log,
@@ -634,7 +648,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }

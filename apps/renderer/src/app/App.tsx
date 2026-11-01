@@ -59,6 +59,7 @@ import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
 import { Lessons } from '../lessons/Lessons';
 import { UnlockPrompt } from '../shell/WindowLock';
+import { WorktreeDialogs } from '../chat/WorktreeDialogs';
 import { ErrorBoundary } from './ErrorBoundary';
 import { RecoveryScreen } from '../startfailure/RecoveryScreen';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
@@ -250,6 +251,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <TrustEffects />
       <FocusReporter />
       <ToastViewport />
+      <WorktreeDialogs />
       <WhatsNewCard />
       <LinkBridge />
       <LinkChooser />

@@ -827,4 +827,24 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (session_id, seq)
   ) WITHOUT ROWID;
   `,
+  // v47 (ticket 625): a copy per chat. One row per chat that got a worktree; `removed_at` set when the copy is removed (the branch stays; undo clears it within 10 minutes).
+  // The project's one setup command, and the paths a setup command already ran in. Additive: an older build ignores the tables.
+  `
+  CREATE TABLE chat_copies (
+    session_id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    removed_at INTEGER
+  );
+  CREATE TABLE project_setup (
+    project_id TEXT PRIMARY KEY,
+    command TEXT NOT NULL
+  );
+  CREATE TABLE worktree_setup_ran (
+    path TEXT PRIMARY KEY,
+    at INTEGER NOT NULL,
+    ok INTEGER NOT NULL
+  );
+  `,
 ];

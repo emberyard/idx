@@ -777,7 +777,7 @@ Tests: `apps/host/test/chat-recap.test.ts`, `chat/recap.test.tsx`, `newchat/Chat
 
 | What | Where / rule |
 |---|---|
-| Where a chat works | `SessionService.cwdFor(session)` / `workspaceFor(session)` (`{ host: 'local', path }`). Every launch, terminal line, transcript lookup, shell run, job, diff and snapshot of a chat asks it; never `projects.get(...).path` for a chat's folder (project-wide code such as intel files, trust or the terminal-chat list keeps the project path). A per-chat copy (P2) changes only this function. |
+| Where a chat works | `SessionService.cwdFor(session)` / `workspaceFor(session)` (`{ host: 'local', path }`). Every launch, terminal line, transcript lookup, shell run, job, diff and snapshot of a chat asks it; never `projects.get(...).path` for a chat's folder (project-wide code such as intel files, trust or the terminal-chat list keeps the project path). A per-chat copy is checked first (`chat_copies`), then a Try it N ways lane, then the project folder. |
 | Store | `apps/host/src/snapshots/shadow-store.ts`: one git store per project at `<data>/snapshots/<project>.git`, always run with `GIT_DIR` there and `GIT_WORK_TREE` = the folder, `GIT_CONFIG_GLOBAL=/dev/null` (no user hooks, filters, signing). Root commits kept by `refs/idx/s/<id>`; records in `idx/snapshots.jsonl` and `idx/turns.jsonl`. Files over `SNAPSHOTS.maxFileBytes` (50 MB) are seen by `ls-files` first and never read in; the folder's .gitignore plus `SNAPSHOTS.defaultExcludes` (.env, node_modules …) apply; nested repos are left out. One queue per project. |
 | Turn edges | `SnapshotService` (`snapshot-service.ts`), driven by the session service for every driver: the user message opens a turn (turn-start snapshot, never awaited), status idle/done/error ends it (turn-end), a CLI launch takes a baseline. "Before this turn" = the newest snapshot stored before the turn's start snapshot (a CLI can change files before it says anything, so the start snapshot itself is only a fallback for a first turn); hand edits between turns show in the restore list and are in its undo. |
 | Before IDX changes files | Diff revert, Rewind (code), a restore and a removed sandbox await `turnSnaps.before(...)` (capped at `SNAPSHOTS.beforeActionWaitMs`; off or failed = go ahead). A restore itself refuses to run without its pre-restore snapshot (its undo). |
@@ -786,6 +786,18 @@ Tests: `apps/host/test/chat-recap.test.ts`, `chat/recap.test.tsx`, `newchat/Chat
 | UI | Rewind panel ▸ `SnapshotRestore` (only while the Labs row allows the chat's project): files that would change, a second press to confirm, then Undo. RPC `session.snapshotPlan / snapshotRestore / snapshotUndo`. |
 | Perf | 30,000 files (opt-in test `IDX_SNAPSHOT_PERF=1 … shadow-store-perf.test.ts`, load average ~28): first snapshot 34 s, then 0.3 s unchanged or one file changed. |
 | Check | `pnpm build && scripts/live/live-lock.sh snapshots pnpm live:snapshots` (fake Gemini-kind CLI with no hooks: turn → restore → undo through the UI; the folder gets no new files). |
+
+## A copy per chat (IDX-625)
+
+Labs `chats.worktree-per-task` (`A copy per chat`) ships On. Words and limits are `WORKTREE_TASK` in `packages/protocol/src/config-worktree.ts`. Host `apps/host/src/worktree/worktree-service.ts`. Migration v47 adds `chat_copies`, `project_setup`, and `worktree_setup_ran` (additive, no foreign keys).
+
+| What | Rule |
+|---|---|
+| Copy | A new chat in a git project gets `git worktree add -b idx/<id>` under `<data>/chat-copies/<sessionId>`. Non-git projects stay on the project folder. Shell chats and `deferStart` (Try it N ways) do not make a second copy. |
+| Badge | Header and sidebar: branch name, clean or unsaved, ahead and behind. Shown for a worktree or any non-default branch. Read with git, cached `WORKTREE_TASK.cacheMs` (5 s). The badge still reads if the switch is later turned off. |
+| Setup | Project settings ▸ Setup command…, one line, stored in `project_setup` (empty clears it; Reset deletes the row). Runs once per copy when the chat's CLI has launched, through the default shell. Output is a collapsed Worked row (`Setup`). A failure is noted and does not block the chat. |
+| Safe delete | Preview lists unsaved and unpushed work. Remove refuses while any chat in that folder is working or waiting. Unsaved work is committed onto the branch (`--no-verify`), then `git worktree remove` with no `--force`. The branch is never deleted. Undo for 10 minutes is in memory (a host restart within that window cannot undo; `removed_at` stays). `reset`, `clean`, `push`, `rebase`, and `branch -D`/`-d` are refused in this service. Try it N ways discard is unchanged. |
+| Check | `pnpm build && scripts/live/live-lock.sh worktrees pnpm live:worktrees`. Unit: `apps/host/test/worktree-task.test.ts` on real temp git repos. |
 
 ## Home (IDX-727)
 

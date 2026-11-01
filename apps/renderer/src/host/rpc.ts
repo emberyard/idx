@@ -487,6 +487,13 @@ export interface RpcMap {
   'yantra.detect': { params: Empty; result: { found: boolean } };
   'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
   'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };
+  /** Ticket 625. */
+  'branch.badges': { params: { ids: string[] }; result: { badges: Array<{ sessionId: string; branch: string; worktree: boolean; dirty: boolean; ahead: number | null; behind: number | null; copy: boolean }> } };
+  'worktree.setupGet': { params: { projectId: string }; result: { command: string } };
+  'worktree.setupSet': { params: { projectId: string; command: string }; result: { command: string } };
+  'worktree.preview': { params: { id: string }; result: { sessionId: string; branch: string; path: string; dirtyLines: string[]; unpushed: string[]; unpushedNote: string; working: boolean } };
+  'worktree.remove': { params: { id: string }; result: { undoId: string; branch: string } };
+  'worktree.undo': { params: { undoId: string }; result: { restored: boolean } };
 }
 
 export type SessionEvent =
