@@ -13,6 +13,11 @@ export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
 const DIST = join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Ticket 779: live runs the dev-flavor app, which prefixes the native title with "DEV · ". Assertions read the product title. */
+export function productWindowTitle(title) {
+  return String(title ?? '').replace(/^DEV · /, '');
+}
 // IDX-491: a cold Electron start under load (other live runs, builds) took more than the 20 s default of `until`: live:switch failed at step "start", live:newchat/permissions at 'main inspector' / 'windows hook'.
 export const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 90000);
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
