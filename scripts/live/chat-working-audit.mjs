@@ -60,8 +60,6 @@ try {
       steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
       chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('title') })),
       bgStrip: !!document.querySelector('[data-testid=background-work]'),
-      // ticket 756: the list is folded until opened.
-      _open: document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click(),
       bgHeader: t(document.querySelector('[data-testid=background-work] [data-bg-header]')),
       bgRows: [...document.querySelectorAll('[data-testid=background-work] [data-bg-job]')].map(t),
       update: t(document.querySelector('[data-testid=update-footer]')) || null,
@@ -69,6 +67,8 @@ try {
   })()`);
   // IDX-661: a turn the agent narrates has one steps row per run between its sentences: open every one, not only the first.
   const expandAll = () => M.eval(`(() => { for (const l of document.querySelectorAll('[data-work-label]')) { const w = l.closest('button'); if (w && w.getAttribute('aria-expanded') === 'false') w.click(); } return true; })()`);
+  // ticket 756: the list is folded. The click paints on the next frame, so the read happens after that.
+  const openBg = () => M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
   const openSteps = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].forEach((s) => { const b = s.querySelector('button[aria-expanded=false]'); if (b && !/^(Edit|Read)$/.test(s.getAttribute('data-tool-step'))) b.click(); })`);
   const shots = async (tag) => {
     for (const theme of ['dark', 'light']) {
@@ -87,6 +87,7 @@ try {
   await expandAll();
   await sleep(500);
   await openSteps();
+  await openBg();
   await sleep(400);
   facts.working = await read();
   log('working:', JSON.stringify(facts.working).slice(0, 900));
@@ -108,6 +109,8 @@ try {
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
   await sleep(1200);
+  await openBg();
+  await sleep(200);
   facts.after = await read();
   log('after:', JSON.stringify(facts.after).slice(0, 600));
   await shots('after');

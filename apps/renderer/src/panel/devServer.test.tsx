@@ -16,6 +16,11 @@ describe('useDevServers (IDX-65)', () => {
     act(() => push([]));
     expect(result.current).toEqual([]);
   });
+  it('does not ask main when there is no project', () => {
+    vi.mocked(pm().browser.devServers).mockClear();
+    renderHook(() => useDevServers(''));
+    expect(pm().browser.devServers).not.toHaveBeenCalled();
+  });
   it('formats host:port', () => {
     expect(hostPort('http://localhost:5173/')).toBe('localhost:5173');
   });

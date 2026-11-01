@@ -9,6 +9,7 @@ import { type DevServer, preload } from '../host/preload';
 export function useDevServers(projectId: string): DevServer[] {
   const [servers, setServers] = useState<DevServer[]>([]);
   useEffect(() => {
+    if (!projectId) { setServers([]); return undefined; } // no project yet: do not ask main with an empty id
     let live = true;
     let pushed = false; // a live event is newer than the first fetch: never let the fetch overwrite it
     setServers([]);

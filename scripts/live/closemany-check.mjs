@@ -64,6 +64,10 @@ try {
   const PID = JSON.stringify(proj.id);
   await M.eval(`window.__idxTest.actions.openProject(${PID}).then(() => true)`);
   await M.eval(`window.__idxTest.actions.openChat(${PID}, 'cm-front').then(() => true)`);
+  // The host settles a stored "working" chat to idle on start (nothing is running it). The list's rule is the
+  // live status, so the check marks Busy one working in the window after the sessions have loaded.
+  await until('sessions', () => M.eval(`!!window.__idxTest.getState().sessions['cm-w']`), WAIT);
+  await M.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ sessions: { ...st.sessions, 'cm-w': { ...st.sessions['cm-w'], status: 'working' } } }); return true; })()`);
   await M.eval(`window.idx.browser.open(${PID}, ${JSON.stringify(SITE)})`);
   await M.eval(`window.__idxTest.actions.openTerminalIn(${PID}).then(() => true)`);
   await sleep(1000);
@@ -126,7 +130,8 @@ try {
     await openNow();
     await until('dialog (helper)', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
     const ok = await M.eval(`(() => { const b = document.querySelector('[data-open-now-section=chats] button[aria-label="Put away: ${title}"]'); if (!b) return false; b.click(); return true; })()`);
-    await M.eval(`document.querySelector('[data-open-now] button:last-of-type')?.click()`); // Done
+    // Done is the dialog's own button. `button:last-of-type` matches the close button on the first row and would close the person's tab.
+    await M.eval(`(() => { const b = [...document.querySelectorAll('[data-open-now] button')].find((x) => (x.innerText || '').trim() === 'Done'); if (b) b.click(); return !!b; })()`);
     return ok;
   };
   await setLab('on');

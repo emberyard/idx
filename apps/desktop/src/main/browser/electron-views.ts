@@ -5,6 +5,7 @@ import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
 import type { Rect } from '../windows/bounds';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
 import { browserKeyAction } from './browser-keys';
+import { presentedFrameAvailable } from './presented-frame';
 import { BLANK_PAGE_SCRIPT } from './load-error';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
@@ -16,7 +17,17 @@ export function debugPages(): Array<{ url: string; zoom: number; debugger: boole
   return [...livePages].filter(([w]) => !w.isDestroyed()).map(([w, v]) => ({ url: w.getURL(), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached(), bounds: v.getBounds() }));
 }
 /** IDX-556: a frozen still of a view as drawn now (JPEG keeps the IPC small; at screen resolution it reads as the page). */
+/** A hidden owner has no presented frame. capturePage waits on one and never returns; callers use CDP instead. */
+function ownerPresents(wc: WebContents): boolean {
+  return BrowserWindow.getAllWindows().some((w) => {
+    if (w.isDestroyed() || !w.isVisible()) return false;
+    if (w.webContents === wc) return true;
+    return (w.contentView.children ?? []).some((child) => child instanceof WebContentsView && child.webContents === wc);
+  });
+}
+
 async function still(wc: WebContents): Promise<string> {
+  if (!presentedFrameAvailable(ownerPresents(wc))) return '';
   const img = await wc.capturePage();
   return img.isEmpty() ? '' : `data:image/jpeg;base64,${img.toJPEG(BROWSER.snapshotJpegQuality).toString('base64')}`;
 }
@@ -208,7 +219,16 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
         const shot = await debug.send('Page.captureScreenshot', { format: 'png' }) as { data: string } | undefined;
         if (shot?.data) return Buffer.from(shot.data, 'base64');
       }
-      return (await wc.capturePage()).toPNG();
+      if (presentedFrameAvailable(ownerPresents(wc))) {
+        const img = await wc.capturePage();
+        if (!img.isEmpty()) return img.toPNG();
+      }
+      // Hidden or not yet presented: CDP renders a frame (same fallback as snapshot).
+      const wasAttached = debug.attached();
+      const shot = await debug.send('Page.captureScreenshot', { format: 'png' }) as { data?: string } | undefined;
+      if (!wasAttached && throttle === 'none') debug.detach();
+      if (!shot?.data) throw new Error('capture failed');
+      return Buffer.from(shot.data, 'base64');
     },
     snapshot: async () => {
       const dt = native.devtools && !native.devtools.webContents.isDestroyed() ? native.devtools.webContents : null;

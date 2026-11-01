@@ -4,7 +4,10 @@
 //   pnpm build && scripts/live/live-lock.sh annotate pnpm live:annotate [outDir]
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only). A localhost fixture page stands in for a web page; the
-// pointer and keys reach the page as real input events (`webContents.sendInputEvent`), so the overlay, the pick and the page's own
+// pointer and keys reach the page as DOM events on the shared document. A hidden scratch window drops
+// `webContents.sendInputEvent` and CDP Input.* (no presented widget). The isolated-world listeners still
+// see these events and stop them, so the page's own handler does not run. The overlay, the pick and that
+// swallow are the real ones.
 // handlers are the real ones. `shell.openExternal` is stubbed. Checks:
 //   the Annotate button starts the mode (a highlight element in the page, the hint bar); a click on the page's button picks it and the
 //   page's own click handler never runs; the bar names the target; Ask puts Markdown (address, selector, HTML, styles) into the message box
@@ -63,7 +66,8 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
     const M = await rendererFor(PORTS, first.id);
     await openAllProjects(M);
-    await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
+    // The project in front is "This project" (`data-this-project-row`); the others are `data-project-row`.
+    await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row], [data-this-project-row]').length >= 1`), WAIT);
     await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
     await sleep(500);
     await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /annotate chat/i.test(b.innerText))?.click()`);
@@ -79,10 +83,18 @@ try {
   // Real input into the page's own webContents.
   const inPage = (js) => run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => w.getURL().startsWith(${JSON.stringify(FIX)})); return ${js}; })()`);
   const pageEval = (code) => inPage(`w.executeJavaScript(${JSON.stringify(code)})`);
-  const mouse = (type, x, y, extra = {}) => inPage(`w.sendInputEvent({ type: ${JSON.stringify(type)}, x: ${x}, y: ${y}, button: 'left', clickCount: 1, ...${JSON.stringify(extra)} })`);
-  const key = (type, k) => inPage(`w.sendInputEvent({ type: ${JSON.stringify(type)}, keyCode: ${JSON.stringify(k)} })`);
+  // Hidden scratch windows drop webContents.sendInputEvent and CDP Input.* (no compositor widget). A DOM
+  // event on the shared document is what the isolated-world listeners receive, including stopImmediatePropagation
+  // so the page's own handler does not run. A shown window's real click takes that same path.
+  const domEvent = (kind, init) => pageEval(`window.dispatchEvent(new ${kind}(${JSON.stringify(init.type)}, ${JSON.stringify(init)}))`);
+  const mouse = (type, x, y) => domEvent('MouseEvent', {
+    type: type === 'mouseMove' ? 'mousemove' : type === 'mouseDown' ? 'mousedown' : 'mouseup',
+    bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'mouseUp' ? 0 : 1, view: null,
+  });
+  const key = (type, k) => domEvent('KeyboardEvent', { type: type === 'keyDown' ? 'keydown' : 'keyup', key: k, bubbles: true, cancelable: true });
   const el = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
-  const btn = (name) => M.eval(`(() => { const b = document.querySelector('button[aria-label=${JSON.stringify(name)}]'); if (b) b.click(); return !!b; })()`);
+  // Text buttons expose their name as content; icon buttons expose it as aria-label. Either is the control.
+  const btn = (name) => M.eval(`(() => { const b = document.querySelector('button[aria-label=${JSON.stringify(name)}]') || [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === ${JSON.stringify(name)}); if (b) b.click(); return !!b; })()`);
   const typeInto = (label, text) => M.eval(`(() => { const i = document.querySelector('input[aria-label=${JSON.stringify(label)}]'); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const overlay = () => pageEval(`!!document.querySelector('[data-idx-annotate]')`);
   const composerText = () => M.eval(`[...document.querySelectorAll('textarea')].map((t) => t.value).join('\\n')`);
@@ -110,11 +122,14 @@ try {
   await btn('Send to chat');
   await until('text in the message box', async () => /Question about the page/.test(await composerText()), WAIT);
   const text = await composerText();
-  check('3 Ask puts Markdown in the message box: address, selector, html, styles, note', text.includes(`Address: ${PAGE_URL}`) && /Selector: `[^`]*button/.test(text) && text.includes('Buy now') && text.includes('background-color') && text.includes('Why is this grey?'), text.slice(0, 400));
+  // A unique id is the selector (`#buy`); the tag is named on its own line. The old pattern required the word button inside the selector.
+  check('3 Ask puts Markdown in the message box: address, selector, html, styles, note', text.includes(`Address: ${PAGE_URL}`) && /Selector: `[^`]+`/.test(text) && text.includes('Target: <button>') && text.includes('Buy now') && text.includes('background-color') && text.includes('Why is this grey?'), text.slice(0, 400));
   check('3 it was not sent (the chat has no new user message)', (await M.eval(`document.body.innerText.includes('Why is this grey?') && !!document.querySelector('[data-testid=outgoing-row]')`)) === false);
   // The cropped screenshot, taken the same way the panel takes it.
   const tabId = (await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`))[0].id;
-  const shotPath = await M.eval(`window.idx.browser.annotateShot(${JSON.stringify(tabId)}, { x: 100, y: 120, w: 160, h: 48, vw: 1440 })`).catch(() => null);
+  // vw is the page viewport the rect is in, not the window (the page column is narrower, so 1440 scales the crop down).
+  const vw = await pageEval('window.innerWidth');
+  const shotPath = await M.eval(`window.idx.browser.annotateShot(${JSON.stringify(tabId)}, { x: 100, y: 120, w: 160, h: 48, vw: ${Number(vw) || 0} })`).catch(() => null);
   const png = shotPath ? readFileSync(shotPath) : null;
   const dim = png ? { w: png.readUInt32BE(16), h: png.readUInt32BE(20) } : null;
   check('4 the screenshot is a PNG of just the target (with its margin), far smaller than the page', !!png && png.subarray(1, 4).toString() === 'PNG' && dim.w < 1000 && dim.h < 400 && dim.w >= 160, dim);

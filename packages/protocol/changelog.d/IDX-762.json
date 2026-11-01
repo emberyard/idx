@@ -4,6 +4,7 @@
     "A queued child reports how many are ahead of it, and the Orchestration cap counts a child from the moment it starts until its turn ends.",
     "Project tiles use the full window width, and Full on a tile opens that project's chat in the tile.",
     "The usage bar panel's Re-check all control has the same name as the one on the bar.",
-    "Continue in another CLI still opens a hand-off draft when the chat memory record is Limited, the Usage page lists an account added after the window opened, and a phone alert tap that already opened does not send the phone back to that chat on the next reload."
+    "Continue in another CLI still opens a hand-off draft when the chat memory record is Limited, the Usage page lists an account added after the window opened, and a phone alert tap that already opened does not send the phone back to that chat on the next reload.",
+    "A page screenshot in a hidden or minimized window is taken from a rendered frame instead of waiting on a frame that is never presented. The Open now list no longer asks for dev servers before a project is open."
   ]
 }
