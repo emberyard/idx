@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, changelogProblems, entryFromFragments, foldChangelog, foldNextEntry, fragmentProblems, nextPatchVersion, presentChangelog, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
+import { CHANGELOG, changelogProblems, entryFromFragments, foldChangelog, foldNextEntry, fragmentProblems, nextPatchVersion, parseHeadlines, presentChangelog, renderReleaseNotes, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
 import { CHANGELOG_LIMITS, FINISHED_LAB_NAMES, LABS } from '../src/config.js';
 
 const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({
@@ -111,6 +111,55 @@ describe('IDX-751 changelog fragments', () => {
     const shown = presentChangelog(CHANGELOG, fragments, { hasNext: false, version: '0.1.63', date });
     expect(shown[0]).toEqual(built);
     expect(shown.slice(1)).toEqual([...CHANGELOG]);
+  });
+
+  it('moves the first new line of each fragment into headlines when none set one', () => {
+    const fragments: NamedFragment[] = [
+      { key: 'IDX-20', fragment: { new: ['Later first', 'Later rest'] } },
+      { key: 'IDX-3', fragment: { new: ['Earlier first'] } },
+    ];
+    const built = entryFromFragments(fragments, '0.1.63', '2026-11-01', CHANGELOG_LIMITS.maxHeadlines);
+    expect(built.headlines).toEqual(['Earlier first', 'Later first']);
+    expect(built.new).toEqual(['Later rest']);
+    expect(built.improved).toBeUndefined();
+    expect(changelogProblems([built])).toEqual([]);
+    const notes = renderReleaseNotes(built);
+    expect(parseHeadlines(notes)).toEqual(built.headlines);
+    expect(notes).not.toContain('- Earlier first');
+    expect(notes).not.toContain('- Later first');
+    expect(notes).toContain('- Later rest');
+    const shown = presentChangelog(CHANGELOG, fragments, { hasNext: false, version: '0.1.63', date: '2026-11-01', maxHeadlines: CHANGELOG_LIMITS.maxHeadlines });
+    expect(renderReleaseNotes(shown[0]!)).toBe(notes);
+  });
+
+  it('promotes improved lines only when nothing is new', () => {
+    const built = entryFromFragments([
+      { key: 'IDX-2', fragment: { improved: ['Second improve', 'kept improve'] } },
+      { key: 'IDX-1', fragment: { improved: ['First improve'] } },
+    ], '0.1.63', '2026-11-01');
+    expect(built.headlines).toEqual(['First improve', 'Second improve']);
+    expect(built.improved).toEqual(['kept improve']);
+    expect(built.new).toBeUndefined();
+    expect(changelogProblems([built])).toEqual([]);
+  });
+
+  it('promotes fixed lines only when nothing is new or improved', () => {
+    const built = entryFromFragments([
+      { key: 'IDX-4', fragment: { fixed: ['Only fix', 'still fixed'] } },
+    ], '0.1.63', '2026-11-01');
+    expect(built.headlines).toEqual(['Only fix']);
+    expect(built.fixed).toEqual(['still fixed']);
+    expect(changelogProblems([built])).toEqual([]);
+  });
+
+  it('leaves section lines in place when one fragment already has a headline', () => {
+    const built = entryFromFragments([
+      { key: 'IDX-2', fragment: { new: ['Stays new'] } },
+      { key: 'IDX-1', fragment: { headline: 'Real', improved: ['Stays improved'] } },
+    ], '0.1.63', '2026-11-01', CHANGELOG_LIMITS.maxHeadlines);
+    expect(built.headlines).toEqual(['Real']);
+    expect(built.new).toEqual(['Stays new']);
+    expect(built.improved).toEqual(['Stays improved']);
   });
 
   it('still rejects a fragment problem when the entry would be built from fragments', () => {
