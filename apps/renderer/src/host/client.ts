@@ -219,7 +219,9 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.rewindPlan': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.rewind': { params: (p: { sessionId: string; messageId: string; mode: RewindMode }) => ({ id: p.sessionId, messageId: p.messageId, mode: p.mode }) },
   'session.snapshotPlan': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
-  'session.snapshotRestore': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
+  'session.snapshotRestore': { params: (p: { sessionId: string; messageId: string; paths: string[] }) => ({ id: p.sessionId, messageId: p.messageId, paths: p.paths }) },
+  'session.snapshotFileDiff': { params: (p: { sessionId: string; messageId: string; path: string }) => ({ id: p.sessionId, messageId: p.messageId, path: p.path }) },
+  'session.lineWhy': { params: (p: { sessionId: string; messageId: string; path: string; side: 'new' | 'old'; line: number }) => ({ id: p.sessionId, messageId: p.messageId, path: p.path, side: p.side, line: p.line }) },
   'session.snapshotUndo': { params: (p: { sessionId: string; messageId: string; undoId: string }) => ({ id: p.sessionId, messageId: p.messageId, undoId: p.undoId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {

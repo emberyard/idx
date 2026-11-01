@@ -1,0 +1,5 @@
+{
+  "new": [
+    "Settings > Connections shows each account, the tool servers saved in each project, phone access, and the installed CLIs. When something is missing or old it names one next step. It only reads. It does not sign in or change anything."
+  ]
+}

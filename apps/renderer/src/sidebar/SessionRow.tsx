@@ -7,7 +7,10 @@ import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
 import type { Session } from '../host/rpc';
-import { PictureInPicture2, Pin, SquareTerminal } from 'lucide-react';
+import { PictureInPicture2, Pin, SquareTerminal, Trash2 } from 'lucide-react';
+import { BranchBadge, useBranchBadge } from '../chat/branchBadge';
+import { useRemoveCopy } from '../chat/WorktreeDialogs';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
@@ -128,6 +131,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const live = useIdx((s) => s.live[session.id] === true);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(session.profileId, session.model);
+  const branch = useBranchBadge(session.id);
   const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread');
   // ticket 422: cut off by a restart: the same quiet outline as a stopped chat (one shape for "not running"), its tooltip says why.
   const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread');
@@ -208,6 +212,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         <span className="flex min-w-0 items-center gap-2">
           <StatusGlyph kind={g.kind} label={interrupted ? `${g.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
+          {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
@@ -232,7 +237,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       {slim ? null : <SubagentTree session={session} nested={nested} />}
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [] })} />
+        entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
+          extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
       {handoff.dialog}
     </div>
   );

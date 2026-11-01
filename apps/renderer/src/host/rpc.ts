@@ -27,8 +27,8 @@ export type { ChatTimeline, HealthNotice, HealthSummary };
 import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
-import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
-export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult };
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
+export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy };
 export type { ChatMeasured };
 export type { ApprovalEntry };
 import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
@@ -45,7 +45,7 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -373,7 +373,9 @@ export interface RpcMap {
   'session.rewind': { params: { sessionId: string; messageId: string; mode: RewindMode }; result: RewindResult };
   /** ticket 625: what "Restore files to before this turn" would change (turn snapshots, any CLI). */
   'session.snapshotPlan': { params: { sessionId: string; messageId: string }; result: SnapshotPlan };
-  'session.snapshotRestore': { params: { sessionId: string; messageId: string }; result: SnapshotRestoreResult };
+  'session.snapshotRestore': { params: { sessionId: string; messageId: string; paths: string[] }; result: SnapshotRestoreResult };
+  'session.snapshotFileDiff': { params: { sessionId: string; messageId: string; path: string }; result: SnapshotFileDiff };
+  'session.lineWhy': { params: { sessionId: string; messageId: string; path: string; side: 'new' | 'old'; line: number }; result: LineWhy };
   'session.snapshotUndo': { params: { sessionId: string; messageId: string; undoId: string }; result: SnapshotRestoreResult };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
   'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
@@ -386,6 +388,8 @@ export interface RpcMap {
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
   'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
   'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
+  /** Ticket 203: read-only Connections page. */
+  'connections.overview': { params: Record<string, never>; result: ConnectionsOverview };
   /** ticket 537: what fills a chat's context window (Claude: read from the running CLI; others say what they report). */
   'session.contextMap': { params: { sessionId: string }; result: ContextMap };
   /** Ticket 757: since the previous turn. Null when the Labs switch does not allow this chat. */
@@ -494,6 +498,13 @@ export interface RpcMap {
   'yantra.detect': { params: Empty; result: { found: boolean } };
   'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
   'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };
+  /** Ticket 625. */
+  'branch.badges': { params: { ids: string[] }; result: { badges: Array<{ sessionId: string; branch: string; worktree: boolean; dirty: boolean; ahead: number | null; behind: number | null; copy: boolean }> } };
+  'worktree.setupGet': { params: { projectId: string }; result: { command: string } };
+  'worktree.setupSet': { params: { projectId: string; command: string }; result: { command: string } };
+  'worktree.preview': { params: { id: string }; result: { sessionId: string; branch: string; path: string; dirtyLines: string[]; unpushed: string[]; unpushedNote: string; working: boolean } };
+  'worktree.remove': { params: { id: string }; result: { undoId: string; branch: string } };
+  'worktree.undo': { params: { undoId: string }; result: { restored: boolean } };
 }
 
 export type SessionEvent =

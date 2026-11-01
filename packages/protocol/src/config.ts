@@ -1870,6 +1870,15 @@ export const PERMISSION_MODE_IDS = ['ask', 'accept-edits', 'plan', 'auto', 'dont
 export type PermissionModeId = (typeof PERMISSION_MODE_IDS)[number];
 export const DEFAULT_PERMISSION_MODE: PermissionModeId = 'ask';
 
+/**
+ * IDX-178: Claude Code writes its Shift+Tab mode into the conversation file as `{"type":"permission-mode","permissionMode":"plan"}`
+ * (a new line every time the mode changes). Return to chat reads the LAST one so the mode IDX shows (and resumes with) is the one the
+ * terminal ended in. Values are the CLI's own names (sdk.d.ts `PermissionMode`); an unknown one is ignored, never guessed.
+ */
+export const CLAUDE_TRANSCRIPT_MODES: Readonly<Record<string, PermissionModeId>> = {
+  default: 'ask', acceptEdits: 'accept-edits', plan: 'plan', auto: 'auto', dontAsk: 'dont-ask', bypassPermissions: 'bypass',
+};
+
 export interface PermissionModeInfo {
   readonly id: PermissionModeId;
   /**
@@ -3398,11 +3407,9 @@ export const BACKGROUND_WORK = {
   /** Stop, with the ellipsis that means a question follows. */
   stopAsk: 'Stop…',
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
-  summary: (jobs: number, agents: number, oldest: string | null, failed: number): string => {
-    const parts: string[] = [];
-    if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
-    if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
-    let line = parts.length > 0 ? `${parts.join(' · ')} running` : '';
+  summary: (running: number, oldest: string | null, failed: number): string => {
+    // IDX-755: the count first and in the one phrase every surface uses (`count`); the rows say which is a job and which a sub-agent.
+    let line = running > 0 ? BACKGROUND_WORK.count(running) : '';
     if (oldest) line += `${line ? ' · ' : ''}oldest ${oldest}`;
     if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background job failed' : `${failed} background jobs failed`}`;
     return line;
@@ -3563,7 +3570,8 @@ export const LIVE_STATUS = {
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
     /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
     workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
-    alsoRunning: (n: number): string => (n === 1 ? '1 job in the background' : `${n} jobs in the background`),
+    /** IDX-755: the same count and words as the Background work list and the header chip. */
+    alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
     lastOutput: (ago: string): string => `last output ${ago} ago`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,
@@ -6628,6 +6636,69 @@ export const MCP = {
 } as const;
 
 /**
+ * Ticket 203: Settings > Connections overview. Read-only. It shows what is already known and one next step.
+ * It never signs in, installs, pairs, or edits. The Accounts, Usage, Phone, and tool-server pages stay where they are.
+ */
+export const CONNECTIONS = {
+  maxAccounts: 40,
+  maxProjects: 40,
+  maxServers: 30,
+  maxPhones: 12,
+  textMax: 200,
+  /** `YYYY-MM-DD HH:mm` from an ISO string. */
+  clockChars: 16,
+  /** A last check older than this is called old. The page does not run a new check. */
+  staleAfterMs: 14 * 24 * 60 * 60 * 1000,
+  /** `--version` only. Never an auth or sign-in argument. */
+  versionTimeoutMs: 4000,
+  /** Below this dotted version the CLI row says to update. Cursor uses its own build floor. */
+  minVersions: { claude: '1.0.0', gemini: '0.1.0', grok: '0.1.0', agy: '0.1.0' } as Readonly<Record<string, string>>,
+  copy: {
+    accounts: 'Accounts',
+    projects: 'Tool servers by project',
+    phone: 'Phone access',
+    clis: 'Installed CLIs',
+    next: 'Next step',
+    reading: 'Reading connections…',
+    unread: 'Connections could not be read.',
+    noAccounts: 'No accounts yet.',
+    noProjects: 'No projects yet.',
+    noServers: 'No tool servers saved in this project.',
+    notReported: 'Not reported',
+    notChecked: 'Not checked yet',
+    oldCheck: 'Last check is old',
+    listed: 'Saved in the project',
+    notInstalled: 'Not installed',
+    noVersion: 'No version',
+    paired: (n: number) => (n === 1 ? '1 phone paired' : `${n} phones paired`),
+    nonePaired: 'No phone paired',
+    reachable: 'This Mac is reachable',
+    notReachable: 'This Mac is not reachable',
+    noAddress: 'No address',
+    missing: (name: string) => `Install ${name}. This page does not install it.`,
+    stale: (name: string) => `Update ${name}. This page does not update it.`,
+    versionUnreadable: (name: string) => `${name} did not print a version. Reinstall it.`,
+    stepMissing: (name: string) => `Install ${name}. This page does not install it.`,
+    stepStale: (name: string) => `Update ${name}. This page does not update it.`,
+    stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
+    stepSignIn: 'An account is not signed in. Sign in from Settings, Accounts. This page does not sign in.',
+    stepCheck: 'An account has not been checked lately. Check it on Settings, Accounts. This page does not check it.',
+    stepMcp: 'A tool server is not connected. Read it in the list below.',
+    stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
+    stepOk: 'Nothing needs a fix.',
+    signIn: {
+      'signed-in': 'Signed in',
+      'not-signed-in': 'Not signed in',
+      expired: 'Sign-in expired',
+      configured: 'Configured',
+      incomplete: 'Incomplete',
+      unknown: 'Unknown',
+      'not-checked': 'Not checked yet',
+    } as Readonly<Record<string, string>>,
+  },
+} as const;
+
+/**
  * Full-text session search (IDX-35, audit Later): ⌘K matches message text across every listed session, not only titles.
  * The host matches user and assistant text parts (case-insensitive substring), newest first, one hit per message.
  */
@@ -7419,34 +7490,97 @@ export const SNAPSHOTS = {
   /** Second-writer records (one JSON line each) beside the stores. */
   oneWriterLog: 'one-writer.jsonl',
   copy: {
-    title: 'Turn snapshot',
-    restore: 'Restore files to before this turn',
-    restoreDetail: `Every file in this folder goes back to how it was before this prompt, whichever CLI or command changed it. ${PRODUCT_NAME} saves the current state first, so you can undo this.`,
-    taken: (time: string) => `Snapshot from ${time}`,
-    checking: 'Checking the snapshot…',
+    title: 'Undo this turn',
+    restore: 'Undo this turn',
+    restoreDetail: `Puts the files this turn changed back to how they were before it, whichever CLI or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,
+    taken: (time: string) => `Before this turn: ${time}`,
+    checking: 'Checking the files…',
     none: 'No snapshot before this turn: snapshots start once Turn snapshots is on for this project.',
-    nothing: 'No files differ from the snapshot.',
+    noEnd: 'This turn has no saved end yet, so there is nothing to compare. Try again when it has finished.',
+    nothing: 'This turn changed no files that are saved in snapshots.',
     working: 'Stop the running turn first.',
-    confirm: (n: number) => `Restore ${n === 1 ? '1 file' : `${n} files`}`,
-    confirmTitle: 'Restore these files?',
+    confirm: (n: number) => `Undo ${n === 1 ? '1 file' : `${n} files`}`,
+    confirmTitle: 'Put these files back?',
     skipped: (n: number) => `${n === 1 ? '1 file is' : `${n} files are`} left as they are (too big to snapshot, or ignored).`,
-    restored: (n: number) => `Restored ${n === 1 ? '1 file' : `${n} files`} to before this turn`,
-    undo: 'Undo restore',
-    undone: 'Restore undone: files are back as they were.',
-    failed: (why: string) => `Could not restore: ${why}`,
-    noticeTitle: (prompt: string) => `Restored files to before “${prompt}” (turn snapshot)`,
-    noticeUndoTitle: 'Undid a turn-snapshot restore',
+    restored: (n: number) => `Put ${n === 1 ? '1 file' : `${n} files`} back to before this turn`,
+    undo: 'Undo the undo',
+    undone: 'Done: the files are back as they were before the undo.',
+    failed: (why: string) => `Could not undo: ${why}`,
+    noticeTitle: (prompt: string) => `Undid the turn “${prompt}” (files put back)`,
+    noticeUndoTitle: 'Undid an undo of a turn',
     noticeDetail: (time: string, files: number) => `${time} · ${files === 1 ? '1 file' : `${files} files`}`,
-    secondWriter: (other: string) => `Another chat is also editing this folder: ${other}. Both chats' changes are kept in turn snapshots.`,
-    secondWriterDetail: 'Two chats editing the same files can overwrite each other. A separate copy per chat comes later.',
+    /** Per file in the preview. */
+    keep: 'Put back',
+    leave: 'Leave as it is',
+    showDiff: 'Show changes',
+    hideDiff: 'Hide changes',
+    diffTitle: 'What undoing does to this file',
+    diffLoading: 'Loading the changes…',
+    diffBinary: 'A binary file: it is put back whole.',
+    diffTruncated: 'Only the start of the changes is shown.',
+    diffNone: 'No text changes to show.',
+    /** A file the turn changed that is different again now: never put back. */
+    changedByTurn: (n: number, prompt: string) => `Changed again by turn ${n}${prompt ? ` (“${prompt}”)` : ''}`,
+    changedByOtherChat: (chat: string) => `Changed again by a turn in ${chat}`,
+    changedByHand: 'Changed again since, by hand or by another tool',
+    refusedAll: 'Every file this turn changed has been changed again since, so nothing can be put back.',
+    refusedSome: (n: number) => `${n === 1 ? '1 file was' : `${n} files were`} changed again just now and left as it is.`,
+    leftAlone: (n: number) => `${n === 1 ? '1 file stays' : `${n} files stay`} as it is`,
+    noneChosen: 'Choose at least one file.',
     /** What a restore does to each file. */
     effects: { restore: 'comes back', revert: 'changed back', remove: 'removed' } as Record<'restore' | 'revert' | 'remove', string>,
     cancel: 'Never mind',
     more: (n: number) => `and ${n} more`,
+    secondWriter: (other: string) => `Another chat is also editing this folder: ${other}. Both chats' changes are kept in turn snapshots.`,
+    secondWriterDetail: 'Two chats editing the same files can overwrite each other. A separate copy per chat comes later.',
   },
   /** Notices IDX adds to a chat (ids start with this). */
   noticeIdPrefix: 'snapshot:',
   previewFiles: 8,
+  /** Undo this turn: how far a preview goes. */
+  undo: {
+    /** The most files one undo names (the host refuses more in one call). */
+    maxFiles: 5_000,
+    /** Characters of one file's preview diff sent to the window. */
+    diffMaxChars: 60_000,
+    /** Later turns whose changes are checked to say who changed a file again (newest first). */
+    laterTurnsChecked: 40,
+    /** Characters of the prompt quoted beside a file changed again. */
+    promptChars: 60,
+  },
+} as const;
+
+/**
+ * IDX-684: "Why did this line change" in the Diff panel. Read-only. A line of a turn's diff is traced through the saved
+ * snapshots (a chain of commits built from them, `git blame` on the chain) to the turn that last changed it; a line from before
+ * any snapshot is traced with the project's own git (`git blame --contents`, nothing written). No model, nothing leaves the Mac.
+ */
+export const LINE_WHY = {
+  /** Newest snapshots of a folder looked at to trace one line. */
+  maxSnapshots: 1_000,
+  /** The most characters of a commit summary shown. */
+  summaryChars: 120,
+  /** The agent's own line: the first sentences of its last reply in the turn, at most this long. */
+  explanationChars: 200,
+  /** Turn counting reads at most this many messages of a chat. */
+  scanMessages: 20_000,
+  copy: {
+    action: 'Why did this line change?',
+    hint: 'Click a line to see the turn that last changed it.',
+    loading: 'Looking it up…',
+    turn: (n: number) => `Turn ${n}`,
+    otherChat: (chat: string) => `A turn in ${chat}`,
+    said: 'The agent said',
+    asked: 'You asked',
+    jump: 'Go to this turn in the chat',
+    outside: (time: string) => `Changed outside a turn at ${time}: by hand or by another tool.`,
+    committed: (who: string, date: string, summary: string) => `Last committed by ${who} on ${date}${summary ? `: ${summary}` : ''}`,
+    uncommitted: 'This line was already in the folder before the snapshots began, and is not committed yet.',
+    unknown: 'Nothing recorded explains this line.',
+    unavailable: 'Turn snapshots are off for this project, so lines cannot be traced.',
+    close: 'Close',
+    oldSide: 'This is the line as it was before the turn.',
+  },
 } as const;
 
 /**
@@ -7669,7 +7803,7 @@ export const SUBAGENT_BOARD = {
     notReported: (cli: string): string => `${cli} does not report sub-agents, so none can be shown.`,
     notReportedShort: 'not reported',
     scopeNote: 'Only chats opened in this window are listed.',
-    running: (n: number): string => `${n} running`,
+    running: (n: number): string => BACKGROUND_WORK.count(n),
     treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
     /** The fold under a chat. Shell work is a background job; an agent task is a sub-agent. */
     treeSummary: (agents: number, jobs: number, running: number): string => {
@@ -9805,7 +9939,7 @@ export const START_OVER = {
 /** IDX-396: the header chip that opens the list of every job and sub-agent of the chat. */
 export const TASKS_CHIP = {
   /** IDX-632 (H2): the one running count of a chat; the header chip and the Background work list say it in the same words. */
-  running: (n: number): string => `${n} running`,
+  running: (n: number): string => BACKGROUND_WORK.count(n),
   listLabel: 'Jobs and sub-agents of this chat',
   /** IDX-632 (H3): finished jobs are no longer a header chip; the chat menu opens the same list. */
   menu: 'Background jobs\u2026',
@@ -10887,6 +11021,25 @@ export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 // IDX-708 "Don't break my main tool": Settings ▸ Labs and the rollback kit.
 
 /** IDX-708: the three positions of every Labs switch. Limited = only the chosen projects, or up to a cap (the feature says which). */
+/**
+ * Ticket 519: numbers for several projects in one window. Words stay in `config-tiles.ts`.
+ * A tile is never narrower than `minTileWidth` (fewer columns instead) or shorter than `minTileHeight` (the board scrolls).
+ */
+export const TILE_LIMITS = {
+  /** Most projects in one window's tile layout. */
+  max: 6,
+  minTileWidth: 420,
+  minTileHeight: 240,
+  /** Board width assumed until the first measurement arrives. */
+  fallbackWidth: 1280,
+  /** Columns wanted for N tiles (index = N), before the width limit. */
+  preferredCols: [1, 1, 2, 3, 2, 3, 3] as const,
+  /** Compact shows this many trailing lines of the chat in front. */
+  compactLines: 6,
+  /** Glance keeps one line, cut at this many characters. */
+  glanceChars: 120,
+} as const;
+
 export const LAB_STATES = ['off', 'limited', 'on'] as const;
 export type LabState = (typeof LAB_STATES)[number];
 /** What Limited means for one feature: a list of projects the person picks, or a number (for example "2 children at once"). */
@@ -11096,8 +11249,14 @@ export const LABS = {
       what: 'Help, the command palette and Settings open a short guide: windows and projects, chats and drafts, approvals and trust, Needs you, usage, phone, Labs and shortcuts. Each key is read from the shortcut list.',
       writes: 'Nothing. It only opens pages that already exist.',
       since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
-    }
-
+    },
+    {
+      // Ticket 625: a git worktree per new chat, the branch badge, one setup command, and safe delete. Ships On (the ticket asked for that).
+      id: 'chats.worktree-per-task', name: 'A copy per chat',
+      what: 'A new chat in a git project works in its own copy (a worktree on a new branch). The header and the sidebar show the branch, whether it has unsaved changes, and how far it is ahead or behind. Project settings keeps one setup command that runs once in a new copy. Removing a copy lists what is unsaved or unpushed, refuses while a chat in it is working, saves unsaved work onto the branch, and keeps the branch. Undo lasts 10 minutes.',
+      writes: 'Makes a git worktree and a branch named idx/… under the data folder for each new chat in a git project, and may run the one setup command you wrote, in that copy. Your project folder is not the copy. Removing a copy commits unsaved work onto its branch and deletes only the copy. The branch is never deleted.',
+      since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */

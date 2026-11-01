@@ -1,24 +1,23 @@
-import { ATTENTION_STATE } from '#config';
 import { TILES, type TileDensity } from '@idx/protocol/config-tiles';
-import { densityOf, planGrid } from '@idx/protocol/tiles';
+import { densityOf, glanceLine, planGrid, tailLines, type TileDisplay } from '@idx/protocol/tiles';
 import { Plus, X } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import type { Session } from '../host/rpc';
 import { ChatView } from '../app/ChatView';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
-import { useAttentionByProject } from '../store/attention';
-import { useActions, useIdx, useIdxStore } from '../store/context';
-import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
-import { tileActions, TILE_DRAG_MIME, syncTiles, useTilesStore } from '../store/tiles';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { activityAt, projectLabel, sessionLabel } from '../store/selectors';
+import { tileActions, TILE_DRAG_MIME, setTileDisplay, syncTiles, useTilesStore } from '../store/tiles';
+import { loadMessages } from '../store/hydrate';
 import { DropdownMenu, IconButton, type MenuEntry, Truncate } from '../ui';
 
 /**
- * Ticket 519 (Labs `windows.project-tiles`): the window's projects side by side. The grid comes from `planGrid` (columns by width, never
- * a tile under `TILES.minTileWidth`). Exactly one tile is focused and owns the keyboard: pointing or tabbing into a tile focuses it
- * first (capture) and makes its project the window's active one, so every key, Send and Stop lands where the bar is. Only the
- * focused tile at Full density hosts the live chat (the store has one active project per window); other Full tiles show their
- * recent chats until focused. Dragging a header (or ⌥← / ⌥→ on it) reorders; nothing here opens, closes or moves a project or chat.
+ * Ticket 519: the window's projects side by side. Always on. The grid comes from `planGrid` (columns by width, never a tile
+ * under `TILES.minTileWidth`). Exactly one tile is focused and owns the keyboard. Glance shows a name, a status dot and one
+ * line. Compact shows the last few lines, read only. Only the focused Full tile hosts the live chat; every other tile pauses
+ * that stream. The arrangement is remembered per display. Dragging a header (or ⌥← / ⌥→ on it) reorders.
  */
 export function TilesView() {
   const windowId = useIdx((s) => s.windowId);
@@ -26,11 +25,20 @@ export function TilesView() {
   const projects = useIdx((s) => s.projects);
   const active = useIdx((s) => s.activeProjectId);
   const layout = useTilesStore((s) => s.layout);
+  const display = useTilesStore((s) => s.display);
   const ready = useTilesStore((s) => s.loaded && s.windowId === windowId);
   const openKey = open.join(',');
   // Only real, listed projects (a quick chat never gets a tile); restored from storage once, then kept in step.
   const tileable = useMemo(() => open.filter((id) => projects[id] && !projects[id]!.quick), [openKey, projects]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { syncTiles(windowId, tileable, active); }, [windowId, tileable, active]);
+  useEffect(() => { syncTiles(windowId, tileable, active); }, [windowId, tileable, active, display]);
+  useEffect(() => {
+    const bridge = (window as unknown as { idx?: { display?: { current?: () => Promise<TileDisplay>; onChanged?: (cb: (d: TileDisplay) => void) => () => void } } }).idx?.display;
+    if (!bridge) return undefined;
+    let stop = false;
+    void bridge.current?.().then((d) => { if (!stop && d && d.id) setTileDisplay(d); }).catch(() => undefined);
+    const off = bridge.onChanged?.((d) => { if (d?.id) setTileDisplay(d); }) ?? (() => {});
+    return () => { stop = true; off(); };
+  }, []);
   const box = useRef<HTMLDivElement>(null);
   const width = useElementWidth(box);
   const plan = planGrid(width ?? TILES.fallbackWidth, 0, layout.projects.length);
@@ -93,7 +101,9 @@ function Tile({ id, index, focused, density }: { id: string; index: number; focu
     tileActions.move(from, index);
   };
   return (
-    <article aria-label={name} data-tile={id} data-focused={focused || undefined} data-density={density} data-over={over || undefined}
+    <article aria-label={name} data-tile={id} data-focused={focused || undefined} data-density={density}
+      data-stream={density === 'full' ? (focused ? 'live' : 'paused') : density === 'compact' ? 'readonly' : 'off'}
+      data-over={over || undefined}
       onPointerDownCapture={take} onFocusCapture={take}
       onDragOver={(e) => { if (e.dataTransfer.types.includes(TILE_DRAG_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={onDrop}
@@ -102,27 +112,51 @@ function Tile({ id, index, focused, density }: { id: string; index: number; focu
         onDragStart={(e) => { e.dataTransfer.setData(TILE_DRAG_MIME, id); e.dataTransfer.effectAllowed = 'move'; }}
         className="flex h-control-md shrink-0 cursor-grab items-center gap-2 border-b border-border px-2">
         <Truncate text={name} className="min-w-0 flex-1 text-sm font-medium" />
-        <StateWord id={id} />
+        <StatusDot id={id} />
         <DensityControl id={id} name={name} density={density} />
         <IconButton label={TILES.copy.remove(name)} size="sm" variant="ghost-muted" onClick={() => tileActions.remove(id)}><X /></IconButton>
       </header>
       {focused ? <span aria-hidden data-focus-bar className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-ring" /> : null}
       <div className="flex min-h-0 flex-1 flex-col">
-        {density === 'full' && focused ? (
-          <ErrorBoundary label="This chat"><ChatView /></ErrorBoundary>
-        ) : <TileSummary id={id} density={density} />}
+        {density === 'full' && focused ? <LiveTile projectId={id} />
+          : density === 'full' ? <p data-tile-paused className="m-auto px-3 text-center text-xs text-muted-foreground">{TILES.copy.fullNotFocused}</p>
+            : density === 'glance' ? <GlanceBody id={id} />
+              : <CompactBody id={id} />}
       </div>
     </article>
   );
 }
 
-function StateWord({ id }: { id: string }) {
-  const byProject = useAttentionByProject();
-  const states = byProject.get(id) ?? [];
-  const top = ATTENTION_STATE.order.find((st) => states.some((a) => a.state === st && ATTENTION_STATE.states[st].word));
-  if (!top) return null;
-  const { word, loud } = ATTENTION_STATE.states[top];
-  return <span data-tile-state={top} className={cn('shrink-0 text-xs', loud ? 'font-medium text-warning-foreground' : 'text-muted-foreground')}>{word}</span>;
+function StatusDot({ id }: { id: string }) {
+  const status = useIdx((s) => frontSession(s.sessions, s.activeSessionByProject[id], id)?.status ?? 'idle');
+  const tone = status === 'working' ? 'bg-warning-foreground' : status === 'error' ? 'bg-error-foreground' : 'bg-muted-foreground';
+  const label = status === 'working' ? TILES.copy.status.working : status === 'error' ? TILES.copy.status.error : TILES.copy.status.idle;
+  return <span data-status-dot={status} role="img" aria-label={label} className={cn('size-2 shrink-0 rounded-full', tone)} />;
+}
+
+/** The focused Full tile. Mounting it is the resume: the host's latest page is loaded at once, and deltas paint again. */
+function LiveTile({ projectId }: { projectId: string }) {
+  const client = useClient();
+  const store = useIdxStore();
+  const sessionId = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
+  useEffect(() => { if (sessionId) void loadMessages(client, store, sessionId); }, [client, store, sessionId]);
+  return <ErrorBoundary label="This chat"><ChatView /></ErrorBoundary>;
+}
+
+function frontSession(sessions: Record<string, Session>, activeId: string | null | undefined, projectId: string): Session | undefined {
+  if (activeId && sessions[activeId]?.projectId === projectId) return sessions[activeId];
+  let best: (typeof sessions)[string] | undefined;
+  for (const s of Object.values(sessions)) {
+    if (s.projectId !== projectId) continue;
+    if (!best || activityAt(s) > activityAt(best)) best = s;
+  }
+  return best;
+}
+
+function chatText(sessions: Record<string, Session>, activeId: string | null | undefined, projectId: string, messages: { role: string; parts: { type: string; text?: string }[] }[] | undefined): string {
+  const fromMessages = (messages ?? []).flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' && p.text ? [p.text] : []))).join('\n');
+  if (fromMessages.trim()) return fromMessages;
+  return frontSession(sessions, activeId, projectId)?.preview ?? '';
 }
 
 function DensityControl({ id, name, density }: { id: string; name: string; density: TileDensity }) {
@@ -145,32 +179,26 @@ function DensityControl({ id, name, density }: { id: string; name: string; densi
   );
 }
 
-/** Glance: how many chats and the newest one. Compact: the newest chats. Full on a tile that is not focused: Compact plus the invitation. */
-function TileSummary({ id, density }: { id: string; density: TileDensity }) {
-  const actions = useActions();
-  const store = useIdxStore();
-  const sessions = useIdx((s) => s.sessions);
-  const pendingArchive = useIdx((s) => s.pendingArchive);
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive }, id), [sessions, pendingArchive, id]);
-  const shown = density === 'glance' ? chats.slice(0, 1) : chats.slice(0, TILES.compactChats);
+/** Glance: one line of the last activity. No stream. */
+function GlanceBody({ id }: { id: string }) {
+  const line = useIdx((s) => {
+    const session = frontSession(s.sessions, s.activeSessionByProject[id], id);
+    const text = session ? (session.preview || sessionLabel(session)) : '';
+    return text ? glanceLine(text, TILES.glanceChars) : '';
+  });
+  return <p data-glance-line className="px-2 py-2 text-sm text-muted-foreground">{line || TILES.copy.glanceEmpty}</p>;
+}
+
+/** Compact: the last few lines of the chat in front, read only, and live because its deltas still apply. */
+function CompactBody({ id }: { id: string }) {
+  const text = useIdx((s) => {
+    const session = frontSession(s.sessions, s.activeSessionByProject[id], id);
+    return chatText(s.sessions, s.activeSessionByProject[id], id, session ? s.messages[session.id] : undefined);
+  });
+  const lines = tailLines(text, TILES.compactLines);
   return (
-    <div data-tile-summary className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
-      <p className="text-xs text-muted-foreground">{TILES.copy.chatsCount(chats.length)}</p>
-      {shown.length === 0 ? <p className="text-sm text-muted-foreground">{TILES.copy.noChats}</p> : (
-        <ul className="flex flex-col gap-0.5">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <button type="button" data-tile-chat={c.id}
-                onClick={() => { actions.selectSession(id, c.id); void actions.openProject(id); store.setState({ view: 'tiles' }); }}
-                className="flex w-full min-w-0 items-center gap-2 rounded-control px-1.5 py-1 text-left text-sm hover:bg-hover">
-                <Truncate text={sessionLabel(c)} className="min-w-0 flex-1" />
-                {c.status === 'working' ? <span className="shrink-0 text-xs text-muted-foreground">{ATTENTION_STATE.states.running.word}</span> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {density === 'full' ? <p className="mt-auto text-xs text-muted-foreground">{TILES.copy.fullNotFocused}</p> : null}
+    <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 font-mono text-xs">
+      {lines.length === 0 ? <p className="text-muted-foreground">{TILES.copy.noChats}</p> : lines.map((l, i) => <p key={i} className="truncate">{l}</p>)}
     </div>
   );
 }

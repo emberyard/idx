@@ -2,7 +2,7 @@ import { createReadStream, realpathSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { KEEP_STORES } from '@idx/protocol/config';
+import { CLAUDE_TRANSCRIPT_MODES, KEEP_STORES, type PermissionModeId } from '@idx/protocol/config';
 import { claudeProjectKey } from '../projects/keep-stores.js';
 
 /**
@@ -61,4 +61,31 @@ export function decideTerminalLaunch(file: TranscriptFileState, sdkKnows: boolea
   if (file === 'conversation') return 'resume';
   if (file === 'empty') return 'start-new-id';
   return sdkKnows ? 'resume' : 'start-same-id';
+}
+
+const MODE_LINE = /"type"\s*:\s*"permission-mode"/;
+
+/**
+ * IDX-178: the mode of the LAST `permission-mode` line (what Shift+Tab left the CLI in), as an IDX mode id. Null when the file has none, is
+ * unreadable, or names a mode IDX does not know. Read-only; a cut line is skipped.
+ */
+export async function transcriptPermissionMode(configDir: string, cwd: string, providerSessionId: string): Promise<PermissionModeId | null> {
+  const stream = createReadStream(transcriptFilePath(configDir, cwd, providerSessionId), { encoding: 'utf8' });
+  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+  let last: PermissionModeId | null = null;
+  try {
+    for await (const line of lines) {
+      if (!MODE_LINE.test(line)) continue;
+      try {
+        const r = JSON.parse(line) as { type?: unknown; permissionMode?: unknown };
+        if (r.type !== 'permission-mode' || typeof r.permissionMode !== 'string') continue;
+        const mode = Object.hasOwn(CLAUDE_TRANSCRIPT_MODES, r.permissionMode) ? CLAUDE_TRANSCRIPT_MODES[r.permissionMode]! : null;
+        if (mode !== null) last = mode;
+      } catch { /* a cut line */ }
+    }
+  } catch { return last; } finally {
+    lines.close();
+    stream.destroy();
+  }
+  return last;
 }

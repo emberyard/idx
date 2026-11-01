@@ -1,0 +1,9 @@
+{
+  "headline": "A chat on another branch shows that branch, and removing its copy keeps the branch.",
+  "new": [
+    "A chat that works in its own copy, or on a branch other than the default, shows a small branch badge in the header and the sidebar: the name, whether it is clean or unsaved, and how far ahead or behind.",
+    "Settings > Project settings > Setup command is one line (for example pnpm install). It runs once when a chat starts in a new copy. The output sits in a collapsed Worked row. If it fails, the chat still starts.",
+    "Removing a copy lists exactly what is unsaved or not pushed, refuses while a chat in it is working, saves unsaved work onto the branch first, and always keeps the branch. Undo lasts 10 minutes."
+  ],
+  "switches": ["A copy per chat"]
+}

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { SPEND_ALERTS } from '../config-spend.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -1063,6 +1063,39 @@ export const McpServer = z.object({
   serverVersion: z.string().optional(),
 });
 export type McpServer = z.infer<typeof McpServer>;
+
+/** Ticket 203: one read of Settings > Connections. Words are already chosen. Nothing here is a command to run. */
+const ConnectionText = z.string().max(CONNECTIONS.textMax);
+export const ConnectionsOverview = z.object({
+  accounts: z.array(z.object({
+    id: Id,
+    label: ConnectionText,
+    cli: ConnectionText,
+    signIn: ConnectionText,
+    plan: ConnectionText,
+    lastCheck: ConnectionText,
+  })).max(CONNECTIONS.maxAccounts),
+  projects: z.array(z.object({
+    id: ProjectId,
+    name: ConnectionText,
+    servers: z.array(z.object({ name: ConnectionText, state: ConnectionText })).max(CONNECTIONS.maxServers),
+  })).max(CONNECTIONS.maxProjects),
+  phone: z.object({
+    paired: z.number().int().nonnegative(),
+    names: z.array(ConnectionText).max(CONNECTIONS.maxPhones),
+    reachable: z.boolean(),
+    address: ConnectionText,
+    line: ConnectionText,
+  }),
+  clis: z.array(z.object({
+    id: z.string().min(1).max(20),
+    label: ConnectionText,
+    version: ConnectionText,
+    hint: ConnectionText,
+  })).max(8),
+  next: ConnectionText,
+});
+export type ConnectionsOverview = z.infer<typeof ConnectionsOverview>;
 
 /** IDX-537: one row of the context map (a server, a rule file, an agent), as the CLI named it. */
 export const ContextItem = z.object({ name: z.string(), tokens: z.number().int().nonnegative() });

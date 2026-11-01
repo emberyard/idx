@@ -55,6 +55,10 @@ export function createElectronWindowFactory(o: {
       const primary = screen.getPrimaryDisplay();
       return [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => ({ ...d.workArea }));
     },
+    displayOf(bounds) {
+      const d = screen.getDisplayMatching(bounds);
+      return { id: String(d.id), width: d.bounds.width, height: d.bounds.height };
+    },
     browserWindow: (windowId) => wins.get(windowId),
   };
 }

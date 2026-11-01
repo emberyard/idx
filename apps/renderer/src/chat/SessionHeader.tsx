@@ -2,7 +2,7 @@ import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { CHAT_SETTINGS, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -27,6 +27,9 @@ import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { LabelChips } from './LabelChips';
 import { LinkChips, useChatLinks } from './LinkChips';
+import { BranchBadge, useBranchBadge } from './branchBadge';
+import { useRemoveCopy } from './WorktreeDialogs';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -195,6 +198,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const rowRaw = useElementWidth(rowRef);
   // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
   const rowW = rowRaw === null ? null : rowRaw - (multi ? LAYOUT.columns.headerExtraPx : 0);
+  const branch = useBranchBadge(sessionId || 'none');
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -265,6 +269,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         // ticket 639: New chats here moved to the project menu (Project settings ▸) and What closing means… to the Help menu.
         // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
         ...(project ? openIn(project.path) : []),
+        ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
       ],
     });
   };
@@ -294,6 +299,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
         {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" className="ml-0.5" />}
+        {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
       </div>
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}

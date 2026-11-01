@@ -65,9 +65,9 @@ describe('ticket 393: Background work', () => {
     client.handlers['session.stopTask'] = () => undefined;
     const folded = screen.getByTestId('background-work');
     expect(folded.querySelector('[data-bg-job]')).toBeNull();
-    expect(folded.querySelector('[data-bg-summary]')).toHaveTextContent(/2 background jobs running · oldest/);
+    expect(folded.querySelector('[data-bg-summary]')).toHaveTextContent(/2 running · oldest/);
     const strip = await openJobs(user);
-    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 background jobs running');
+    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 running');
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
     expect(up).toHaveTextContent('1m');
@@ -134,7 +134,7 @@ describe('ticket 393: Background work', () => {
     expect(runningWork(s.messages.s1, true).map((t) => t.taskId).sort()).toEqual(['a', 'c']);
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job · 1 sub-agent running');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
     await openJobs(user);
     expect(within(strip.querySelector('[data-bg-job="c"]') as HTMLElement).getByRole('button', { name: 'Open in Details' })).toBeInTheDocument();
   });
@@ -151,7 +151,7 @@ describe('ticket 393: Background work', () => {
     client.handlers['session.jobTail'] = (p: unknown) => { asked.push(p); return { lines: ['Traceback (most recent call last):', 'KeyError: channel_id'] }; };
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s, client });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job running');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 running');
     await openJobs(user);
     expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
     const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;

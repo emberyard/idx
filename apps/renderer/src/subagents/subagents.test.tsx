@@ -4,7 +4,8 @@ import { SUBAGENT_BOARD } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import type { TaskPart } from '../chat/timeline';
-import { hasSubagentWork, liveRows, runningCount, stateSignature, subagentRows } from './rows';
+import { runningWorkCount } from '../chat/jobs';
+import { hasSubagentWork, liveRows, stateSignature, subagentRows } from './rows';
 import { SubagentBoard } from './SubagentBoard';
 import { SubagentTree } from './SubagentTree';
 import { useSubagentBoard } from './boardStore';
@@ -29,7 +30,7 @@ describe('IDX-704 rows', () => {
     const rows = subagentRows(msgs, false, NOW);
     expect(rows.map((r) => `${r.kind}:${r.state}`)).toEqual(['job:running', 'agent:failed']);
     expect(rows[1]!.lastLine).toBe('Out of context');
-    expect(runningCount(rows)).toBe(1);
+    expect(runningWorkCount(msgs, false)).toBe(1);
   });
   it('Gemini: an Agent call with no task event runs while the chat works', () => {
     const rows = subagentRows([call('c1', 'codebase_investigator', 'Investigate the build')], true, NOW);
