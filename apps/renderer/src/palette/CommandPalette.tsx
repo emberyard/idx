@@ -10,8 +10,8 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
-import { isSimpler, labs } from '../store/labs';
+import { keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
+import { isGuideOn, isSimpler, labs } from '../store/labs';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { openCompare } from '../compare/CompareDialog';
 import { openLessons } from '../lessons/lessonsUi';
@@ -24,6 +24,7 @@ import { useElementWidth } from '../lib/useElementWidth';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
 import { openShortcutsGuide } from '../keys/guideStore';
+import { openInAppGuide } from '../guide/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { useAskStop } from '../composer/useRequestStop';
@@ -221,6 +222,7 @@ export function CommandPalette() {
       ...(isSimpler() && wayBackOpen(usePrefs.getState().simplerSeenAt, Date.now()) ? [cmd('simpler.off', SIMPLER.copy.paletteWayBack, () => void backToOldLayout())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
+      ...(isGuideOn() ? [cmd('guide', GUIDE.palette, () => openInAppGuide())] : []),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
       // ticket 231: the chat width, by name or one step at a time (the width button in the chat header does the same).
       sc('chat.width', CHAT_WIDTH.copy.command, () => { cycleChatWidth(st.activeProjectId); }),

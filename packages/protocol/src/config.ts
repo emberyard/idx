@@ -11218,6 +11218,13 @@ export const LABS = {
       writes: 'Nothing. It changes only which steps are open on screen while a turn runs; your own open and close clicks always win. Limited = only windows showing one of the chosen projects.',
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
+    {
+      // IDX-205: Help ▸ Guide. Read-only. Ships On so a new window can open it before any switch is saved.
+      id: 'help.guide', name: 'Guide',
+      what: 'Help, the command palette and Settings open a short guide: windows and projects, chats and drafts, approvals and trust, Needs you, usage, phone, Labs and shortcuts. Each key is read from the shortcut list.',
+      writes: 'Nothing. It only opens pages that already exist.',
+      since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */

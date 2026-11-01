@@ -1,4 +1,4 @@
-import { LABS, SIMPLER } from '#config';
+import { GUIDE, LABS, SIMPLER } from '#config';
 import { labAllows, labRow } from '@idx/protocol/labs';
 import type { LabState } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -42,6 +42,12 @@ export function useLab(id: string): LabHandle {
  * and the shipping default is what tests see). Off only when the host says so. Limited (projects) has no meaning for a layout: On.
  */
 const simplerFrom = (row: LabRow | undefined): boolean => (row ? !row.retired && row.state !== 'off' : true);
+/** ticket 205: the guide ships On, so it stays available until the host says Off. */
+const guideFrom = (row: LabRow | undefined): boolean => (row ? !row.retired && row.state !== 'off' : true);
+export const isGuideOn = (): boolean => guideFrom(labRow(useLabsStore.getState().snapshot, GUIDE.labId));
+export function useGuideOn(): boolean {
+  return useLabsStore((s) => guideFrom(labRow(s.snapshot, GUIDE.labId)));
+}
 export const isSimpler = (): boolean => simplerFrom(labRow(useLabsStore.getState().snapshot, SIMPLER.labId));
 export function useSimpler(): boolean {
   return useLabsStore((s) => simplerFrom(labRow(s.snapshot, SIMPLER.labId)));
