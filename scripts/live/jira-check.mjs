@@ -67,6 +67,8 @@ const mkRepo = (name) => { const dir = join(DIR, 'projects', name); mkdirSync(di
 try {
   run = await launch(DIR, PORTS, { PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` });
   const host = await hostRpc(DIR);
+  // Ticket 625 ships a copy per chat, on a new branch. This check is the project's own branch and its pull request.
+  await host.call('labs.set', { id: 'chats.worktree-per-task', state: 'off' });
   const labIds = (await host.call('labs.get', {})).features.map((f) => f.id);
   check('finished: no Labs row for Jira and PR', !labIds.includes(LAB), labIds.filter((id) => id.includes('jira')));
 

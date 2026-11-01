@@ -454,6 +454,7 @@ export class SessionService {
       getSession: (id) => this.store.getSession(id),
       messages: (id, first, last) => this.store.messagesForLabels(id, first, last),
       folder: (projectId) => { try { return this.deps.projects.get(projectId).path; } catch { return undefined; } },
+      workspace: (id) => { try { const s = this.store.getSession(id); return s ? this.cwdFor(s) : undefined; } catch { return undefined; } },
       save: (id, patch) => {
         const session = this.store.updateSession(id, {
           ...(patch.labels === undefined ? {} : { labels: Object.keys(patch.labels).length > 0 ? patch.labels : undefined }),

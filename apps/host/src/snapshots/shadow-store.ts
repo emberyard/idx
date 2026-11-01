@@ -112,11 +112,11 @@ export class ShadowStore {
   // ---- snapshots ----
 
   /** Stores the folder as it is now. Throws on any failure (the caller counts it and drops it). */
-  snapshot(projectId: string, workTree: string, meta: { reason: SnapReason; sessionId?: string | undefined; messageId?: string | undefined }): Promise<SnapEntry> {
+  snapshot(projectId: string, workTree: string, meta: { reason: SnapReason; sessionId?: string | undefined; messageId?: string | undefined; onContent?: (() => void) | undefined }): Promise<SnapEntry> {
     return this.enqueue(projectId, () => this.snapshotNow(projectId, workTree, meta));
   }
 
-  private async snapshotNow(projectId: string, workTree: string, meta: { reason: SnapReason; sessionId?: string | undefined; messageId?: string | undefined }): Promise<SnapEntry> {
+  private async snapshotNow(projectId: string, workTree: string, meta: { reason: SnapReason; sessionId?: string | undefined; messageId?: string | undefined; onContent?: (() => void) | undefined }): Promise<SnapEntry> {
     const at = this.opts.now();
     const tree0 = canonicalDir(workTree);
     if (!existsSync(tree0)) throw new Error(`folder is gone: ${workTree}`);
@@ -159,6 +159,9 @@ export class ShadowStore {
     const wt = await this.git(dir, tree0, ['write-tree']);
     if (wt.code !== 0) throw new Error(`git write-tree failed: ${wt.stderr.trim().slice(0, SNAPSHOTS.errorChars)}`);
     const tree = wt.stdout.toString('utf8').trim();
+    // The tree is frozen here. Later bookkeeping (commit-tree, the jsonl line) must not decide whether this copy
+    // predates the agent's first action: that work can finish after the turn has already started.
+    meta.onContent?.();
     const same = this.entries(projectId).find((x) => x.tree === tree);
     let id: string;
     if (same) {

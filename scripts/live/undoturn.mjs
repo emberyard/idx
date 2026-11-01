@@ -50,6 +50,8 @@ let run;
 try {
   run = await launch(DIR, PORTS, ENV);
   const host = await hostRpc(DIR);
+  // Ticket 625 ships a copy per chat. This check is about the project folder the turns are given.
+  await host.call('labs.set', { id: 'chats.worktree-per-task', state: 'off' });
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
   git(path, 'init', '-q');
