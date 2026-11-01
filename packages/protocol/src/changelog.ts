@@ -128,6 +128,9 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  { version: '0.1.62', date: '2026-11-01', headlines: ['A file opens in the same place and looks the same everywhere in the right panel.'],
+    fixed: ['A file looks and works the same wherever you open it. The Files tab and Details now use one viewer, so the same file shows the same name, kind, tabs (Preview, Source) and buttons in both. A click on a file always opens it in the same place, Details, and a web page always opens in Browser. With no chat open, files show in the Files tab.'] },
   {
     version: '0.1.61', date: '2026-11-01',
     headlines: [
