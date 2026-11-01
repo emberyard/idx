@@ -181,4 +181,12 @@ describe('IDX-751 changelog fragments', () => {
     expect(shown[0]!.fixed).toContain('patched');
     expect(shown.slice(1)).toEqual(CHANGELOG.slice(1));
   });
+  it('one fragment with one line still builds a well-formed entry (IDX-769)', () => {
+    const built = entryFromFragments([{ key: 'IDX-9', fragment: { new: ['A single plain line.'] } }], NEXT, '2026-11-01', CHANGELOG_LIMITS.maxHeadlines);
+    expect(built.headlines).toEqual(['A single plain line.']);
+    expect(built.new).toEqual(['A single plain line.']);
+    expect(changelogProblems([built, ...CHANGELOG])).toEqual([]);
+    const fixedOnly = entryFromFragments([{ key: 'IDX-9', fragment: { fixed: ['Only a fix.'] } }], NEXT, '2026-11-01', CHANGELOG_LIMITS.maxHeadlines);
+    expect(changelogProblems([fixedOnly, ...CHANGELOG])).toEqual([]);
+  });
 });
