@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, productWindowTitle, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-dock-'));
 mkdirSync(OUT, { recursive: true });
@@ -82,7 +82,7 @@ try {
   const titles = await Promise.all((await main.eval('__idxWindows.list()')).map((w) => main.eval(`__idxWindows.title(${JSON.stringify(w.id)})`)));
   log(`window titles: ${JSON.stringify(titles)}`);
   // IDX-577 (PR #368): the title carries the GLOBAL waiting count ("(1) beta") on purpose, the same number as the Needs you rail, so the name is checked with the optional count in front.
-  const named = (name) => titles.some((t) => new RegExp(`^(\\(\\d+\\) )?${name}$`).test(t ?? ''));
+  const named = (name) => titles.some((t) => new RegExp(`^(\\(\\d+\\) )?${name}$`).test(productWindowTitle(t)));
   check('window titles are meaningful and unique (project names, with the optional global "(n) " count, never Untitled)', named('beta') && named('gamma') && new Set(titles).size === titles.length && !titles.some((t) => /untitled/i.test(t ?? '')), titles);
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
