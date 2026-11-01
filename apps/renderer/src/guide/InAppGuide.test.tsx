@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -67,6 +67,7 @@ describe('ticket 205 in-app guide', () => {
 
   it('docs/KT.md matches the shortcut list, both Settings navs and the Labs list', () => {
     const text = renderKnowledgeTransfer(pages(SECTIONS), pages(SIMPLER_SECTIONS));
+    if (process.env.UPDATE_KT === '1') writeFileSync(ktPath, text);
     expect(readFileSync(ktPath, 'utf8')).toBe(text);
     for (const f of LABS.features) expect(text).toContain(f.name);
     for (const s of SECTIONS) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
