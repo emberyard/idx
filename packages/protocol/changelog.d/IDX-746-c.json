@@ -1,8 +1,0 @@
-{
-  "headline": "The phone shows a full result, starter prompts, and a usage line.",
-  "new": [
-    "On the phone, a finished chat opens as what happened, why, what is left, the checks and the files, with one next step.",
-    "New chat offers starters that fill the box. They do not send until you press Start. The model list from the Mac is there when the account has one.",
-    "The inbox and Activity show the fullest usage window the CLIs reported, and that line opens Usage."
-  ]
-}

@@ -184,6 +184,31 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.64', date: '2026-11-01',
+    headlines: [
+      'Background jobs a chat starts are remembered and found again after IDX restarts.',
+      'The phone shows a full result, starter prompts, and a usage line.',
+    ],
+    new: [
+      'Settings > Accounts > Diagnose now shows, for each account, whether its folder is there and readable, whether each linked part of your setup still points at your own copy, who the CLI says is signed in, the plan line and when it was last checked. Each problem gets one plain next step. It only reads: it never signs in or changes anything.',
+      'Where a fix is small, such as making the account folder again or putting a link back, Diagnose offers a Repair button that shows exactly what it will do and asks first.',
+      'Each background job is remembered with its process group and start time, so after a restart IDX picks up the ones still running and never mistakes a different program that reused the number. Stop asks first and ends only that job, and does nothing if it cannot confirm the job is still the same program. The setting for this is gone: it is always on.',
+      'On the phone, a finished chat opens as what happened, why, what is left, the checks and the files, with one next step.',
+      'New chat offers starters that fill the box. They do not send until you press Start. The model list from the Mac is there when the account has one.',
+      'The inbox and Activity show the fullest usage window the CLIs reported, and that line opens Usage.',
+      'Each account shows its plan window, or a plain reason when that CLI cannot.',
+      'The weekly limit comes first, then the 5-hour window. A cloud-session credit is labelled Cloud session credit, and the raw name stays in the tooltip. Grok, Cursor and Gemini name the command you can run yourself. Antigravity is read with its own usage command when you check or when a chat on that account replies.',
+      'A full live run no longer starts every suite at once, so the Mac stays usable.',
+    ],
+    improved: [
+      'A development build shows DEV in the window title, and the sidebar footer names the commit and how old main is.',
+    ],
+    fixed: [
+      'Live suites run in a small pool, one runner at a time. A second run stops and names the owner process unless you pass --queue. Suites wait when the Mac is already busy, and they start at a low priority. scripts/live/stop-all.sh ends that run and leftover processes from this checkout.',
+      'In a development build, the sidebar footer names the commit and how old main is, and that line stays readable on hover when the sidebar is narrow.',
+    ],
+  },
+  {
     version: '0.1.63', date: '2026-11-01',
     headlines: [
       'A chat on another branch shows that branch, and removing its copy keeps the branch.',
