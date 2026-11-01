@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
@@ -9,6 +9,7 @@ import { Bar, Btn, Chip, Screen, SectionTitle, T, s, useKeyboardUp } from '../ui
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
+const V = PHONE_REMOTE.v2.newChat;
 /** IDX-674 P1: the native app starts chats only in the modes that ask before acting. Bypass from the native app waits for Face ID (P2). */
 export const NATIVE_START_MODES = PHONE_REMOTE.modes.filter((m) => m !== 'bypass');
 
@@ -26,11 +27,22 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [model, setModel] = useState('');
+  const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pid = projectId ?? choices[0]?.id ?? null;
   const agent = kind ?? agents[0] ?? null;
   const startMode = mode ?? (pid ? phoneStartMode(safety, pid, NATIVE_START_MODES) : PHONE_REMOTE.defaultMode);
+  const account = agent ? accountFor(profiles, agent) : undefined;
+  useEffect(() => {
+    setModel('');
+    setModels([]);
+    if (!account) return;
+    let live = true;
+    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setModels(r.models.map((m) => ({ id: m.value, label: m.displayName }))); }, () => undefined);
+    return () => { live = false; };
+  }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
     if (!pid || !agent || !text.trim()) return;
@@ -38,7 +50,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     setError(null);
     try {
       const account = accountFor(profiles, agent);
-      const session = await conn.call('session.create', { projectId: pid, kind: agent, permissionMode: startMode as (typeof NATIVE_START_MODES)[number], ...(account ? { profileId: account.id } : {}) });
+      const session = await conn.call('session.create', { projectId: pid, kind: agent, permissionMode: startMode as (typeof NATIVE_START_MODES)[number], ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) });
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
       go({ name: 'chat', id: session.id });
@@ -65,10 +77,27 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               <Chip key={k} on={agent === k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
             ))}
           </View>
+          {models.length > 0 ? (
+            <>
+              <SectionTitle title={V.model} inset={false} />
+              <View style={st.chips}>
+                <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
+                {models.map((m) => (
+                  <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
+                ))}
+              </View>
+            </>
+          ) : null}
           <SectionTitle title={A.mode} inset={false} />
           <View style={st.chips}>
             {NATIVE_START_MODES.map((m) => (
               <Chip key={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
+            ))}
+          </View>
+          <SectionTitle title={V.templates} inset={false} />
+          <View style={st.chips}>
+            {V.templatesList.map((t) => (
+              <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
             ))}
           </View>
           <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
