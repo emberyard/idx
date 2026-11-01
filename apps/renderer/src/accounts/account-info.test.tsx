@@ -56,7 +56,7 @@ describe('ticket 282 information model (pure)', () => {
     expect(v('agent')).toBe('Claude Code 2.1.295');
     expect(v('models')).toBe('9 models, listed 10m ago');
     expect(v('usedBy')).toBe('2 projects, 4 chats, last used 3h ago');
-    expect(v('usage')).toContain('Current session 38% used');
+    expect(v('usage')).toContain('5-hour window 38% used');
     expect(v('usage')).toContain('as last reported 2m ago');
     expect(usageLines(usage('main'), NOW)).toHaveLength(2);
   });

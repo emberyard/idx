@@ -43,6 +43,8 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       id,
       ...(w.percent !== undefined ? { percent: w.percent } : before.percent !== undefined ? { percent: before.percent } : {}),
       ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : before.resetsAt !== undefined ? { resetsAt: before.resetsAt } : {}),
+      ...(w.left !== undefined ? { left: w.left } : before.left !== undefined ? { left: before.left } : {}),
+      ...(w.cap !== undefined ? { cap: w.cap } : before.cap !== undefined ? { cap: before.cap } : {}),
       ...(w.status !== undefined ? { status: w.status } : before.status !== undefined ? { status: before.status } : {}),
       ...(w.status !== undefined ? (w.covered ? { covered: true } : {}) : before.covered ? { covered: true } : {}),
       ...(w.status !== undefined ? (w.statusAt !== undefined ? { statusAt: w.statusAt } : {}) : before.statusAt !== undefined ? { statusAt: before.statusAt } : {}),
@@ -60,7 +62,9 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       if (!isObj(w)) continue;
       const percent = pct(w.utilization);
       const resetsAt = ms(w.resetsAt);
-      put(id, { ...(percent !== undefined ? { percent } : {}), ...(resetsAt !== undefined ? { resetsAt } : {}) });
+      const left = typeof w.left === 'number' && Number.isFinite(w.left) ? w.left : undefined;
+      const cap = typeof w.cap === 'number' && Number.isFinite(w.cap) ? w.cap : undefined;
+      put(id, { ...(percent !== undefined ? { percent } : {}), ...(resetsAt !== undefined ? { resetsAt } : {}), ...(left !== undefined ? { left } : {}), ...(cap !== undefined ? { cap } : {}) });
     }
   }
   const percent = pct(info.utilization);
