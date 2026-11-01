@@ -1,7 +1,7 @@
 import { LESSONS } from '#config';
 import type { LessonEvidence, Message } from '../host/rpc';
 
-/** IDX-522: what the evidence picker can attach from the chat in front: a message, a file a tool touched, a command and its output. */
+/** ticket 522: what the evidence picker can attach from the chat in front: a message, a file a tool touched, a command and its output. */
 export type EvidenceGroup = 'message' | 'file' | 'command';
 export interface EvidenceOption {
   /** Stable for one source, so a source already attached shows as Attached. */

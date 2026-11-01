@@ -20,7 +20,7 @@ function Side({ heading, title, symptom, fix, note }: { heading: string; title: 
 }
 
 /**
- * IDX-522: the new lesson beside each saved one that looks like it says the opposite, to replace it (the earlier one is kept, marked Superseded)
+ * ticket 522: the new lesson beside each saved one that looks like it says the opposite, to replace it (the earlier one is kept, marked Superseded)
  * or keep both. Nothing is decided for the person: the default is Keep both.
  */
 export function ConflictCompare({ draft, conflicts, choices, onChoose }: {

@@ -9,7 +9,7 @@ const C = LESSONS.copy.evidence;
 const GROUPS: EvidenceGroup[] = ['message', 'file', 'command'];
 
 /**
- * IDX-522: pick evidence from the chat in front: a message, a file one of its tools touched, a command and its output. Each one keeps a link back
+ * ticket 522: pick evidence from the chat in front: a message, a file one of its tools touched, a command and its output. Each one keeps a link back
  * to the chat (and the step in it). Reads what the window already holds; nothing is sent anywhere.
  */
 export function EvidencePicker({ sessionId, attached, full, onAdd }: { sessionId: string | null; attached: readonly LessonEvidence[]; full: boolean; onAdd: (e: LessonEvidence) => void }) {
