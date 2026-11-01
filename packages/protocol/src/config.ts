@@ -11216,7 +11216,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45,
+    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',
@@ -11475,7 +11475,7 @@ export const REPORT_TOOLS = {
     sourcesTitle: /\bsources?\b/i,
     unknownsTitle: /\bunknowns?\b|\bnot (?:measured|reported|known)\b/i,
     /** Virtual time Chrome may spend before the page is read, in milliseconds. */
-    chromeBudgetMs: 3000,
+    chromeBudgetMs: 8000,
     chromeTimeoutMs: 60000,
   },
   catalogue: {

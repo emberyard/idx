@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "A project opened in its own window comes back after a restart or a crash, in the same place on the same display. Re-attach puts it back in the main window. A window that would open off-screen is moved onto a display that is there."
-  ]
-}
