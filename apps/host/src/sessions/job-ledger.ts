@@ -12,6 +12,8 @@ export interface LedgerJob {
   startedAt: number;
   /** When the process itself started (from ps), to tell it from a later program that reused the pid. Null when ps could not say. */
   procStartedAt: number | null;
+  /** The process group read from ps at record time (null when ps could not say). Stop signals the group only when it equals the pid. */
+  pgid: number | null;
   status: 'running' | 'ended' | 'stopped';
   endedAt: number | null;
   endReason: string | null;
@@ -20,11 +22,11 @@ export interface LedgerJob {
 
 interface Row {
   id: string; session_id: string; message_id: string; pid: number; command: string; cwd: string | null; log_path: string | null;
-  started_at: number; proc_started_at: number | null; status: LedgerJob['status']; ended_at: number | null; end_reason: string | null; last_output: string | null;
+  started_at: number; proc_started_at: number | null; pgid: number | null; status: LedgerJob['status']; ended_at: number | null; end_reason: string | null; last_output: string | null;
 }
 const toJob = (r: Row): LedgerJob => ({
   id: r.id, sessionId: r.session_id, messageId: r.message_id, pid: r.pid, command: r.command, cwd: r.cwd, logPath: r.log_path,
-  startedAt: r.started_at, procStartedAt: r.proc_started_at, status: r.status, endedAt: r.ended_at, endReason: r.end_reason, lastOutput: r.last_output,
+  startedAt: r.started_at, procStartedAt: r.proc_started_at, pgid: r.pgid, status: r.status, endedAt: r.ended_at, endReason: r.end_reason, lastOutput: r.last_output,
 });
 
 /** The record of detached jobs (IDX's own table only; nothing outside the database is read or written here). */
@@ -33,10 +35,10 @@ export class JobLedger {
 
   record(j: Omit<LedgerJob, 'status' | 'endedAt' | 'endReason' | 'lastOutput'>): void {
     this.db.prepare(
-      `INSERT INTO background_jobs (id, session_id, message_id, pid, command, cwd, log_path, started_at, proc_started_at, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')
-       ON CONFLICT(id) DO UPDATE SET pid = excluded.pid, command = excluded.command, cwd = excluded.cwd, log_path = excluded.log_path, proc_started_at = excluded.proc_started_at`,
-    ).run(j.id, j.sessionId, j.messageId, j.pid, j.command, j.cwd, j.logPath, j.startedAt, j.procStartedAt);
+      `INSERT INTO background_jobs (id, session_id, message_id, pid, command, cwd, log_path, started_at, proc_started_at, pgid, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')
+       ON CONFLICT(id) DO UPDATE SET pid = excluded.pid, command = excluded.command, cwd = excluded.cwd, log_path = excluded.log_path, proc_started_at = excluded.proc_started_at, pgid = excluded.pgid`,
+    ).run(j.id, j.sessionId, j.messageId, j.pid, j.command, j.cwd, j.logPath, j.startedAt, j.procStartedAt, j.pgid);
   }
 
   get(id: string): LedgerJob | undefined {

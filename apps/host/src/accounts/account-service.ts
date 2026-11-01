@@ -6,9 +6,10 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
+import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CURSOR_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
+import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
@@ -860,44 +861,84 @@ export class AccountService {
    * which inherited variables outrank the login, and where the login lives. Nothing here opens a token or login file.
    */
   async diagnose(id: string): Promise<AccountDiagnosis> {
+    this.#mustExist(id);
     const kind = this.d.profiles.kind(id);
     const info = ACCOUNT_KIND_INFO[kind];
     const p = this.d.profiles.get(id);
     const folder = this.d.profiles.folder(id);
     const claude = info.provider === 'claude';
-    const out: AccountDiagnosis = { id, label: p.label, kind, at: this.d.now(), folderExists: false, folderHas: [], outranking: [], credentialsNote: '', text: '' };
+    const cls = ACCOUNT_DIAGNOSE.classOf[kind];
+    const out: AccountDiagnosis = { id, label: p.label, kind, at: this.d.now(), folderExists: false, folderHas: [], outranking: [], credentialsNote: '', text: '', signInClass: cls };
+    // 1. The folder: exists, is a folder, can be read. Names only; nothing inside is opened.
     if (folder) {
       out.folder = folder;
-      out.folderExists = await this.#exists(folder);
-      if (out.folderExists) {
+      out.folderState = await folderStateOf(folder);
+      out.folderExists = out.folderState !== 'missing';
+      if (out.folderState === 'ok') {
         const names = await readdir(folder).catch(() => [] as string[]);
         out.folderHas = ACCOUNTS.signIn.folderFiles.filter((f) => (f.includes('/') ? false : names.includes(f)));
       }
     }
     out.credentialsNote = claude ? ACCOUNTS.signIn.credentialsNote : ACCOUNTS.signIn.geminiCredentialsNote;
+    // 2. The shared-setup links: each one, where it points, intact or not (lstat only).
+    const linkFacts: DiagnoseLinkFact[] = [];
+    out.links = [];
+    const sharing = out.folderState === 'missing' || out.folderState === undefined ? undefined : await this.sharing(id).catch(() => undefined);
+    if (sharing?.applicable) {
+      const items = new Map(itemsOf(claude ? 'claude' : 'gemini').map((i) => [i.id, i]));
+      for (const r of sharing.rows) {
+        const item = items.get(r.id);
+        if (!item) continue; // settings / plugin / MCP rows are not links; Shares with your setup lists them
+        const wanted = sharing.mode === 'share' || (sharing.mode === 'selected' && sharing.selected.includes(r.id));
+        const sourceExists = await lstat(r.source).then(() => true, () => false);
+        const target = r.target ?? '';
+        const ok = r.state !== 'broken' && !(wanted && r.state === 'not-shared' && sourceExists);
+        out.links.push({ id: r.id, label: r.label, target, source: r.source, state: r.state, ok });
+        if (item.guarded) continue; // settings are decided by the scan, never forced: no repair
+        linkFacts.push({ id: r.id, label: r.label, source: r.source, target, state: r.state, wanted, sourceExists });
+      }
+    }
+    // 3. The CLI's own read-only status (10 s), or for key/cloud accounts whether a key is saved (never its value).
     const lines: string[] = [];
     let launch: LaunchEnv | undefined;
-    try { launch = await this.d.profiles.resolveLaunch(id); } catch (e) { lines.push(`Account setup: ${e instanceof Error ? e.message : String(e)}`); }
+    let incomplete: string | undefined;
+    try { launch = await this.d.profiles.resolveLaunch(id, { prepare: false }); } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Accounts\.$/, '');
+      lines.push(`Account setup: ${msg}`);
+    }
     await loginEnvReady();
     const run = this.d.run ?? realEnvRun;
-    const file = await (claude ? this.d.claudePath() : this.d.geminiPath()).catch(() => undefined);
+    const pathOf = info.agent === 'claude' ? this.d.claudePath : info.agent === 'gemini' ? this.d.geminiPath : info.agent === 'antigravity' ? this.d.agyPath : undefined;
+    const file = pathOf ? await pathOf().catch(() => undefined) : undefined;
     if (file) out.cliPath = file;
     const login = cachedLoginShell();
-    if (launch && file) {
-      const env = { ...childEnv(this.env, launch), NO_COLOR: '1' };
-      const v = await run(file, claude ? CLAUDE_CLI.versionArgs : GEMINI_CLI.versionArgs, env, CLAUDE_CLI.versionTimeoutMs);
-      const ver = /\d+\.\d+\.\d+[\w.-]*/.exec(v.stdout)?.[0];
-      if (ver) out.cliVersion = ver;
+    const cli: DiagnoseFacts['cli'] = { found: file !== undefined };
+    let outsideHint: string | undefined;
+    if (launch) {
+      const env: Record<string, string> = { ...childEnv(this.env, launch), NO_COLOR: '1' };
+      if (file && (claude || info.provider === 'gemini')) {
+        const v = await run(file, claude ? CLAUDE_CLI.versionArgs : GEMINI_CLI.versionArgs, env, CLAUDE_CLI.versionTimeoutMs);
+        const ver = /\d+\.\d+\.\d+[\w.-]*/.exec(v.stdout)?.[0];
+        if (ver) out.cliVersion = ver;
+      }
       out.outranking = (claude ? ACCOUNTS.claudeCredentialEnv : ACCOUNTS.geminiCredentialEnv)
         .filter((k) => !launch!.unset.includes(k) && launch!.env[k] === undefined && typeof this.env[k] === 'string' && this.env[k]!.trim() !== '' && !ACCOUNTS.claudeLoginDirEnv.includes(k) && k !== GEMINI_CLI.homeEnv);
-      if (claude && !info.metered) {
-        const r = await run(file, CLAUDE_CLI.authStatusArgs, env, CLAUDE_CLI.authRetryTimeoutMs);
+      if (info.metered) {
+        const names = ACCOUNT_DIAGNOSE.credentialEnv[kind] ?? [];
+        const present = names.some((k) => (env[k] ?? '').trim() !== '');
+        if (names.length > 0) out.credentialPresent = present;
+        const d = ACCOUNT_DIAGNOSE.customEndpointKinds.includes(kind) ? customDetails(p.config ?? {}, p.metered === true) : meteredDetails(kind, launch.env);
+        out.identity = [d.plan, d.project, d.location, d.endpoint].filter(Boolean).join(' · ') || undefined;
+      } else if (claude && file && (folder === undefined || out.folderState === 'ok')) {
+        // A missing or unreadable folder is reported as it is: the CLI is not asked, because asking would make the folder.
+        const r = await run(file, CLAUDE_CLI.authStatusArgs, env, ACCOUNT_DIAGNOSE.statusTimeoutMs);
         out.statusExitCode = r.code;
         out.statusTimedOut = r.timedOut;
         if (r.elapsedMs !== undefined) out.statusElapsedMs = r.elapsedMs;
         const tail = redactTail(r.stderr ?? '');
         if (tail) out.statusStderrTail = tail;
-        const j = parseJsonObject(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; configDirectory?: unknown } | undefined;
+        const j = parseJsonObject(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; configDirectory?: unknown; email?: unknown; subscriptionType?: unknown; orgName?: unknown } | undefined;
         if (j) {
           if (typeof j.loggedIn === 'boolean') out.loggedIn = j.loggedIn;
           if (typeof j.authMethod === 'string') out.authMethod = j.authMethod;
@@ -906,15 +947,60 @@ export class AccountService {
             const want = launch.env[ACCOUNTS.env.claudeConfigDir];
             if (want) out.folderMatches = (await same(want, j.configDirectory));
           }
+          const s = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
+          const who = [s(j.subscriptionType) ? `Claude ${planName(s(j.subscriptionType)!)}` : undefined, s(j.email), s(j.orgName)].filter(Boolean).join(' · ');
+          if (who) out.identity = who;
+        }
+        cli.timedOut = r.timedOut;
+        cli.errored = !r.timedOut && j === undefined;
+        if (j && typeof j.loggedIn === 'boolean') cli.signedIn = j.loggedIn;
+      } else if (info.provider === 'gemini' && info.agent === 'gemini') {
+        const st = await this.geminiStatus(launch, kind);
+        cli.signedIn = st.state === 'not-signed-in' ? false : true;
+        if (st.detail) out.identity = st.detail;
+      } else if (info.agent === 'antigravity') {
+        const st = await this.antigravityStatus(id, kind);
+        if (ACCOUNT_DIAGNOSE.folderLoginKinds.includes(kind)) cli.signedIn = st.state === 'signed-in';
+        if (st.state === 'signed-in') out.identity = [st.details?.plan, st.details?.email].filter(Boolean).join(' · ') || st.detail;
+        outsideHint = ANTIGRAVITY.copy.noSignInFile;
+      } else if (info.agent === 'cursor' || info.agent === 'grok') {
+        const timeout = new Promise<'timeout'>((res) => setTimeout(() => res('timeout'), ACCOUNT_DIAGNOSE.statusTimeoutMs).unref?.());
+        if (info.agent === 'cursor') {
+          const c = await Promise.race([this.d.cursorCheck?.(launch.env).catch(() => undefined), timeout]);
+          if (c === 'timeout') { cli.found = true; cli.timedOut = true; }
+          else if (c === undefined) { cli.found = true; cli.errored = true; }
+          else { cli.found = c.found; if (c.found && c.signedIn !== undefined) cli.signedIn = c.signedIn; if (c.version) out.cliVersion = c.version; outsideHint = c.signInHint ?? CURSOR_CLI.signInHint('cursor-agent'); }
+        } else {
+          const g = await Promise.race([this.d.grokCheck?.(launch.env).catch(() => undefined), timeout]);
+          if (g === 'timeout') { cli.found = true; cli.timedOut = true; }
+          else if (g === undefined) { cli.found = true; cli.errored = true; }
+          else { cli.found = g.found; if (g.found) cli.signedIn = g.auth !== 'none'; if (g.version) out.cliVersion = g.version; outsideHint = CLI_READINESS.accountDetail.grokSignedOut; }
         }
       }
     }
+    // 4. What the app already knows: the last check time and the plan / usage line.
+    const last = this.lastStatus().find((s) => s.id === id);
+    if (last) out.lastCheckedAt = last.checkedAt;
+    if (!out.identity) {
+      const known = this.d.meta?.get(id).details;
+      out.identity = [known?.plan, known?.email].filter(Boolean).join(' · ') || last?.detail || undefined;
+    }
+    const usage = this.usage().find((u) => u.accountId === id);
+    const pct = (usage?.windows ?? []).filter((w) => w.percent !== undefined).map((w) => `${w.id.replace(/_/g, ' ')} ${Math.round(w.percent!)}%`);
+    if (pct.length > 0) out.usageLine = pct.join(' · ');
+    // 5. One next step per problem.
+    out.findings = diagnoseFindings({
+      cls, cliName: CLI_MARK.products[info.agent], outsideSignInHint: outsideHint, folder, folderState: out.folderState, links: linkFacts, cli,
+      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking,
+    });
     const yes = (b: boolean | undefined): string => (b === undefined ? 'unknown' : b ? 'yes' : 'no');
+    const C = ACCOUNT_DIAGNOSE.copy;
     lines.unshift(
-      `Account: ${p.label} (${info.label})`,
-      `Folder: ${out.folder ?? 'none (uses the CLI default)'}${out.folder ? ` · exists: ${yes(out.folderExists)}` : ''}`,
+      `Account: ${p.label} (${info.label} · ${ACCOUNT_DIAGNOSE.classLabel[cls]})`,
+      `Folder: ${out.folder ?? 'none (uses the CLI default)'}${out.folder ? ` · ${out.folderState === 'ok' ? 'exists, readable' : out.folderState === 'unreadable' ? 'exists, cannot be read' : out.folderState === 'not-a-folder' ? 'is a file, not a folder' : 'missing'}` : ''}`,
       `Has in folder: ${out.folderHas.length ? out.folderHas.join(', ') : 'nothing the CLI normally leaves'}${claude ? ` · the CLI has run there: ${yes(out.folderHas.includes('.claude.json') || undefined)}` : ''}`,
-      `CLI: ${out.cliPath ?? 'not found'}${out.cliVersion ? ` · version ${out.cliVersion}` : ''}`,
+      `${C.linksLabel}: ${out.links.length === 0 ? C.noLinks : out.links.map((l) => `${l.label} ${l.ok ? (l.state === 'linked' ? C.linkOk : l.state === 'own' || l.state === 'copy-clean' ? C.linkOwn : l.state) : l.state === 'broken' ? C.linkBroken : C.linkMissing} (${l.target} → ${l.source})`).join('; ')}`,
+      `CLI: ${out.cliPath ?? (cli.found ? 'found' : 'not found')}${out.cliVersion ? ` · version ${out.cliVersion}` : ''}`,
     );
     if (claude && !info.metered) {
       lines.push(
@@ -924,13 +1010,38 @@ export class AccountService {
         `Status stderr tail: ${out.statusStderrTail ?? 'empty'}`,
       );
     }
+    if (out.credentialPresent !== undefined) lines.push(`Key or token: ${out.credentialPresent ? C.credentialPresent : C.credentialMissing}`);
     lines.push(
+      `${C.identityLabel}: ${out.identity ?? C.notReported}`,
+      `${C.usageLabel}: ${out.usageLine ?? C.notReported}`,
+      `${C.checkedLabel}: ${out.lastCheckedAt !== undefined ? new Date(out.lastCheckedAt).toISOString() : C.neverChecked}`,
       `Variables in this app's environment that outrank a login: ${out.outranking.length ? out.outranking.join(', ') : 'none'}`,
       `Login shell: ${login ? `${login.shell}${login.timedOut ? ' (timed out when IDX read its environment)' : ''}` : 'not read yet'}`,
       `Where the login lives: ${out.credentialsNote}`,
+      out.findings.length === 0 ? C.allGood : `${C.problems(out.findings.length)}:`,
+      ...out.findings.map((f, i) => `${i + 1}. ${f.title}. ${C.nextStep}: ${f.next}`),
     );
     out.text = lines.join('\n');
     return out;
+  }
+
+  /**
+   * IDX-289: one Repair from a Diagnose finding. The diagnosis is made again first and the repair is refused unless it is still offered,
+   * so a stale button changes nothing. `make-folder` makes the folder and its shared links exactly as adding the account did; `relink:<item>`
+   * puts one link back (a file in the way is never replaced). Nothing signs in; no token or login file is touched.
+   */
+  async repair(id: string, repair: string): Promise<AccountDiagnosis> {
+    const now = await this.diagnose(id);
+    const offered = (now.findings ?? []).some((f) => f.repair?.id === repair);
+    if (!offered) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+    if (repair === 'make-folder') {
+      const folder = this.d.profiles.folder(id);
+      if (!folder) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+      await this.prepareFolder({ id, kind: this.d.profiles.kind(id), folder, sharing: this.d.profiles.sharing(id) });
+    } else if (repair.startsWith('relink:')) {
+      await this.relinkShare(id, repair.slice('relink:'.length), false);
+    } else throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+    return this.diagnose(id);
   }
 }
 
@@ -1017,5 +1128,17 @@ function meteredDetail(kind: AccountKindId, env: Record<string, string>): string
     case 'claude-vertex': return ['Vertex', env.ANTHROPIC_VERTEX_PROJECT_ID, env.CLOUD_ML_REGION].filter(Boolean).join(' · ');
     case 'gemini-vertex': return ['Vertex', env.GOOGLE_CLOUD_PROJECT, env.GOOGLE_CLOUD_LOCATION].filter(Boolean).join(' · ');
     default: return 'API key saved';
+  }
+}
+
+/** IDX-289: is the account folder there, a folder, and readable (a stat and one directory read; nothing inside is opened). */
+async function folderStateOf(folder: string): Promise<'ok' | 'missing' | 'unreadable' | 'not-a-folder'> {
+  try {
+    const st = await stat(folder);
+    if (!st.isDirectory()) return 'not-a-folder';
+    await readdir(folder);
+    return 'ok';
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
   }
 }

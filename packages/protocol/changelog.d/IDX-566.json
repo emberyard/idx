@@ -1,0 +1,6 @@
+{
+  "headline": "Background jobs a chat starts are remembered and found again after IDX restarts.",
+  "new": [
+    "Each background job is remembered with its process group and start time, so after a restart IDX picks up the ones still running and never mistakes a different program that reused the number. Stop asks first and ends only that job, and does nothing if it cannot confirm the job is still the same program. The setting for this is gone: it is always on."
+  ]
+}

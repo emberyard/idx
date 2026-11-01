@@ -348,6 +348,10 @@ export function registerCoreHandlers(
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.diagnose(p.id);
   });
+  server.handle('account.repair', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.repair(p.id, p.repair);
+  });
   // IDX-78: usage per account (last known), the per-account model list for the picker, the custom endpoint Check.
   server.handle('account.usage', () => s.accounts?.usage() ?? []);
   server.handle('account.details', () => s.profiles.list().flatMap((a) => {

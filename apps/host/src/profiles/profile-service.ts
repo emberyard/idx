@@ -144,7 +144,7 @@ export class ProfileService {
   }
 
   /** IDX-68: the account's full env change for a spawn: inherited vars to remove, then its own vars. */
-  async resolveLaunch(id: string): Promise<LaunchEnv> {
+  async resolveLaunch(id: string, opts: { prepare?: boolean } = {}): Promise<LaunchEnv> {
     const r = this.row(id);
     const env = parseEnv(r.env);
     const config = parseEnv(r.config);
@@ -154,7 +154,7 @@ export class ProfileService {
     const plainConfig = Object.fromEntries(Object.entries(config).map(([k, v]) => [k, open(v)])) as AccountConfig;
     const missing = missingConfig(kind, plainConfig);
     if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Accounts.`);
-    await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows)
+    if (opts.prepare !== false) await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows). Diagnose passes false: it only reads.
     const launch = buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
       extraEnv: Object.fromEntries(Object.entries(env).map(([k, v]) => [k, open(v)])),
