@@ -40,7 +40,8 @@ describe('Sidebar (ticket 779): dev footer', () => {
       expect(badge).toHaveAttribute('title', label);
     } finally {
       preload.productName = prevName;
-      preload.devCommit = prevCommit;
+      if (prevCommit === undefined) delete preload.devCommit;
+      else preload.devCommit = prevCommit;
     }
   });
 });
