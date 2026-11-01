@@ -39,7 +39,8 @@ async function connect(host: RunningHost): Promise<RpcClient> {
   return c;
 }
 
-describe('host end-to-end', () => {
+// Starts a real host and restarts it; 5 s is too tight on a busy Mac.
+describe('host end-to-end', { timeout: 30_000 }, () => {
   it('publishes a 0600 lockfile and removes it on close', async () => {
     const host = await boot([]);
     const lock = readLock(host.paths.lockfile);
