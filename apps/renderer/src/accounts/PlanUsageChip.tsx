@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { settleUsage, whenText } from './limit';
-import { asOfText, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
+import { asOfText, displayUsagePercent, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
 import { useAccountCapabilities } from './capabilities';
 import { meterTone } from './parts';
 
@@ -14,7 +14,7 @@ const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approa
 
 /**
  * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 88%" (the fullest window), neutral
- * when close (it appearing is the signal, never amber: a usage warning is not about a chat), red when reached; hidden while healthy (ticket 632). Click for every window with its reset time and when Claude last reported it. It shows
+ * when close (it appearing is the signal, never amber: a usage warning is not about a chat), red when reached; hidden while healthy (ticket 632). Click for every window with its reset time and when the CLI last reported it. The composer no longer mounts it (ticket 754); the sidebar strip is the always-visible number. It shows
  * what the CLI last said (rate_limit_event), never a poll, so it says "as last reported". Quiet for an account with
  * no plan limit (usageStyle other than plan-windows in the capability table) and before the first report.
  */
@@ -36,8 +36,9 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   if (tone === 'ok') return null;
   const name = windowInfo(top.id).short;
   const reached = tone === 'reached';
-  const text = reached ? `${name} limit reached` : `${name} ${Math.min(100, top.percent ?? 0)}%`;
-  const warnHint = ACCOUNTS.copy.usageWarnHint(top.percent !== undefined ? Math.min(100, top.percent) : undefined, ACCOUNTS.copy.usageHintName[top.id] ?? ACCOUNTS.copy.usageHintFallback, top.resetsAt !== undefined ? whenText(top.resetsAt, now) : null);
+  const shown = displayUsagePercent(top.percent);
+  const text = reached ? `${name} limit reached` : `${name} ${shown ?? 0}%`;
+  const warnHint = ACCOUNTS.copy.usageWarnHint(shown, ACCOUNTS.copy.usageHintName[top.id] ?? ACCOUNTS.copy.usageHintFallback, top.resetsAt !== undefined ? whenText(top.resetsAt, now) : null);
   const why = reached ? limitWhy(usage, now, model) : undefined;
   const title = reached ? `${ACCOUNTS.copy.usageReached(name)}${why ? ` ${why}` : ''}` : top.covered ? ACCOUNTS.copy.usageCovered : warnHint;
   return (
@@ -46,7 +47,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
         aria-label={`${ACCOUNTS.copy.usageChipTitle}: ${title}`} title={`${ACCOUNTS.copy.usageChipTitle}: ${title}`}
         onClick={() => setOpen(!open)} className={cn(chip, 'tabular-nums', TONE_TEXT[tone])}>
         <Hourglass aria-hidden />
-        {compact && !reached ? <span>{Math.min(100, top.percent ?? 0)}%</span> : <span className="truncate">{text}</span>}
+        {compact && !reached ? <span>{shown ?? 0}%</span> : <span className="truncate">{text}</span>}
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={ACCOUNTS.copy.usageChipTitle}>
         <div className="flex flex-col gap-2 p-2" data-testid="plan-usage-panel">
@@ -55,14 +56,15 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
           <ul className="flex flex-col gap-2">
             {windows.map((w) => {
               const stands = isReached(w, now, model);
-              const p = Math.min(100, w.percent ?? (stands ? 100 : 0));
+              const shownWindow = displayUsagePercent(w.percent);
+              const p = shownWindow ?? (stands ? ACCOUNTS.usage.percent : 0);
               const reset = resetText(w.resetsAt, now);
               const label = windowInfo(w.id).label;
               return (
                 <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
                   <span className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="truncate text-foreground/90">{label}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{w.percent !== undefined ? `${w.percent}% used` : stands ? 'Limit reached' : 'Reported'}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'}</span>
                   </span>
                   <span role="meter" aria-label={`${label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="relative h-1 overflow-hidden rounded-full bg-muted">
                     <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} />

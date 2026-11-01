@@ -1,9 +1,9 @@
-import { ACCOUNTS, CLI_FEATURES, USAGE_STRIP } from '#config';
+import { CLI_FEATURES, USAGE_STRIP } from '#config';
 import type { AccountDetails, AccountUsage, Profile } from '../host/rpc';
 import type { UsageCheck } from '@idx/protocol/schemas';
 import { capabilitiesOf } from '../accounts/capabilities';
 import { accountKind } from '../accounts/parts';
-import { isReached, usageGlance, windowInfo } from '../accounts/meta';
+import { displayUsagePercent, isReached, usageGlance, windowInfo } from '../accounts/meta';
 
 /** ticket 626: one window of one account, as the strip and its popover show it. Everything comes from the CLI's own report. */
 export interface StripWindow {
@@ -71,7 +71,7 @@ export function stripAccounts(
     const glance = usageGlance(u, now);
     const windows = (glance?.windows ?? []).map((w): StripWindow => {
       const even = evenPacePercent(w.id, w.resetsAt, now);
-      const percent = w.percent !== undefined ? Math.min(ACCOUNTS.usage.percent, w.percent) : undefined;
+      const percent = displayUsagePercent(w.percent);
       const { pace, gap } = paceOf(percent, even);
       const info = windowInfo(w.id);
       return { id: w.id, label: info.label, short: info.short, percent, resetsAt: w.resetsAt, evenPace: even, pace, paceGap: gap, reached: isReached(w, now) };
