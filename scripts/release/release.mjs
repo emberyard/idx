@@ -224,6 +224,14 @@ export async function main(argv) {
   if (!/^[A-Z][A-Z0-9]+-\d+$/.test(o.ticket)) { console.error(`release: "${o.ticket}" is not a Jira key like IDX-544`); return 2; }
 
   const say = (s) => console.log(o.dry ? `[dry-run] ${s}` : s);
+  if (o.dry) {
+    console.log(formatTimelines());
+    const planned = localCheckCommands({ localTests: o.localTests, skipGate: o.skipGate });
+    if (!planned.some(([, args]) => args[0] === 'test')) console.log('[dry-run] skipping local pnpm typecheck, pnpm test and pnpm build (CI runs them on the release PR; --local-tests runs them here)');
+    console.log(o.parallel
+      ? `[dry-run] tag immediately, then ${watchArguments(o.version, { parallel: true }).join(' ')}`
+      : '[dry-run] wait for the post-merge gate, then tag');
+  }
   const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...opts }).trim();
   const git = (...a) => sh('git', a);
   const step = (n, title) => console.log(`\n== ${n}. ${title}`);
