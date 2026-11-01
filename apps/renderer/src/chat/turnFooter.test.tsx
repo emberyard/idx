@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { usePrefs } from '../theme/prefs';
 import type { Message, Part } from '../host/rpc';
@@ -8,14 +8,6 @@ import { usedModelEntries } from './usedModels';
 import { Transcript } from './Transcript';
 import { buildTimeline } from './timeline';
 import { modelsUsed, usageBriefLine, type Usage } from './usage';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
-
-// ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -43,20 +35,11 @@ describe('ticket 187: a footer on every reply', () => {
     prompt(3), ...reply(3, [{ type: 'tool_use', id: 't3', name: 'Bash', input: { command: 'ls' } }], usage({ model: 'vendor-small-1' })), // tool-only turn: no prose
     prompt(4), ...reply(4, [textPart('four')], usage({ model: 'vendor-small-1' })),
   ];
-  it('shows a footer for text, thought-then-text, tool-only turns, always visible (not behind hover)', () => {
+  it('does not render a token line under any reply; the work row title keeps the usage', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
-    const footers = screen.getAllByTestId('answer-usage');
-    expect(footers).toHaveLength(4);
-    for (const f of footers) expect(f.closest('.opacity-0')).toBeNull(); // never inside the hover-only group
-  });
-  it('the first footer is full ("Auto → Vendor Big 2 · …"); the same model right after is brief; a change names the model again', () => {
-    renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
-    const t = screen.getAllByTestId('answer-usage').map((f) => f.textContent);
-    expect(t[0]).toBe('Auto → Vendor Big 2 · 21.6k in · 35 out · 2s · cost not measured');
-    expect(t[1]).toBe('35 out · cost not measured'); // this turn has a "Thought for 2s" row: the time is said there, once (ticket 230)
-    expect(t[2]).toBe("Auto → Vendor Small 1 · 21.6k in · 35 out · cost not measured"); // model changed (tool-only turn, footer under its work row)
-    expect(t[3]).toBe('35 out · 2s · cost not measured'); // text-only turn: no work row, so the footer keeps the time
-    expect(screen.getAllByTestId('answer-usage')[1]!.getAttribute('title')).toContain('Vendor Big 2'); // the title keeps the full line
+    expect(screen.queryByTestId('answer-usage')).toBeNull();
+    const worked = screen.getAllByRole('button', { name: /Worked|Thought/ });
+    expect(worked.some((b) => (b.getAttribute('title') ?? '').includes('Vendor'))).toBe(true);
   });
   it('the timeline marks a tool-only turn\'s work row for a footer, and an answer with its usage even after a Thought', () => {
     const items = buildTimeline(msgs, false);
@@ -98,15 +81,11 @@ describe('ticket 187: models used in this chat', () => {
   });
 });
 
-describe('ticket 632: the token line is hidden by default', () => {
-  it('off: no footer under the answer or the work row; on: it shows again', () => {
-    usePrefs.getState().update({ showTurnUsage: false });
-    const msgs = [prompt(1), ...reply(1, [textPart('one')], usage())];
-    const { unmount } = renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
-    expect(screen.queryByTestId('answer-usage')).toBeNull();
-    unmount();
+describe('ticket 632: the token line stays hidden', () => {
+  it('stays hidden under the answer and the work row even when the old switch is on', () => {
     usePrefs.getState().update({ showTurnUsage: true });
+    const msgs = [prompt(1), ...reply(1, [textPart('one')], usage())];
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
-    expect(screen.getAllByTestId('answer-usage')).toHaveLength(1);
+    expect(screen.queryByTestId('answer-usage')).toBeNull();
   });
 });

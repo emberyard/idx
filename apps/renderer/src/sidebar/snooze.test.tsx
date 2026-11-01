@@ -1,4 +1,4 @@
-import { SNOOZE } from '#config';
+import { PUT_AWAY, SNOOZE } from '#config';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -74,23 +74,28 @@ const rows = (): string[] => [...document.querySelectorAll('[data-this-project] 
 const three = () => ({ a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) });
 
 describe('snooze in the command palette', () => {
-  it('⌘K lists one command per choice for the chat in front; choosing one snoozes that chat', async () => {
+  it('⌘K lists one Put away command per choice for the chat in front; choosing one puts that chat away', async () => {
     const sessions = { a: s('a') };
     const { user, client } = renderWithIdx(<CommandPalette />, { state: { ...base(sessions), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
-    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Snooze');
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Put away');
     const labels = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-    for (const p of SNOOZE.presets) expect(labels.some((l) => l.startsWith(`${SNOOZE.copy.menu}: ${p.label}`)), p.label).toBe(true);
-    await user.click(screen.getAllByRole('option').find((o) => o.textContent?.startsWith(`${SNOOZE.copy.menu}: Until it replies`))!);
+    for (const label of [PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']) {
+      expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}: ${label}`)), label).toBe(true);
+    }
+    expect(labels.some((l) => l.startsWith('Snooze'))).toBe(false);
+    await user.click(screen.getAllByRole('option').find((o) => o.textContent?.startsWith(`${PUT_AWAY.copy.menu}: ${PUT_AWAY.copy.untilReply}`))!);
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'a', wakeAt: null });
   });
 });
 
 describe('snooze in the sidebar', () => {
-  it('the row menu offers Snooze with the five choices; 1 hour asks the host for now + 1 hour and offers Undo', async () => {
+  it('the row menu offers Put away with the five choices; 1 hour asks the host for now + 1 hour and offers Undo', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: SNOOZE.copy.menu }));
-    for (const p of SNOOZE.presets) expect(await screen.findByRole('menuitem', { name: p.label })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
+    for (const label of [PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']) {
+      expect(await screen.findByRole('menuitem', { name: label })).toBeInTheDocument();
+    }
     const t0 = Date.now();
     await user.click(screen.getByRole('menuitem', { name: '1 hour' }));
     const call = client.calls.find((c) => c.method === 'snooze.set')!;
@@ -98,20 +103,20 @@ describe('snooze in the sidebar', () => {
     expect(p.sessionId).toBe('b');
     expect(p.wakeAt).toBeGreaterThanOrEqual(t0 + 3_600_000);
     expect(p.wakeAt).toBeLessThan(Date.now() + 3_600_000 + 1);
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Snoozed “Chat b”'));
+    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
     act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true)); // Undo wakes without the dot
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
   });
 
   it('Until it replies sends a null time; Pick a time opens a dialog that refuses the past and sends the picked time', async () => {
     const { user, client } = renderWithIdx(<><Sidebar /><SnoozePickerForTest /></>, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat a(?!ctions)/ }));
-    await user.click(screen.getByRole('menuitem', { name: SNOOZE.copy.menu }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Until it replies' }));
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
+    await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'a', wakeAt: null });
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: SNOOZE.copy.menu }));
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: /Pick a time/ }));
     const input = document.querySelector<HTMLInputElement>('[data-snooze-time]')!;
     expect(input).not.toBeNull();
@@ -130,28 +135,27 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-snooze-picker]')).toBeNull();
   });
 
-  it('snoozed chats fold into one "N snoozed" row; it lists them with their time and Wake now; Wake now asks the host', async () => {
+  it('put-away chats fold into one "N put away" row; it lists them with their time and Bring back', async () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000), c: z('c', null) } }) });
     expect(rows()).toEqual(['a']);
-    const fold = screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(2)) });
+    const fold = screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     await user.click(fold);
     expect(rows()).toEqual(['a', 'b', 'c']);
-    const line = document.querySelector('[data-snooze-line="c"]')!;
-    expect(line).toHaveTextContent('Until it replies');
-    await user.click(within(line as HTMLElement).getByRole('button', { name: SNOOZE.copy.wakeNow }));
-    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'c' });
-    // The host answers with the new list: c is back in the list, one snoozed left.
+    const line = document.querySelector('[data-put-away-line="c"]')!;
+    expect(line).toHaveTextContent(PUT_AWAY.copy.untilReply);
+    await user.click(within(line as HTMLElement).getByRole('button', { name: PUT_AWAY.copy.back }));
+    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'c', quiet: true });
     act(() => store.setState({ snoozes: { b: z('b') } }));
     expect(rows()).toEqual(['a', 'c', 'b']);
-    expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
   });
 
-  it('a chat that needs you stays in its list while snoozed (Needs you always overrides)', () => {
+  it('a chat that needs you stays in its list while put away (Needs you always overrides)', () => {
     const sessions = { a: s('a', { createdAt: now - 1000, status: 'needs_you' }), b: s('b', { createdAt: now - 2000 }) };
     renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { a: z('a'), b: z('b') }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] }) });
     expect(rows()).toEqual(['a']);
-    expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
   });
 
   it('a snoozed chat that has a New reply shows no dot until it wakes, and wakes with the dot', () => {
@@ -163,20 +167,14 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-chat-row="b"] [data-glyph="unread"]')).not.toBeNull(); // it came back with the New reply dot
   });
 
-  it('a snoozed chat offers Wake now (not Snooze) in its menu', async () => {
+  it('a put-away chat offers Bring back (not Put away) in its menu', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b') } }) });
-    await user.click(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    expect(screen.queryByRole('menuitem', { name: SNOOZE.copy.menu })).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: SNOOZE.copy.wakeNow }));
-    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b' });
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.back }));
+    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b', quiet: true });
   });
 });
 
 import { SnoozePicker as SnoozePickerForTest } from '../chat/SnoozePicker';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));

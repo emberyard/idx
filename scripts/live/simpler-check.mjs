@@ -4,11 +4,13 @@
 //
 //   pnpm build && scripts/live/live-lock.sh simpler pnpm live:simpler [outDir] [--shots]
 //
-// Labs > Simpler IDX ships On. In the real UI: the sidebar has no Watch list, no Your turn filter and no clock; the chat row menu has
+// Simpler IDX is finished (not a Labs row; there is no Off and no "Use the old layout"). The new look is always data-look=v2.
+// In the real UI: the sidebar has no Watch list, no Your turn filter, no clock and no usage strip (the usage bar is always on); the chat row menu has
 // Put away (no Snooze, Done with this, Come back to this, Mark as handled, Watch rows) and at most SIMPLER.maxMenuRows top rows; Put away >
 // Until it replies asks the host with no time and folds the chat into ONE "N put away" row; Bring back returns it; a chat parked by the
-// old layout is copied into Put away once; Settings shows 9 sections, General + Chats at most SIMPLER.maxVisibleRows rows before Advanced;
-// "Use the old layout" turns the switch Off over the host (the old controls come back) and On again works without a restart.
+// old layout is copied into Put away once; Settings shows SIMPLER.sections (10 groups). Shortcuts and Archive are tabs inside Appearance and Data,
+// not top-level nav buttons. General + Chats show at most SIMPLER.maxVisibleRows rows before Advanced.
+// labs.set off does not bring the old controls back.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,8 +36,9 @@ try {
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement], [data-chat-row]')`), 30000);
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
-  const lab = (await host.call('labs.get', {})).features.find((f) => f.id === SIMPLER.labId);
-  check('the switch ships On (host default)', lab?.state === 'on' && lab?.ships === 'on', lab);
+  const labIds = (await host.call('labs.get', {})).features.map((f) => f.id);
+  check('finished: Simpler IDX is not a Labs row', !labIds.includes(SIMPLER.labId));
+  check('new look is always data-look=v2', await M.eval(`document.documentElement.dataset.look === 'v2'`));
 
   const path = join(DIR, 'projects', 'simple');
   mkdirSync(path, { recursive: true });
@@ -58,9 +61,9 @@ try {
   // 1. The sidebar: no Watch list, no Your turn filter, no clock (even with their old switches on).
   await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } })`);
   await sleep(400);
-  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]') })`);
+  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]'), strip: !!document.querySelector('[data-testid=usage-strip]') })`);
   await shot('1-sidebar');
-  check('1 no Watch list, no Your turn filter, no sidebar clock', !facts.sidebar.watch && !facts.sidebar.filter && !facts.sidebar.clock, facts.sidebar);
+  check('1 no Watch list, no Your turn filter, no sidebar clock, no usage strip', !facts.sidebar.watch && !facts.sidebar.filter && !facts.sidebar.clock && !facts.sidebar.strip, facts.sidebar);
 
   // 2. The chat row menu.
   const rowMenu = async (id) => {
@@ -112,18 +115,24 @@ try {
   facts.rowsChats = await visible();
   await shot('5-settings-chats');
   check(`5 General + Chats show at most ${SIMPLER.maxVisibleRows} rows before Advanced`, facts.rowsGeneral + facts.rowsChats <= SIMPLER.maxVisibleRows && facts.rowsGeneral > 0 && facts.rowsChats > 0, { general: facts.rowsGeneral, chats: facts.rowsChats });
+  const tabLabels = async (section) => {
+    await M.eval(`window.__idxTest.actions.openSettings(${JSON.stringify(section)})`);
+    await sleep(400);
+    return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tab]')].map((t) => t.innerText.trim())`);
+  };
+  facts.appearanceTabs = await tabLabels('appearance');
+  facts.dataTabs = await tabLabels('data');
+  check('5 Shortcuts is a tab inside Appearance, not a top-level nav button', facts.appearanceTabs.includes('Shortcuts') && !facts.nav.includes('Shortcuts'), facts.appearanceTabs);
+  check('5 Archive is a tab inside Data, not a top-level nav button', facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive'), facts.dataTabs);
 
-  // 6. The way back, then On again, without a restart.
+  // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await sleep(400);
-  const wayBack = await M.eval(`(() => { const b = document.querySelector('[data-simpler-way-back]'); b?.click(); return !!b; })()`);
-  const off = await until('switch off', async () => ((await host.call('labs.get', {})).features.find((f) => f.id === SIMPLER.labId)?.state === 'off' ? true : null), 10000).catch(() => false);
+  check('6 "Use the old layout" is gone', await M.eval(`!document.querySelector('[data-simpler-way-back]')`));
+  await host.call('labs.set', { id: SIMPLER.labId, state: 'off' });
   await M.eval(`window.__idxTest.actions.closeSettings()`);
-  const clock = await until('old layout back', () => M.eval(`!!document.querySelector('[data-testid="time-button"]') || null`), 10000).catch(() => false);
-  check('6 "Use the old layout" turns the switch Off over the host and the old controls come back', wayBack && off === true && clock === true, { wayBack, off, clock });
-  await host.call('labs.set', { id: SIMPLER.labId, state: 'on' });
-  const again = await until('simpler again', () => M.eval(`!document.querySelector('[data-testid="time-button"]') || null`), 10000).catch(() => false);
-  check('6 On again works at once', again === true);
+  await sleep(600);
+  check('6 labs.set off keeps the simpler layout (no clock, data-look stays v2)', await M.eval(`!document.querySelector('[data-testid="time-button"]') && document.documentElement.dataset.look === 'v2'`));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

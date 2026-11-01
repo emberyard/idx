@@ -59,13 +59,9 @@ describe('IDX-747: the usage bar', () => {
     usage: { personal: usage('personal', 93, 61, { check: { at: NOW - 2 * 60_000, source: 'sdk-usage', basis: 'measured', ok: true } }), work: usage('work', 18, 10) },
     details: { gemini: { plan: 'Google' } as never },
   });
-  it('is off by default (the old strip stays) and replaces the strip when the lab is on', () => {
+  it('is always on: the bar is the readout and the strip never renders, even when a snapshot says the lab is off', () => {
     seed();
-    const { unmount } = renderWithIdx(<><UsageBar /><UsageStrip place="sidebar" /></>, { state: { profiles } });
-    expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
-    expect(screen.getByTestId('usage-strip')).toBeTruthy();
-    unmount();
-    setLab('on');
+    setLab('off');
     renderWithIdx(<><UsageBar /><UsageStrip place="sidebar" /></>, { state: { profiles } });
     expect(screen.getByTestId('thin-usage-bar')).toBeTruthy();
     expect(screen.queryByTestId('usage-strip')).toBeNull();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LABS, SHORTCUTS, USAGE_LEDGER } from '../src/config.js';
+import { LABS, SHORTCUTS, USAGE_LEDGER, finishedLab } from '../src/config.js';
 import { USAGE_TIMELINE, menuFeatureId, shortcutFeatureId } from '../src/config-usage-timeline.js';
 import { coverageOf, hurdlesOf, rollupsOf, surfacesOf, winsOf, type SpanLike } from '../src/usage-timeline.js';
 
@@ -24,10 +24,9 @@ describe('feature registry (ticket 540)', () => {
       if ('menuLabel' in s) expect(ids.has(menuFeatureId(s.id)), s.id).toBe(true);
     }
   });
-  it('is registered as a Labs switch that ships Off', () => {
-    const row = LABS.features.find((f) => f.id === USAGE_TIMELINE.labId);
-    expect(row?.ships).toBe('on');
-    expect(row?.since).toBe('0.1.60');
+  it('is finished, so it is not a Labs switch', () => {
+    expect(finishedLab(USAGE_TIMELINE.labId)).toBe(true);
+    expect(LABS.features.find((f) => f.id === USAGE_TIMELINE.labId)).toBeUndefined();
   });
 });
 

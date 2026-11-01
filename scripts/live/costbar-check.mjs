@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // IDX-626 cost bar. Hidden scratch app, fake driver, no real CLI, no spend.
 //   pnpm build && scripts/live/live-lock.sh costbar pnpm live:costbar [outDir]
-// Off: no bar. On with an empty ledger: "Not reported" and no dollar. After a CLI-reported row is in the ledger: this chat and today
+// Finished (no Labs row, no Off): with an empty ledger the bar says "Not reported" and no dollar. After a CLI-reported row is in the ledger: this chat and today
 // show that figure, labelled an estimate. An estimated row is not added into the dollar.
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,26 +14,22 @@ mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-costbar-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
-const LAB = 'usage.cost-bar';
 let run;
 try {
   run = await launch(DIR, PORTS);
   const host = await hostRpc(DIR);
   const proj = await host.call('project.createSandbox', { asProject: true, name: 'cost bar' });
   const session = await host.call('session.create', { projectId: proj.id, kind: 'claude', title: 'Cost bar chat', deferStart: true });
-  const row = (await host.call('labs.get', {})).features.find((f) => f.id === LAB);
-  check('Cost bar ships on', row?.ships === 'on' && row?.name === 'Cost bar', row);
-  await host.call('labs.set', { id: LAB, state: 'off' });
+  await host.call('labs.set', { id: 'usage.cost-bar', state: 'off' });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await until('window ready', () => C.eval('!!window.__idxTest'), 30000);
   await openProject(C, proj.id);
   await C.eval(`window.__idxTest.actions.showChat(${JSON.stringify(session.id)})`);
   await sleep(400);
-  check('off: no cost bar', (await C.eval(`document.querySelector('[data-testid=cost-bar]')`)) === null);
-  await host.call('labs.set', { id: LAB, state: 'on' });
-  const empty = await until('empty bar', () => C.eval(`document.querySelector('[data-testid=cost-bar]')?.innerText ?? null`), 8000).catch(() => null);
-  check('on, nothing reported: Not reported and no dollar', typeof empty === 'string' && /Not reported/.test(empty) && !/\$/.test(empty), empty);
+  const empty = await until('empty bar', () => C.eval(`(() => { const n = document.querySelector('[data-testid=cost-bar]'); return n ? n.innerText : null; })()`), 8000).catch(() => null);
+  check('finished: the cost bar stays after labs.set off', empty !== null, empty);
+  check('nothing reported: Not reported and no dollar', typeof empty === 'string' && /Not reported/.test(empty) && !/\$/.test(empty), empty);
   host.close();
   await run.close();
   run = undefined;
@@ -47,7 +43,6 @@ try {
   db.close();
   run = await launch(DIR, PORTS);
   const host2 = await hostRpc(DIR);
-  await host2.call('labs.set', { id: LAB, state: 'on' });
   const first2 = await until('window again', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C2 = await rendererFor(PORTS, first2.id);
   await until('ready again', () => C2.eval('!!window.__idxTest'), 30000);

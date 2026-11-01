@@ -1,7 +1,7 @@
 import type { IntelService } from './intel/intel-service.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, CURSOR_CLI, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -177,7 +177,11 @@ export function registerCoreHandlers(
   // IDX-708: Settings ▸ Labs. Without the service (old test wiring) the list is empty: every feature reads Off.
   server.handle('labs.get', () => s.labs?.get() ?? { features: [] });
   server.handle('labs.set', (p) => {
-    if (!s.labs?.row(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
+    if (!s.labs) {
+      if (finishedLab(p.id)) return { features: [] };
+      throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
+    }
+    if (!s.labs.row(p.id) && !finishedLab(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
     return s.labs.set(p);
   });
   // IDX-460: the chat memory record (IDX-625 interface context.read / context.append). Without the service the RPC is a Conflict.
