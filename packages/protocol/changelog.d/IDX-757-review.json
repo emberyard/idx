@@ -1,6 +1,0 @@
-{
-  "new": [
-    "A card above Send can ask you to approve, edit or dismiss a new compaction summary or a hand-off before the next message. It never sends on its own."
-  ],
-  "switches": ["Review compaction and hand-off"]
-}

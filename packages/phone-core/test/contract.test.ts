@@ -41,8 +41,10 @@ class FakeMac implements WebSocketLike {
   }
   private reply(id: number, method: string): void {
     const out = (data: string): void => { for (const f of this.l.message ?? []) f({ data }); };
-    if (method === 'host.hello' && this.hello) {
-      out(encodeResult(id, { hostVersion: this.snap.version, protocol: { current: PHONE_COMPAT.protocol.current, min: PHONE_COMPAT.protocol.min }, features: PHONE_COMPAT.features.map((f) => f.id), methods: [...this.snap.phoneMethods], events: [...this.snap.phoneEvents], deprecated: [] }));
+    // A recorded release that has the handshake answers it as that release did (its own version and frozen features), not with a schema sample.
+    if (method === 'host.hello' && (this.hello || this.snap.phoneMethods.includes('host.hello'))) {
+      const features = this.hello ? PHONE_COMPAT.features.map((f) => f.id) : legacyFeatures(this.snap.version);
+      out(encodeResult(id, { hostVersion: this.snap.version, protocol: { current: PHONE_COMPAT.protocol.current, min: PHONE_COMPAT.protocol.min }, features, methods: [...this.snap.phoneMethods], events: [...this.snap.phoneEvents], deprecated: [] }));
       return;
     }
     if (method === 'host.version') { out(encodeResult(id, { version: this.snap.version, protocol: this.snap.protocol })); return; }
@@ -81,8 +83,9 @@ describe('IDX-746 P2 A. the current phone against the last releases\' Macs', () 
       it('connects, learns its version and features from host.version, and says it is compatible', async () => {
         const { c, mac } = await connect(snap);
         expect(c.state).toBe('online');
-        expect(c.compat).toMatchObject({ source: 'version', hostVersion: snap.version, verdict: 'ok' });
-        expect(mac.calls.slice(0, 2)).toEqual(['host.hello', 'host.version']);
+        const hello = snap.phoneMethods.includes('host.hello');
+        expect(c.compat).toMatchObject({ source: hello ? 'hello' : 'version', hostVersion: snap.version, verdict: 'ok' });
+        expect(mac.calls.slice(0, hello ? 1 : 2)).toEqual(hello ? ['host.hello'] : ['host.hello', 'host.version']);
         c.stop();
       });
 

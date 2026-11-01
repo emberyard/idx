@@ -57,7 +57,8 @@ function rig(opts: { lab?: 'off' | 'on'; path?: string } = {}) {
 const lanes = (n: number) => Array.from({ length: n }, () => ({ kind: 'claude' as const }));
 const settle = () => new Promise((r) => setTimeout(r, 50));
 
-describe('Try it N ways (IDX-597)', () => {
+// Real git worktrees per lane: a busy Mac (Spotlight, fseventsd) pushes one past 5 s.
+describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
   it('is refused while the Labs switch is Off, and lists nothing', async () => {
     const r = rig({ lab: 'off' });
     expect(r.svc.list({ projectId: 'p1' })).toEqual({ enabled: false, runs: [] });

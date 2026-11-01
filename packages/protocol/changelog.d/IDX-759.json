@@ -1,6 +1,0 @@
-{
-  "fixed": [
-    "Project-card tests no longer build thousands of files, and they wait for git instead of the 5 second default when the host suite runs together. The search budget follows how busy the machine is, and the diagnostics test that counts project switches has time to start the host.",
-    "A Gemini start that prints garbage or exits in silence is reported from the first process. A second Node boot no longer uses up the whole silence window, which on this Mac made that output look like a hang."
-  ]
-}

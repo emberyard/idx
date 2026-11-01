@@ -1,5 +1,0 @@
-{
-  "improved": [
-    "Every release now records what the iPhone app may ask your Mac and what it gets back, and a check fails the build if a later version removes or renames any of it, so an older iPhone app keeps working after a Mac update (and the new app keeps working with the last ten Mac versions)."
-  ]
-}

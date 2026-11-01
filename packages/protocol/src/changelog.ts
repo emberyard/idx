@@ -128,13 +128,34 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
   {
     version: '0.1.61', date: '2026-11-01',
     headlines: [
       'Finished features are now on by default, and Labs has its own place in Settings.',
+      'Every finished feature is now on',
     ],
-    improved: ['Labs switches you no longer need to turn on yourself start on.'],
+    new: [
+      'Supervisor (Settings > Labs, on): watches every working chat by rules, with no model and no cost. It flags a chat with no progress for 10 minutes, three tool steps failing in a row, the same call made four times, or the chat budget crossed (Settings > General > Spend alerts). Settings > Diagnostics > Supervisor lists each flag with why, the spend rate and how long the chat worked versus waited on you, with a switch, a number and Reset for each rule. A flag also shows as one notification in the app and, if you allow it, one alert on your phone. It never stops or changes a chat.',
+      'The context popover and Details can show what changed since the last turn: tokens, a skill or file, and a memory line. A compaction summary is kept and is not added to the chat.',
+      'A card above Send can ask you to approve, edit or dismiss a new compaction summary or a hand-off before the next message. It never sends on its own.',
+      'Settings has its own Labs section',
+    ],
+    improved: [
+      'Labs switches you no longer need to turn on yourself start on.',
+      'Every release now records what the iPhone app may ask your Mac and what it gets back, and a check fails the build if a later version removes or renames any of it, so an older iPhone app keeps working after a Mac update (and the new app keeps working with the last ten Mac versions).',
+    ],
+    fixed: [
+      'Plan usage is one number per account. The bar in the sidebar is where it stays; the message box no longer repeats it, and the approaching line uses that same number only when the limit is first crossed in that chat. A reading older than 10 minutes says "as of" the time it was taken.',
+      'A chat that needs you is named once: the header says Needs you, and the sidebar keeps the count. The extra approval line, the Approve pill and the repeated waiting line are gone.',
+      'Project-card tests no longer build thousands of files, and they wait for git instead of the 5 second default when the host suite runs together. The search budget follows how busy the machine is, and the diagnostics test that counts project switches has time to start the host.',
+      'A Gemini start that prints garbage or exits in silence is reported from the first process. A second Node boot no longer uses up the whole silence window, which on this Mac made that output look like a hang.',
+    ],
+    switches: [
+      'Supervisor',
+      'Context changes',
+      'Context layers',
+      'Review compaction and hand-off',
+    ],
   },
   {
     version: '0.1.60', date: '2026-11-01',
