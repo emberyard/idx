@@ -5,10 +5,10 @@
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP + host RPC only; never the user's data or screen). Three projects in
 // the window. Checks:
-//   1. Off (the default): opens are not recorded, `frecency.scores` is empty, the New chat "In:" row and Go to project keep the most-recently-opened order;
-//   2. On: opening gamma twice, alpha once and beta last records them; the "In:" row and Go to project put the habit (gamma) first, then the rest by recency;
-//   3. Off again: the usual order is back at once and what was saved is still there when it is switched On again;
-//   4. a page address is remembered without its query; Forget empties the list (also while Off).
+//   1. Frecency is finished: labs.set off still records opens. Opening gamma twice, alpha once and beta last records them;
+//      the "In:" row and Go to project put the habit (gamma) first, then the rest by recency;
+//   2. labs.set off again does not drop the scores or restore most-recently-opened order;
+//   3. a page address is remembered without its query; Forget empties the list.
 // Exit 0 only when every check passes. Written without a Mac to run it on: the first Mac run may need selector fixes.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,46 +57,31 @@ try {
   };
   const scores = async (kind = 'project') => (await host.call('frecency.scores', { kind })).scores;
 
-  // ---------- 1. Off (the switch ships On; this section sets it Off) ----------
+  // ---------- 1. Finished: labs.set off still records ----------
   await host.call('labs.set', { id: 'nav.frecency', state: 'off' });
   await sleep(400);
   for (const n of ['gamma', 'alpha', 'gamma', 'beta']) await open(n);
-  check('1 Off: nothing is recorded and the scores are empty', (await scores()).length === 0);
-  const offIn = await inRow();
-  check('1 Off: the In: row keeps most recently opened first (beta, gamma, alpha)', JSON.stringify(offIn.slice(0, 3)) === JSON.stringify([ids.beta, ids.gamma, ids.alpha]), offIn);
-  const offGo = await goTo();
-  check('1 Off: Go to project keeps most recently opened first', offGo[0] === 'beta', offGo);
-
-  // ---------- 2. On ----------
-  await host.call('labs.set', { id: 'nav.frecency', state: 'on' });
-  await sleep(800);
-  for (const n of ['gamma', 'alpha', 'gamma', 'beta']) await open(n);
   const s = await scores();
-  check('2 On: opens are recorded, gamma (twice) above alpha and beta', s[0]?.key === ids.gamma && s.length >= 3, s);
+  check('1 finished: opens are recorded after labs.set off, gamma (twice) above alpha and beta', s[0]?.key === ids.gamma && s.length >= 3, s);
   const onIn = await inRow();
-  check('2 On: the In: row puts the habit first (gamma), then the rest by recency (beta, alpha)', JSON.stringify(onIn.slice(0, 3)) === JSON.stringify([ids.gamma, ids.beta, ids.alpha]), onIn);
+  check('1 the In: row puts the habit first (gamma), then the rest by recency (beta, alpha)', JSON.stringify(onIn.slice(0, 3)) === JSON.stringify([ids.gamma, ids.beta, ids.alpha]), onIn);
   const onGo = await goTo();
-  check('2 On: Go to project puts gamma first', onGo[0] === 'gamma', onGo);
+  check('1 Go to project puts gamma first', onGo[0] === 'gamma', onGo);
 
-  // ---------- 3. Off again ----------
+  // ---------- 2. labs.set off again keeps the scores and the habit order ----------
   await host.call('labs.set', { id: 'nav.frecency', state: 'off' });
   await sleep(800);
-  check('3 Off again: scores read empty', (await scores()).length === 0);
+  check('2 labs.set off again keeps the scores', (await scores()).length >= 3);
   const backIn = await inRow();
-  check('3 Off again: the usual order is back at once', JSON.stringify(backIn.slice(0, 3)) === JSON.stringify([ids.beta, ids.gamma, ids.alpha]), backIn);
-  await host.call('labs.set', { id: 'nav.frecency', state: 'on' });
-  await sleep(500);
-  check('3 switching On again finds what was saved', (await scores()).length >= 3);
+  check('2 the habit order stays (not most-recently-opened)', JSON.stringify(backIn.slice(0, 3)) === JSON.stringify([ids.gamma, ids.beta, ids.alpha]), backIn);
 
-  // ---------- 4. privacy and Forget ----------
+  // ---------- 3. privacy and Forget ----------
   await host.call('frecency.record', { kind: 'url', key: 'https://example.com/a/b?token=secret#frag' });
   await host.call('frecency.record', { kind: 'url', key: 'file:///Users/x/private.html' });
   const urls = await scores('url');
-  check('4 a page address is kept without its query or fragment; a file: address is not kept', urls.length === 1 && urls[0].key === 'https://example.com/a/b', urls);
-  await host.call('labs.set', { id: 'nav.frecency', state: 'off' });
+  check('3 a page address is kept without its query or fragment; a file: address is not kept', urls.length === 1 && urls[0].key === 'https://example.com/a/b', urls);
   const gone = await host.call('frecency.forget', {});
-  await host.call('labs.set', { id: 'nav.frecency', state: 'on' });
-  check('4 Forget clears everything (also while Off)', gone.removed >= 4 && (await scores()).length === 0 && (await scores('url')).length === 0, gone);
+  check('3 Forget clears everything', gone.removed >= 4 && (await scores()).length === 0 && (await scores('url')).length === 0, gone);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

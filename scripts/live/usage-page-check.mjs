@@ -5,8 +5,8 @@
 //
 //   1. Settings > Usage (Labs `usage.page`, ships On) lists one card per account; a CLI that reports no limit says so, never 0%;
 //   2. the page has no page-level scroll and nothing wider than the window at 720, 1440 and 3840 wide;
-//   3. Labs `usage.page` Off removes the Settings entry without a restart; On brings it back.
-//      Simpler layout (ships On) puts Usage as a tab under Accounts & CLIs, not a top-level nav row.
+//   3. Usage is finished: labs.set off does not remove the Settings entry.
+//      Simpler layout puts Usage as a tab under Accounts & CLIs, not a top-level nav row.
 //   4. a key-billed account asks for a start balance and, once typed, shows "Credit left" tagged Estimated; Clear removes it.
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,15 +49,12 @@ try {
     check('credit left is tagged Estimated', true);
     await C.eval(`[...document.querySelectorAll('${keyCard} button')].find((b) => /^Clear$/.test(b.innerText))?.click()`);
   }
-  // Simpler layout (ships On) keeps Usage as a tab of Accounts & CLIs. The lab still adds and removes that tab with no restart.
+  // Simpler layout keeps Usage as a tab of Accounts & CLIs. The feature is finished: labs.set off does not remove that tab.
   const usageEntry = `(() => { const hit = (el) => /^Usage$/.test((el.innerText || el.getAttribute('aria-label') || '').trim()); return [...document.querySelectorAll('nav[aria-label=Settings] button, [role=tablist] button')].some(hit); })()`;
   await host.call('labs.set', { id: 'usage.page', state: 'off' });
   await C.eval(`window.__idxTest.actions.openSettings('profiles')`);
   await sleep(700);
-  check('Off removes the Settings entry', await C.eval(`!${usageEntry}`));
-  await host.call('labs.set', { id: 'usage.page', state: 'on' });
-  await sleep(700);
-  check('On brings it back', await C.eval(usageEntry));
+  check('finished: labs.set off leaves the Usage entry', await C.eval(usageEntry));
 } finally {
   host?.close();
   if (run) await run.close();

@@ -12,13 +12,6 @@ import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ModePicker } from './Pickers';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
-
 const chatState = (mode: PermissionMode = 'ask') => ({
   activeProjectId: 'p1',
   projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
@@ -90,7 +83,7 @@ describe('Always use Bypass (IDX-26)', () => {
   it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
     const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
-    expect(screen.getByRole('heading', { name: 'Trust & permissions' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Trust' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Default permission mode: Ask first' })).toBeInTheDocument();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
     expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');
