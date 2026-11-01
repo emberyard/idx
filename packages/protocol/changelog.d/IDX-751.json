@@ -1,5 +1,0 @@
-{
-  "improved": [
-    "Each change keeps its own What's new lines, so open changes no longer have to edit the same unreleased notes. A release joins those lines into the version."
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "new": [
-    "Background work survives a restart (Settings > Labs > Background work survives restart, off): a background job a chat started with & is remembered (process, command, folder, start, chat). After you quit and reopen IDX, the ones still running are watched again; one that finished meanwhile shows as finished with its last lines of output. IDX never stops a job because it restarted."
-  ],
-  "switches": [
-    "Background work survives restart"
-  ]
-}

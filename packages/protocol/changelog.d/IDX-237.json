@@ -1,6 +1,0 @@
-{
-  "new": [
-    "Workflow rows (Settings ▸ Labs ▸ Workflow rows, off by default): a Claude Workflow run shows as one collapsed row with its name, declared phases, tokens and steps so far, and a link to its transcripts folder. What Claude Code does not report (current phase, per-agent progress, cost) says so."
-  ],
-  "switches": ["Workflow rows"]
-}
