@@ -563,7 +563,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     now, log,
     readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
-    pollOn: () => labs.allows(USAGE_SAMPLES.labId) || labs.allows(USAGE_BAR.labId), // IDX-747: the Usage bar promises fresh figures, so it turns the poll on too
+    pollOn: () => false,
     accounts, broadcast: (u) => deps.broadcast('account.usage', u),
     prune: () => { usageSamples.prune(); },
   });

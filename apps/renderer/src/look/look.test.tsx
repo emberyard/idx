@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, NEW_LOOK, type LabState } from '#config';
+import { finishedLab, LABS, NEW_LOOK } from '#config';
 import { FONT_FILES } from '@idx/tokens';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
@@ -16,8 +16,6 @@ import { applyLook, ByLook, byLook, LookRoot, newLookOn, useLookStore } from './
 const P = '11111111-1111-4111-8111-111111111111';
 const Q = '22222222-2222-4222-8222-222222222222';
 const state = { activeProjectId: P, projects: { [P]: makeProject({ id: P, name: 'site' }), [Q]: makeProject({ id: Q, name: 'other' }) } };
-const row = LABS.features.find((f) => f.id === NEW_LOOK.labId)!;
-const lab = (s: LabState, projects: string[] = []) => ({ features: [{ ...row, limited: { kind: 'projects' as const }, state: s, projects, cap: null }] });
 const root = document.documentElement;
 
 afterEach(() => {
@@ -28,45 +26,33 @@ afterEach(() => {
 });
 
 describe('New look switch (ticket 670 P0)', () => {
-  it('is registered once, ships Off, and its name is in the release switches', () => {
-    expect(LABS.features.filter((f) => f.id === NEW_LOOK.labId)).toHaveLength(1);
-    expect(row.ships).toBe('on');
-    expect(row.name).toBe('New look');
+  it('is finished: not a Labs row, and its name stays in the release list', () => {
+    expect(LABS.features.filter((f) => f.id === NEW_LOOK.labId)).toHaveLength(0);
+    expect(finishedLab(NEW_LOOK.labId)).toBe(true);
   });
 
-  it('Off (and before the host answers): no attribute on the root, the old look', () => {
+  it('sets data-look="v2" before the host answers, and a snapshot cannot take it off', () => {
     renderWithIdx(<LookRoot />, { client: createFakeHost({}), state });
-    expect(root.dataset.look).toBeUndefined();
+    expect(root.dataset.look).toBe('v2');
     expect(root.dataset.tone).toBeUndefined();
-    expect(newLookOn()).toBe(false);
-  });
-
-  it('On sets data-look="v2" at once and Off takes it away again, with no reload', () => {
-    useLabsStore.setState({ snapshot: lab('off'), load: 'ready' });
-    renderWithIdx(<LookRoot />, { client: createFakeHost({}), state });
-    expect(root.dataset.look).toBeUndefined();
-    act(() => useLabsStore.setState({ snapshot: lab('on'), load: 'ready' }));
+    expect(newLookOn()).toBe(true);
+    act(() => useLabsStore.setState({ snapshot: null, load: 'unreachable' }));
     expect(root.dataset.look).toBe('v2');
     expect(newLookOn()).toBe(true);
-    act(() => useLabsStore.setState({ snapshot: lab('off'), load: 'ready' }));
-    expect(root.dataset.look).toBeUndefined();
-    expect(newLookOn()).toBe(false);
   });
 
-  it('Limited: only while a chosen project is in front of this window', () => {
-    useLabsStore.setState({ snapshot: lab('limited', [Q]), load: 'ready' });
+  it('stays on for every project in front', () => {
     const { store } = renderWithIdx(<LookRoot />, { client: createFakeHost({}), state });
-    expect(root.dataset.look).toBeUndefined();
+    expect(root.dataset.look).toBe('v2');
     act(() => store.setState({ activeProjectId: Q }));
     expect(root.dataset.look).toBe('v2');
+    expect(newLookOn()).toBe(true);
   });
 
-  it('Balanced adds data-tone only with the new look on; Off draws it as Dark', () => {
+  it('Balanced adds data-tone while the look is on', () => {
     useTheme.setState({ preference: 'balanced' });
-    useLabsStore.setState({ snapshot: lab('off'), load: 'ready' });
     renderWithIdx(<LookRoot />, { client: createFakeHost({}), state });
-    expect(root.dataset.tone).toBeUndefined();
-    act(() => useLabsStore.setState({ snapshot: lab('on'), load: 'ready' }));
+    expect(root.dataset.look).toBe('v2');
     expect(root.dataset.tone).toBe('balanced');
   });
 
@@ -116,12 +102,10 @@ describe('bundled fonts (ticket 670 P0): local files only, licences beside them'
 });
 
 describe('Settings ▸ Appearance: Balanced (ticket 670 P0)', () => {
-  it('offers Balanced only while the new look is on in this window', async () => {
+  it('offers Balanced because the new look is on', async () => {
     const { SettingsView } = await import('../settings/SettingsView');
-    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
+    renderWithIdx(<><LookRoot /><SettingsView /></>, { client: createFakeHost({}), state: { view: 'settings', settingsSection: 'appearance' } });
     const group = await screen.findByRole('radiogroup', { name: 'Color scheme' });
-    expect(group.querySelectorAll('input[type=radio]')).toHaveLength(3);
-    act(() => useLookStore.setState({ on: true }));
     expect(group.querySelectorAll('input[type=radio]')).toHaveLength(4);
     expect(screen.getByRole('radio', { name: NEW_LOOK.balancedLabel })).toBeTruthy();
   });

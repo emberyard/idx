@@ -117,13 +117,13 @@ describe('ticket 598: pages the app opened close when their chat is put away', (
     await user.click(screen.getAllByRole('button', { name: PUT_AWAY.copy.undo }).at(-1)!);
     await waitFor(() => expect(bm().openTab).toHaveBeenLastCalledWith('p1', 'file:///report.html'));
   });
-  it('Off: put away leaves the page open', async () => {
+  it('a stored Off still closes the page when the chat is put away', async () => {
     const client = createFakeHost({ 'snooze.set': (() => undefined) as never });
     renderWithIdx(<ToastViewport />, { client, state: state() as never });
     tabs([]); bm().openTab.mockResolvedValueOnce('n9');
     await openPageForChat('p1', 'a', 'file:///x.html');
     setLab('off'); tabs(['n9']);
     await act(async () => { await putAwayMany(client, ['a'], 'Put away 1 chat'); });
-    expect(bm().closeTab).not.toHaveBeenCalled();
+    expect(bm().closeTab).toHaveBeenCalledWith('p1', 'n9');
   });
 });

@@ -13,55 +13,26 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (45 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Labs switches: `LABS.features` in that file (16 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
 - Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
 
 ### Labs switches
 
-- Phone app v2 (`phone.v2`) ships on
 - Supervisor (`supervisor`) ships on
-- Layered defaults (`defaults.layered`) ships on
-- Usage timeline (`usage.timeline`) ships on
-- Cost bar (`usage.cost-bar`) ships on
-- Usage bar (`usage.bar`) ships on
-- Usage page (`usage.page`) ships on
-- Keep usage up to date (`usage.readings`) ships off
 - Auto-park old chats (`chats.auto-park`) ships off
-- Close helper pages with their chat (`chats.close-helpers`) ships on
-- Reopen cost hint (`chats.reopen-cost`) ships off, retired
 - Next-step chips (`chats.next-step-chips`) ships on
-- Scheduled work (`chats.scheduled-work`) ships on
-- Limit card (`chats.limit-card`) ships on
-- Workflow rows (`chats.workflow-rows`) ships on
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships off
-- Phone usage (`phone.usage`) ships on
 - Spend alerts (`usage.spend-alerts`) ships on
-- Correct course (`chats.correct-course`) ships on
-- Lessons (`lessons.ledger`) ships on
 - Answer for me when away (`approvals.away-answer`) ships off
 - Try it N ways (`chats.try-n-ways`) ships on
 - Background agents (`agents.background`) ships on
 - Found folders (`projects.found-folders`) ships on
 - Background work survives restart (`jobs.survive-restart`) ships on
-- Frecency (`nav.frecency`) ships on
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
 - Context changes (`chats.context-changes`) ships on
 - Review compaction and hand-off (`chats.context-review`) ships on
-- Context layers (`chats.context-intel`) ships on
 - Chat memory record (`chats.memory-record`) ships on
 - Turn snapshots (`files.turn-snapshots`) ships on
-- Jira and PR beside the chat (`integrations.jira-pr`) ships on
-- Orchestration (`orchestration`) ships on
-- Simpler IDX (`ui.simpler`) ships on
-- Annotate (`browser.annotate`) ships on
-- Sync check (`diagnostics.sync-check`) ships on
-- Phone chat v2 (`phone.chat-v2`) ships on
-- Health panel and chat timeline (`diagnostics.health`) ships on
-- Several projects in one window (`windows.project-tiles`) ships on
-- New look (`look.new`) ships on
-- Phone: new screens (`phone.new-screens`) ships on
-- First-run setup (`setup.first-run`) ships on
-- Follow mode (`chats.follow-mode`) ships on
 - Guide (`help.guide`) ships on
 
 ### Settings, full list

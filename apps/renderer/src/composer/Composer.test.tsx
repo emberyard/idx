@@ -11,13 +11,6 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { usePrefs } from '../theme/prefs';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
-
 const state = (status: 'idle' | 'working', extra = {}) => ({
   activeProjectId: 'p1',
   activeSessionByProject: { p1: 's1' },
@@ -31,19 +24,15 @@ const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filt
 
 afterEach(() => { resetEscRepeat(); useStopConfirm.getState().close(); });
 describe('Composer', () => {
-  it('with the chat header hidden, the context meter and Running tray sit by the composer (ticket 62 fallback)', () => {
-    const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }] }); // ticket 632: the chip shows from 70% up
+  it('the header is always shown, so the composer does not take the context meter', () => {
+    const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }] });
     const withCtx = { messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('p')] }), ctx] } };
-    const { unmount } = renderWithIdx(<Composer />, { state: state('idle', withCtx) });
-    expect(screen.queryByTestId('context-meter')).toBeNull(); // the header shows it
-    unmount();
+    renderWithIdx(<Composer />, { state: state('idle', withCtx) });
+    expect(screen.queryByTestId('context-meter')).toBeNull();
     act(() => usePrefs.getState().update({ sessionHeader: false }));
-    try {
-      renderWithIdx(<Composer />, { state: state('idle', withCtx) });
-      expect(screen.getByTestId('context-meter')).toHaveTextContent('72% context');
-    } finally {
-      act(() => usePrefs.getState().update({ sessionHeader: true }));
-    }
+    renderWithIdx(<Composer />, { state: state('idle', withCtx) });
+    expect(screen.queryByTestId('context-meter')).toBeNull();
+    act(() => usePrefs.getState().update({ sessionHeader: true }));
   });
   it('an empty sandbox reads as a fresh chat; anything else is a neutral "Message" (not every chat is about code)', () => {
     const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };

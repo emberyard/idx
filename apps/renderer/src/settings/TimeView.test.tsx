@@ -92,7 +92,7 @@ describe('Where did my time go (ticket 732)', () => {
     expect(screen.getByText(TIME_LEDGER.copy.resetConfirm)).toBeInTheDocument();
     await user.click(within(screen.getByTestId('time-ledger-card')).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText(TIME_LEDGER.copy.none)).toBeInTheDocument();
-    await user.click(screen.getByTestId('time-open'));
+    await user.click(screen.getByRole('button', { name: TIME_LEDGER.copy.open }));
     expect(await screen.findByRole('heading', { name: TIME_LEDGER.copy.viewTitle })).toBeInTheDocument();
   });
 
