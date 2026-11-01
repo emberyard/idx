@@ -6,9 +6,9 @@
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Jira or screen; no Jira is configured here, so the
 // "merged, not marked done" rule must say it did not run). One real scratch git repo with a GitHub-looking origin URL that is never contacted:
 //   main: "IDX-1: documented change" (apps + docs), "tidy the sidebar (#7)" (apps only, no key), "IDX-2: undocumented change" (apps only).
-//   - Off: syncCheck.run answers enabled:false and runs no git;
-//   - On: exactly the expected findings (one commit without a key opening https://github.com/scratch/demo/pull/7, two with code and no docs), the Jira note;
-//   - Settings > Diagnostics: the section is absent while Off, present while On; nothing is read until Check now is clicked; the list shows the rules, the lines
+//   - Finished (no Off): syncCheck.run answers enabled:true. labs.set off does not disable it.
+//   - Exactly the expected findings (one commit without a key opening https://github.com/scratch/demo/pull/7, two with code and no docs), the Jira note;
+//   - Settings > Diagnostics: the section is present (labs.set off does not remove it); nothing is read until Check now is clicked; the list shows the rules, the lines
 //     do not overlap or clip (long text cut with hover text), no sideways scroll at 900 and 1440 wide; Open pull request exists and clicks
 //     (only the click is checked: shell.openExternal is stubbed by the live harness, never a real browser);
 //   - read-only: not one file in the repo, nor its git index, changed.
@@ -68,21 +68,18 @@ try {
   const host = await hostRpc(DIR);
   await host.call('project.create', { path: repo });
 
-  // Off: nothing is read. The switch ships On; this section sets it Off.
+  // Finished: labs.set off does not disable the check.
   await host.call('labs.set', { id: LAB, state: 'off' });
-  const off = await host.call('syncCheck.run', {});
-  check('Off: syncCheck.run answers enabled:false with nothing listed', off.enabled === false && off.findings.length === 0, off);
-
-  await host.call('labs.set', { id: LAB, state: 'on' });
   const on = await host.call('syncCheck.run', { refresh: true });
+  check('finished: syncCheck.run stays enabled after labs.set off', on.enabled === true, { enabled: on.enabled, findings: on.findings?.length });
   const by = (r) => on.findings.filter((f) => f.rule === r);
   const noKey = by('commit-no-key');
-  check('On: one merged commit without a ticket key, and it opens its pull request on GitHub', noKey.length === 1 && noKey[0].title === 'tidy the sidebar (#7)' && noKey[0].open?.url === 'https://github.com/scratch/demo/pull/7', noKey);
+  check('one merged commit without a ticket key, and it opens its pull request on GitHub', noKey.length === 1 && noKey[0].title === 'tidy the sidebar (#7)' && noKey[0].open?.url === 'https://github.com/scratch/demo/pull/7', noKey);
   const docs = by('docs-missing').map((f) => f.title).sort();
-  check('On: the two commits with code and no docs are listed, the documented one is not', JSON.stringify(docs) === JSON.stringify(['IDX-2: undocumented change', 'tidy the sidebar (#7)']), docs);
-  check('On: Jira is not connected here, so the merged-not-done rule says it did not run and lists nothing', by('merged-not-done').length === 0 && on.notes.some((n) => n.code === 'jira-off'), on.notes);
-  check('On: no chat has a ticket key and changes here, so no chat finding', by('chat-no-pr').length === 0, by('chat-no-pr'));
-  check('On: counts say what was read', on.counts.projects === 1 && on.counts.commits === 4, on.counts);
+  check('the two commits with code and no docs are listed, the documented one is not', JSON.stringify(docs) === JSON.stringify(['IDX-2: undocumented change', 'tidy the sidebar (#7)']), docs);
+  check('Jira is not connected here, so the merged-not-done rule says it did not run and lists nothing', by('merged-not-done').length === 0 && on.notes.some((n) => n.code === 'jira-off'), on.notes);
+  check('no chat has a ticket key and changes here, so no chat finding', by('chat-no-pr').length === 0, by('chat-no-pr'));
+  check('counts say what was read', on.counts.projects === 1 && on.counts.commits === 4, on.counts);
   host.close();
   await run.close(); run = undefined;
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
@@ -104,11 +101,8 @@ try {
   await hostB.call('labs.set', { id: LAB, state: 'off' });
   await C.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
   await until('diagnostics shown', () => C.eval(`!!document.querySelector('h2, h3') && document.body.innerText.includes('Recent errors')`), 30000);
-  check('Off: the Sync check section is not in Diagnostics', await C.eval(`!document.querySelector('[data-sync-check]')`), null);
-
-  await hostB.call('labs.set', { id: LAB, state: 'on' });
-  await until('section appears', () => C.eval(`!!document.querySelector('[data-sync-check]')`), 15000);
-  check('On: the section appears at once, and nothing is read until asked', await C.eval(`!!document.querySelector('[data-sync-idle]') && !document.querySelector('[data-sync-result]')`), null);
+  await until('section present', () => C.eval(`!!document.querySelector('[data-sync-check]')`), 15000);
+  check('finished: the Sync check section stays in Diagnostics after labs.set off, and nothing is read until asked', await C.eval(`!!document.querySelector('[data-sync-check]') && !!document.querySelector('[data-sync-idle]') && !document.querySelector('[data-sync-result]')`), null);
   await C.eval(`document.querySelector('[data-sync-run]').scrollIntoView({ block: 'center' }); document.querySelector('[data-sync-run]').click()`);
   await until('result shown', () => C.eval(`!!document.querySelector('[data-sync-result]')`), 30000);
   const shown = await C.eval(`[...document.querySelectorAll('[data-sync-rule]')].map((s) => s.dataset.syncRule + ':' + s.querySelectorAll('[data-sync-finding]').length)`);

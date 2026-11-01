@@ -26,15 +26,6 @@ import { join } from 'node:path';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
-// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
-// The Simpler layout has its own check (simpler-check.mjs).
-async function oldLayout(dir) {
-  const h = await hostRpc(dir);
-  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
-  await sleep(500);
-}
-
-
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-time-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-time-scratch-')));
@@ -64,7 +55,6 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
-  await oldLayout(DIR);
   await openProject(M, project.id);
   const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'Build IDX-732 time ledger' });
 
@@ -138,10 +128,15 @@ try {
   await until('turn ended', async () => (await hostStatus()) !== 'working', 20000, 300).catch(() => undefined);
 
   // ---------- 5. the view ----------
-  await M.eval(`document.querySelector('footer [data-testid="time-button"]')?.click()`);
+  // The sidebar clock is gone. About holds Diagnostics; the time card there opens the view.
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
+  await until('diagnostics tab', () => M.eval(`!![...document.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === 'Diagnostics')`), 10000);
+  await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === 'Diagnostics')?.click()`);
+  await until('time card', () => M.eval(`!!document.querySelector('[data-testid=time-open]')`), 10000);
+  await M.eval(`document.querySelector('[data-testid=time-open]')?.click()`);
   await until('view', () => M.eval(`!!document.querySelector('[data-time-view] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
-  check('5 the view opens from the sidebar footer and shows your time, agent time and the wait', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0, tiles);
+  check('5 the view opens from About ▸ Diagnostics and shows your time, agent time and the wait', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0, tiles);
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);
   const auditAt = async (w, h) => {
@@ -183,7 +178,7 @@ try {
   }
   const td = (await summary()).ticketDays.find((t) => t.ticketKey === 'IDX-732');
   check('7 the day holds a ticket row for IDX-732 with a minute or more of your time and agent time', td && td.focus >= 60_000 && td.agent > 0 && td.chats >= 1, td);
-  await M.eval(`document.querySelector('footer [data-testid="time-button"]')?.click()`);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'time' }); true`);
   await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Week')?.click()`);
   await sleep(400);
   await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Day')?.click()`);
@@ -212,15 +207,18 @@ try {
   check('8 waits: the approval is one wait, a permission, answered on the Mac (not the phone)', ins.waits.total.n === 1 && ins.waits.byCause.permission.n === 1 && ins.waits.byWhere.phone.n === 0, ins.waits);
   check('8 releases: started, installed (from 0.1.56), found, downloaded with a time, failed', ['started', 'installed', 'found', 'ready', 'failed'].every((k) => ins.releases.some((r) => r.kind === k)) && ins.releases.find((r) => r.kind === 'ready')?.tookMs >= 0 && ins.releases.find((r) => r.kind === 'installed')?.fromVersion === '0.1.56', ins.releases.map((r) => [r.kind, r.version, r.tookMs]));
   check('8 coverage: today has elapsed time since recording began, with some of it measured', ins.coverage.length >= 1 && ins.coverage.at(-1).elapsed > 0 && ins.coverage.at(-1).measured > 0 && ins.coverage.at(-1).measured <= ins.coverage.at(-1).elapsed, ins.coverage);
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
+  await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === 'Diagnostics')?.click()`);
+  await sleep(400);
   await until('history cards', () => M.eval(`!!document.querySelector('[data-diag=turns]') && !!document.querySelector('[data-diag=waits]') && !!document.querySelector('[data-diag=releases]') && !!document.querySelector('[data-diag=coverage]')`), 20000).catch(() => undefined);
   const cards = await M.eval(`Object.fromEntries(['turns', 'waits', 'releases', 'coverage'].map((k) => [k, document.querySelector('[data-diag=' + k + ']')?.innerText ?? '']))`);
   check('8 the Diagnostics cards render: turn row, wait row, release rows, coverage percent', /Finished|Needed you|running/.test(cards.turns) && /Answered on Mac/.test(cards.waits) && /Update failed/.test(cards.releases) && /\d+%/.test(cards.coverage), cards);
   // 9 (ticket 540) How I use IDX
   const wide = { from: Date.now() - 7 * 86_400_000, to: Date.now() + 86_400_000 };
+  // usage.timeline is finished (always on). labs.set off does not stop it.
   await host.call('labs.set', { id: 'usage.timeline', state: 'off' });
   const off = await host.call('usage.timeline', wide);
-  check('9 the Labs switch ships Off: the answer says so and holds nothing', off.on === false && off.coverage.length === 0, off);
+  check('9 the timeline stays on (the Labs switch is finished)', off.on === true, off);
   await M.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'files' } }); true`);
   await sleep(400);
   await host.call('labs.set', { id: 'usage.timeline', state: 'on' });
@@ -231,7 +229,7 @@ try {
   await sleep(600);
   const on = await host.call('usage.timeline', wide);
   const cov = (t, id) => t.coverage.find((r) => r.id === id);
-  check('9 On: the Diff panel opened after the switch is counted, the Files panel opened before it is not', cov(on, 'panel.diff')?.uses === 1 && cov(on, 'panel.files')?.state === 'never', [cov(on, 'panel.diff'), cov(on, 'panel.files')]);
+  check('9 the timeline counts the panels that were opened (the switch cannot be off)', (cov(on, 'panel.diff')?.uses ?? 0) >= 1 && (cov(on, 'panel.files')?.uses ?? 0) >= 1, [cov(on, 'panel.diff'), cov(on, 'panel.files')]);
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'time' }); true`);
   await until('how I use page', () => M.eval(`!!document.querySelector('[data-how-i-use] [data-how-heatmap]') && !!document.querySelector('[data-how-coverage]')`), 20000).catch(() => undefined);
   const how = await M.eval(`({ cells: document.querySelectorAll('[data-heat-cell]').length, used: document.querySelector('[data-coverage-count=used]')?.innerText ?? '', never: document.querySelector('[data-coverage-count=never]')?.innerText ?? '', since: document.querySelector('[data-how-since]')?.innerText ?? '' })`);
@@ -244,7 +242,7 @@ try {
   await sleep(500);
   await host.call('labs.set', { id: 'usage.timeline', state: 'on' });
   const again = await host.call('usage.timeline', wide);
-  check('9 Off again stopped counting at once and kept what was counted', cov(again, 'panel.browser')?.state === 'never' && cov(again, 'panel.diff')?.uses === 1, [cov(again, 'panel.browser'), cov(again, 'panel.diff')]);
+  check('9 turning the finished switch off does not stop counting (the browser open is counted)', (cov(again, 'panel.browser')?.uses ?? 0) >= 1 && cov(again, 'panel.diff')?.uses === 1, [cov(again, 'panel.browser'), cov(again, 'panel.diff')]);
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
   await M.shot(join(OUT, 'how-i-use-3840.png'));

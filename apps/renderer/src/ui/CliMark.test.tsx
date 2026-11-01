@@ -97,11 +97,11 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(row).toHaveTextContent(title);
   });
 
-  it('sidebar row of the default CLI has no mark when the about line is off', () => {
-    usePrefs.getState().update({ chatAboutLine: false });
+  it('sidebar row of the default CLI has no mark when the line under the chat is off', () => {
+    usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     expect(document.querySelector('[data-cli-mark]')).toBeNull();
-    usePrefs.getState().update({ chatAboutLine: null });
+    usePrefs.getState().update({ rowLine: null });
   });
 
   it('ticket 599: with the about line on, every chat row names its CLI, the default one too', () => {

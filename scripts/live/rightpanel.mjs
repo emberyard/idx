@@ -44,11 +44,10 @@ const key = async (k, code, vk, text) => {
 };
 
 const shot = async (name) => { await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 2, mobile: false }); await sleep(300); await M.shot(join(OUT, `${name}.png`)); };
+// Update the live prefs store. A reload after the Browser tab is open comes back with no project rows
+// (the page view stays over the window), so pins are applied in place.
 const setPrefs = async (extra) => {
-  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify(Object.assign({ editor: 'default' }, ${JSON.stringify(extra)}))); location.reload()`);
-  await sleep(2500);
-  M = await rendererFor(PORTS, first.id);
-  await until('app again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await M.eval(`window.__idxTest.prefs.getState().update(${JSON.stringify(extra)})`);
 };
 const panelState = () => M.eval(`__idxTest.getState().rightPanel`);
 const viewer = () => M.eval(`(() => { const v = document.querySelector('[data-testid=file-view]'); return v ? { title: v.querySelector('[data-testid=item-title]')?.innerText ?? null, facts: v.querySelectorAll('p')[1]?.innerText ?? null, copyButtons: [...document.querySelectorAll('[data-testid=file-view] button, [role=tabpanel] button')].filter((b) => (b.getAttribute('aria-label') || b.innerText).trim() === 'Copy path').length, kind: v.dataset.kind } : null; })()`);
@@ -149,7 +148,7 @@ try {
   await click('[data-sent-file$="page.html"]');
   panel = await panelState();
   check('2 a pin moves files only: a web page still opens in Browser (and a pin the table does not allow is ignored)', panel.tab === 'browser', panel);
-  await setPrefs({});
+  await setPrefs({ openPins: {} });
   await openChat();
   await click('[data-sent-file$="README.md"]');
   panel = await panelState();
@@ -162,7 +161,9 @@ try {
     for (const maximized of [false, true]) {
       await M.eval(`__idxTest.getState().panelMaximized !== ${maximized} && document.querySelector('[aria-label="Maximize panel"], [aria-label="Restore panel"]')?.click()`);
       await sleep(400);
-      await click('[data-sent-file$="README.md"]');
+      // Under 1100px Details is a drawer with a scrim. A click on the chat hits that scrim and closes the panel, so the file stays as it is.
+      const scrim = await M.eval(`!!document.querySelector('[data-testid=details-scrim]')`);
+      if (!scrim) await click('[data-sent-file$="README.md"]');
       const tag = `${wd}x${ht}${maximized ? ' maximized' : ''}`;
       const boxes = [await menuBox('[data-panel-menu]', `panel ⋯ ${tag}`)];
       for (const b of boxes) check(`3 ${b.label}: inside the window and next to its trigger`, inside(b) && nextTo(b), b);

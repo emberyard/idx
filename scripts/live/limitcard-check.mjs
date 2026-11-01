@@ -8,7 +8,7 @@
 //   2. the chat shows the card (title names the account, the CLI is named, "did not say when" because no reset is known, no Wait button);
 //   3. Continue in another CLI opens the hand-off dialog; confirming it opens a NEW draft with the hand-off pack in the message box;
 //      nothing is created or sent by it (no new session row, no extra prompt reached any fake CLI);
-// and with Settings ▸ Labs ▸ Limit card Off: a quota failure leaves no note and no card. Never automatic: no account switch happens by itself.
+// Limit card is finished: labs.set off still leaves the note and the card. Never automatic: no account switch happens by itself.
 // NOT DETECTED (no signal to read, so no card and no guess): Antigravity and terminal chats.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,13 +95,13 @@ try {
     } catch (e) { check(`${cli}: section ran to the end`, false, String(e.stack ?? e).slice(0, 400)); }
   }
 
-  // Switch Off: the same failure leaves no note and no card.
+  // Finished: labs.set off does not stop the note or the card.
   await host.call('labs.set', { id: 'chats.limit-card', state: 'off' });
-  const off = await quotaChat('grok');
-  check('switch Off: a quota failure leaves no limit note', (await notesOf(off.id)).length === 0, await notesOf(off.id));
-  await openChat(off);
-  await sleep(600);
-  check('switch Off: no card and no hand-off button', (await q('[data-testid=limit-banner]')) === null && (await q('[data-testid=limit-handoff]')) === null);
+  const still = await quotaChat('grok');
+  check('finished: a quota failure still leaves one limit note after labs.set off', (await notesOf(still.id)).length === 1, (await notesOf(still.id)).length);
+  await openChat(still);
+  await until('card still on screen', () => M.eval(`!!document.querySelector('[data-testid=limit-banner]')`), 15000);
+  check('finished: the card and hand-off stay after labs.set off', (await q('[data-testid=limit-banner]')) !== null && (await q('[data-testid=limit-handoff]')) !== null);
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {

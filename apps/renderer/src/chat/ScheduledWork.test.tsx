@@ -1,17 +1,11 @@
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, SCHEDULED_WORK } from '#config';
-import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
+import { SCHEDULED_WORK } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { ScheduledWork } from './ScheduledWork';
 
-const seedLab = (state: 'on' | 'off'): void => {
-  const f = LABS.features.find((x) => x.id === SCHEDULED_WORK.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state, projects: [], cap: null } as LabRow;
-  useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' });
-};
 afterEach(() => useLabsStore.setState({ snapshot: null, load: 'loading' }));
 
 const now = Date.now();
@@ -23,17 +17,15 @@ const state = (live: boolean) => ({ sessions: { s1: makeSession({ id: 's1' }) },
 
 describe('IDX-235 scheduled work list', () => {
   it('lists the job and Cancel sends the CLI\'s own cancel as a message', async () => {
-    seedLab('on');
     const { user, client } = renderWithIdx(<ScheduledWork sessionId="s1" />, { state: state(true) });
     expect(screen.getByText('check the build')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: SCHEDULED_WORK.copy.cancel }));
     expect(client.calls.filter((c) => c.method === 'session.send').map((c) => c.params)).toEqual([{ sessionId: 's1', text: SCHEDULED_WORK.copy.cancelMessage('job42'), attachments: [] }]);
   });
-  it('is hidden with the Labs switch Off and for a stopped CLI (its jobs died with it)', () => {
-    seedLab('off');
+  it('stays listed when a snapshot says Off, and is hidden for a stopped CLI (its jobs died with it)', () => {
+    useLabsStore.setState({ snapshot: { features: [{ id: SCHEDULED_WORK.labId, name: 'Scheduled work', what: 'w', writes: 'w', since: '0.1.60', ships: 'off', limited: { kind: 'projects' }, state: 'off', projects: [], cap: null }] }, load: 'ready' });
     const a = renderWithIdx(<ScheduledWork sessionId="s1" />, { state: state(true) });
-    expect(a.container.querySelector('[data-testid="scheduled-work"]')).toBeNull();
-    seedLab('on');
+    expect(a.container.querySelector('[data-testid="scheduled-work"]')).not.toBeNull();
     const b = renderWithIdx(<ScheduledWork sessionId="s1" />, { state: state(false) });
     expect(b.container.querySelector('[data-testid="scheduled-work"]')).toBeNull();
   });

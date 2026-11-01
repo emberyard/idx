@@ -8,7 +8,6 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { useLabsStore } from '../store/labs';
-import { setSimplerForTest } from '../store/labs';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 
@@ -27,7 +26,6 @@ const usage: AccountUsage = {
 };
 const lab = (state: 'on' | 'off'): void => {
   useLabsStore.setState({ snapshot: { features: [{ id: USAGE_PAGE.labId, name: 'Usage page', what: 'w', writes: 'Nothing.', since: '0.1.60', ships: 'on', limited: { kind: 'projects' }, state, projects: [], cap: null }] }, load: 'ready' });
-  setSimplerForTest(false);
 };
 const day = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sample = (windowId: string, percent: number, at: number) => ({ accountId: 'personal', windowId, percent, resetsAt: NOW + 2 * H, source: 'sdk-usage' as const, basis: 'measured' as const, measuredAt: at });
@@ -45,7 +43,7 @@ const host = () => createFakeHost({
 const state = { state: { view: 'settings' as const, settingsSection: 'usage' as const, profiles, sessions: { s1: makeSession({ id: 's1', title: 'Phone alerts' }) } } };
 
 beforeEach(() => { usePrefs.setState(sanitizePrefs({})); lab('on'); useAccountMeta.setState({ details: {}, usage: { personal: usage }, loaded: true }); });
-afterEach(() => { setSimplerForTest(null); useLabsStore.setState({ snapshot: null, load: 'loading' }); useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
+afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
 
 describe('Usage page (IDX-747 P4)', () => {
   it('one card per account: plan windows with pace and an estimated projection, a failed check keeps the figures and says why', async () => {
@@ -93,12 +91,13 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(second).toHaveTextContent(C.notReported);
     expect(screen.getByTestId('usage-unassigned')).toHaveTextContent('3% of the week');
   });
-  it('the nav entry follows the Labs switch', () => {
-    const { unmount } = renderWithIdx(<SettingsNav />, { ...state, client: host() });
-    expect(screen.getByRole('button', { name: C.section })).toBeInTheDocument();
-    unmount();
+  it('Usage is a tab under Accounts & CLIs, still there when a snapshot says Off', async () => {
     lab('off');
-    renderWithIdx(<SettingsNav />, { ...state, client: host() });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...state, client: host() });
     expect(screen.queryByRole('button', { name: C.section })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
+    expect(screen.getByRole('tab', { name: C.section })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: C.section }));
+    expect(await screen.findByRole('heading', { name: C.title })).toBeInTheDocument();
   });
 });
