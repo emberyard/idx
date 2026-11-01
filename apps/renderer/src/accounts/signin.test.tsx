@@ -206,6 +206,31 @@ describe('ticket 274: Check always answers in place', () => {
     expect(client.calls).toContainEqual({ method: 'account.diagnose', params: { id: 'second' } });
   });
 
+  it('IDX-289: Diagnose shows each problem with one next step; Repair shows what it will do and asks first, Cancel changes nothing', async () => {
+    const finding = { id: 'folder-missing', title: 'The account folder is missing', next: 'Press Repair to create /d/accounts/second/claude again, then sign in on this account.', repair: { id: 'make-folder', label: 'Repair', willDo: 'Create the folder /d/accounts/second/claude' } };
+    const diag = { id: 'second', label: 'Claude account 2', kind: 'claude-subscription', at: 1, folderExists: false, folderHas: [], outranking: [], credentialsNote: '', folder: '/d/accounts/second/claude', folderState: 'missing', links: [{ id: 'skills', label: 'Skills', target: '/t', source: '/s', state: 'broken', ok: false }], identity: 'Claude Max · me@example.com', lastCheckedAt: 5, findings: [finding], text: 'Account: Claude account 2' };
+    const fixed = { ...diag, folderState: 'ok', folderExists: true, findings: [] };
+    const { user, row, client } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => diag) as never, 'account.repair': (() => fixed) as never });
+    const r = await row();
+    await user.click(await within(r).findByRole('button', { name: 'Diagnose Claude account 2' }));
+    const item = await screen.findByText('The account folder is missing');
+    expect(screen.getByTestId('diagnose-summary')).toHaveTextContent('Skills: broken');
+    expect(screen.getByTestId('diagnose-summary')).toHaveTextContent('Claude Max · me@example.com');
+    expect(item.closest('li')).toHaveTextContent('Next step: Press Repair to create');
+    // Pressing Repair only asks.
+    await user.click(screen.getByRole('button', { name: 'Repair' }));
+    expect(await screen.findByTestId('repair-ask')).toHaveTextContent('Create the folder /d/accounts/second/claude');
+    expect(client.calls.some((c) => c.method === 'account.repair')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('repair-ask')).toBeNull();
+    expect(client.calls.some((c) => c.method === 'account.repair')).toBe(false);
+    // Confirming runs exactly that repair and shows the fresh result.
+    await user.click(screen.getByRole('button', { name: 'Repair' }));
+    await user.click(await screen.findByRole('button', { name: 'Do it' }));
+    expect(await screen.findByTestId('diagnose-ok')).toHaveTextContent('No problems found.');
+    expect(client.calls).toContainEqual({ method: 'account.repair', params: { id: 'second', repair: 'make-folder' } });
+  });
+
   it('two accounts with one email: the second says so, and that it still needs its own sign-in', async () => {
     useAccountMeta.setState({ details: { personal: { email: 'Me@example.com' }, second: { email: 'me@example.com' } }, usage: {}, loaded: true });
     const { row } = setup(() => SIGNED_IN);

@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "In a development build, the sidebar footer names the commit and how old main is, and that line stays readable on hover when the sidebar is narrow."
+  ]
+}

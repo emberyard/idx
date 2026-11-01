@@ -11,7 +11,7 @@ import type { LedgerJob } from './job-ledger.js';
 type TaskPart = Extract<Part, { type: 'task' }>;
 
 /** One line of `ps -axo pid=,etime=,args=`. */
-export interface ProcRow { pid: number; elapsedMs: number; args: string }
+export interface ProcRow { pid: number; pgid: number; elapsedMs: number; args: string }
 
 export interface BackgroundJobsDeps {
   now(): number;
@@ -35,14 +35,13 @@ export interface BackgroundJobsDeps {
   isLive?: ((sessionId: string) => boolean) | undefined;
   /** IDX-732 P5: the job history (started / ended / watched again), kept across restarts. Optional so older wiring and tests compile. */
   history?: { jobStart(j: { id: string; sessionId: string; kind: 'sdk' | 'detached'; taskType: string | null; at: number; stuck: 'self-match' | null }): void; jobEnd(id: string, outcome: 'completed' | 'failed' | 'stopped' | 'ended', at: number): void; jobResume(id: string): void } | undefined;
-  /** IDX-566: the record of detached jobs, and whether Labs `jobs.survive-restart` is On right now. Without both nothing is recorded and adoption is the older pid-only one. */
+  /** IDX-566: the record of detached jobs (always on in the app; absent only in tests of the older pid-only watch). */
   ledger?: {
     record(j: Omit<LedgerJob, 'status' | 'endedAt' | 'endReason' | 'lastOutput'>): void;
     get(id: string): LedgerJob | undefined;
     finish(id: string, status: 'ended' | 'stopped', at: number, reason: string | null, lastOutput: string | null): void;
     prune?(before: number): number;
   } | undefined;
-  survive?: ((sessionId: string) => boolean) | undefined;
   home?: string | undefined;
   /** Seams for tests: process checks, the process list, file reads, signals and the clock. */
   alive?: ((pid: number) => boolean) | undefined;
@@ -51,7 +50,8 @@ export interface BackgroundJobsDeps {
   psCpu?: (() => Promise<JobCpuRow[]>) | undefined;
   readTail?: ((path: string, bytes: number) => string | null) | undefined;
   realpath?: ((path: string) => string) | undefined;
-  kill?: ((pid: number) => void) | undefined;
+  /** Signal one job: `group` = its whole process group (only when the job leads its own group), else just the pid. */
+  kill?: ((target: { pid: number; group: boolean }) => void) | undefined;
   setInterval?: ((fn: () => void, ms: number) => unknown) | undefined;
   clearInterval?: ((t: unknown) => void) | undefined;
 }
@@ -67,16 +67,16 @@ export function etimeMs(s: string): number {
 export function parsePs(text: string): ProcRow[] {
   const out: ProcRow[] = [];
   for (const line of text.split('\n')) {
-    const m = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
     if (!m) continue;
-    const elapsedMs = etimeMs(m[2]!);
-    if (Number.isFinite(elapsedMs)) out.push({ pid: Number(m[1]), elapsedMs, args: m[3]! });
+    const elapsedMs = etimeMs(m[3]!);
+    if (Number.isFinite(elapsedMs)) out.push({ pid: Number(m[1]), pgid: Number(m[2]), elapsedMs, args: m[4]! });
   }
   return out;
 }
 
 const realPs = (): Promise<ProcRow[]> => new Promise((done) => {
-  execFile('/bin/ps', ['-axo', 'pid=,etime=,args='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parsePs(stdout)));
+  execFile('/bin/ps', ['-axo', 'pid=,pgid=,etime=,args='], { timeout: BACKGROUND_JOBS.psTimeoutMs, maxBuffer: BACKGROUND_JOBS.psMaxBytes }, (err, stdout) => done(err ? [] : parsePs(stdout)));
 });
 /** IDX-758: one process list for every watched job. `%cpu` is the system's own recent average, not a new timer. */
 const realPsCpu = (): Promise<JobCpuRow[]> => new Promise((done) => {
@@ -100,6 +100,14 @@ function realReadTail(path: string, bytes: number): string | null {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
+}
+
+const realKill = (t: { pid: number; group: boolean }): void => { process.kill(t.group ? -t.pid : t.pid, 'SIGTERM'); };
+/** The process list row is the recorded process: same start time (within the tolerance), else the same program words. Never decided by pid alone. */
+function sameProcess(rec: LedgerJob, row: ProcRow, now: number): boolean {
+  return rec.procStartedAt !== null
+    ? Math.abs((now - row.elapsedMs) - rec.procStartedAt) <= BACKGROUND_JOBS.survive.startToleranceMs
+    : signature(rec.command).every((w) => row.args.split(/\s+/).map(base).includes(w));
 }
 
 const base = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
@@ -202,7 +210,7 @@ export class BackgroundJobs {
     }
   }
 
-  private survives(sessionId: string): boolean { return this.d.ledger !== undefined && (this.d.survive?.(sessionId) ?? false); }
+  private survives(_sessionId: string): boolean { return this.d.ledger !== undefined; }
 
   /** IDX-566: write the job's record (with the process's own start time, so a later program on the same pid is told apart). */
   private async record(taskId: string, messageId: string, call: Pending, command: string, pid: number, folder: string | undefined, logPath: string | undefined): Promise<void> {
@@ -210,7 +218,7 @@ export class BackgroundJobs {
     try {
       const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
       const row = rows.find((r) => r.pid === pid);
-      this.d.ledger!.record({ id: taskId, sessionId: call.sessionId, messageId, pid, command, cwd: folder ?? null, logPath: logPath ?? null, startedAt: call.ts, procStartedAt: row ? this.d.now() - row.elapsedMs : null });
+      this.d.ledger!.record({ id: taskId, sessionId: call.sessionId, messageId, pid, command, cwd: folder ?? null, logPath: logPath ?? null, startedAt: call.ts, procStartedAt: row ? this.d.now() - row.elapsedMs : null, pgid: row?.pgid ?? null });
     } catch (err) { this.d.log(`record background job ${taskId}: ${String(err)}`); }
   }
 
@@ -343,10 +351,7 @@ export class BackgroundJobs {
       if (!this.alive(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.goneAfterRestart); continue; }
       const row = ps.find((r) => r.pid === t.pid);
       if (!rec || !row) { watch(); continue; }
-      const same = rec.procStartedAt !== null
-        ? Math.abs((now - row.elapsedMs) - rec.procStartedAt) <= BACKGROUND_JOBS.survive.startToleranceMs
-        : signature(rec.command).every((w) => row.args.split(/\s+/).map(base).includes(w));
-      if (same) watch(); else this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.pidReused);
+      if (sameProcess(rec, row, now)) watch(); else this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.pidReused);
     }
     if (this.watched.size > 0) this.tick();
   }
@@ -366,11 +371,32 @@ export class BackgroundJobs {
     return this.d.getMessage(messageId)?.parts.find((p): p is TaskPart => p.type === 'task');
   }
 
-  /** Stop a detached job: SIGTERM to its process (only a pid IDX found for this job). False when it is not one. */
-  stop(sessionId: string, taskId: string): boolean {
+  /**
+   * Stop a detached job (the person already confirmed in the window). Before any signal the process is looked up again: it must still be
+   * the recorded process (same start time, else same program words). A pid now used by another program is never signalled (the job is
+   * only marked stopped). When the process list cannot be read, nothing is signalled and the call fails. The signal goes to the job's
+   * whole process group only when the job leads its own group (pgid = pid) and that group is not IDX's own; otherwise to that one pid.
+   * Never by name. False when the job is not one IDX watches.
+   */
+  async stop(sessionId: string, taskId: string): Promise<boolean> {
     const w = [...this.watched.values()].find((x) => x.sessionId === sessionId && this.taskOf(x.messageId)?.taskId === taskId);
     if (!w) return false;
-    try { (this.d.kill ?? ((pid: number) => process.kill(pid, 'SIGTERM')))(w.pid); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
+    let target: { pid: number; group: boolean } | null = null;
+    if (this.alive(w.pid)) {
+      const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
+      const row = rows.find((r) => r.pid === w.pid);
+      if (!row) throw new Error(BACKGROUND_JOBS.copy.cannotCheck);
+      const rec = this.d.ledger?.get(taskId);
+      const same = rec === undefined ? true : sameProcess(rec, row, this.d.now());
+      if (same) {
+        const own = rows.find((r) => r.pid === process.pid)?.pgid;
+        const leads = row.pgid === w.pid && w.pid > 1 && row.pgid !== own && (rec?.pgid === null || rec?.pgid === undefined || rec.pgid === row.pgid);
+        target = { pid: w.pid, group: leads };
+      }
+    }
+    if (target) {
+      try { (this.d.kill ?? realKill)(target); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
+    }
     this.watched.delete(w.messageId);
     this.d.changed?.();
     const m = this.d.getMessage(w.messageId);

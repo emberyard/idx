@@ -13,6 +13,11 @@ export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
 const DIST = join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Ticket 779: live runs the dev-flavor app, which prefixes the native title with "DEV · ". Assertions read the product title. */
+export function productWindowTitle(title) {
+  return String(title ?? '').replace(/^DEV · /, '');
+}
 // IDX-491: a cold Electron start under load (other live runs, builds) took more than the 20 s default of `until`: live:switch failed at step "start", live:newchat/permissions at 'main inspector' / 'windows hook'.
 export const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 90000);
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -167,7 +172,7 @@ export async function launch(dir, ports, extraEnv = {}) {
   const env = {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
-    IDX_BUILD_FLAVOR: 'dev', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
+    IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
     IDX_AUTONOMOUS_DEFAULT: '0', // IDX-742: scratch runs start on the old defaults; the approvals check opts in
     IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_RENDERER_URL: `http://127.0.0.1:${server.address().port}/`,
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces

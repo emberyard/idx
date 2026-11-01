@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { liveBase, reapStaleRunner, pidAlive } from '../live/runner-lock.mjs';
 
 export const KNOWN_LOAD_FLAKES = ['switch', 'modelmenu', 'sidebar'];
 const CHANGELOG = 'packages/protocol/src/changelog.ts';
@@ -453,6 +454,9 @@ export async function land(options) {
   if (!failed && options.live) {
     try {
     await run('5 pnpm live:affected --full, then rerun failures alone', async () => {
+      const busy = reapStaleRunner(liveBase(env), pidAlive);
+      if (busy && !busy.pending) throw new Error(`another live run is already going (pid ${busy.pid}). Stop it with scripts/live/stop-all.sh. Refusing to start a second full live run.`);
+      if (busy?.pending) throw new Error('another live run is already going (runner lock is still being written). Stop it with scripts/live/stop-all.sh.');
       const full = await exec('pnpm', ['--dir', wt, 'live:affected', '--full'], { env });
       const output = `${full.stdout}\n${full.stderr}`;
       const counts = suiteCounts(output);

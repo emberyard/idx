@@ -113,6 +113,17 @@ export const DEV_MARKER = {
   dayAfterHours: 48,
 } as const;
 
+/**
+ * Ticket 773: set to `0` to leave window titles unprefixed (the live harness). The footer badge stays.
+ * Anything else, including unset, keeps the prefix on a dev-flavor build.
+ */
+export const ENV_DEV_MARKER = 'IDX_DEV_MARKER';
+
+/** Whether a dev-flavor build should prefix window titles. `envValue` is `ENV_DEV_MARKER`. */
+export function devTitleMarker(dev: boolean, envValue: string | undefined): boolean {
+  return dev && envValue !== '0';
+}
+
 /** Prefix the native window title in a dev-flavor build. Prod returns `title` unchanged. */
 export function devMarkedTitle(title: string, dev: boolean): string {
   if (!dev) return title;
@@ -3553,15 +3564,16 @@ export const BACKGROUND_JOBS = {
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
     stoppedByYou: 'Stopped by you',
+    /** IDX-566: Stop is refused when the job's process cannot be checked (process list unreadable); nothing is signalled. */
+    cannotCheck: 'Could not check that this job is still the same program, so nothing was stopped. Try again.',
   },
   /**
-   * IDX-566: background work that outlives an app restart (Labs `jobs.survive-restart`, ships Off). With the switch On, every detached job IDX
-   * starts to watch is recorded in its own table (pid, command, folder, start, owning chat, how to recognise the process). On the next host
+   * IDX-566: background work that outlives an app restart (always on; the record is IDX's own table and nothing is signalled by it). Every
+   * detached job IDX starts to watch is recorded (pid, process group, command, folder, start, owning chat, how to recognise the process). On the next host
    * start a recorded job whose process is still the same process is watched again; one that is gone, or whose pid now belongs to another
    * program, is marked finished with its last output. IDX never kills a job because of a restart.
    */
   survive: {
-    labId: 'jobs.survive-restart',
     /** The process-start time read from `ps` is only this exact (ps `etime` has whole seconds, and the clock moves between two reads). */
     startToleranceMs: 5000,
     /** Lines of output kept on a finished job's row (the last ones). */
@@ -11220,7 +11232,7 @@ export const FINISHED_LABS = [
   'defaults.layered', 'chats.close-helpers', 'chats.scheduled-work', 'chats.limit-card', 'chats.workflow-rows',
   'chats.correct-course', 'lessons.ledger', 'nav.frecency', 'chats.context-intel', 'integrations.jira-pr', 'orchestration',
   'browser.annotate', 'diagnostics.sync-check', 'diagnostics.health', 'windows.project-tiles', 'look.new',
-  'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage',
+  'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage', 'jobs.survive-restart',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
 /** Names those rows used in older release notes. They are not switches anymore. */
@@ -11229,7 +11241,7 @@ export const FINISHED_LAB_NAMES = [
   'Close helper pages with their chat', 'Scheduled work', 'Limit card', 'Workflow rows', 'Phone usage', 'Correct course',
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
   'Phone chat v2', 'Health panel and chat timeline', 'Several projects in one window', 'New look', 'Phone: new screens',
-  'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint',
+  'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint', 'Background work survives restart',
 ] as const;
 
 export const LABS = {
@@ -11301,13 +11313,6 @@ export const LABS = {
       what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
       writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
       since: '0.1.57', ships: 'on', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
-    },
-{
-      // IDX-566: keeps a record of the detached background jobs IDX watches, in IDX's own database, and watches them again after a restart.
-      id: 'jobs.survive-restart', name: 'Background work survives restart',
-      what: 'Remembers each background job IDX watches (a command a chat sent to the background with &) and, after you quit and reopen IDX, watches the ones still running again. A job that finished meanwhile is shown as finished with its last output. IDX never stops a job because it restarted.',
-      writes: 'Only a small list in IDX\'s own database: process number, command, folder, start time, the chat it belongs to, and the last few lines of output once it ends. It reads the process list to make sure a number is still the same program. It never kills or starts anything. Limited = only jobs of chats in the chosen projects. Off: the older behaviour (jobs are watched again by process number alone); nothing saved is deleted.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
@@ -11738,5 +11743,65 @@ export const REPORT_TOOLS = {
     tokenFile: '.atlassian-token',
     maxKpis: 8,
     maxTldr: 5,
+  },
+} as const;
+
+/**
+ * IDX-289 / IDX-291: Settings ▸ Accounts ▸ Diagnose. A read-only report per account: the folder, the shared-setup links, who the
+ * CLI says is signed in, the plan line the app already knows, and ONE next step per problem. It never signs in and never writes;
+ * a Repair is a separate button that shows what it will do and asks first. A secret is only ever reported as present or missing.
+ */
+export const ACCOUNT_DIAGNOSE = {
+  /** The CLI's own read-only status call gets this long, then the report says it timed out. */
+  statusTimeoutMs: 10_000,
+  /** How an account is signed in, for the report: subscription (the CLI's login), API key, cloud provider, or no sign-in IDX can read. */
+  classOf: {
+    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
+    'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
+    'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'antigravity-default': 'none',
+    'antigravity-google': 'none', 'grok-default': 'none',
+  } as Record<AccountKindId, 'subscription' | 'api-key' | 'cloud' | 'none'>,
+  /** Names of the variables that hold a key for a key account (a name is checked for being set; its value is never read out). Cloud accounts can use SSO / ADC, so a missing one proves nothing and is not listed. */
+  credentialEnv: {
+    'claude-api-key': ['ANTHROPIC_API_KEY'], 'gemini-api-key': ['GEMINI_API_KEY', 'GOOGLE_API_KEY'], 'claude-custom': ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'],
+    'claude-bedrock': ['AWS_BEARER_TOKEN_BEDROCK', 'AWS_ACCESS_KEY_ID', 'AWS_PROFILE', 'AWS_DEFAULT_PROFILE'],
+  } as Partial<Record<AccountKindId, readonly string[]>>,
+  /** Kinds whose Diagnose identity is the custom endpoint line, and kinds whose sign-in is a saved file in the account's own folder. */
+  customEndpointKinds: ['claude-custom'] as readonly AccountKindId[],
+  folderLoginKinds: ['antigravity-google'] as readonly AccountKindId[],
+  classLabel: { subscription: 'Subscription sign-in', 'api-key': 'API key', cloud: 'Cloud provider', none: 'Signed in outside the app' } as const,
+  copy: {
+    title: (label: string): string => `Diagnose ${label}`,
+    intro: (product: string): string => `What ${product} can see about this account. It only reads: nothing is signed in, changed or repaired unless you press Repair. No token, key or login file is opened.`,
+    allGood: 'No problems found.',
+    problems: (n: number): string => (n === 1 ? '1 problem' : `${n} problems`),
+    nextStep: 'Next step',
+    repair: 'Repair',
+    repairAsk: (what: string): string => `Repair: ${what}`,
+    repairConfirm: 'Do it',
+    repairCancel: 'Cancel',
+    repairDone: 'Repaired. Checked again below.',
+    repairRefused: 'That repair is not needed any more, so nothing was changed.',
+    folderLabel: 'Folder', linksLabel: 'Shared-setup links', identityLabel: 'Signed in as', usageLabel: 'Plan and usage', checkedLabel: 'Last check',
+    neverChecked: 'Never checked', notReported: 'Not reported',
+    credentialPresent: 'A key is saved (not shown)', credentialMissing: 'No key saved',
+    linkOk: 'ok', linkBroken: 'broken', linkMissing: 'missing', linkOwn: 'own copy',
+    noLinks: 'This account does not share your setup.',
+    findings: {
+      folderMissing: { title: 'The account folder is missing', next: (path: string): string => `Press Repair to create ${path} again, then sign in on this account.`, willDo: (path: string): string => `Create the folder ${path} (only you can open it) and put back the shared-setup links as when the account was made. Nothing is signed in and no file inside is changed.` },
+      folderUnreadable: { title: 'The account folder cannot be read', next: (path: string): string => `Open ${path} in Finder, check you own it and can open it, then Diagnose again. IDX will not change its permissions.` },
+      folderNotFolder: { title: 'The account folder is a file, not a folder', next: (path: string): string => `Move or rename the file at ${path}, then Diagnose again. IDX will not touch it.` },
+      linkBroken: { title: (label: string): string => `Shared link broken: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy again.`, nextNoSource: (label: string, source: string): string => `Your own ${label} is not at ${source} any more. Put it back there, or choose Start clean under Shares with your setup.`, willDo: (target: string, source: string): string => `Replace the dead link ${target} with a link to ${source}. Nothing is deleted except the dead link.` },
+      linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },
+      cliMissing: { title: 'The CLI is not installed', next: (cli: string): string => `Install ${cli}, or set its path in Settings ▸ Connections, then Diagnose again.` },
+      signedOut: { title: 'Signed out', next: 'Choose Sign in on this account row. It opens the CLI\'s own login; IDX never sees your password.' },
+      signedOutOutside: { title: 'Not signed in', next: (hint: string): string => hint },
+      timedOut: { title: 'The CLI did not answer in time', next: (seconds: number): string => `Its status check took longer than ${seconds} s. Something is slow when the CLI starts (your shell startup files, a hook or the network). Try Diagnose again.` },
+      statusError: { title: 'The CLI could not report its status', next: 'Copy this report and send it. If the CLI ran in another terminal, check that it starts there.' },
+      wrongFolder: { title: 'The CLI is using a different folder', next: 'Choose Sign in on this account row again; if it still shows this, remove the account and add it again.' },
+      credentialMissing: { title: 'No key or token is saved for this account', next: 'Open this account in Settings ▸ Accounts and enter it. IDX keeps it in the Keychain and never shows it.' },
+      setupIncomplete: { title: 'The account setup is not finished', next: (what: string): string => `${what} Finish it in Settings ▸ Accounts.` },
+      outranked: { title: 'Another variable overrides this account', next: (names: string): string => `${names} in this app's environment would be used first. Remove it from your shell start-up file and restart the app.` },
+    },
   },
 } as const;
