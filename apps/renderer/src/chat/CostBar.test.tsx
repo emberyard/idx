@@ -21,13 +21,9 @@ describe('IDX-626 cost bar', () => {
     expect(costLabel(null)).not.toContain('$');
   });
 
-  it('is absent while the lab is off, and shows ledger tiles with the price source when on', async () => {
+  it('shows ledger tiles with the price source even when a snapshot says the lab is off', async () => {
     useLabsStore.setState({ snapshot: { features: [lab('off')] }, load: 'ready' });
     const client = createFakeHost({ 'usage.costBar': () => ({ ...empty, chatUsd: 1.25, dayUsd: 2, chatTurns: 3, dayTurns: 4, chatUnpriced: 1, chatTokens: 1500 }) });
-    const { unmount } = renderWithIdx(<CostBar sessionId="s1" />, { state: session as never, client });
-    expect(screen.queryByTestId('cost-bar')).toBeNull();
-    unmount();
-    useLabsStore.setState({ snapshot: { features: [lab('on')] }, load: 'ready' });
     renderWithIdx(<CostBar sessionId="s1" />, { state: session as never, client });
     await waitFor(() => expect(screen.getByTestId('cost-chat')).toHaveTextContent('This chat $1.25'));
     expect(screen.getByTestId('cost-today')).toHaveTextContent('Today $2.00');
@@ -45,10 +41,9 @@ describe('IDX-626 cost bar', () => {
     expect(screen.getByTestId('cost-chat')).toHaveTextContent('Not reported');
   });
 
-  it('stays hidden for a project outside a Limited switch', async () => {
+  it('shows for a project a Limited snapshot would have left out', async () => {
     useLabsStore.setState({ snapshot: { features: [lab('limited')] }, load: 'ready' });
     renderWithIdx(<CostBar sessionId="s1" />, { state: { sessions: { s1: { ...session.sessions.s1, projectId: 'other' } } } as never, client: createFakeHost({ 'usage.costBar': () => ({ ...empty, chatUsd: 9 }) }) });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(screen.queryByTestId('cost-bar')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('cost-chat')).toHaveTextContent('This chat $9.00'));
   });
 });

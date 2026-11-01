@@ -79,7 +79,6 @@ export function UsageBar() {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const { busy, run } = useRecheck();
-  const poll = useLab(USAGE_SAMPLES.labId).state !== 'off' || lab.state !== 'off';
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
   const shown = accounts.filter((a) => a.reported || a.check?.ok === false).slice(0, USAGE_BAR.maxItems);
@@ -110,7 +109,7 @@ export function UsageBar() {
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
           {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={() => void run(a.id)} />)}
-          <p className="text-2xs text-muted-foreground">{poll ? C.autoOn : C.autoNote}</p>
+          <p className="text-2xs text-muted-foreground">{C.autoNote}</p>
         </div>
       </Popover>
     </div>

@@ -4,7 +4,7 @@
 //   node scripts/live/tiles-check.mjs [outDir]      (pnpm live:tiles; run it as scripts/live/live-lock.sh tiles pnpm live:tiles)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data or screen). Three fake projects open as tabs.
-//   switch Off: no tiles button; switch On over the host: the button shows at once, no restart;
+//   Finished (no Off): the tiles button is in the top bar without a Labs switch;
 //   at 1440 and 3840 wide (CDP viewport override): 3 tiles in ONE row of 3 columns, each tile at least 420 px wide, nothing outside the board,
 //   exactly one focused tile; Glance / Compact / Full buttons change a tile's density; Full on the focused tile hosts the live chat (composer);
 //   Option+Arrow on a header reorders; a relaunch restores order, density and focus; taking a tile off keeps its project open.
@@ -78,10 +78,7 @@ try {
   const host = await hostRpc(DIR);
   await host.call('labs.set', { id: LAB, state: 'off' });
   await sleep(600);
-  check('switch Off: no tiles button in the top bar', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === false);
-
-  await host.call('labs.set', { id: LAB, state: 'on' });
-  await until('tiles button', () => C.eval(`!!document.querySelector('[data-tiles-toggle]')`), 8000).then(() => check('switch On over the host: the button shows at once, no restart', true), () => check('switch On over the host: the button shows at once, no restart', false));
+  check('finished: the tiles button stays after labs.set off', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === true);
 
   await toggle(C);
   await waitBoard(C);

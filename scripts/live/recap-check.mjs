@@ -18,15 +18,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, until } from './lib.mjs';
 
-// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
-// The Simpler layout has its own check (simpler-check.mjs).
-async function oldLayout(dir) {
-  const h = await hostRpc(dir);
-  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
-  await sleep(500);
-}
-
-
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-recap-'));
 mkdirSync(OUT, { recursive: true });
@@ -85,7 +76,8 @@ async function seed() {
 }
 
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-const parked = (C) => T(C, `return Object.keys(s.prefs.getState().parked)`);
+// Simpler puts old chats away (snooze until they reply). The parked prefs list stays empty.
+const parked = (C) => T(C, `return Object.keys(s.getState().snoozes)`);
 
 try {
   const { pid } = await seed();
@@ -95,8 +87,7 @@ try {
   const C = await rendererFor(PORTS, first.id);
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
   await sleep(1200);
-  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
-  await oldLayout(DIR);
+  await C.eval(`[...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await openAllProjects(C);
   const host = await hostRpc(DIR);
 
@@ -108,15 +99,16 @@ try {
   check('1 short lines: done, files, ticket, still open, idle', rows.done === 'Done: the tab strip shows the label too.' && rows.open === 'now add them to the tab strip'
     && /^1 file \+3 .1/.test(rows.changed ?? '') && rows.decisions === 'IDX-702' && rows.idle === '3h', rows);
   const order = await C.eval(`[...document.querySelectorAll('[data-recap-action]')].map((b) => b.dataset.recapAction)`);
-  check('1 Continue is first while the cost hint is Off (Labs default)', JSON.stringify(order) === JSON.stringify(['continue', 'fresh', 'done']) && !(await C.eval(`!!document.querySelector('[data-recap-cost]')`)), order);
+  // Reopen cost is finished (always on). 230k tokens idle 3h makes Fresh first, and the cost line is on the card. The third button is Put away (data-recap-action=done).
+  const cost = await C.eval(`document.querySelector('[data-recap-cost]')?.innerText ?? ''`);
+  check('1 Fresh is first and the cost hint is on the recap', JSON.stringify(order) === JSON.stringify(['fresh', 'continue', 'done']) && /230k tokens re-read/.test(cost), { order, cost });
   // The merged chat's card names the PR as merged.
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.merged)})`);
   const prRow = await until('merged recap', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.merged}"] [data-recap-row=decisions] dd')?.innerText ?? null`), 15000).catch(() => null);
   check('1 the merged chat says its PR was merged', typeof prRow === 'string' && prRow.includes('#12345 · merged'), prRow);
 
   // ---------- 2. cost hint (Labs) and Fresh with hand-off ----------
-  // IDX-737: the Reopen cost hint switch is retired; the line is part of the recap with Simpler IDX on (no switch of its own).
-  await host.call('labs.set', { id: 'ui.simpler', state: 'on' });
+  // The cost line has no switch. Re-open to confirm Fresh with hand-off on the big cold chat.
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await sleep(500);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.labels)})`);
@@ -129,8 +121,6 @@ try {
   await C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(300);
 
-  await host.call('labs.set', { id: 'ui.simpler', state: 'off' });
-  await sleep(500);
   // ---------- 3. suggestions while typing in New chat ----------
   await C.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await C.send('Input.insertText', { text: 'continue IDX-702 and the websocket reconnect' });
@@ -165,12 +155,12 @@ try {
   check('4 the waiting and the pinned chats are never parked, nor the one in front', !p1.includes(CHAT.waiting) && !p1.includes(CHAT.pinned) && !p1.includes(CHAT.socket), p1);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await sleep(600);
-  const fold = await C.eval(`document.querySelector('[data-this-project] [data-parked-chats]')?.innerText ?? ''`);
-  check('4 the sidebar folds them into the parked row', fold === '3 parked chats', fold);
-  // Activity on a parked chat brings it back.
+  const fold = await C.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText ?? ''`);
+  check('4 the sidebar folds them into the put-away row', /3 put away/.test(fold), fold);
+  // Put away is until a reply. A later activity stamp does not list the chat again (that path only cleared the old parked prefs).
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.old1)}: { ...st.sessions[${JSON.stringify(CHAT.old1)}], lastActivityAt: Date.now() + 1000 } } }); return 1`);
-  const back = await until('back on activity', async () => ((await parked(C)).includes(CHAT.old1) ? null : true), 8000).catch(() => null);
-  check('4 activity on a parked chat brings it back to its list', back === true, await parked(C));
+  await sleep(800);
+  check('4 a later activity stamp leaves a put-away chat folded (it comes back when it replies)', (await parked(C)).includes(CHAT.old1), await parked(C));
   // Undo (the toast) brings every one back, and they are not parked again.
   const undo = await C.eval(`(() => { const b = [...document.querySelectorAll('[data-toast-region] button')].find((x) => x.innerText.trim() === 'Undo'); if (b) { b.click(); return true; } return false; })()`);
   await sleep(2500);

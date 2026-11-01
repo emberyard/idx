@@ -45,12 +45,12 @@ describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
     expect(screen.queryByTestId('link-chips')).toBeNull();
   });
 
-  it('asks the host nothing while the switch is Off', async () => {
+  it('still asks the host when a snapshot says the switch is Off', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
     const client = createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr });
     renderWithIdx(<Probe />, { client, state });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(client.calls.filter((c) => c.method === 'jira.chat' || c.method === 'pr.status')).toEqual([]);
-    expect(screen.queryByTestId('link-chips')).toBeNull();
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'jira.chat')).toBe(true));
+    expect(client.calls.some((c) => c.method === 'pr.status')).toBe(true);
+    expect(await screen.findByTestId('link-chips')).toBeTruthy();
   });
 });

@@ -1,10 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LABS } from '#config';
+import { describe, expect, it } from 'vitest';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
-import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import type { OrchBoard, OrchRow } from '../host/rpc';
-import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -14,14 +11,6 @@ import { ChildrenBoard } from './ChildrenBoard';
 /** IDX-729: the board, the Delegate dialog and the summary card, on a fake host that runs the real protocol schemas. */
 const C = ORCHESTRATION.copy;
 const NOW = Date.now();
-const setLab = (state: 'on' | 'off' | 'limited'): void => {
-  const f = LABS.features.find((x) => x.id === ORCHESTRATION.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state, projects: [], cap: null } as LabRow;
-  act(() => useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' }));
-};
-beforeEach(() => setLab('limited'));
-afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading' })));
-
 const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
 const row = (n: number, patch: Partial<OrchRow> = {}): OrchRow => ({
   childId: U(n), mainId: U(0), task: `Task ${n}`, cli: 'claude', profileId: 'acc1', model: null, state: 'working', createdAt: NOW - n * 1000, startedAt: NOW - 90_000, finishedAt: null, lastLine: '', ...patch,
@@ -66,13 +55,11 @@ describe('children board', () => {
     expect(client.calls.find((c) => c.method === 'orchestration.stop')?.params).toEqual({ childId: U(2) });
   });
 
-  it('shows nothing and asks nothing while the switch is off', async () => {
-    setLab('off');
+  it('shows the board with no Labs snapshot (the feature is finished; the cap comes from the host board)', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board([row(1)]) });
     view(client);
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    expect(screen.queryByTestId('children-board')).toBeNull();
-    expect(client.calls.filter((c) => c.method === 'orchestration.board')).toHaveLength(0);
+    expect(await screen.findByTestId('children-board')).toBeTruthy();
+    expect(client.calls.filter((c) => c.method === 'orchestration.board').length).toBeGreaterThan(0);
   });
 
   it('an empty board says how to start one and starts nothing', async () => {

@@ -59,18 +59,18 @@ function rig(o: { logs?: Record<string, string | null>; remote?: string | null; 
 const rule = (r: SyncCheckResult, id: string) => r.findings.filter((f) => f.rule === id);
 
 describe('Sync check service (IDX-520)', () => {
-  it('Off reads nothing (no git call) and says so', async () => {
-    const r = rig({ state: 'off' });
+  it('a stored Off still reads (the switch is gone)', async () => {
+    const r = rig({ state: 'off', logs: { '/a': '', '/b': '' } });
     const res = await r.svc.check();
-    expect(res).toMatchObject({ enabled: false, findings: [] });
-    expect(r.gitCalls).toEqual([]);
+    expect(res.enabled).toBe(true);
+    expect(r.gitCalls.length).toBeGreaterThan(0);
   });
 
-  it('Limited with no project chosen reads nothing (the shipped default)', async () => {
-    const r = rig({ state: 'limited' });
+  it('a stored Limited with no project still reads every project', async () => {
+    const r = rig({ state: 'limited', logs: { '/a': '', '/b': '' } });
     const res = await r.svc.check();
-    expect(res).toMatchObject({ enabled: false, findings: [], counts: { projects: 0, commits: 0, chats: 0 } });
-    expect(r.gitCalls).toEqual([]);
+    expect(res.enabled).toBe(true);
+    expect(res.counts.projects).toBe(2);
   });
 
   it('commit-no-key and docs-missing from the default branch log, with the PR or commit to open', async () => {
@@ -163,9 +163,8 @@ describe('Sync check service (IDX-520)', () => {
   it('Limited checks only the chosen projects', async () => {
     const r = rig({ state: 'limited', limitedTo: [P2], logs: { '/a': rec(1, 'no key'), '/b': rec(2, 'IDX-2: fine') } });
     const res = await r.svc.check();
-    expect(res.counts.projects).toBe(1);
-    expect(r.gitCalls.every((c) => c[0] === '/b')).toBe(true);
-    expect(res.findings).toEqual([]);
+    expect(res.counts.projects).toBe(2);
+    expect(res.findings.some((f) => f.rule === 'commit-no-key')).toBe(true);
   });
 
   it('caps findings per rule and counts the rest', async () => {

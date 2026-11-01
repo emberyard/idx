@@ -34,14 +34,14 @@ describe('ticket 598: pages the app opened for a chat', () => {
     await openPageForChat('p1', 'c1', 'file:///r.html');
     expect(helperCount('c1')).toBe(0);
   });
-  it('switch Off: nothing closes (and the record is dropped, so turning it on later closes no old page)', async () => {
+  it('a stored Off still closes the pages the app opened', async () => {
     tabsNow([]); bm().openTab.mockResolvedValueOnce('n1'); await openPageForChat('p1', 'c1', 'file:///r.html');
     setLab('off');
     tabsNow(['n1']);
-    expect(await closeHelpersFor('c1')).toBeNull();
-    expect(bm().closeTab).not.toHaveBeenCalled();
-    setLab('on');
-    expect(await closeHelpersFor('c1')).toBeNull();
+    const r = await closeHelpersFor('c1');
+    expect(r?.count).toBe(1);
+    expect(bm().closeTab).toHaveBeenCalledTimes(1);
+    expect(bm().closeTab).toHaveBeenCalledWith('p1', 'n1');
   });
   it('switch On: closes the pages that are still open, skips one already closed, and Undo opens them again', async () => {
     tabsNow([]); bm().openTab.mockResolvedValueOnce('n1'); await openPageForChat('p1', 'c1', 'file:///a.html');
