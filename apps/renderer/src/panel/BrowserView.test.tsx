@@ -325,7 +325,7 @@ describe('BrowserView', () => {
     const address = screen.getByRole('textbox', { name: 'Address' });
     expect(address.parentElement?.className).toContain('overflow-hidden');
     expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach page to chat', 'Developer tools', 'More browser actions']);
+      ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach page to chat', 'Annotate', 'Developer tools', 'More browser actions']);
     expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset zoom' })).toBeNull();
   });

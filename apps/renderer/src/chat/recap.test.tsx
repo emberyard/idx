@@ -10,14 +10,8 @@ import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { changedDetail, costHint, handoffMessage, recapLines, recapView, replyExcerpt, shouldShowRecap } from './recap';
 import { latestSummary, RecapCard } from './RecapCard';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
 
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
-
-/** ticket 705 O1: the recap card (quotes only), the hand-off text and the Labs cost hint. */
+/** ticket 705 O1: the recap card (quotes only), the hand-off text and the cost line. */
 
 const PR = 12345;
 const PR_URL = `https://github.com/o/r/pull/${PR}`;
@@ -105,15 +99,15 @@ describe('RecapCard', () => {
     expect(done).not.toHaveAttribute('title', expect.stringContaining('**'));
   });
 
-  it('shows the quotes after the idle threshold, with Continue first; Continue hides it', async () => {
+  it('shows the quotes after the idle threshold, with Fresh first and the cost line; Continue hides it', async () => {
     const { user, client } = setup({ idleMs: 2 * HOUR });
     expect(await screen.findByRole('region', { name: RECAP.copy.title })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'session.recap')).toBe(true);
     expect(screen.getByText('now open the PR')).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`#${PR} · ${RECAP.copy.merged}`))).toBeInTheDocument();
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons).toEqual([RECAP.copy.continue, RECAP.copy.fresh, RECAP.copy.done]);
-    expect(document.querySelector('[data-recap-cost]')).toBeNull(); // the Labs hint is Off by default
+    expect(buttons).toEqual([RECAP.copy.fresh, RECAP.copy.continue, PUT_AWAY.copy.menu]);
+    expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
     await user.click(screen.getByRole('button', { name: RECAP.copy.continue }));
     expect(screen.queryByRole('region', { name: RECAP.copy.title })).toBeNull();
   });
@@ -146,10 +140,10 @@ describe('RecapCard', () => {
     expect(screen.getAllByRole('button')[0]).toHaveTextContent(RECAP.copy.continue);
   });
 
-  it('Done with this parks the chat', async () => {
-    const { user } = setup({ idleMs: 2 * HOUR });
-    await user.click(await screen.findByRole('button', { name: RECAP.copy.done }));
-    expect(usePrefs.getState().parked.s1).toBeGreaterThan(0);
+  it('Put away snoozes the chat until it replies', async () => {
+    const { user, client } = setup({ idleMs: 2 * HOUR });
+    await user.click(await screen.findByRole('button', { name: PUT_AWAY.copy.menu }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 's1', wakeAt: null }));
   });
 });
 

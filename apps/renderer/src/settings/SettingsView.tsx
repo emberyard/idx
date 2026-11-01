@@ -53,7 +53,7 @@ import { useEditor, useInstalledEditors } from '../lib/editor';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useLab, useSimpler } from '../store/labs';
-import { backToOldLayout, wayBackOpen } from '../store/simpler';
+
 import { groupTabs, simplerGroupOf } from './SettingsNav';
 import { PrefRow } from './BrowserSettings';
 import { modeForProject } from '../store/modes';
@@ -459,17 +459,6 @@ function General() {
   );
 }
 
-/** ticket 737: the way back to the old layout, at the top of General for SIMPLER.wayBackDays after Simpler layout was first seen. */
-function WayBackRow() {
-  const seen = usePrefs((p) => p.simplerSeenAt);
-  if (!wayBackOpen(seen, Date.now())) return null;
-  return (
-    <Row label={SIMPLER.copy.wayBackTitle} description={SIMPLER.copy.wayBackBody}>
-      <Button size="sm" variant="outline" data-simpler-way-back onClick={() => void backToOldLayout()}>{SIMPLER.copy.wayBack}</Button>
-    </Row>
-  );
-}
-
 /**
  * ticket 737 (Simpler layout) Settings ▸ General: what most days need, then Advanced. Every row of the old General card is still here, on Chats or
  * Appearance, or under an Advanced fold, except the Chat header and Show usage of each turn switches (their stored values are kept; the header
@@ -479,7 +468,6 @@ function SimplerGeneral() {
   const prefs = usePrefs();
   return (
     <Card>
-      <WayBackRow />
       <NewChatCli />
       <Row label={OPEN_MODE.copy.section} description={OPEN_MODE.copy.settingsHint}>
         <Tabs label={OPEN_MODE.copy.section} value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v, chatSurfaceChosen: true })}
@@ -750,10 +738,9 @@ function GroupTabs({ section }: { section: keyof typeof BODY }) {
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);
-  const simpler = useSimpler();
-  const Body = (simpler ? SIMPLER_BODY[section] : undefined) ?? BODY[section];
-  const group = simpler ? simplerGroupOf(section) : null;
-  const title = group && group.id === section ? group.label : TITLES[section];
+  const Body = SIMPLER_BODY[section] ?? BODY[section];
+  const group = simplerGroupOf(section);
+  const title = group.id === section ? group.label : TITLES[section];
   const page = useRef<HTMLDivElement>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
   const width = useReadingWidth();
@@ -764,7 +751,7 @@ export function SettingsView() {
           <h1 className="text-xl font-semibold">{title}</h1>
           <SettingsReset section={section} title={title} />
         </div>
-        {simpler ? <GroupTabs section={section} /> : null}
+        <GroupTabs section={section} />
         <StackContext.Provider value={stack}><Body /></StackContext.Provider>
       </div>
     </div>

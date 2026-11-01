@@ -18,15 +18,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
-// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
-// The Simpler layout has its own check (simpler-check.mjs).
-async function oldLayout(dir) {
-  const h = await hostRpc(dir);
-  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
-  await sleep(500);
-}
-
-
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-turn-shots');
 const SHOTS = args.includes('--shots');
@@ -93,7 +84,7 @@ const SIDEBAR_AUDIT = `(() => {
   const nr = nav.getBoundingClientRect(); const out = [];
   const name = (e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label').slice(0, 24) + ']' : '') + ' "' + (e.textContent || '').trim().slice(0, 20) + '"';
   for (const e of nav.querySelectorAll('*')) {
-    if (e.closest('.sr-only, svg, [aria-hidden=true]')) continue;
+    if (e.closest('.sr-only, svg, [aria-hidden=true], [role=menu]')) continue;
     const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
     if (r.width === 0 || r.height === 0 || s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') continue;
     const clipped = (() => { for (let p = e.parentElement; p && p !== nav; p = p.parentElement) { const ps = getComputedStyle(p); if (/(hidden|clip)/.test(ps.overflowX) && p.getBoundingClientRect().right <= nr.right + 1) return true; } return false; })();
@@ -128,68 +119,55 @@ const APPLY = `(() => {
 try {
   const project = await seed();
   let { first, C } = await open();
-  await oldLayout(DIR);
   await openProject(C, project);
   await T(C, `return s.actions.openProject(${JSON.stringify(project)})`);
   await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
-  // IDX-617 / IDX-630: the filter row is folded into Needs you and hidden by default; this check turns it on to test it.
-  check('the filter row is hidden by default (Needs you is the one list)', !(await C.eval(`!!document.querySelector('[data-turn-filter]')`)));
+  // The Your turn filter is not in the Simpler sidebar, even if the old switch is stored on.
   await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { turnFilter: true } })`);
   await sleep(400);
+  check('the Your turn filter stays hidden (Needs you is the one list)', !(await C.eval(`!!document.querySelector('[data-turn-filter]')`)));
 
   // 1. a tag on each row
   const t = await tags(C);
-  // IDX-617: a row carries a tag only while the chat is blocked on you; finished and working say nothing there (unread dot, spinner).
   const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: 'you', [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
-  check('a row says Your turn only when blocked on you (an approval); finished and working rows carry no tag', Object.entries(want).every(([k, v]) => t[k] === v), t);
+  check('a row says Needs you only when blocked on you (an approval); finished and working rows carry no tag', Object.entries(want).every(([k, v]) => t[k] === v), t);
   const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
   check('only the blocked row has a rail (approval); finished and working rows have none', rails[CHATS.claudeAsk] === 'approval' && [CHATS.claudeDone, CHATS.geminiDone, CHATS.claudeWorking, CHATS.cursorWorking].every((k) => rails[k] === null), rails);
-  check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
-  check('Antigravity (terminal only) that stopped writing is not claimed as Your turn', t[CHATS.agy] === null, t);
+  check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Needs you|Working|Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
+  check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
   const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-tag]')?.title`);
-  check('the tag\'s hover text is the CLI\'s own sentence', /^Your turn\. Claude is waiting for your approval\./.test(hover ?? ''), hover);
-  check('nothing amber on a finished row (no Waiting mark, no tag)', !/Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
+  check('the tag\'s hover text is Needs you plus the CLI\'s own sentence', /^Needs you\. Claude is waiting for your approval\./.test(hover ?? ''), hover);
+  const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
+  check('the row\'s cause word is approve (not approval)', causeWord.trim() === 'approve', causeWord);
+  check('nothing amber on a finished row (no Waiting mark, no Needs you tag)', !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
-  // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx: this window's header is hidden in a scratch run)
+  // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx)
 
-  // 3. the filter
-  const counts = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-turn-choice]')].map((b) => [b.dataset.turnChoice, b.innerText.replace(/\\D+/g, '')]))`);
-  check('the filter counts: 1 on you (blocked only; finished replies do not count), 2 on the AI, 0 flagged', counts.you === '1' && counts.ai === '2' && counts.flagged === '0', counts);
-  await choice(C, 'you');
-  await until('turn list', () => C.eval(`!!document.querySelector('[data-turn-list=you]')`), 5000);
-  const listed = await C.eval(`[...document.querySelectorAll('[data-turn-list] [data-chat-row]')].map((r) => r.dataset.chatRow).sort()`);
-  check('Your turn lists those chats in place of the sections', JSON.stringify(listed) === JSON.stringify([CHATS.claudeAsk]) && (await C.eval(`document.querySelector('[data-sidebar-section=this-project]').getClientRects().length === 0`)) /* IDX-617: hidden however deep the section wrapper is */, listed);
-  await choice(C, 'you');
-  check('the same choice again shows every chat again', await until('back', () => C.eval(`!document.querySelector('[data-turn-list]')`), 4000).catch(() => false));
+  // 3. Needs you lists the blocked chat. There is no Your turn / Working filter to count.
+  const railRows = await C.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => r.dataset.needsRow)`);
+  check('Needs you lists the chat that is blocked on you', railRows.includes(CHATS.claudeAsk) && !railRows.includes(CHATS.claudeDone) && !railRows.includes(CHATS.claudeWorking), railRows);
 
-  // 4. Come back to this: the row menu, a reminder, sticky; Clear
+  // 4. Put away, not Come back / Mark as handled.
   await contextMenu(C, CHATS.fresh);
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
-  // ticket 632 (menus audit): a row that cannot work now is left out; nothing waits here, so no Mark as handled.
-  check('the row menu offers Come back to this, and no Mark as handled while nothing waits', items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Clear come-back flag'), items);
-  await clickItem(C, '^Come back to this');
-  await until('submenu', async () => (await menuItems(C)).includes('Remind me in 1 hour'), 4000);
-  await clickItem(C, '^Remind me in 1 hour');
-  await sleep(500);
-  const mark = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').turnMarks?.[${JSON.stringify(CHATS.fresh)}]`);
-  check('flagging stores the flag with a reminder one hour on', mark && mark.remindAt - mark.flagAt === 3_600_000, mark);
-  check('the row shows the flag and the filter counts it', (await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.fresh}"] [data-turn-flag]')`)) && (await C.eval(`document.querySelector('[data-turn-choice=flagged]')?.innerText.replace(/\\D+/g, '')`)) === '1');
-  await contextMenu(C, CHATS.fresh);
-  await until('menu 2', async () => (await menuItems(C)).length > 3, 4000);
-  check('a flagged chat\'s menu offers Clear come-back flag instead', (await menuItems(C)).includes('Clear come-back flag') && !(await menuItems(C)).includes('Come back to this'), await menuItems(C));
+  check('the row menu offers Put away, and not Come back or Mark as handled', items.includes('Put away') && !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  await clickItem(C, '^Put away');
+  await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
+  await clickItem(C, '^Until it replies');
+  await C.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await closeMenu(C);
-
-  // 5. Mark as handled closes a finished reply
-  await contextMenu(C, CHATS.geminiDone);
-  await until('menu 3', async () => (await menuItems(C)).length > 3, 4000);
-  await clickItem(C, '^Mark as handled');
-  await sleep(400);
-  const handled = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').turnMarks?.[${JSON.stringify(CHATS.geminiDone)}]?.handledAt ?? null`);
-  check('Mark as handled closes a finished reply (stored; the row stays calm)', handled !== null && (await tags(C))[CHATS.geminiDone] === null, { handled, tags: await tags(C) });
+  const away = await until('put away stored', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000).catch(() => false);
+  // wakeAt null is the real "until it replies" value; `??` would report that as missing.
+  const wakeAt = await C.eval(`(() => { const z = window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]; if (!z) return 'missing'; return z.wakeAt === null ? 'null' : String(z.wakeAt); })()`);
+  check('Put away until it replies keeps the chat with no wake time', away && wakeAt === 'null', { wakeAt });
+  await C.eval(`document.querySelector('[data-put-away-chats]')?.click()`);
+  await sleep(300);
+  check('the put-away fold offers Bring back', await C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`));
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows
   for (const theme of ['dark', 'light']) {
@@ -206,7 +184,7 @@ try {
         if (f.length) bad.push({ theme, w, sw, f: f.slice(0, 4) });
         // IDX-645: the tag is the cause word alone and the title keeps its room (it was squeezed to ~9 characters by "Your turn · approval"): the title is always wider than the tag.
         const fit = await C.eval(`(() => { const r = document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]'); const tag = r?.querySelector('[data-turn-cause-word]'); const t = r?.querySelector('.truncate, [data-truncate]'); if (!tag || !t || !tag.getClientRects().length) return null; const tw = t.getBoundingClientRect().width; return { tag: tag.textContent, title: Math.round(tw), tagW: Math.round(tag.getBoundingClientRect().width) }; })()`);
-        if (fit && (fit.tag !== 'approval' || fit.title <= fit.tagW)) bad.push({ theme, w, sw, idx645: fit });
+        if (fit && (fit.tag !== 'approve' || fit.title <= fit.tagW)) bad.push({ theme, w, sw, idx645: fit });
       }
     }
     check(`${theme}: no spill, clipped text or missing hover text at sidebar 200 to 420`, bad.length === 0, bad.slice(0, 3));
@@ -225,15 +203,6 @@ try {
       await sleep(400);
       writeFileSync(join(OUT, `turn-sections-${theme}.png`), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     }
-    await choice(C, 'you');
-    await sleep(400);
-    for (const theme of ['dark', 'light']) {
-      await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-      await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-      await sleep(400);
-      writeFileSync(join(OUT, `turn-filtered-${theme}.png`), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-    }
-    await choice(C, 'you');
     await sleep(300);
     for (const theme of ['dark', 'light']) {
       await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
@@ -246,17 +215,15 @@ try {
     log(`shots in ${OUT}`);
   }
 
-  // 8. the flag survives a relaunch; the filter does not
-  await choice(C, 'flagged');
-  await sleep(1200);
+  // 8. Put away survives a relaunch; the Your turn filter does not come back
   await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
   await run.close(); run = undefined;
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open());
   await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 20000);
-  const flagged = await until('flag back', () => C.eval(`!!document.querySelector('[data-chat-row="${CHATS.fresh}"] [data-turn-flag]')`), 10000).catch(() => false);
-  check('after a relaunch the flag is still on the chat', flagged);
-  check('... and the filter is back to every chat (it is not remembered)', await C.eval(`!document.querySelector('[data-turn-list]') && !!document.querySelector('[data-this-project]')`));
+  const stillAway = await until('put away back', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 10000).catch(() => false);
+  check('after a relaunch the chat is still put away', stillAway);
+  check('... and there is still no Your turn filter', !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-turn-list]')`)));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));
 } finally {

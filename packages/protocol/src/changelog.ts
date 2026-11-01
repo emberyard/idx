@@ -133,7 +133,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.62', date: '2026-11-01',
     headlines: [
       'A chat shows one number for what runs in the background, everywhere.',
+      'One way to do each finished thing.',
     ],
+    new: ['The simpler layout is the only layout. Put away is the only way to set a chat aside.'],
     improved: [
       'Chat, sidebar and the line under the chat count background work the same way.',
     ],

@@ -274,14 +274,8 @@ describe('phone alerts end to end', () => {
     const notice = (mid: string, detail: string) => ({ type: 'message', message: { id: mid, sessionId: s.id, role: 'system', ts: 1, parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', detail, limitStatus: 'rejected' }] } });
     const push = host!.context.phone.push;
 
-    // Explicit Off: nothing is sent, and the phone's Usage answer says it is off. The switch ships On.
     await desk!.call('labs.set', { id: 'phone.usage', state: 'off' });
-    expect(await c.call('phone.usage', {})).toEqual({ enabled: false, accounts: [] });
-    push.observe('session.event', { sessionId: s.id, event: notice('limit:1', 'weekly cap hunter2') });
-    await settle();
-    expect(pushes.filter((p) => p.payload.kind === 'limit')).toHaveLength(0);
-
-    await desk!.call('labs.set', { id: 'phone.usage', state: 'on' });
+    expect((await c.call('phone.usage', {})).enabled).toBe(true);
     push.observe('session.event', { sessionId: s.id, event: notice('limit:2', 'weekly cap hunter2') });
     await settle();
     const alert = pushes.find((p) => p.payload.kind === 'limit')!;

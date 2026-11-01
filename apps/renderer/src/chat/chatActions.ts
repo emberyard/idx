@@ -192,8 +192,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   };
   add('rename', ops.rename);
   add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned));
-  if (f.simpler) addPutAway(f, ops, add);
-  else addLegacyLifecycle(f, ops, add);
+  addPutAway(f, ops, add);
   addTail(f, ops, add);
   return out;
 }
@@ -216,58 +215,7 @@ function addPutAway(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   });
 }
 
-/** The lifecycle rows before ticket 737 (Simpler layout off): come back, mark handled, park, snooze, Watch alerts, expectations. */
-function addLegacyLifecycle(f: ChatFacts, ops: ChatActionOps, add: Add): void {
-  // ticket 502: whose turn it is. Come back to this (a flag, optional reminder) / Clear come-back flag, and Mark as handled for a finished reply.
-  if (ops.comeBack && ops.clearComeBack && ops.markHandled) {
-    const { comeBack, clearComeBack, markHandled } = ops;
-    if (f.flagged) add('clearComeBack', clearComeBack);
-    else add('comeBack', () => comeBack('none'), { submenu: TURN.flag.reminders.map((r) => ({ kind: 'item', id: `come-back-${r.id}`, label: r.label, onSelect: () => comeBack(r.id) } satisfies MenuEntry)) });
-    const handledReason = f.turn === 'you' ? (f.turnCause === 'finished' ? undefined : R.answerFirst) : R.notWaiting;
-    add('markHandled', markHandled, { disabled: handledReason !== undefined, ...(handledReason ? { reason: handledReason } : {}) });
-  }
-  // ticket 617: Done with this (park): out of the lists until it needs you or works again. Not while it works or waits on you (it would come straight back).
-  if (ops.park && ops.unpark) {
-    const { park, unpark } = ops;
-    if (f.parked) add('unpark', unpark);
-    else {
-      const parkReason = f.working ? R.turnRunning : f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
-      add('park', park, { disabled: parkReason !== undefined, ...(parkReason ? { reason: parkReason } : {}) });
-    }
-  }
-  // ticket 698: Snooze (1 hour, This evening, Tomorrow morning, Until it replies, Pick a time) / Wake now. A chat that waits on you is listed anyway, so it is not offered.
-  if (ops.snoozePreset && ops.wakeNow) {
-    const { snoozePreset, wakeNow } = ops;
-    if (f.chatSnoozed) add('wakeChat', wakeNow);
-    else {
-      const reason = f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
-      add('snoozeChat', () => snoozePreset(SNOOZE.presets[0].id), {
-        disabled: reason !== undefined, ...(reason ? { reason } : {}),
-        submenu: SNOOZE.presets.map((x) => ({ kind: 'item', id: `snooze-chat-${x.id}`, label: x.label, onSelect: () => snoozePreset(x.id) } satisfies MenuEntry)),
-      });
-    }
-  }
-  // ticket 514: Watch alerts for this chat.
-  if (ops.snooze && ops.clearSnooze) {
-    const { snooze, clearSnooze } = ops;
-    if (f.snoozed) add('clearSnooze', clearSnooze);
-    else add('snooze', () => snooze(OBSERVER.snooze[0]!.id), { submenu: OBSERVER.snooze.map((x) => ({ kind: 'item', id: `snooze-${x.id}`, label: x.label, onSelect: () => snooze(x.id) } satisfies MenuEntry)) });
-  }
-  // One row: time choices, then cost choices (dimmed with the reason when the CLI reports no cost), then Clear.
-  if (ops.expectTime && ops.expectCost && ops.clearExpect) {
-    const { expectTime, expectCost, clearExpect } = ops;
-    const noCost = f.reportsCost === false;
-    const entries: MenuEntry[] = [
-      ...OBSERVER.expect.minutes.map((m): MenuEntry => ({ kind: 'item', id: `expect-${m}`, label: OBSERVER.copy.expectTime(m), onSelect: () => expectTime(m) })),
-      { kind: 'separator', id: 'expect-sep' },
-      ...OBSERVER.expect.usd.map((u): MenuEntry => ({ kind: 'item', id: `expect-usd-${u}`, label: OBSERVER.copy.expectCost(u), disabled: noCost, ...(noCost ? { description: OBSERVER.copy.overCostUnknown } : {}), onSelect: () => expectCost(u) })),
-      ...(f.expecting ? [{ kind: 'separator', id: 'expect-sep2' } satisfies MenuEntry, { kind: 'item', id: 'expect-clear', label: OBSERVER.copy.expectClear, onSelect: clearExpect } satisfies MenuEntry] : []),
-    ];
-    add('expect', () => expectTime(OBSERVER.expect.minutes[1]!), { submenu: entries });
-  }
-}
-
-/** Every chat action after the lifecycle rows (the same with Simpler layout on or off). */
+/** Every chat action after Put away. */
 function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');

@@ -1,13 +1,13 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { USAGE_TIMELINE, TIME_LEDGER } from '#config';
 import type { LabsSnapshot } from '@idx/protocol/schemas';
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 import type { TimeSummary } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { setSimplerForTest, useLabsStore } from '../store/labs';
+import { useLabsStore } from '../store/labs';
 import { SettingsView } from './SettingsView';
 import { noteFeature, setFeatureSink } from '../usage/featureEvents';
 
@@ -34,16 +34,15 @@ const labRow = (state: 'off' | 'on') => ({ id: USAGE_TIMELINE.labId, state }) as
 const host = (t: UsageTimeline) => createFakeHost({ 'usage.timeline': () => t, 'time.summary': (p): TimeSummary => ({ from: p.from, to: p.to, now: NOW, since: null, enabled: true, idleLimitMs: TIME_LEDGER.idleLimitMs, totals: { focus: 0, agent: 0, agentWall: 0, agentOutput: 0, wait: 0, waitWall: 0, review: 0, notMeasured: 0, gaps: { asleep: 0, before: 0, closed: 0, idle: 0, locked: 0, off: 0 }, waits: 0, medianWaitMs: null, restartClosed: 0 }, projects: [], sessions: [], clis: [], tickets: [], ticketDays: [], days: [] }) });
 const timeState = { state: { view: 'settings' as const, settingsSection: 'time' as const } };
 
-beforeEach(() => setSimplerForTest(false));
-afterEach(() => { setSimplerForTest(null); useLabsStore.setState({ snapshot: null, load: 'loading' }); setFeatureSink(null); });
+afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); setFeatureSink(null); });
 const setLab = (state: 'off' | 'on') => act(() => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' }));
 
 describe('How I use <product> (ticket 540)', () => {
-  it('is not on the page while the Labs switch is Off', async () => {
+  it('is on the page even when a snapshot says the Labs switch is Off', async () => {
     setLab('off');
     renderWithIdx(<SettingsView />, { ...timeState, client: host(timeline()) });
     await screen.findByRole('heading', { name: TIME_LEDGER.copy.viewTitle });
-    expect(document.querySelector('[data-how-i-use]')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-how-i-use]')).not.toBeNull());
   });
 
   it('draws the heatmap, coverage counts, hurdles and wins when it is on', async () => {
@@ -80,16 +79,14 @@ describe('How I use <product> (ticket 540)', () => {
 });
 
 describe('noteFeature', () => {
-  it('sends only while the switch is on, and one use for a key and its menu command arriving together', () => {
+  it('sends even when a snapshot says Off, and one use for a key and its menu command arriving together', () => {
     const seen: string[] = [];
     setFeatureSink((_k, id) => { seen.push(id); });
     setLab('off');
     noteFeature('panel.files', 'open', {}, 1000);
-    expect(seen).toEqual([]);
-    setLab('on');
     noteFeature('panel.files', 'open', {}, 5000);
     noteFeature('panel.files', 'open', {}, 5200);
     noteFeature('panel.files', 'open', {}, 9000);
-    expect(seen).toEqual(['panel.files', 'panel.files']);
+    expect(seen).toEqual(['panel.files', 'panel.files', 'panel.files']);
   });
 });

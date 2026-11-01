@@ -9,14 +9,6 @@ import { costText, latestUsage, usageLine } from './usage';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 import { SessionHeader } from './SessionHeader';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
-
-// ticket 632: the token line under answers is off by default; these tests are about the line, so they turn it on.
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -83,7 +75,7 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
 });
 
 describe('usage on text-only turns (no Worked row)', () => {
-  it('the answer carries the turn usage and its action row shows it; turns with a work row carry it too (ticket 187: every reply has a footer)', async () => {
+  it('the answer carries the turn usage; the action row does not print a token line', async () => {
     const { AnswerActions } = await import('./AnswerActions');
     const textOnly: Message[] = [
       makeMessage({ id: 'u9', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 }),
@@ -94,11 +86,8 @@ describe('usage on text-only turns (no Worked row)', () => {
     expect(items.some((i) => i.kind === 'work')).toBe(false);
     const answer = items.find((i) => i.kind === 'text' && i.answer)?.kind === 'text' ? (items.find((i) => i.kind === 'text' && i.answer) as Extract<typeof items[number], { kind: 'text' }>).answer : undefined;
     expect(answer?.usage).toMatchObject({ costUsd: 0.01 });
-    const { unmount } = renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1', profileId: 'key' }) }, profiles: [makeProfile({ id: 'key', metered: true })] } });
-    expect(screen.getByTestId('answer-usage')).toHaveTextContent('7k in · 300 out · 3s · ≈ $0.01');
-    unmount();
-    renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1' }) } } });
-    expect(screen.getByTestId('answer-usage').textContent).toBe('7k in · 300 out · 3s');
+    renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1', profileId: 'key' }) }, profiles: [makeProfile({ id: 'key', metered: true })] } });
+    expect(screen.queryByTestId('answer-usage')).toBeNull();
     const withWork = buildTimeline(turn(1, usage()), false).find((i) => i.kind === 'text' && i.answer);
     expect(withWork?.kind === 'text' ? withWork.answer?.usage : 'x').toMatchObject({ inputTokens: 7000 });
   });
