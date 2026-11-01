@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const lib = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
+const policy = (await import(new URL('../../../scripts/release/parallel-policy.mjs', import.meta.url).href)) as any;
 
 describe('release.mjs pure parts (IDX-544)', () => {
   it('compares versions numerically, not as text', () => {
@@ -116,5 +117,54 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(run(['0.1.60']).status).toBe(2);
     expect(run(['banana', '--ticket', 'IDX-1']).status).toBe(2);
     expect(run(['0.1.60', '--ticket', 'nope']).status).toBe(2);
+    const help = run(['--help']);
+    expect(help.status).toBe(0);
+    expect(help.stderr).toContain('--local-tests');
+    expect(help.stderr).toContain('--parallel');
+  });
+});
+
+describe('release flags (IDX-771)', () => {
+  it('keeps local typecheck, test and build off unless --local-tests, and --skip-gate forces them off', () => {
+    const names = (opts: { localTests?: boolean; skipGate?: boolean }) => policy.localCheckCommands(opts).map(([c, a]: [string, string[]]) => [c, a[0]].join(' '));
+    expect(names({})).toEqual([
+      'node scripts/check-readme-version.mjs',
+      'node scripts/check-rollback-schemas.mjs',
+      'node scripts/release-notes.ts',
+      'node scripts/compat/snapshot.mjs',
+    ]);
+    expect(names({ localTests: true })).toContain('pnpm test');
+    expect(names({ localTests: true, skipGate: true })).not.toContain('pnpm test');
+  });
+
+  it('promotes only when the post-merge gate verdict is green', () => {
+    expect(policy.mayPromote('green')).toBe(true);
+    expect(policy.mayPromote(policy.gateVerdict('completed success'))).toBe(true);
+    for (const line of ['completed failure', 'completed cancelled', 'in_progress ', '', 'queued ']) {
+      expect(policy.mayPromote(policy.gateVerdict(line)), line).toBe(false);
+    }
+    expect(policy.mayPromote('pending')).toBe(false);
+    expect(policy.mayPromote('red')).toBe(false);
+    const no = spawnSync('node', ['scripts/release/parallel-policy.mjs', 'may-promote', 'red'], { cwd: ROOT, encoding: 'utf8' });
+    expect(no.status).toBe(1);
+    expect(no.stdout.trim()).toBe('no');
+    const yes = spawnSync('node', ['scripts/release/parallel-policy.mjs', 'may-promote', 'green'], { cwd: ROOT, encoding: 'utf8' });
+    expect(yes.status).toBe(0);
+    expect(yes.stdout.trim()).toBe('yes');
+  });
+
+  it('dry-run prints both timelines and does not run the local suite', () => {
+    const lines = policy.formatTimelines();
+    expect(lines).toContain('timeline default:');
+    expect(lines).toContain('timeline --parallel:');
+    expect(lines.indexOf('timeline default:')).toBeLessThan(lines.indexOf('promote only after gate is green'));
+    const r = spawnSync('node', ['scripts/release/release.mjs', '0.1.63', '--ticket', 'IDX-771', '--dry-run', '--parallel'], { cwd: ROOT, encoding: 'utf8' });
+    const out = `${r.stdout}\n${r.stderr}`;
+    expect(r.status, out).toBe(0);
+    expect(r.stdout).toContain('timeline default:');
+    expect(r.stdout).toContain('timeline --parallel:');
+    expect(r.stdout).toContain('tag immediately');
+    expect(r.stdout).toContain('skipping local pnpm typecheck, pnpm test and pnpm build');
+    expect(r.stdout).toContain('scripts/release/release-watch.sh 0.1.63 --parallel');
   });
 });

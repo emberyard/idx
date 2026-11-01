@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # IDX-535: one script instead of 5-9 minute sleep loops. Watches a release from the tag push to a verified feed and prints ONE PASS/FAIL table.
-#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download]
+#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel]
 #   e.g.  scripts/release/release-watch.sh 0.1.42            (right after `git push origin v0.1.42`)
 #         scripts/release/release-watch.sh 0.1.42 --pr 320   (also waits for the bump PR to merge and its CI `gate` to go green first)
 # Read-only: it never pushes, tags, edits a release or touches the workflow. Polls GitHub every 15 s (a heartbeat line each time, so a stuck
@@ -11,7 +11,7 @@
 #   to a temp dir and deleted; it is never mounted or installed).
 # Exit 0 only when every row is PASS (WARN is not a failure); 1 on any FAIL or on timeout; 2 on bad usage.
 set -uo pipefail
-VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1
+VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1; WAIT_GATE=0
 REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"; TEAM="83QS27FD9B"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -19,12 +19,13 @@ while [ $# -gt 0 ]; do
     --interval) INTERVAL="$2"; shift 2 ;;
     --max-min) MAX_MIN="$2"; shift 2 ;;
     --no-download) DOWNLOAD=0; shift ;;
+    --parallel) WAIT_GATE=1; shift ;;
     -h|--help) sed -n 2,14p "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) VERSION="${1#v}"; shift ;;
   esac
 done
-[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download]" >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel]" >&2; exit 2; }
 TAG="v$VERSION"; DMG="IDX-$VERSION-arm64.dmg"; ZIP="IDX-$VERSION-arm64-mac.zip"
 FEED_URL="https://github.com/$FEED_REPO/releases/latest/download/latest-mac.yml"
 ASSET_BASE="https://github.com/$FEED_REPO/releases/download/$TAG"
@@ -103,12 +104,44 @@ for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Up
   if [ "$c" = success ]; then row PASS "step: $want" "success in ${d}s"; else row FAIL "step: $want" "$c"; fi
 done
 
-# 5. IDX-542: the build only uploads a DRAFT. Wait for the regression verdict (commit status release/regression, posted by
-#    scripts/release/regression.sh, which runs at the same time) and for promote.yml to flip the draft to Latest.
+# 5. IDX-542: the build only uploads a DRAFT when RELEASE_PARALLEL=true. Wait for the regression verdict (commit status
+#    release/regression, posted by scripts/release/regression.sh) and for promote.yml to flip the draft to Latest.
 CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
 BUILD_END=$(date +%s); REG_ST=""; REG_DESC=""
 # Parallel mode (repo variable RELEASE_PARALLEL=true) is visible in the run: the "Ask promote.yml" step ran. Otherwise the build published by itself.
 PARALLEL=0; echo "$STEPS" | grep -q '^success|Ask promote.yml' && PARALLEL=1
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# IDX-771: --parallel tagged before the post-merge CI gate. Promote only after that gate is green. A red gate stops here.
+if [ "$WAIT_GATE" = 1 ]; then
+  hb "parallel: waiting for CI gate on ${HEADSHA:0:8} before any promote"
+  GATE_V=pending; GATE_LINE=""
+  while :; do
+    GATE_LINE="$(gh api "repos/$REPO/commits/$HEADSHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "gate")] | sort_by(.started_at) | last | "\(.status) \(.conclusion)"' 2>/dev/null)"
+    hb "post-merge gate on ${HEADSHA:0:8}: ${GATE_LINE:-none yet}"
+    case "$GATE_LINE" in
+      "completed success") GATE_V=green; break ;;
+      "completed "*) GATE_V=red; break ;;
+    esac
+    timeout_hit && break
+    sleep "$INTERVAL"
+  done
+  if ! node "$HERE/parallel-policy.mjs" may-promote "$GATE_V" >/dev/null; then
+    row FAIL "CI gate before promote" "NOT PROMOTED. Gate is '${GATE_LINE:-missing}' on ${HEADSHA:0:8}. The draft stays invisible. The live feed was not changed."
+    FV="$(curl -fsSL "$FEED_URL" 2>/dev/null | awk '/^version:/ {print $2; exit}')"
+    if [ "$FV" = "$VERSION" ]; then row FAIL "live feed untouched" "feed already serves $VERSION"; else row PASS "live feed untouched" "feed serves '${FV:-nothing}'"; fi
+    finish
+  fi
+  row PASS "CI gate before promote" "green on ${HEADSHA:0:8}"
+  if [ "$CONCL" != success ]; then
+    hb "gate is green but the Release run did not succeed; not promoting"
+  elif [ "$PARALLEL" = 1 ]; then
+    hb "gate green: asking promote.yml (it still requires release/regression)"
+    gh workflow run promote.yml --repo "$REPO" -f tag="$TAG" || bash "$HERE/promote.sh" "$TAG" || true
+  else
+    hb "gate green: publishing the draft with the same step as release.yml"
+    bash "$HERE/publish-draft.sh" "$TAG" || true
+  fi
+fi
 if [ "$PARALLEL" = 0 ]; then
   row WARN "regression gate ($CONTEXT)" "legacy mode (RELEASE_PARALLEL is not true): the build published by itself, regression is the agent's job"
 elif [ "$CONCL" = success ]; then

@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
-//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
+//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--parallel] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
 //   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
 //   3 bump        the 12 package.json files the release flow bumps (BUMPED), README header line, changelog NEXT -> <version>, previous version into ROLLBACK.knownSchemas
-//   4 check       check-readme-version, check-rollback-schemas, release-notes --check, then typecheck / test / build as three separate commands (--skip-gate skips the last three)
+//   4 check       check-readme-version, check-rollback-schemas, release-notes --check, phone protocol snapshot. pnpm typecheck / test / build only with --local-tests (CI runs them on the PR). --skip-gate forces those three off.
 //   5 pull request  one commit "IDX-n Release v<version>: version bump", push, `gh pr create`
 //   6 wait        all required CI checks (RELEASE.requiredChecks, 7) green on the PR head
 //   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass)
-//   8 tag         wait for `gate` on the merge commit (scripts/release-gate-status.sh), then `git tag v<version> <merge sha>` and push it
-//   9 watch       exec scripts/release/release-watch.sh <version>
+//   8 tag         default: wait for `gate` on the merge commit (scripts/release-gate-status.sh), then `git tag v<version> <merge sha>` and push it.
+//                 --parallel: tag and push immediately. The build uploads a DRAFT while that gate runs. The live feed stays put until the gate is green.
+//   9 watch       exec scripts/release/release-watch.sh <version> [--parallel]. --parallel promotes only after the gate is green, then the same feed checks.
 // `--dry-run` prints every step and changes nothing: it reads (git, tags) and runs the pure rewrites in memory, never writes a file, branch, PR or tag.
 // Only when Rahul says release (CLAUDE.md). Needs: git, gh (authenticated), pnpm, node 22+.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -20,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
+import { formatTimelines, localCheckCommands, watchArguments } from './parallel-policy.mjs';
 import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
 import { CHANGELOG_LIMITS } from '../../packages/protocol/src/config.ts';
 
@@ -194,11 +196,13 @@ export function prBody({ version, previous, schema, ticket, sessionUrl }) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function parseArgs(argv) {
-  const o = { dry: false, skipGate: false, interval: 20, date: new Date().toISOString().slice(0, 10) };
+  const o = { dry: false, skipGate: false, localTests: false, parallel: false, interval: 20, date: new Date().toISOString().slice(0, 10) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') o.dry = true;
     else if (a === '--skip-gate') o.skipGate = true;
+    else if (a === '--local-tests') o.localTests = true;
+    else if (a === '--parallel') o.parallel = true;
     else if (a === '--ticket') o.ticket = argv[++i];
     else if (a === '--date') o.date = argv[++i];
     else if (a === '--interval') o.interval = Number(argv[++i]);
@@ -213,7 +217,7 @@ export async function main(argv) {
   let o;
   try { o = parseArgs(argv); } catch (e) { console.error(`release: ${e.message}`); return 2; }
   if (o.help || !o.version || !o.ticket) {
-    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
+    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--parallel] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
   if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
@@ -271,13 +275,8 @@ export async function main(argv) {
     }
 
     step(4, 'checks');
-    const checks = [
-      ['node', ['scripts/check-readme-version.mjs']],
-      ['node', ['scripts/check-rollback-schemas.mjs']],
-      ['node', ['scripts/release-notes.ts', '--check']],
-      ['node', ['scripts/compat/snapshot.mjs', '--check']],
-      ...(o.skipGate ? [] : [['pnpm', ['typecheck']], ['pnpm', ['test']], ['pnpm', ['build']]]),
-    ];
+    const checks = localCheckCommands({ localTests: o.localTests, skipGate: o.skipGate });
+    if (!checks.some(([, args]) => args[0] === 'test')) say('skipping local pnpm typecheck, pnpm test and pnpm build (CI runs them on the release PR; --local-tests runs them here)');
     for (const [c, a] of checks) {
       say(`${c} ${a.join(' ')}`);
       if (!o.dry) { const r = spawnSync(c, a, { cwd: root, stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${c} ${a.join(' ')} failed (the bump is left uncommitted on ${nm.branch})`); }
@@ -311,19 +310,29 @@ export async function main(argv) {
     }
 
     step(8, `tag ${nm.tag}`);
-    say(`git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
-    say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
-    if (!o.dry) {
-      git('fetch', 'origin', 'main');
-      const verdict = sh('bash', ['scripts/release-gate-status.sh', sha, '900'], { stdio: ['ignore', 'pipe', 'inherit'] }).split('\n').pop();
-      if (verdict !== 'green') throw new Error(`gate is not green on ${sha}; merged but NOT tagged. Fix it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
-      git('tag', nm.tag, sha); git('push', 'origin', nm.tag);
+    if (o.parallel) {
+      say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}   (parallel: tag immediately, do not wait for the post-merge gate; the build stays a draft)`);
+      if (!o.dry) { git('tag', nm.tag, sha); git('push', 'origin', nm.tag); }
+    } else {
+      say(`git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
+      say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
+      if (!o.dry) {
+        git('fetch', 'origin', 'main');
+        const verdict = sh('bash', ['scripts/release-gate-status.sh', sha, '900'], { stdio: ['ignore', 'pipe', 'inherit'] }).split('\n').pop();
+        if (verdict !== 'green') throw new Error(`gate is not green on ${sha}; merged but NOT tagged. Fix it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
+        git('tag', nm.tag, sha); git('push', 'origin', nm.tag);
+      }
     }
 
     step(9, 'watch');
-    say(`scripts/release/release-watch.sh ${o.version}`);
-    if (o.dry) { console.log('\n[dry-run] nothing was changed.'); return 0; }
-    return spawnSync('bash', ['scripts/release/release-watch.sh', o.version], { cwd: root, stdio: 'inherit' }).status ?? 1;
+    const watch = watchArguments(o.version, { parallel: o.parallel });
+    say(watch.join(' '));
+    if (o.dry) {
+      console.log(formatTimelines());
+      console.log('\n[dry-run] nothing was changed.');
+      return 0;
+    }
+    return spawnSync('bash', watch, { cwd: root, stdio: 'inherit' }).status ?? 1;
   } catch (e) {
     console.error(`\nrelease: ${e.message}`);
     return 1;
