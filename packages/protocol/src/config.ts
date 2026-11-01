@@ -11467,7 +11467,7 @@ export const REPORT_TOOLS = {
     sourcesTitle: /\bsources?\b/i,
     unknownsTitle: /\bunknowns?\b|\bnot (?:measured|reported|known)\b/i,
     /** Virtual time Chrome may spend before the page is read, in milliseconds. */
-    chromeBudgetMs: 3000,
+    chromeBudgetMs: 8000,
     chromeTimeoutMs: 60000,
   },
   catalogue: {

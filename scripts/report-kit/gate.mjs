@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // IDX-508: delivery gate for a finished report. `node scripts/report-kit/gate.mjs <report.html> [--shots <dir>] [--chrome <path>]`.
 // Draws the report in a headless Chrome at 3840x2160, 1440 and 390 wide (390 is an iframe inside a wider window: headless Chrome
-// has a 500 px minimum width) and fails on: sideways overflow, clipped text, an empty first screen, a missing Sources / Unknowns
-// section, a script that fails `node --check`. Prints one PASS / FAIL table; exit 0 only when every row passes.
+// has a 500 px minimum width). The page waits for load, fonts and two frames, then writes its numbers; a `ready: false` result
+// is measured once more, and a real failure is not. Every launch gets its own --user-data-dir. Fails on: sideways overflow,
+// clipped text, an empty first screen, a missing Sources / Unknowns section, a script that fails `node --check`.
+// Prints one PASS / FAIL table; exit 0 only when every row passes.
 // No dependency: Chrome is driven by its command line (`--dump-dom` prints a result the harness page wrote into itself).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,7 +23,7 @@ export const GATE = {
   tolerancePx: 1,
   sourcesTitle: /\bsources?\b/i,
   unknownsTitle: /\bunknowns?\b|\bnot (?:measured|reported|known)\b/i,
-  chromeBudgetMs: 3000,
+  chromeBudgetMs: 8000,
   chromeTimeoutMs: 60000,
 };
 
@@ -82,18 +84,22 @@ export function judge(vp, m) {
   return rows;
 }
 
-/** The page Chrome opens: the report inside an iframe of the exact width, plus the measuring script. */
-export function harness(html, vp) {
-  const srcdoc = html.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+/** The page Chrome opens. The report is a sibling file `report.html` (inlining it makes headless Chrome dump
+ *  before timers run). The iframe is the exact width; the window stays at least 600 px (headless floor is 500). */
+export function harness(_html, vp) {
   const pageWidth = Math.max(vp.width, 600);
-  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#888}iframe{display:block;border:0;width:${vp.width}px;height:${vp.height}px}pre{display:none}</style></head><body>
-<iframe id="f" srcdoc="${srcdoc}"></iframe><pre id="result"></pre>
-<script>
-var TOL=${GATE.tolerancePx};
+  return `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;width:${pageWidth}px}iframe{display:block;border:0;width:${vp.width}px;height:${vp.height}px;min-width:${vp.width}px}</style>
+<iframe id="f"></iframe><pre id="result"></pre>
+<script src="drive.js"></script>`;
+}
+
+/** Measuring script, a sibling of the harness so the HTML stays small enough for headless virtual time. */
+export function driveScript(vp) {
+  return `var TOL=${GATE.tolerancePx},W=${vp.width},H=${vp.height};
 function sel(e){var s=e.tagName.toLowerCase();if(e.id)s+='#'+e.id;else if(e.className&&typeof e.className==='string')s+='.'+e.className.trim().split(/\\s+/)[0];return s}
 function measure(){
-  var d=document.getElementById('f').contentDocument,w=d.defaultView,root=d.documentElement,W=${vp.width},H=${vp.height};
-  var out={width:W,scrollWidth:root.scrollWidth,overflowPage:root.scrollWidth>W+TOL,overflowEls:[],clipped:[],firstScreenChars:0,titleOnScreen:false};
+  var d=document.getElementById('f').contentDocument,w=d.defaultView,root=d.documentElement;
+  var out={ready:true,width:W,scrollWidth:root.scrollWidth,overflowPage:root.scrollWidth>W+TOL,overflowEls:[],clipped:[],firstScreenChars:0,titleOnScreen:false};
   function scrolls(e){for(var p=e.parentElement;p&&p!==d.body;p=p.parentElement){var o=w.getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll'||o==='hidden')return true}return false}
   var all=d.body.querySelectorAll('*');
   for(var i=0;i<all.length;i++){var e=all[i],cs=w.getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden')continue;
@@ -112,30 +118,69 @@ function measure(){
   while((n=walker.nextNode())){var t=n.nodeValue.trim();if(!t)continue;var p=n.parentElement;if(!p||p.closest('script,style,svg,details:not([open])'))continue;var cs2=w.getComputedStyle(p);if(cs2.display==='none'||cs2.visibility==='hidden')continue;
     var rg=d.createRange();rg.selectNodeContents(n);var rr=rg.getBoundingClientRect();if(rr.width&&rr.bottom>0&&rr.top<H&&rr.left<W&&rr.right>0)chars+=t.length}
   out.firstScreenChars=chars;return out}
+function finish(obj){document.getElementById('result').textContent=JSON.stringify(obj)}
 var f=document.getElementById('f');
-function done(){try{document.getElementById('result').textContent=JSON.stringify(measure())}catch(e){document.getElementById('result').textContent=JSON.stringify({error:String(e)})}}
-if(f.contentDocument&&f.contentDocument.readyState==='complete')setTimeout(done,50);else f.addEventListener('load',function(){setTimeout(done,50)});
-</script></body></html>`;
+fetch('report.html').then(function(r){if(!r.ok)throw new Error('report');return r.text()}).then(function(html){
+  f.addEventListener('load', function(){setTimeout(function(){
+    var d=f.contentDocument, fw=f.getBoundingClientRect().width;
+    if(!d||d.URL!=='about:srcdoc'||!d.body||!d.body.children.length||!fw||Math.abs(fw-W)>TOL){finish({ready:false});return}
+    var ran=false;
+    function go(){if(ran)return; ran=true; try{finish(measure())}catch(e){finish({error:String(e)})}}
+    function afterFonts(){
+      requestAnimationFrame(function(){requestAnimationFrame(go)});
+      setTimeout(go, 50);
+    }
+    var p1=d.fonts&&d.fonts.ready?d.fonts.ready:Promise.resolve();
+    var p2=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
+    Promise.all([p1, p2]).then(afterFonts, afterFonts);
+    setTimeout(afterFonts, 50);
+  },0)});
+  f.srcdoc=html;
+}).catch(function(){finish({ready:false})});
+`;
 }
 
-const CHROME_FLAGS = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run', '--disable-extensions'];
+const CHROME_FLAGS = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run', '--disable-extensions', '--allow-file-access-from-files'];
 
-function run(chrome, args) {
-  return execFileSync(chrome, [...CHROME_FLAGS, ...args], { stdio: ['ignore', 'pipe', 'pipe'], timeout: GATE.chromeTimeoutMs, maxBuffer: 64 * 1024 * 1024 }).toString();
+function run(chrome, args, workDir) {
+  const profile = mkdtempSync(join(workDir, 'chrome-profile-'));
+  return execFileSync(chrome, [...CHROME_FLAGS, `--user-data-dir=${profile}`, ...args], { stdio: ['ignore', 'pipe', 'pipe'], timeout: GATE.chromeTimeoutMs, maxBuffer: 64 * 1024 * 1024 }).toString();
+}
+
+/** True only when the page itself says layout was not ready. A finished measurement is never this. */
+export function isNotReady(data) {
+  return !!data && data.ready === false && data.error == null;
+}
+
+/** Reads the JSON the harness wrote. Throws when the page wrote nothing or wrote an error. Does not retry. */
+export function parseDump(dom) {
+  const m = String(dom).match(/<pre id="result">([\s\S]*?)<\/pre>/);
+  // An empty result means Chrome dumped the page before the harness wrote. That is not-ready, not a failed check.
+  if (!m || !m[1].trim()) return { ready: false };
+  const data = JSON.parse(decode(m[1]));
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+/** Calls read once more only when the first result is not-ready. A throw or a real measurement is never repeated. */
+export function takeMeasurement(read) {
+  const first = read();
+  if (!isNotReady(first)) return first;
+  return read();
 }
 
 /** Measures the report at one size. Returns the page's numbers or throws. */
 export function measureAt(chrome, html, vp, workDir, shotPath) {
+  writeFileSync(join(workDir, 'report.html'), html);
+  writeFileSync(join(workDir, 'drive.js'), driveScript(vp));
   const file = join(workDir, `harness-${vp.name}.html`);
   writeFileSync(file, harness(html, vp));
   const url = pathToFileURL(file).href;
   const win = `--window-size=${Math.max(vp.width, 600)},${vp.height + 200}`;
-  const dom = run(chrome, [win, `--virtual-time-budget=${GATE.chromeBudgetMs}`, '--dump-dom', url]);
-  const m = dom.match(/<pre id="result">([\s\S]*?)<\/pre>/);
-  if (!m || !m[1].trim()) throw new Error('the page did not report (script blocked or Chrome stopped early)');
-  const data = JSON.parse(decode(m[1]));
-  if (data.error) throw new Error(data.error);
-  if (shotPath) run(chrome, [win, `--virtual-time-budget=${GATE.chromeBudgetMs}`, `--screenshot=${shotPath}`, url]);
+  const flags = [win, `--virtual-time-budget=${GATE.chromeBudgetMs}`];
+  const data = takeMeasurement(() => parseDump(run(chrome, [...flags, '--dump-dom', url], workDir)));
+  if (isNotReady(data)) throw new Error('the page was not ready');
+  if (shotPath) run(chrome, [...flags, `--screenshot=${shotPath}`, url], workDir);
   return data;
 }
 
