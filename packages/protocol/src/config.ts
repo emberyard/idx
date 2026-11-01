@@ -113,6 +113,17 @@ export const DEV_MARKER = {
   dayAfterHours: 48,
 } as const;
 
+/**
+ * Ticket 773: set to `0` to leave window titles unprefixed (the live harness). The footer badge stays.
+ * Anything else, including unset, keeps the prefix on a dev-flavor build.
+ */
+export const ENV_DEV_MARKER = 'IDX_DEV_MARKER';
+
+/** Whether a dev-flavor build should prefix window titles. `envValue` is `ENV_DEV_MARKER`. */
+export function devTitleMarker(dev: boolean, envValue: string | undefined): boolean {
+  return dev && envValue !== '0';
+}
+
 /** Prefix the native window title in a dev-flavor build. Prod returns `title` unchanged. */
 export function devMarkedTitle(title: string, dev: boolean): string {
   if (!dev) return title;

@@ -65,6 +65,7 @@ const bridge: IdxBridge = {
   appVersion: boot.appVersion,
   productName: boot.productName,
   devCommit: boot.devCommit ?? null,
+  devMarker: boot.devMarker !== false,
   windowId: args.windowId,
   windowKind: args.kind ?? 'project',
   platform: process.platform,

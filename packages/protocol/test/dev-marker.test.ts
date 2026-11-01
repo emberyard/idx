@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DEV_MARKER, devBadgeLabel, devMainAge, devMarkedTitle } from '../src/config.js';
+import { DEV_MARKER, ENV_DEV_MARKER, devBadgeLabel, devMainAge, devMarkedTitle, devTitleMarker } from '../src/config.js';
 
 describe('dev marker (IDX-773)', () => {
   it('prefixes a dev window title once', () => {
     expect(devMarkedTitle('IDX', true)).toBe(`${DEV_MARKER.word}${DEV_MARKER.titleSep}IDX`);
     expect(devMarkedTitle(`${DEV_MARKER.word}${DEV_MARKER.titleSep}IDX`, true)).toBe(`${DEV_MARKER.word}${DEV_MARKER.titleSep}IDX`);
+  });
+  it('the live harness turns the prefix off without hiding a prod build', () => {
+    expect(devTitleMarker(true, '0')).toBe(false);
+    expect(devTitleMarker(true, undefined)).toBe(true);
+    expect(devTitleMarker(false, undefined)).toBe(false);
+    expect(ENV_DEV_MARKER).toBe('IDX_DEV_MARKER');
   });
   it('leaves a prod title alone', () => {
     expect(devMarkedTitle('IDX', false)).toBe('IDX');
