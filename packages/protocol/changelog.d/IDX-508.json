@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "Reports built with the report kit can now be checked before you hand them over: a gate draws each one at three sizes and says what is wrong, and a catalogue page lists a folder of reports newest first with frozen copies. A separate command you run yourself adds a report summary to a Confluence page."
+  ]
+}

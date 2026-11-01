@@ -140,6 +140,12 @@ export class RestartService {
     const terminals = this.p.terminals();
     const tid = s.handoff?.terminalId;
     if (!terminals || !tid || !terminals.has(tid)) throw conflict("Open this chat's terminal first, then press Continue");
+    // IDX-429: no hooks, so there is no safe moment to type. Continue only re-runs the saved resume (`gemini --resume <uuid>`,
+    // `grok --resume`, `cursor-agent --resume`) in this folder. Nothing is written into the CLI.
+    if (this.p.isGeminiTerminal(s)) {
+      if (terminals.restoredPending(tid)) await terminals.rerun(tid);
+      return { sent: true, typed: 'no' };
+    }
     const agy = this.p.isAntigravity(s);
     if (terminals.restoredPending(tid)) {
       this.claudeUp.delete(tid);
@@ -149,20 +155,17 @@ export class RestartService {
       return { sent: true, typed: 'later' };
     }
     if (agy) return { sent: true, typed: 'no' };
-    if (!this.p.isGeminiTerminal(s) && this.claudeUp.has(tid)) {
+    if (this.claudeUp.has(tid)) {
       await this.type(tid, opts.auto ? 'auto' : 'continue');
       return { sent: true, typed: 'now' };
     }
-    this.arm(s, tid, mark); // the CLI is starting (or hook-less): typed when it is ready
+    this.arm(s, tid, mark); // Claude is starting: the note is typed when SessionStart arrives
     return { sent: true, typed: 'later' };
   }
 
   private arm(s: Session, tid: string, mark: NonNullable<Session['restartInterrupt']>): void {
     this.armed.get(s.id)?.cancel();
-    const terminals = this.p.terminals()!;
-    let quiet: ReturnType<typeof setTimeout> | undefined;
-    let off: (() => void) | undefined;
-    const done = (): void => { if (quiet) clearTimeout(quiet); off?.(); clearTimeout(cap); this.armed.delete(s.id); };
+    const done = (): void => { clearTimeout(cap); this.armed.delete(s.id); };
     const cap = setTimeout(() => {
       // The CLI never became ready: nothing was typed, so the mark returns and Continue can be pressed again.
       if (this.armed.get(s.id)?.cancel !== cancel) return;
@@ -175,16 +178,6 @@ export class RestartService {
     cap.unref?.();
     const cancel = (): void => done();
     this.armed.set(s.id, { terminalId: tid, mark, cancel });
-    if (this.p.isGeminiTerminal(s)) {
-      // No hooks: the CLI is ready when its tab has been quiet for a while.
-      const bump = (): void => {
-        if (quiet) clearTimeout(quiet);
-        quiet = setTimeout(() => { done(); void this.type(tid, 'continue'); }, RESTART_RESUME.terminalQuietMs);
-        quiet.unref?.();
-      };
-      off = terminals.listen(tid, bump);
-      bump();
-    }
   }
 
   /** The CLI in a chat's terminal started (Claude SessionStart): types the note if Continue armed it, or the setting allows. */

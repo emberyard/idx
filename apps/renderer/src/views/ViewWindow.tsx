@@ -11,7 +11,8 @@ import { useShortcuts } from '../keys/shortcuts';
 import { preload } from '../host/preload';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
-import { FilePreview } from '../panel/FilePreview';
+import { FileView } from '../details/FileView';
+import { joinPath } from '../lib/fileUrl';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadSessions } from '../store/hydrate';
 import { myViews, selectActiveSessionId, viewWindowTitle } from '../store/selectors';
@@ -64,7 +65,7 @@ function ViewBody({ view }: { view: View }) {
         : null;
     case 'file':
       return view.ref.path && cwd
-        ? <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={cwd} path={view.ref.path} /></div>
+        ? <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView root={cwd} path={joinPath(cwd, view.ref.path)} /></div>
         : null;
   }
 }

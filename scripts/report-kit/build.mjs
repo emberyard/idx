@@ -36,6 +36,8 @@ const arr = (v, path, min = 0) => { if (!Array.isArray(v) || v.length < min) fai
 export function validateSpec(spec) {
   if (!spec || typeof spec !== 'object') fail('spec', 'must be an object');
   str(spec.title, 'title');
+  for (const k of ['generatedAt', 'changed']) if (spec[k] !== undefined) str(spec[k], k);
+  if (spec.generatedAt && Number.isNaN(Date.parse(spec.generatedAt))) fail('generatedAt', 'needs an ISO date and time, like 2026-11-01T10:00:00Z');
   arr(spec.tldr, 'tldr', 1).forEach((t, i) => str(t, `tldr[${i}]`));
   const kpis = arr(spec.kpis, 'kpis', 1);
   if (kpis.length > REPORT_KIT.limits.kpis) fail('kpis', `at most ${REPORT_KIT.limits.kpis}`);
@@ -178,7 +180,7 @@ export function buildReport(spec) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(spec.title)}</title>
-<script>${themeInit}</script>
+${spec.generatedAt ? `<meta name="report-time" content="${esc(spec.generatedAt)}">\n` : ''}${spec.changed ? `<meta name="report-changed" content="${esc(spec.changed)}">\n` : ''}<script>${themeInit}</script>
 <style>
 ${loadText('report.css')}</style>
 </head>

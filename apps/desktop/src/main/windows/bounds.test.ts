@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '@idx/protocol/config';
 import { WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
-import { centeredBounds, clampWindowBounds, contains, defaultWindowBounds } from './bounds';
+import { centeredBounds, clampWindowBounds, contains, defaultWindowBounds, recallBounds } from './bounds';
 
 const PRIMARY = { x: 0, y: 25, width: 1728, height: 1092 };
 const MIN = { width: 720, height: 480 };
@@ -25,6 +25,14 @@ describe('clampWindowBounds', () => {
   it('keeps a window on a secondary display', () => {
     const second = { x: 1728, y: 0, width: 2560, height: 1440 };
     expect(clampWindowBounds({ x: 2000, y: 200, width: 1200, height: 800 }, [PRIMARY, second], MIN, 52)).toEqual({ x: 2000, y: 200, width: 1200, height: 800 });
+  });
+  it('ticket 719: a display that moved keeps the window on it; a display that is gone puts the window on one that is there', () => {
+    const saved = { x: 1800, y: 200, width: 800, height: 600 };
+    const moved = { id: 2, area: { x: 2000, y: 0, width: 2560, height: 1440 } };
+    expect(recallBounds(saved, { id: 2, originX: 1728, originY: 0 }, [ { id: 1, area: PRIMARY }, moved ], MIN, 52).x).toBe(1800 + (2000 - 1728));
+    const gone = recallBounds(saved, { id: 9, originX: 1728, originY: 0 }, [{ id: 1, area: PRIMARY }], MIN, 52);
+    expect(gone.x + gone.width).toBeLessThanOrEqual(PRIMARY.x + PRIMARY.width);
+    expect(gone.y).toBeGreaterThanOrEqual(PRIMARY.y);
   });
   it('returns input when there are no displays', () => {
     expect(clampWindowBounds({ x: 1, y: 2, width: 3, height: 4 }, [], MIN, 52)).toEqual({ x: 1, y: 2, width: 3, height: 4 });

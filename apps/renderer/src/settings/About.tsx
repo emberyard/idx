@@ -1,4 +1,6 @@
-import { ABOUT, FOLDS, UPDATE_UI } from '#config';
+import { ABOUT, FOLDS, GUIDE, UPDATE_UI } from '#config';
+import { openInAppGuide } from '../guide/guideStore';
+import { useGuideOn } from '../store/labs';
 import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -61,6 +63,7 @@ async function openRuntimeLicences() {
 export function About() {
   const client = useClient();
   const actions = useActions();
+  const guideOn = useGuideOn();
   const host = useAsync(() => client.call('host.version', {}), []);
   // the real status first (e.g. an update already downloaded), then live changes.
   const status = useUpdateStatus();
@@ -96,6 +99,11 @@ export function About() {
         </div>
       </Card>
       <Card>
+        {guideOn ? (
+          <Row label={GUIDE.settingsRow} description={GUIDE.settingsHint} compact>
+            <Button size="sm" variant="outline" aria-label={GUIDE.settingsRow} onClick={() => openInAppGuide()}>{GUIDE.title}</Button>
+          </Row>
+        ) : null}
         <Row label="Website" compact>
           <Button size="sm" variant="outline" aria-label="Open website" onClick={() => open(ABOUT.siteUrl)}>Open<ExternalLink aria-hidden /></Button>
         </Row>
