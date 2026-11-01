@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, changelogProblems, foldChangelog, foldNextEntry, fragmentProblems, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
+import { CHANGELOG, changelogProblems, entryFromFragments, foldChangelog, foldNextEntry, fragmentProblems, nextPatchVersion, presentChangelog, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
 import { CHANGELOG_LIMITS, FINISHED_LAB_NAMES, LABS } from '../src/config.js';
 
 const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({
@@ -66,21 +66,66 @@ describe('IDX-751 changelog fragments', () => {
       key: name.slice(0, -'.json'.length),
       fragment: JSON.parse(readFileSync(join(dir, name), 'utf8')) as NamedFragment['fragment'],
     }));
+    const source = readFileSync(new URL('../src/changelog.ts', import.meta.url), 'utf8');
+    const hasNext = /^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m.test(source);
     // Right after a release the fragments are folded into the version and deleted, and there is no NEXT entry yet.
     if (fragments.length === 0) {
       expect(changelogProblems(CHANGELOG)).toEqual([]);
-      expect(readFileSync(new URL('../src/changelog.ts', import.meta.url), 'utf8')).not.toMatch(/\/\/ NEXT \(not yet released\)/);
+      expect(hasNext).toBe(false);
       return;
     }
-    const shown = foldChangelog(CHANGELOG, fragments);
+    const shown = presentChangelog(CHANGELOG, fragments, {
+      hasNext,
+      version: nextPatchVersion(CHANGELOG[0]!.version),
+      date: '2026-11-01',
+      maxHeadlines: CHANGELOG_LIMITS.maxHeadlines,
+    });
     expect(changelogProblems(shown)).toEqual([]);
     expect(fragmentProblems(fragments)).toEqual([]);
     // Every fragment line shows in the top (NEXT) entry, and released entries are untouched.
     const top = Object.values(shown[0] ?? {}).flat().filter((v): v is string => typeof v === 'string');
     for (const f of fragments) for (const l of Object.values(f.fragment).flat()) expect(top, f.key).toContain(l);
-    expect(shown.slice(-CHANGELOG.length + 1)).toEqual(CHANGELOG.slice(-CHANGELOG.length + 1));
+    expect(shown.slice(1)).toEqual(hasNext ? CHANGELOG.slice(1) : [...CHANGELOG]);
     const names = new Set(LABS.features.map((f) => f.name));
     const gone = new Set<string>(FINISHED_LAB_NAMES);
     for (const row of shown) for (const n of row.switches ?? []) expect(names.has(n) || gone.has(n), n).toBe(true);
+  });
+
+  it('builds the next patch from fragments when there is no NEXT entry', () => {
+    const fragments: NamedFragment[] = [
+      { key: 'IDX-20', fragment: { headline: 'Later', new: ['from later'] } },
+      { key: 'IDX-3', fragment: { headline: 'Earlier', fixed: ['patched'] } },
+    ];
+    const date = '2026-04-01';
+    const built = entryFromFragments(fragments, nextPatchVersion('0.1.62'), date, CHANGELOG_LIMITS.maxHeadlines);
+    expect(built.version).toBe('0.1.63');
+    expect(built.date).toBe(date);
+    expect(built.headlines).toEqual(['Earlier', 'Later']);
+    expect(built.headlines).toHaveLength(CHANGELOG_LIMITS.maxHeadlines);
+    expect(built.new).toEqual(['from later']);
+    expect(built.fixed).toEqual(['patched']);
+    const capped = entryFromFragments(fragments, '0.1.63', date, 1);
+    expect(capped.headlines).toEqual(['Earlier']);
+    expect(capped.new).toEqual(['Later', 'from later']);
+    expect(changelogProblems([built, ...CHANGELOG])).toEqual([]);
+    const shown = presentChangelog(CHANGELOG, fragments, { hasNext: false, version: '0.1.63', date });
+    expect(shown[0]).toEqual(built);
+    expect(shown.slice(1)).toEqual([...CHANGELOG]);
+  });
+
+  it('still rejects a fragment problem when the entry would be built from fragments', () => {
+    const fragments = [{ key: 'IDX-1', fragment: { headline: 'Fine', new: ['See IDX-1'] } }];
+    expect(fragmentProblems(fragments).join()).toMatch(/ticket number/);
+    const built = entryFromFragments(fragments, '0.1.63', '2026-11-01');
+    expect(changelogProblems([built]).join()).toMatch(/ticket number/);
+  });
+
+  it('keeps folding fragments into an existing NEXT entry', () => {
+    const fragments: NamedFragment[] = [{ key: 'IDX-9', fragment: { fixed: ['patched'] } }];
+    const shown = presentChangelog(CHANGELOG, fragments, { hasNext: true, version: '9.9.9', date: '2026-11-01' });
+    expect(shown).toHaveLength(CHANGELOG.length);
+    expect(shown[0]!.version).toBe(CHANGELOG[0]!.version);
+    expect(shown[0]!.fixed).toContain('patched');
+    expect(shown.slice(1)).toEqual(CHANGELOG.slice(1));
   });
 });
