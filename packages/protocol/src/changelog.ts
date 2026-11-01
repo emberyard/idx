@@ -100,12 +100,33 @@ export function nextPatchVersion(version: string): string {
   return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
 }
 
+const PROMOTED_SECTIONS = ['new', 'improved', 'fixed'] as const;
+
 /**
  * A not-yet-released entry built only from fragments: `version` and `date` are supplied (the check uses the next
  * patch and today), headlines are the fragments' headlines in key order up to `maxHeadlines`, and the rest become New.
+ * When no fragment has a headline, the first line of `new` (else `improved`, else `fixed`) is moved into the headline
+ * slots, one line per fragment in key order, up to `maxHeadlines`. Those lines leave their section.
  */
 export function entryFromFragments(fragments: readonly NamedFragment[], version: string, date: string, maxHeadlines = 2): ChangelogEntry {
-  return foldNextEntry({ version, date, headlines: [] }, fragments, maxHeadlines);
+  const sorted = [...fragments].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+  const blank = { version, date, headlines: [] as const };
+  if (sorted.some((f) => typeof f.fragment.headline === 'string')) return foldNextEntry(blank, fragments, maxHeadlines);
+  const section = PROMOTED_SECTIONS.find((key) => sorted.some((f) => (f.fragment[key]?.length ?? 0) > 0));
+  if (!section) return foldNextEntry(blank, fragments, maxHeadlines);
+  let slots = maxHeadlines;
+  const promoted = sorted.map((item) => {
+    const lines = item.fragment[section];
+    if (slots <= 0 || !lines || lines.length === 0) return item;
+    slots -= 1;
+    const [headline, ...rest] = lines;
+    if (typeof headline !== 'string') return item;
+    const withHeadline: ChangelogFragment = { ...item.fragment, headline };
+    if (rest.length > 0) return { key: item.key, fragment: { ...withHeadline, [section]: rest } };
+    const { [section]: _dropped, ...kept } = withHeadline;
+    return { key: item.key, fragment: kept };
+  });
+  return foldNextEntry(blank, promoted, maxHeadlines);
 }
 
 /**
