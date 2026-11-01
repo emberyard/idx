@@ -6,6 +6,7 @@ import { makeProject } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import type { LineWhy } from '../host/rpc';
 import { DiffView } from './DiffView';
 
 const patch = '@@ -1,1 +1,1 @@\n-old\n+new\n';
@@ -113,5 +114,35 @@ describe('DiffView', () => {
     renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
     expect(await screen.findByText('Binary file')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Revert/ })).toBeNull();
+  });
+
+  it('IDX-684: a picked line asks which turn last changed it and shows the answer; deleted lines are read on the old side', async () => {
+    const lineWhy = (p: { side: string; line: number }): LineWhy => {
+      return p.side === 'new'
+        ? { kind: 'turn' as const, at: 5, commit: null, turn: { sessionId: 's1', projectId: 'p1', messageId: 'u1', ts: 2, number: 4, prompt: 'make greet louder', explanation: 'I changed the greeting.', chat: null } }
+        : { kind: 'committed' as const, at: 1, turn: null, commit: { id: 'abc12345', author: 'Real Person', date: 1_700_000_000_000, summary: 'First version' } };
+    };
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'greet.js', patch, add: 1, del: 1 }], 'session.lineWhy': lineWhy });
+    const state = base(true);
+    state.messages.s1 = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', ts: 2, parts: [{ type: 'text', text: 'make greet louder' }] }), ...state.messages.s1!];
+    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state });
+    const rows = await screen.findAllByTestId('diff-row');
+    await user.click(rows[1]!); // the added line: new side, line 1
+    expect(client.calls).toContainEqual({ method: 'session.lineWhy', params: { sessionId: 's1', messageId: 'u1', path: 'greet.js', side: 'new', line: 1 } });
+    expect(await screen.findByTestId('line-why-turn')).toHaveTextContent('Turn 4');
+    expect(screen.getByTestId('line-why')).toHaveTextContent('make greet louder');
+    expect(screen.getByTestId('line-why')).toHaveTextContent('I changed the greeting.');
+    expect(screen.getByTestId('line-why-jump')).toBeInTheDocument();
+    await user.click(rows[0]!); // the deleted line: old side
+    expect(client.calls).toContainEqual({ method: 'session.lineWhy', params: { sessionId: 's1', messageId: 'u1', path: 'greet.js', side: 'old', line: 1 } });
+    expect(await screen.findByTestId('line-why-commit')).toHaveTextContent('Real Person');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByTestId('line-why')).toBeNull();
+  });
+  it('IDX-684: with no prompt in the loaded chat, lines are not offered (no request)', async () => {
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'greet.js', patch, add: 1, del: 1 }] });
+    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    await user.click((await screen.findAllByTestId('diff-row'))[1]!);
+    expect(client.calls.some((c) => c.method === 'session.lineWhy')).toBe(false);
   });
 });
