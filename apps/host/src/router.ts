@@ -35,6 +35,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
+import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
@@ -125,6 +126,8 @@ export interface HostServices {
   outside?: OutsideChatsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
   memory?: ContextLedger | undefined;
+  /** Ticket 757 (optional so older test wiring keeps compiling; startHost always passes it). */
+  contextChanges?: ContextChanges | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
 }
@@ -506,6 +509,7 @@ export function registerCoreHandlers(
   server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
   server.handle('session.contextMap', (p) => s.sessions.contextMap(p.sessionId));
+  server.handle('session.contextChanges', (p) => s.contextChanges?.view(p.sessionId) ?? null);
   server.handle('session.cliLoaded', (p) => s.sessions.cliLoaded(p.sessionId));
   server.handle('mcp.reconnect', (p) => s.sessions.mcpReconnect(p.sessionId, p.name));
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));

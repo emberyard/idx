@@ -798,7 +798,7 @@ export const migrations: readonly string[] = [
   `,
   // v45 (IDX-566): background jobs that survive a restart (Labs `jobs.survive-restart`). One row per detached job IDX watches: its process id, command,
   // folder, start, owning chat, the process start time read from ps (to tell the same process from a reused pid) and, once finished, how and the last
-  // output. Additive: one new table, no foreign keys (a row outlives its chat until pruned). An older build ignores it. Number claimed in parallel work: renumber on merge.
+  // output. Additive: one new table, no foreign keys (a row outlives its chat until pruned). An older build ignores it.
   `
   CREATE TABLE background_jobs (
     id TEXT PRIMARY KEY,
@@ -817,5 +817,14 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX background_jobs_status ON background_jobs(status, started_at);
   CREATE INDEX background_jobs_session ON background_jobs(session_id);
+  `,
+  // v46 (ticket 757): context snapshots, two per chat (current and previous). JSON is a ContextSnapshot. Additive: an older build ignores the table.
+  `
+  CREATE TABLE context_snapshots (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    json TEXT NOT NULL,
+    PRIMARY KEY (session_id, seq)
+  ) WITHOUT ROWID;
   `,
 ];

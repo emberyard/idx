@@ -97,6 +97,7 @@
     "live:titles": "node scripts/live/chat-titles-test.mjs",
     "live:labels": "node --no-warnings scripts/live/chat-labels-check.mjs",
     "live:memory": "node --no-warnings scripts/live/memory-check.mjs",
+    "live:context-changes": "node --no-warnings scripts/live/context-changes-check.mjs",
     "live:context-intel": "node --no-warnings scripts/live/context-intel-check.mjs",
     "live:fork": "node --no-warnings scripts/live/fork-check.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",

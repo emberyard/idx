@@ -57,6 +57,8 @@ export interface ClaudeHistory {
   checkpoints: Array<{ messageId: string; checkpointId: string }>;
   /** IDX-145: the main chain starts at a compaction (its summary row): fewer rows than before is not a rewind. */
   compacted: boolean;
+  /** Ticket 757: the latest compaction summary text. Not included in `messages`. */
+  compactSummary: string | null;
   /**
    * IDX-270: the steps of every sub-agent run (assistant steps and their tool results), each tagged with the Agent call it ran
    * under (`parentToolUseId`). Kept apart from `messages` so "what is new since the chat last looked" stays about the main chain.
@@ -114,6 +116,20 @@ const startsAgent = (row: SessionMessage): boolean =>
  * (`isCompactSummary`, sent to the model only) and meta rows (`isMeta` / the SDK's `is_meta`: the local-command
  * caveat, image source notes, skill bodies). Flags as the SDK's getSessionMessages returns them (Agent SDK 0.3.x).
  */
+/** Ticket 757: the text of a compaction-summary row, or null when the row is not one. */
+export function compactSummaryText(row: object): string | null {
+  if ((row as { isCompactSummary?: unknown }).isCompactSummary !== true) return null;
+  const message = (row as { message?: { content?: unknown } }).message;
+  const content = message?.content;
+  if (typeof content === 'string') return content.trim() || null;
+  if (!Array.isArray(content)) return null;
+  const text = content.flatMap((b) => {
+    if (typeof b === 'object' && b !== null && (b as { type?: unknown }).type === 'text' && typeof (b as { text?: unknown }).text === 'string') return [(b as { text: string }).text];
+    return [];
+  }).join('\n').trim();
+  return text || null;
+}
+
 export function isCliInternalRow(row: object): boolean {
   const r = row as { isCompactSummary?: unknown; isMeta?: unknown; is_meta?: unknown; isVisibleInTranscriptOnly?: unknown };
   return r.isCompactSummary === true || r.isMeta === true || r.is_meta === true;
@@ -144,11 +160,15 @@ export async function loadClaudeHistory(
   const checkpoints: ClaudeHistory['checkpoints'] = [];
   const assistantAt = new Map<string, number>();
   let compacted = false;
+  let compactSummary: string | null = null;
   // IDX-270: an older CLI wrote sub-agent steps into the main record (tagged with their Agent call): they are restored, not dropped.
   const inline = rows.filter((r) => r.parent_tool_use_id !== null);
   for (const row of rows) {
     if (row.parent_tool_use_id !== null) continue;
-    if ((row as { isCompactSummary?: unknown }).isCompactSummary === true) compacted = true;
+    if ((row as { isCompactSummary?: unknown }).isCompactSummary === true) {
+      compacted = true;
+      compactSummary = compactSummaryText(row) ?? compactSummary;
+    }
     if (isCliInternalRow(row)) continue;
     const msg = isObj(row.message) ? row.message : {};
     if (row.type === 'assistant') {
@@ -210,7 +230,7 @@ export async function loadClaudeHistory(
       checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
     }
   }
-  return { messages, checkpoints, compacted, subagentMessages: await readSubagents(providerSessionId, sessionId, rows, inline, { fns, now, dir: opts.dir }) };
+  return { messages, checkpoints, compacted, compactSummary, subagentMessages: await readSubagents(providerSessionId, sessionId, rows, inline, { fns, now, dir: opts.dir }) };
 }
 
 /** IDX-270: the sub-agent runs of a conversation: the CLI's `subagents/agent-<id>.jsonl` files (when the chat ran any), plus any inline rows. Never throws: a missing file loses only that run's steps. */

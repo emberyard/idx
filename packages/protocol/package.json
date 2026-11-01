@@ -14,6 +14,7 @@
     "./changelog": { "@idx/source": "./src/changelog.ts", "types": "./dist/changelog.d.ts", "default": "./dist/changelog.js" },
     "./changelog-app": { "@idx/source": "./src/changelog-app.ts", "types": "./dist/changelog-app.d.ts", "default": "./dist/changelog-app.js" },
     "./context-map": { "@idx/source": "./src/context-map.ts", "types": "./dist/context-map.d.ts", "default": "./dist/context-map.js" },
+    "./context-changes": { "@idx/source": "./src/context-changes.ts", "types": "./dist/context-changes.d.ts", "default": "./dist/context-changes.js" },
     "./cli-loaded": { "@idx/source": "./src/cli-loaded.ts", "types": "./dist/cli-loaded.d.ts", "default": "./dist/cli-loaded.js" },
     "./annotate-page": { "@idx/source": "./src/annotate-page.ts", "types": "./dist/annotate-page.d.ts", "default": "./dist/annotate-page.js" },
     "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" },
