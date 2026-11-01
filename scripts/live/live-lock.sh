@@ -25,8 +25,9 @@ BASE="${IDX_LIVE_STATE_DIR:-/private/tmp/idx-live-slots}"   # the env override i
 QUEUE="$BASE/queue"
 mkdir -p "$QUEUE"
 
-# Is this pid a live live-lock.sh process? (exact pid, and its command must be this script: guards against pid reuse)
-owner_alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && ps -o command= -p "$1" 2>/dev/null | grep -q "live-lock"; }
+# Is this pid a live live-lock.sh process? kill -0 is not enough: the kernel reuses pids, so a dead
+# waiter's number can belong to an unrelated process (sleep, a compiler) and block the queue forever.
+owner_alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && ps -o command= -p "$1" 2>/dev/null | grep -F -q "live-lock.sh"; }
 # Frees a slot/resource dir whose owner died. $1 = dir
 # A dir with no owner file yet is a claim being written: leave it for 5 s.
 reap() { local o; o="$(cut -d' ' -f1 "$1/owner" 2>/dev/null)"; if [ -z "$o" ] && [ $(( $(date +%s) - $(stat -f %m "$1" 2>/dev/null || echo 0) )) -lt 5 ]; then return; fi; owner_alive "$o" || rm -rf "$1"; }
@@ -67,7 +68,7 @@ my_turn() {
     [ -e "$f" ] || return 0
     base="${f##*/}"
     [ "$base" = "$ticket" ] && return 0
-    p="${base##*-}"; kill -0 "$p" 2>/dev/null || { rm -f "$f"; continue; }  # dead waiter
+    p="${base##*-}"; owner_alive "$p" || { rm -f "$f"; continue; }  # dead waiter, or a reused pid
     IFS= read -r line < "$f" || line=""
     res="${line#* }"
     [ "$res" = "$line" ] && res=""

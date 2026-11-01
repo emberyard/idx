@@ -2,7 +2,7 @@
 // End the live run that holds the machine-wide runner lock, then leftover processes from this worktree.
 // Kills by exact pid only: SIGTERM, then SIGKILL for anything still alive. Prints each pid.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { liveBase, readRunnerOwner, reapStaleRunner, pidAlive, runnerDir } from './runner-lock.mjs';
@@ -53,6 +53,38 @@ export function parsePs(text) {
 function listProcesses() {
   const text = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' });
   return parsePs(text);
+}
+
+export function ticketPid(name) {
+  const pid = Number(String(name).split('-').pop());
+  return Number.isInteger(pid) && pid > 0 ? pid : 0;
+}
+
+/** Queue tickets and slot dirs whose owner pid is one stop-all killed. */
+export function pathsForKilledPids({ queueNames, slots, pids }) {
+  const set = new Set(pids);
+  return {
+    tickets: queueNames.filter((n) => set.has(ticketPid(n))),
+    slots: slots.filter((s) => set.has(s.pid)).map((s) => s.name),
+  };
+}
+
+function queueNames(base) {
+  try { return readdirSync(join(base, 'queue')); } catch { return []; }
+}
+
+function dropKilledState(base, pids) {
+  const owned = pathsForKilledPids({ queueNames: queueNames(base), slots: slotOwnerPids(base), pids });
+  for (const name of owned.tickets) {
+    try {
+      unlinkSync(join(base, 'queue', name));
+      console.log(`[stop-all] removed queue ticket ${name}`);
+    } catch { /* already gone */ }
+  }
+  for (const name of owned.slots) {
+    rmSync(join(base, name), { recursive: true, force: true });
+    console.log(`[stop-all] removed ${name}`);
+  }
 }
 
 function slotOwnerPids(base) {
@@ -108,11 +140,7 @@ export async function stopAll({ repo = DEFAULT_REPO, env = process.env, kill = p
     try { kill(pid, 0); return true; } catch { return false; }
   });
   await signalExact(still, 'SIGKILL', kill);
-  for (const slot of slotOwnerPids(base)) {
-    if (!tree.has(slot.pid) && slot.pid !== ownerPid) continue;
-    rmSync(join(base, slot.name), { recursive: true, force: true });
-    console.log(`[stop-all] removed ${slot.name}`);
-  }
+  dropKilledState(base, pids);
   if (ownerPid && existsSync(runnerDir(base))) {
     const cur = readRunnerOwner(runnerDir(base));
     if (!cur || cur.pid === ownerPid) {

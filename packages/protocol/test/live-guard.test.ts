@@ -1,6 +1,6 @@
 // IDX-776: the live runner must stay small enough for this Mac. Fakes only: no Electron, no real suites.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -60,6 +60,16 @@ describe('runner lock', () => {
     rmSync(base, { recursive: true, force: true });
   });
 
+  it('a live pid whose command is sleep is not the runner (pid reuse)', () => {
+    const kill = () => {};
+    expect(lock.pidAlive(4242, { kill, commandOf: () => 'sleep 30' })).toBe(false);
+    expect(lock.pidAlive(4242, { kill, commandOf: () => 'node scripts/live/select-suites.mjs --run' })).toBe(true);
+    expect(lock.pidAlive(4242, { kill, commandOf: () => 'pnpm live:affected --queue' })).toBe(true);
+    expect(lock.pidAlive(4242, { kill, commandOf: () => 'node scripts/live/land.mjs' })).toBe(true);
+    const dead = () => { const err = new Error('gone'); (err as NodeJS.ErrnoException).code = 'ESRCH'; throw err; };
+    expect(lock.pidAlive(4242, { kill: dead, commandOf: () => 'node scripts/live/select-suites.mjs' })).toBe(false);
+  });
+
   it('a lock whose owner is dead is reaped and can be taken', async () => {
     const base = mkdtempSync(join(tmpdir(), 'idx-runner-'));
     mkdirSync(lock.runnerDir(base));
@@ -110,6 +120,63 @@ describe('stop-all pids', () => {
   31 30 node /work/idx/scripts/live/child-of-orphan.mjs
 `);
     expect(stop.collectStopPids({ ownerPid: 10, rows, worktree: '/work/idx' })).toEqual([10, 11, 12, 30, 31]);
+  });
+
+  it('names the queue tickets and slot dirs of the pids it killed', () => {
+    const owned = stop.pathsForKilledPids({
+      queueNames: ['1-100-11', '1-100-99', '0-50-12'],
+      slots: [{ name: 'slot-1', pid: 11 }, { name: 'slot-2', pid: 40 }],
+      pids: [10, 11, 12],
+    });
+    expect(owned.tickets).toEqual(['1-100-11', '0-50-12']);
+    expect(owned.slots).toEqual(['slot-1']);
+  });
+
+  it('removes those tickets and slots after the kill', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'idx-stop-'));
+    mkdirSync(join(base, 'queue'));
+    writeFileSync(join(base, 'queue', '1-1-11'), 'search \n');
+    writeFileSync(join(base, 'queue', '1-1-99'), 'other \n');
+    mkdirSync(join(base, 'slot-1'));
+    writeFileSync(join(base, 'slot-1', 'owner'), '11 search\n');
+    mkdirSync(join(base, 'slot-2'));
+    writeFileSync(join(base, 'slot-2', 'owner'), '40 keep\n');
+    const rows = stop.parsePs('  11 1 bash /work/idx/scripts/live/live-lock.sh search\n');
+    await stop.stopAll({
+      repo: '/work/idx',
+      env: { IDX_LIVE_STATE_DIR: base },
+      kill: () => {},
+      list: () => rows,
+      pause: async () => {},
+    });
+    expect(existsSync(join(base, 'queue', '1-1-11'))).toBe(false);
+    expect(existsSync(join(base, 'queue', '1-1-99'))).toBe(true);
+    expect(existsSync(join(base, 'slot-1'))).toBe(false);
+    expect(existsSync(join(base, 'slot-2'))).toBe(true);
+    rmSync(base, { recursive: true, force: true });
+  });
+});
+
+describe('live-lock queue pid reuse', () => {
+  it('a ticket whose live pid is sleep does not block the next run', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'idx-queue-'));
+    const sleeper = spawn('sleep', ['30'], { stdio: 'ignore' });
+    const pid = sleeper.pid!;
+    mkdirSync(join(state, 'queue'));
+    const ticket = join(state, 'queue', `1-1-${pid}`);
+    writeFileSync(ticket, 'stale \n');
+    mkdirSync(join(state, 'slot-1'));
+    writeFileSync(join(state, 'slot-1', 'owner'), `${pid} stale 00:00:00\n`);
+    const ran = spawnSync('bash', [join(LIVE, 'live-lock.sh'), 'next', 'true'], {
+      encoding: 'utf8',
+      env: { ...process.env, IDX_LIVE_SLOTS: '1', IDX_LIVE_STATE_DIR: state },
+    });
+    const text = `${ran.stdout}\n${ran.stderr}`;
+    expect(text).toMatch(/running in slot 1\/1/);
+    expect(existsSync(ticket)).toBe(false);
+    expect(existsSync(join(state, 'slot-1'))).toBe(false);
+    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    rmSync(state, { recursive: true, force: true });
   });
 });
 

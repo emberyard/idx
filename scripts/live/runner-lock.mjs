@@ -1,5 +1,7 @@
 // One live:affected runner on this Mac. The lock is a directory under the live base
-// (same place as the slot dirs). mkdir is the claim. A lock whose owner pid is dead is stale.
+// (same place as the slot dirs). mkdir is the claim. A lock whose owner pid is dead, or whose
+// pid was reused by a process that is not the runner, is stale.
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -79,11 +81,28 @@ export function releaseRunner(base, pid) {
   if (owner && owner.pid === pid) rmSync(dir, { recursive: true, force: true });
 }
 
-export function pidAlive(pid) {
+const RUNNER_CMD = /select-suites|live:affected|land\.mjs/;
+
+export function commandOwnsRunner(command) {
+  return RUNNER_CMD.test(String(command ?? ''));
+}
+
+function commandOfPid(pid) {
   try {
-    process.kill(pid, 0);
-    return true;
+    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
+  } catch {
+    return '';
+  }
+}
+
+/** Alive only when the pid exists and its command is the live runner. A reused pid (sleep, another tool) is dead. */
+export function pidAlive(pid, deps = {}) {
+  const kill = deps.kill ?? process.kill;
+  const commandOf = deps.commandOf ?? commandOfPid;
+  try {
+    kill(pid, 0);
   } catch {
     return false;
   }
+  return commandOwnsRunner(commandOf(pid));
 }
