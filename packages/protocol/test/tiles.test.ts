@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { LABS } from '../src/config.js';
+import { LABS, finishedLab } from '../src/config.js';
 import { TILES } from '../src/config-tiles.js';
 import { addTile, densityOf, displaySlot, EMPTY_TILES, focusTile, glanceLine, initialTiles, moveTile, paintsStream, parseTiles, planGrid, reconcileTiles, removeTile, setDensity, stepFocus, tailLines } from '../src/tiles.js';
 
 const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
 describe('tile layout (IDX-519)', () => {
-  it('is finished: the Labs switch is retired and the numbers live in config', () => {
-    const f = LABS.features.find((x) => x.id === TILES.labId);
-    expect(f?.retired).toBe(true);
-    expect(f?.ships).toBe('off');
-    expect(f?.name).toBe('Several projects in one window');
+  it('is finished, so it is not a Labs switch', () => {
+    expect(finishedLab(TILES.labId)).toBe(true);
+    expect(LABS.features.find((x) => x.id === TILES.labId)).toBeUndefined();
     expect(TILES.max).toBe(6);
     expect(TILES.minTileWidth).toBe(420);
     expect(TILES.compactLines).toBeGreaterThan(0);

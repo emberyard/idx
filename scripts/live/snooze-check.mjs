@@ -15,15 +15,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
-// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
-// The Simpler layout has its own check (simpler-check.mjs).
-async function oldLayout(dir) {
-  const h = await hostRpc(dir);
-  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
-  await sleep(500);
-}
-
-
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
 const pos = args.filter((a) => !a.startsWith('--'));
@@ -58,7 +49,6 @@ try {
   const path = join(DIR, 'projects', 'snz');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
-  await oldLayout(DIR);
   await openProject(M, project.id);
   const mkChat = async () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   // Newest-created first in the list: e, d, c, b, a. Created in this order with a gap so the order is fixed.
@@ -70,11 +60,11 @@ try {
   await M.eval(`document.querySelector('[data-chat-row="${front.id}"] button').click()`);
   await sleep(500);
 
-  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-this-project] [data-snoozed-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
+  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-this-project] [data-put-away-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
   const rows = () => M.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
   // The chats LISTED: the snoozed fold is closed first, because its open rows carry the same attribute.
   const names = async (keepFold = false) => { if (!keepFold) { await fold(false); await sleep(150); } const r = await rows(); return r.map((id) => Object.keys(chats).find((k) => chats[k].id === id) ?? id).join(''); };
-  const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
   const dotOf = (id) => M.eval(`!!document.querySelector('[data-chat-row="${id}"] [data-glyph="unread"]')`);
   const snoozes = async () => (await host.call('snooze.list', {})).map((x) => [Object.keys(chats).find((k) => chats[k].id === x.sessionId), x.wakeAt]);
   const onScreen = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); const s = document.querySelector('[data-sidebar-section="this-project"]').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`);
@@ -84,40 +74,40 @@ try {
   };
   const menuItems = () => M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   const clickItem = (re) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
-  const snoozeVia = async (id, choice) => { await rowMenu(id); await clickItem('^Snooze'); await until('choices', async () => (await menuItems()).includes(choice), 5000); await clickItem(`^${choice}`); await sleep(500); };
+  const snoozeVia = async (id, choice) => { await rowMenu(id); await clickItem('^Put away'); await until('choices', async () => (await menuItems()).includes(choice), 5000); await clickItem(`^${choice}`); await sleep(500); };
   const shot = async (tag) => { if (!SHOTS) return; for (const t of ['dark', 'light']) { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); await M.shot(join(OUT, `${LABEL}-${tag}-${t}.png`)); } };
 
   facts.start = await names();
   await shot('0-start');
-  check('at rest: five chats listed newest first, no snoozed row', facts.start === 'edcba' && (await foldText()) === null, facts.start);
+  check('at rest: five chats listed newest first, no put-away row', facts.start === 'edcba' && (await foldText()) === null, facts.start);
 
-  // 1. The menu: Snooze lists the five choices, in order.
+  // 1. The menu: Put away lists the five choices, Until it replies first.
   await rowMenu(chats.c.id);
-  await clickItem('^Snooze');
+  await clickItem('^Put away');
   await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
-  facts.choices = (await menuItems()).filter((t) => ['1 hour', 'This evening', 'Tomorrow morning', 'Until it replies', 'Pick a time…'].includes(t));
-  check('the row menu: Snooze offers 1 hour, This evening, Tomorrow morning, Until it replies, Pick a time…', JSON.stringify(facts.choices) === JSON.stringify(['1 hour', 'This evening', 'Tomorrow morning', 'Until it replies', 'Pick a time…']), facts.choices);
+  facts.choices = (await menuItems()).filter((t) => ['Until it replies', '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…'].includes(t));
+  check('the row menu: Put away offers Until it replies, 1 hour, This evening, Tomorrow morning, Pick a time…', JSON.stringify(facts.choices) === JSON.stringify(['Until it replies', '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']), facts.choices);
   const t0 = Date.now();
   await clickItem('^1 hour');
   await sleep(600);
   facts.snoozedC = { list: await names(), fold: await foldText(), host: await snoozes() };
   await shot('1-snoozed');
   check('1 hour: the chat leaves the list, nothing else moves', facts.snoozedC.list === 'edba', facts.snoozedC.list);
-  check('1 hour: one quiet "1 snoozed" row', /1 snoozed/.test(facts.snoozedC.fold ?? ''), facts.snoozedC.fold);
+  check('1 hour: one quiet "1 put away" row', /1 put away/.test(facts.snoozedC.fold ?? ''), facts.snoozedC.fold);
   const wakeC = facts.snoozedC.host.find(([k]) => k === 'c')?.[1];
   check('1 hour: the host keeps it for an hour from now', typeof wakeC === 'number' && wakeC >= t0 + HOUR - 2000 && wakeC <= Date.now() + HOUR + 2000, wakeC);
 
   // 2. Open the fold: the row, when it comes back, Wake now.
   await fold(true);
   await sleep(400);
-  facts.open = { list: await names(true), line: await M.eval(`document.querySelector('[data-snooze-line="${chats.c.id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`), inside: await onScreen(`[data-snooze-wake="${chats.c.id}"]`) };
+  facts.open = { list: await names(true), line: await M.eval(`document.querySelector('[data-put-away-line="${chats.c.id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`), inside: await onScreen(`[data-put-away-back="${chats.c.id}"]`) };
   await shot('2-fold-open');
-  check('the fold lists the chat with when it comes back and Wake now (inside the sidebar)', facts.open.list === 'edbac' && /^Until /.test(facts.open.line ?? '') && /Wake now/.test(facts.open.line ?? '') && facts.open.inside, facts.open);
-  await M.eval(`document.querySelector('[data-snooze-wake="${chats.c.id}"]').click()`);
+  check('the fold lists the chat with when it comes back and Bring back (inside the sidebar)', facts.open.list === 'edbac' && /^Until /.test(facts.open.line ?? '') && /Bring back/.test(facts.open.line ?? '') && facts.open.inside, facts.open);
+  await M.eval(`document.querySelector('[data-put-away-back="${chats.c.id}"]').click()`);
   await until('woken by Wake now', async () => (await snoozes()).length === 0, 10000);
   await sleep(600);
   facts.wakeNow = { list: await names(), dot: await dotOf(chats.c.id), fold: await foldText() };
-  check('Wake now: back in the list with the New reply dot, fold gone', facts.wakeNow.list.includes('c') && facts.wakeNow.dot && facts.wakeNow.fold === null, facts.wakeNow);
+  check('Bring back: back in the list, fold gone (a manual bring-back is not a new reply)', facts.wakeNow.list.includes('c') && facts.wakeNow.fold === null, facts.wakeNow);
 
   // 3. Until it replies: comes back when its turn ends, with the dot.
   await M.eval(`document.querySelector('[data-chat-row="${chats.a.id}"] button').click()`).catch(() => undefined);
@@ -160,11 +150,11 @@ try {
   await until('a no longer needs you', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chats.a.id)?.status !== 'needs_you', 25000);
   await sleep(700);
   facts.afterAsk = { list: await names(), fold: await foldText() };
-  check('after the request is gone, the snoozed chat folds again', !facts.afterAsk.list.includes('a') && /1 snoozed/.test(facts.afterAsk.fold ?? ''), facts.afterAsk);
+  check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && /1 put away/.test(facts.afterAsk.fold ?? ''), facts.afterAsk);
 
   // 6. Pick a time: the past is refused; a future time is kept.
   await rowMenu(chats.c.id);
-  await clickItem('^Snooze');
+  await clickItem('^Put away');
   await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
   await clickItem('^Pick a time');
   await until('picker', () => M.eval(`!!document.querySelector('[data-snooze-picker]')`), 5000);
@@ -194,7 +184,7 @@ try {
   await openProject(M, project.id);
   await until('rows back', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length >= 3`), 20000);
   facts.relaunch = { host: await snoozes(), list: await names(), fold: await foldText() };
-  check('after a relaunch the snoozes are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && /snoozed/.test(facts.relaunch.fold ?? ''), facts.relaunch);
+  check('after a relaunch the put-away chats are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && /put away/.test(facts.relaunch.fold ?? ''), facts.relaunch);
   await shot('5-after-relaunch');
 
   // 8. No row moves under the pointer: the pointer rests on a row; both snoozed chats come due and wake; no listed row changes place for the whole time.

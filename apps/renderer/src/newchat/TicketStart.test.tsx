@@ -55,15 +55,15 @@ describe('New chat: start from a ticket key (IDX-726)', () => {
     expect(store.getState().ticketPending).toBeNull();
   });
 
-  it('is absent when the switch is Off, or Limited to other projects; the host is not even asked', async () => {
+  it('still offers the ticket when a stored switch is Off or Limited to other projects, and asks the host', async () => {
     const off = setup({ 'jira.status': () => status() }, labRow('off'));
     type('IDX-1');
-    await waitFor(() => expect(screen.queryByRole('button')).toBeNull());
-    expect(off.client.calls.some((c) => c.method === 'jira.status')).toBe(false);
+    expect(await screen.findByRole('button', { name: JIRA_LINKS.copy.loadTicket('IDX-1') })).toBeTruthy();
+    await waitFor(() => expect(off.client.calls.some((c) => c.method === 'jira.status')).toBe(true));
     off.unmount();
     const lim = setup({ 'jira.status': () => status() }, labRow('limited', ['other']));
     type('IDX-1');
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(lim.client.calls.some((c) => c.method === 'jira.status')).toBe(false);
+    expect(await screen.findByRole('button', { name: JIRA_LINKS.copy.loadTicket('IDX-1') })).toBeTruthy();
+    await waitFor(() => expect(lim.client.calls.some((c) => c.method === 'jira.status')).toBe(true));
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGELOG, changelogProblems, renderReleaseNotes, switchLine, type ChangelogEntry } from '../src/changelog.js';
-import { LABS, ROLLBACK } from '../src/config.js';
+import { FINISHED_LAB_NAMES, LABS, ROLLBACK } from '../src/config.js';
 import { labAllows, labCap, labRow } from '../src/labs.js';
 import { LabRow, LabsSetParams, methods } from '../src/schemas/index.js';
 
@@ -32,7 +32,8 @@ describe('Labs (IDX-708)', () => {
 
   it('every switch a changelog entry names is a registered Labs feature', () => {
     const names = new Set(LABS.features.map((f) => f.name));
-    for (const e of CHANGELOG) for (const n of e.switches ?? []) expect(names.has(n), `${e.version} names "${n}"`).toBe(true);
+    const gone = new Set<string>(FINISHED_LAB_NAMES);
+    for (const e of CHANGELOG) for (const n of e.switches ?? []) expect(names.has(n) || gone.has(n), `${e.version} names "${n}"`).toBe(true);
   });
 
   it('the release notes name the switch', () => {

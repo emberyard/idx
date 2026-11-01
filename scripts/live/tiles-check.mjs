@@ -4,7 +4,7 @@
 //   node scripts/live/tiles-check.mjs [outDir]      (pnpm live:tiles; run it as scripts/live/live-lock.sh tiles pnpm live:tiles)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data or screen). Three fake projects open as tabs.
-//   the tiles button is there with no Labs switch; 
+//   Finished (no Off): the tiles button is in the top bar without a Labs switch;
 //   at 1440 and 3840 wide (CDP viewport override): 3 tiles in ONE row of 3 columns, each tile at least 420 px wide, nothing outside the board,
 //   exactly one focused tile; Glance is a status dot and one line (no stream); Compact is the last lines, read only;
 //   Full on the focused tile hosts the live chat; a Full tile that is not focused is paused;
@@ -23,6 +23,7 @@ const cpuSecs = (pid) => { try { const t = execFileSync('ps', ['-o', 'time=', '-
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-tiles-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-tiles-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const LAB = 'windows.project-tiles';
 const NAMES = ['tile-alpha', 'tile-beta', 'tile-gamma'];
 const { list, check } = results();
 let run;
@@ -81,10 +82,9 @@ try {
   const ids = await seed();
   let { first, C } = await open(ids);
   const host = await hostRpc(DIR);
-  const labs = await host.call('labs.get', {});
-  const row = (labs.features ?? []).find((f) => f.id === 'windows.project-tiles');
-  check('the tiles switch is retired, so Settings cannot turn it off', row?.retired === true);
-  check('the tiles button is in the top bar with no switch to flip', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === true);
+  await host.call('labs.set', { id: LAB, state: 'off' });
+  await sleep(600);
+  check('finished: the tiles button stays after labs.set off', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === true);
 
   await toggle(C);
   await waitBoard(C);

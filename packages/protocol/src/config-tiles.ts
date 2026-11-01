@@ -3,11 +3,11 @@ import { TILE_LIMITS } from './config.js';
 /**
  * IDX-519: several projects in one window. A window lays up to `TILE_LIMITS.max` of its open projects out as tiles.
  * Each tile is Glance, Compact or Full, remembered per project. One tile is focused. The arrangement is remembered per
- * display (id and size). Always on (the old Labs row is retired). Numbers live in `config.ts`.
+ * display (id and size). Always on (the Labs id is finished, so there is no switch). Numbers live in `config.ts`.
  */
 export const TILES = {
   ...TILE_LIMITS,
-  /** The retired Labs id. The feature no longer asks the switch; the row stays so old notes still resolve. */
+  /** Finished Labs id. Host and windows treat it as On. There is no Settings row. */
   labId: 'windows.project-tiles',
   densities: ['glance', 'compact', 'full'] as const,
   defaultDensity: 'compact' as const,

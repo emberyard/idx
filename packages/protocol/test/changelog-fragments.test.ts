@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CHANGELOG, changelogProblems, foldChangelog, foldNextEntry, fragmentProblems, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
-import { CHANGELOG_LIMITS, LABS } from '../src/config.js';
+import { CHANGELOG_LIMITS, FINISHED_LAB_NAMES, LABS } from '../src/config.js';
 
 const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({
   version: '0.1.60', date: '2026-11-01', headlines: ['First', 'Second'], new: ['kept'], ...over,
@@ -80,6 +80,7 @@ describe('IDX-751 changelog fragments', () => {
     for (const f of fragments) for (const l of Object.values(f.fragment).flat()) expect(top, f.key).toContain(l);
     expect(shown.slice(-CHANGELOG.length + 1)).toEqual(CHANGELOG.slice(-CHANGELOG.length + 1));
     const names = new Set(LABS.features.map((f) => f.name));
-    for (const row of shown) for (const n of row.switches ?? []) expect(names.has(n), n).toBe(true);
+    const gone = new Set<string>(FINISHED_LAB_NAMES);
+    for (const row of shown) for (const n of row.switches ?? []) expect(names.has(n) || gone.has(n), n).toBe(true);
   });
 });

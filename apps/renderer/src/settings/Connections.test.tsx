@@ -5,12 +5,6 @@ import { makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 const ui = <><SettingsNav /><SettingsView /></>;
 const servers = [
@@ -25,7 +19,8 @@ describe('Settings ▸ Connections (audit Later)', () => {
     const { user } = renderWithIdx(ui, { client, state: {
       view: 'settings', activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
     } });
-    await user.click(screen.getByRole('button', { name: 'Connections' }));
+    await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
+    await user.click(screen.getByRole('tab', { name: 'Connections' }));
     expect(screen.getByRole('heading', { name: 'Connections' })).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'MCP servers' });
     const rows = list.querySelectorAll('li');

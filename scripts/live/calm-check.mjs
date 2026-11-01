@@ -20,15 +20,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
-// IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
-// The Simpler layout has its own check (simpler-check.mjs).
-async function oldLayout(dir) {
-  const h = await hostRpc(dir);
-  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
-  await sleep(500);
-}
-
-
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-calm-'));
 const SHOTS = args.includes('--shots') || args.some((a) => !a.startsWith('--'));
@@ -132,7 +123,6 @@ try {
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
   await sleep(1200);
   await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
-  await oldLayout(DIR);
   await openAllProjects(C);
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[0])})`);
   await until('this project', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[0])}`), 20000);
@@ -161,8 +151,8 @@ try {
   const seen = await T(C, `const st = s.getState(); return { chats: Object.keys(st.sessions).length, done: Object.values(st.sessions).filter((x) => x.status === 'done').length, projects: Object.keys(st.projects).length }`);
   check('seeded his reality: 13 projects, 120 chats, 45 finished', seen.projects >= 13 && seen.chats === 120 && seen.done === 45, seen);
   const a = await C.eval(AMBER);
-  check('1 nothing amber: no Watch line, no Your turn tag or rail, no Needs you rail, no warning-coloured text', a.watch === 0 && a.turnTags === 0 && a.rails === 0 && a.needsYou === 0 && a.warmText.length === 0, a);
-  check('1 Your turn counts 0 (finished replies are not your turn); IDX-630: the filter row and the Watch list are folded into Needs you (hidden by default)', a.yourTurn === 0 && !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-watch-list]')`)), a);
+  check('1 nothing amber: no Watch line, no Needs you tag or rail, no Needs you rail, no warning-coloured text', a.watch === 0 && a.turnTags === 0 && a.rails === 0 && a.needsYou === 0 && a.warmText.length === 0, a);
+  check('1 Needs you is empty (finished replies are not your turn); the Your turn filter and the Watch list are not in the sidebar', a.yourTurn === 0 && !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-watch-list]')`)), a);
   await shoot('calm-seeded');
 
   // ---------- 2. order never moves ----------
@@ -205,31 +195,31 @@ try {
   const listedBefore = await C.eval(`document.querySelectorAll('[data-chat-row]').length`);
   await C.eval(`document.querySelector('button[aria-label="Project list options"]')?.click()`);
   await until('menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
-  await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Park chats not used for/.test(e.innerText.trim()))?.click()`);
-  await until('park dialog', () => C.eval(`!!document.querySelector('[data-park-old]')`), 4000);
+  await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Put away chats not used for/.test(e.innerText.trim()))?.click()`);
+  await until('put away dialog', () => C.eval(`!!document.querySelector('[data-park-old]')`), 4000);
   const preview = Number(await C.eval(`document.querySelector('[data-park-count]')?.dataset.parkCount`));
   const expected = await T(C, `const st = s.getState(); const open = new Set(st.windowProjectIds); return Object.values(st.sessions).filter((x) => open.has(x.projectId) && x.lastEventAt < Date.now() - 7 * 86400000 && x.status !== 'working').length`);
   check('5 the preview counts the chats not used for 7 days in the open projects', preview > 0 && preview === expected, { preview, expected });
   await C.eval(`document.querySelector('[data-park-confirm]')?.click()`);
   await sleep(800);
-  const parked = await C.eval(`Object.keys(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').parked ?? {}).length`);
-  const parkedIds = await C.eval(`Object.keys(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').parked ?? {})`);
+  const parkedIds = await C.eval(`Object.keys(window.__idxTest.getState().snoozes)`);
+  const parked = parkedIds.length;
   const listedParked = await C.eval(`[...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row')).filter((id) => ${JSON.stringify(parkedIds)}.includes(id))`);
-  const parkedRow = await C.eval(`document.querySelector('[data-this-project] [data-parked-chats]')?.innerText ?? ''`);
+  const parkedRow = await C.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
   const parkedHere = await T(C, `const p = ${JSON.stringify(parkedIds)}; return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids[0])} && p.includes(x.id)).length`);
-  check('5 Park parks exactly the previewed chats; none is listed; each list folds them into one "N parked chats" row', parked === preview && listedParked.length === 0 && parkedRow === `${parkedHere} parked chat${parkedHere === 1 ? '' : 's'}`, { parked, listedBefore, listedParked, parkedRow, parkedHere });
+  check('5 Put away puts away exactly the previewed chats; none is listed; the list folds them into one "N put away" row', parked === preview && listedParked.length === 0 && parkedRow === `${parkedHere} put away`, { parked, listedBefore, listedParked, parkedRow, parkedHere });
   const c = await C.eval(AMBER);
   check('5 still nothing amber after parking', c.watch === 0 && c.turnTags === 0 && c.rails === 0 && c.needsYou === 0 && c.warmText.length === 0, c);
   const all = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`);
   check('5 parking archived and deleted nothing', all === 0 && (await T(C, `return Object.keys(s.getState().sessions).length`)) === seen.chats, all);
   await C.eval(`[...document.querySelectorAll('[data-toast-region] button')].find((b) => b.innerText.trim() === 'Undo')?.click()`);
   await sleep(800);
-  const after = await C.eval(`Object.keys(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').parked ?? {}).length`);
-  check('5 Undo brings every parked chat back, each in its own place', after === 0 && JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { after, rows: (await rowsOf(C)).length });
-  // Park again for the pictures of the calm, parked state.
+  const after = await C.eval(`Object.keys(window.__idxTest.getState().snoozes).length`);
+  check('5 Undo brings every put-away chat back, each in its own place', after === 0 && JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { after, rows: (await rowsOf(C)).length });
+  // Put away again for the pictures of the calm, folded state.
   await C.eval(`document.querySelector('button[aria-label="Project list options"]')?.click()`);
   await until('menu 2', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
-  await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Park chats not used for/.test(e.innerText.trim()))?.click()`);
+  await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Put away chats not used for/.test(e.innerText.trim()))?.click()`);
   await until('park dialog 2', () => C.eval(`!!document.querySelector('[data-park-confirm]')`), 4000);
   await C.eval(`document.querySelector('[data-park-confirm]')?.click()`);
   await sleep(6500); // the toast leaves on its own

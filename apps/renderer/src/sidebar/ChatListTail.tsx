@@ -72,9 +72,10 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
 function PutAwayLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   const z = useIdx((s) => s.snoozes[sessionId]);
   const ops = usePutAwayOps();
+  const when = z && z.wakeAt !== null ? wakeWords(z.wakeAt, Date.now()) : PUT_AWAY.copy.untilReply;
   return (
     <div data-put-away-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-2xs text-sidebar-subtle-foreground', pad)}>
-      <span className="min-w-0 flex-1 truncate">{z && z.wakeAt !== null ? wakeWords(z.wakeAt, Date.now()) : PUT_AWAY.copy.untilReply}</span>
+      <span className="min-w-0 flex-1 truncate" title={when}>{when}</span>
       <button type="button" data-put-away-back={sessionId} onClick={() => ops.bringBack(sessionId)}
         className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{PUT_AWAY.copy.back}</button>
     </div>
@@ -88,13 +89,10 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   snoozed?: readonly T[]; snoozedId?(x: T): string;
 }) {
   const C = CHAT_LIST.copy;
-  const olderShown = olderOpen ? older.slice(0, cap) : [];
   const pad = nested ? 'pl-8.5' : 'pl-2.5';
   const [snoozedOpen, setSnoozedOpen] = useState(false);
-  const snoozedShown = snoozedOpen ? snoozed : [];
-  // ticket 737 (Simpler layout): one "N put away" fold instead of the parked and snoozed rows (snoozed first, then chats an older build parked).
-  const simpler = useSimpler();
-  if (simpler) {
+  // One "N put away" fold (snoozed first, then chats an older build parked).
+  {
     const away = [...snoozed, ...older];
     const shown = snoozedOpen ? away : [];
     return (
@@ -119,36 +117,4 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
       </>
     );
   }
-  return (
-    <>
-      {moreCount > 0 ? (
-        <button type="button" data-see-more-chats={projectId ?? 'quick'} onClick={() => setExtra(extra + CHAT_LIST.pageSize)}
-          className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', pad)}>
-          {C.seeMore(Math.min(CHAT_LIST.pageSize, moreCount))}
-        </button>
-      ) : null}
-      {older.length > 0 ? (
-        <>
-          <button type="button" data-parked-chats={projectId ?? 'quick'} aria-expanded={olderOpen} title={C.parkedHint} onClick={() => setOlderOpen(!olderOpen)}
-            className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', pad)}>
-            <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', olderOpen && 'rotate-90')} />
-            {C.parkedRow(older.length)}
-          </button>
-          {olderShown.map((x) => renderRow(x))}
-        </>
-      ) : null}
-      {snoozed.length > 0 ? (
-        <>
-          <button type="button" data-snoozed-chats={projectId ?? 'quick'} aria-expanded={snoozedOpen} title={SNOOZE.copy.rowHint} onClick={() => setSnoozedOpen(!snoozedOpen)}
-            className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground', pad)}>
-            <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} />
-            <AlarmClock aria-hidden className="size-icon-status" />
-            {SNOOZE.copy.row(snoozed.length)}
-          </button>
-          {snoozedShown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={nested ? 'pl-12' : 'pl-8'} /></Fragment>)}
-        </>
-      ) : null}
-      {total > listed + olderShown.length + snoozed.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} /> : null}
-    </>
-  );
 }

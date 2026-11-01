@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LABS } from '../src/config.js';
+import { LABS, finishedLab } from '../src/config.js';
 import { boardCounts, childState, ORCHESTRATION, overThreshold, quotaGate, type GateAccount } from '../src/config-orchestration.js';
-import { labCap } from '../src/labs.js';
 import { CHANGELOG } from '../src/changelog.js';
 
 const a = (id: string, five?: number, seven?: number, extra: Partial<GateAccount> = {}): GateAccount => ({
@@ -10,12 +9,11 @@ const a = (id: string, five?: number, seven?: number, extra: Partial<GateAccount
 });
 
 describe('IDX-729 orchestration rules', () => {
-  it('the Labs row is Limited with the cap the table names', () => {
-    const f = LABS.features.find((x) => x.id === ORCHESTRATION.labId)!;
-    expect(f.name).toBe('Orchestration');
-    expect(f.ships).toBe('on');
-    expect(f.limited).toMatchObject({ kind: 'cap', default: ORCHESTRATION.perMainDefault, min: 1, max: ORCHESTRATION.perMainMax });
-    expect(labCap({ ...f, state: 'limited', projects: [], cap: null } as never)).toBe(4);
+  it('is finished (not a Labs switch) with the cap the table names', () => {
+    expect(finishedLab(ORCHESTRATION.labId)).toBe(true);
+    expect(LABS.features.find((x) => x.id === ORCHESTRATION.labId)).toBeUndefined();
+    expect(ORCHESTRATION.perMainDefault).toBe(4);
+    expect(ORCHESTRATION.perMainMax).toBeGreaterThanOrEqual(ORCHESTRATION.perMainDefault);
   });
 
   it('thresholds: 85% of 5 hours, 90% of 7 days, a missing figure never blocks', () => {
