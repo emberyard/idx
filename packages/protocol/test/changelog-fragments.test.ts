@@ -65,14 +65,20 @@ describe('IDX-751 changelog fragments', () => {
       key: name.slice(0, -'.json'.length),
       fragment: JSON.parse(readFileSync(join(dir, name), 'utf8')) as NamedFragment['fragment'],
     }));
-    expect(fragments.map((f: { key: string }) => f.key)).toContain('IDX-751');
+    // Right after a release the fragments are folded into the version and deleted, and there is no NEXT entry yet.
+    if (fragments.length === 0) {
+      expect(changelogProblems(CHANGELOG)).toEqual([]);
+      expect(readFileSync(new URL('../src/changelog.ts', import.meta.url), 'utf8')).not.toMatch(/\/\/ NEXT \(not yet released\)/);
+      return;
+    }
     const shown = foldChangelog(CHANGELOG, fragments);
     expect(changelogProblems(shown)).toEqual([]);
     expect(fragmentProblems(fragments)).toEqual([]);
-    expect(shown[0]?.improved?.some((l: string) => l.includes('own What\'s new lines'))).toBe(true);
-    expect(shown[1]).toEqual(CHANGELOG[1]);
+    // Every fragment line shows in the top (NEXT) entry, and released entries are untouched.
+    const top = Object.values(shown[0] ?? {}).flat().filter((v): v is string => typeof v === 'string');
+    for (const f of fragments) for (const l of Object.values(f.fragment).flat()) expect(top, f.key).toContain(l);
+    expect(shown.slice(-CHANGELOG.length + 1)).toEqual(CHANGELOG.slice(-CHANGELOG.length + 1));
     const names = new Set(LABS.features.map((f) => f.name));
     for (const row of shown) for (const n of row.switches ?? []) expect(names.has(n), n).toBe(true);
-    expect(readFileSync(new URL('../src/changelog.ts', import.meta.url), 'utf8')).toMatch(/\/\/ NEXT \(not yet released\)/);
   });
 });
