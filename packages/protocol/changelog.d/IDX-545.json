@@ -1,5 +1,0 @@
-{
-  "improved": [
-    "A release build keeps the package store and the Electron download on the build machine, and fetches only the one commit it builds."
-  ]
-}
