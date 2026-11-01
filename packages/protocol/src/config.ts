@@ -9227,6 +9227,19 @@ export const APPROVALS = {
   devSubcommands: ['run', 'test', 'build', 'lint', 'format', 'fmt', 'typecheck', 'check', 'vet', 'clippy', 'tsc', 'vitest', 'jest', 'prettier', 'eslint', 'biome', 'tsx', 'turbo', 'playwright', 'exec', 'bench', 'doc', 'ci', 'dev', 'start', 'watch', 'why', 'list', 'ls', 'outdated', 'audit', 'info', 'version', '-v', '--version'],
   installSubcommands: ['install', 'i', 'add', 'ci', 'update', 'up', 'remove', 'rm', 'uninstall', 'link', 'fetch'],
   gitSafe: ['status', 'diff', 'log', 'show', 'branch', 'add', 'commit', 'checkout', 'switch', 'restore', 'stash', 'merge', 'rebase', 'tag', 'blame', 'describe', 'rev-parse', 'ls-files', 'shortlog', 'cherry-pick', 'mv', 'rm', 'worktree', 'fetch', 'remote', 'config', 'apply', 'reflog', 'grep', 'init', 'bisect', 'show-ref', 'rev-list', 'name-rev', 'for-each-ref', 'revert', 'ls-tree', 'cat-file', 'symbolic-ref'],
+  /**
+   * IDX-206: git options that take the next word as a value, so `git -C <dir> status` is still `status`.
+   * Same set the Bypass parser skips. The held list is unchanged.
+   */
+  gitValueFlags: ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'],
+  /** IDX-206: `docker` / `podman` global options that take a value (skipped to find ps / exec / push). */
+  dockerValueFlags: ['-H', '--host', '-c', '--context', '--config', '--log-level'],
+  /** IDX-206: read-only docker/podman actions. Anything else (exec, restart, rm, run, push) still asks. */
+  dockerReadSubs: ['ps', 'images', 'inspect', 'logs', 'version', 'info', 'top', 'stats', 'port', 'history', 'ls', 'list', 'diff'],
+  /** Groups whose next word is the action (`docker compose ps`, `docker image ls`). */
+  dockerGroups: ['compose', 'container', 'image', 'network', 'volume', 'system', 'context', 'plugin', 'buildx', 'builder'],
+  /** IDX-206: `node --version` / `python3 -V` only print a version. A script argument still asks. */
+  versionFlags: ['-v', '-V', '--version'],
   /** Always SERIOUS as the command word; the value is the rule id. */
   seriousCommands: {
     sudo: 'sudo', doas: 'sudo', su: 'sudo', visudo: 'sudo', mkfs: 'system.settings', diskutil: 'system.settings', dd: 'system.settings', launchctl: 'system.settings', defaults: 'system.settings',
