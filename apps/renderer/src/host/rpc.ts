@@ -11,7 +11,7 @@ import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
 export type { SupervisorFlag, SupervisorList };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 export type { UsageTimeline };
-import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { BgAgentsResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
@@ -282,6 +282,9 @@ export interface RpcMap {
   'safety.set': { params: SafetyPrefsPatch; result: SafetyPrefsSnapshot };
   'safety.import': { params: SafetyPrefsLegacy; result: SafetyPrefsSnapshot };
   /** ticket 706: the "what is this" cards of the listed projects (cache first, stale ones read in the background). */
+  'instructions.status': { params: { scope: 'user' | 'project'; projectId?: string }; result: SharedScopeView };
+  'instructions.preview': { params: { scope: 'user' | 'project'; projectId?: string; cli: SharedCliRow['cli'] }; result: SharedPreview };
+  'instructions.apply': { params: { scope: 'user' | 'project'; projectId?: string; cli: SharedCliRow['cli'] }; result: SharedScopeView };
   'syncCheck.run': { params: { projectId?: string; refresh?: boolean }; result: SyncCheckResult };
   'project.cards': { params: { ids?: string[]; refresh?: boolean }; result: ProjectCardsResult };
   /** ticket 539: frecency (Labs ▸ Frecency): note an open, read the decayed scores of one kind, forget everything. */

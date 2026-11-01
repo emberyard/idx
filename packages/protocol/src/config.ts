@@ -8931,7 +8931,7 @@ export const QUIET_FILES = {
   backupsDir: 'backups',
   /** Most entries kept in the list (oldest dropped first; their backups stay on disk). */
   maxEntries: 500,
-  cliName: { claude: 'Claude Code', gemini: 'Gemini CLI' } as Record<QuietFileCli, string>,
+  cliName: { claude: 'Claude Code', gemini: 'Gemini CLI', cursor: 'Cursor' } as Record<QuietFileCli | 'cursor', string>,
   copy: {
     askTitle: (cli: string) => `Let ${cli} skip its "trust this folder" question?`,
     askBody: (cli: string, project: string) =>
@@ -11283,7 +11283,7 @@ export const SIMPLER = {
     { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
     { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
-    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'context'] },
+    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
     { id: 'data', label: 'Data', holds: ['data', 'archive'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },

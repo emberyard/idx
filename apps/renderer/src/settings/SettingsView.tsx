@@ -22,12 +22,14 @@ import { RunShellSettings } from './RunShellSettings';
 import { ApprovalRows } from './ApprovalSettings';
 import { BypassHeldList } from './BypassHeldList';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { SHARED_INSTRUCTIONS } from '@idx/protocol/config-shared-instructions';
 import { PermissionsCenter } from './Permissions';
 import { AutonomousOffer } from './AutonomousOffer';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { FilesChanged } from './OtherFiles';
 import { Accounts } from './Accounts';
 import { IntelSettings } from './IntelSettings';
+import { SharedInstructions } from './SharedInstructions';
 import { LabsSettings } from './LabsSettings';
 import { WorkingRules } from './WorkingRules';
 import { FileOpenSettings, LinkSettings } from './LinkSettings';
@@ -731,8 +733,8 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', chats: 'Chats', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', phone: PHONE_REMOTE.copy.section, shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, time: TIME_LEDGER.copy.viewTitle, usage: USAGE_PAGE.copy.title, diagnostics: 'Diagnostics', rules: WORKING_RULES.section, context: INTEL_POINTERS.section, labs: LABS.section, about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, chats: SimplerChats, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, phone: PhoneSettings, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, time: TimeView, usage: UsagePage, diagnostics: Diagnostics, rules: WorkingRules, context: IntelSettings, labs: LabsSettings, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', chats: 'Chats', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', phone: PHONE_REMOTE.copy.section, shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, time: TIME_LEDGER.copy.viewTitle, usage: USAGE_PAGE.copy.title, diagnostics: 'Diagnostics', rules: WORKING_RULES.section, context: INTEL_POINTERS.section, instructions: SHARED_INSTRUCTIONS.section, labs: LABS.section, about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, chats: SimplerChats, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, phone: PhoneSettings, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, time: TimeView, usage: UsagePage, diagnostics: Diagnostics, rules: WorkingRules, context: IntelSettings, instructions: SharedInstructions, labs: LabsSettings, about: About, notices: Notices } as const;
 
 /** ticket 737 (Simpler layout): the pages that change shape in the nine-section layout. */
 const SIMPLER_BODY: Partial<Record<keyof typeof BODY, ComponentType>> = { general: SimplerGeneral, chats: SimplerChats, appearance: SimplerAppearance, profiles: SimplerAccounts };
