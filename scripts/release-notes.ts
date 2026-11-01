@@ -9,26 +9,30 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAGMENT_DIR, readFragments } from './changelog-fragments.mjs';
-import { CHANGELOG, changelogEntry, changelogProblems, foldChangelog, fragmentProblems, renderReleaseNotes, withReleaseNotes } from '../packages/protocol/src/changelog.ts';
+import { CHANGELOG, changelogEntry, changelogProblems, fragmentProblems, nextPatchVersion, presentChangelog, renderReleaseNotes, withReleaseNotes } from '../packages/protocol/src/changelog.ts';
 import { CHANGELOG_LIMITS } from '../packages/protocol/src/config.ts';
 
 const args = process.argv.slice(2);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const fail = (msg: string): never => { console.error(`release-notes: ${msg}`); process.exit(1); };
 
+const appVersion = (): string =>
+  (JSON.parse(readFileSync(fileURLToPath(new URL('../apps/desktop/package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+
 const source = readFileSync(new URL('../packages/protocol/src/changelog.ts', import.meta.url), 'utf8');
 const fragments = readFragments(join(root, FRAGMENT_DIR));
 const fragmentBad = fragmentProblems(fragments);
 if (fragmentBad.length > 0) fail(`changelog fragments are not well formed:\n  - ${fragmentBad.join('\n  - ')}`);
-if (fragments.length > 0 && !/^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m.test(source)) {
-  fail('changelog fragments exist but packages/protocol/src/changelog.ts has no "// NEXT (not yet released)" entry to fold them into');
-}
-const shown = foldChangelog(CHANGELOG, fragments, CHANGELOG_LIMITS.maxHeadlines);
+const hasNext = /^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m.test(source);
+// No NEXT row after a release: the fragments are the entry. Version is the next patch; date is today.
+const shown = presentChangelog(CHANGELOG, fragments, {
+  hasNext,
+  version: nextPatchVersion(appVersion()),
+  date: new Date().toISOString().slice(0, 10),
+  maxHeadlines: CHANGELOG_LIMITS.maxHeadlines,
+});
 const problems = changelogProblems(shown, CHANGELOG_LIMITS.maxHeadlines);
 if (problems.length > 0) fail(`the changelog (NEXT plus fragments) is not well formed:\n  - ${problems.join('\n  - ')}`);
-
-const appVersion = (): string =>
-  (JSON.parse(readFileSync(fileURLToPath(new URL('../apps/desktop/package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 
 if (args.includes('--check')) {
   const v = appVersion();

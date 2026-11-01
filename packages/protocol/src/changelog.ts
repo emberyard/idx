@@ -6,8 +6,9 @@
  *  - the CI check that fails a version bump without an entry (scripts/release-notes.ts --check).
  *
  * Rules for an entry: newest first; short lines a person reads in a second; no ticket numbers, file names or jargon;
- * `headlines` are the 1-2 things worth knowing before updating. The release PR turns the NEXT entry into that version.
- * Feature PRs add a fragment under `changelog.d/` and never edit the NEXT entry. `foldChangelog` joins them.
+ * `headlines` are the 1-2 things worth knowing before updating. The release PR writes that version's entry.
+ * Feature PRs add a fragment under `changelog.d/` and never edit this file. `foldChangelog` joins fragments into a
+ * NEXT entry when one is there. When it is not, `entryFromFragments` builds the next patch from the fragments alone.
  */
 
 export interface ChangelogEntry {
@@ -90,6 +91,35 @@ export function foldNextEntry(entry: ChangelogEntry, fragments: readonly NamedFr
 export function foldChangelog(list: readonly ChangelogEntry[], fragments: readonly NamedFragment[], maxHeadlines = 2): ChangelogEntry[] {
   if (list.length === 0 || fragments.length === 0) return [...list];
   return [foldNextEntry(list[0]!, fragments, maxHeadlines), ...list.slice(1)];
+}
+
+/** The next patch after `version` (`0.1.62` -> `0.1.63`). */
+export function nextPatchVersion(version: string): string {
+  const parts = versionParts(version);
+  if (!parts) throw new Error(`not a plain version: ${version}`);
+  return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
+}
+
+/**
+ * A not-yet-released entry built only from fragments: `version` and `date` are supplied (the check uses the next
+ * patch and today), headlines are the fragments' headlines in key order up to `maxHeadlines`, and the rest become New.
+ */
+export function entryFromFragments(fragments: readonly NamedFragment[], version: string, date: string, maxHeadlines = 2): ChangelogEntry {
+  return foldNextEntry({ version, date, headlines: [] }, fragments, maxHeadlines);
+}
+
+/**
+ * What `--check` and the app show. An existing NEXT entry (the first row) still receives the fragments.
+ * With fragments and no NEXT row, the next patch is prepended and the released rows stay as they are.
+ */
+export function presentChangelog(
+  list: readonly ChangelogEntry[],
+  fragments: readonly NamedFragment[],
+  opts: { hasNext: boolean; version: string; date: string; maxHeadlines?: number },
+): ChangelogEntry[] {
+  const maxHeadlines = opts.maxHeadlines ?? 2;
+  if (!opts.hasNext && fragments.length > 0) return [entryFromFragments(fragments, opts.version, opts.date, maxHeadlines), ...list];
+  return foldChangelog(list, fragments, maxHeadlines);
 }
 
 /** Problems with fragment files (empty = fine): the ticket-key name, known fields, and the same plain-words rules as an entry. */
