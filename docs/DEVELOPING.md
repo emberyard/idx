@@ -149,7 +149,18 @@ What was cold each time, from the v0.1.61 log (the other two match the install a
 
 A pull request's CI (ubuntu, run 41297726710, success) is a different runner. Checkout is already shallow (3 to 4 s). Install is 5 to 8 s because `setup-node` restores the pnpm store from the actions cache. The long pole there is tests (check job 349 s, renderer shards 224 to 292 s), not packaging.
 
-**After, dry run** [41298734990](https://github.com/emberyard/idx/actions/runs/41298734990) on this branch (131 s, success). It did not sign, notarize, upload or call promote (those steps are skipped). Electron cache and electron-builder cache both logged hot. The pnpm store logged cold, and `pnpm store path` was still the setup-pnpm directory: the env var lost to the setup action, so that run did not pin the store. Install was 40 s (still `Packages: +1180`). Checkout at depth 1 was 14 s (the full-history checkouts were 9–13 s, so history was not the cost). Unsigned `package:dir` was 34 s, against 452–489 s for package, sign and notarize. The install command now passes `--store-dir` so the next run uses `~/Library/Caches/idx-release/pnpm-store`.
+**After, dry runs** on this branch. None of them signed, notarized, uploaded or called promote (those steps are skipped).
+
+| | [41298734990](https://github.com/emberyard/idx/actions/runs/41298734990) | [41299049370](https://github.com/emberyard/idx/actions/runs/41299049370) | [41299289498](https://github.com/emberyard/idx/actions/runs/41299289498) |
+|---|---:|---:|---:|
+| Job | 131 s | 124 s | 78 s |
+| Checkout (depth 1) | 14 s | 9 s | 7 s |
+| Install | 40 s | 41 s | 4 s |
+| Typecheck and build | 15 s | 14 s | 16 s |
+| Unsigned package | 34 s | 31 s | 32 s |
+| pnpm store | cold, and the path was still the setup-pnpm directory | cold, first fill of `~/Library/Caches/idx-release/pnpm-store` | hot, same path |
+
+The first dry run set the store directory in the environment, and pnpm ignored it (the setup action's own store won). The install command now passes `--store-dir`. The second run filled that directory (still `Packages: +1180`, 41 s). The third linked from it: the workspace was empty, so pnpm still says `Packages: +1180`, and the install was 4 s instead of 40–45 s. Electron and electron-builder caches logged hot on all three. Checkout of one commit was 7–14 s; the full-history checkouts were 9–13 s, so history was not the cost. Unsigned packaging is about 32 s. A real tag still notarizes (about 8 min for the app plus about 2 min for the DMG). That wait is unchanged.
 
 `workflow_dispatch` input `dry_run` (must be true) runs install, the changelog check, typecheck, build and the unsigned `package:dir`, then prints each step's seconds. It does not sign, notarize, open a draft, upload, or call promote.
 
