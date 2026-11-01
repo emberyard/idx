@@ -125,7 +125,7 @@ describe('chat menus agree (ticket 529)', () => {
       if (id === 'forkTo') continue; // ticket 460 A3: only while Labs ▸ Chat memory record allows the project (forkTo.test.tsx)
       if (id === 'stop' || id === 'runShell') continue; // ticket 632: left out unless it can work (Stop while live, Run last shell command with one to run)
       if (id === 'unpin' || id === 'dockBack' || id === 'showChat' || id === 'bringBack') continue; // the other state of pin / pop out / show terminal / put away
-      if (id === 'comeBack' || id === 'clearComeBack' || id === 'park' || id === 'unpark' || id === 'snoozeChat' || id === 'wakeChat') continue; // replaced by Put away
+      if (id === 'comeBack' || id === 'clearComeBack' || id === 'markHandled' || id === 'park' || id === 'unpark' || id === 'snoozeChat' || id === 'wakeChat') continue; // replaced by Put away
       await user.clear(input);
       await user.type(input, ROW[id]!.label);
       const options = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
