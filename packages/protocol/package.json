@@ -73,6 +73,7 @@
     "./jobs": { "@idx/source": "./src/jobs.ts", "types": "./dist/jobs.d.ts", "default": "./dist/jobs.js" },
     "./labs": { "@idx/source": "./src/labs.ts", "types": "./dist/labs.d.ts", "default": "./dist/labs.js" },
     "./lessons-rank": { "@idx/source": "./src/lessons-rank.ts", "types": "./dist/lessons-rank.d.ts", "default": "./dist/lessons-rank.js" },
+    "./account-diagnose": { "@idx/source": "./src/account-diagnose.ts", "types": "./dist/account-diagnose.d.ts", "default": "./dist/account-diagnose.js" },
     "./spoken": { "@idx/source": "./src/spoken.ts", "types": "./dist/spoken.d.ts", "default": "./dist/spoken.js" },
     "./checklist": { "@idx/source": "./src/checklist.ts", "types": "./dist/checklist.d.ts", "default": "./dist/checklist.js" },
     "./scheduled": { "@idx/source": "./src/scheduled.ts", "types": "./dist/scheduled.d.ts", "default": "./dist/scheduled.js" },

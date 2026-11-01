@@ -329,6 +329,7 @@ Harness hygiene: a project made over the host RPC (or seeded in the db) is not a
 | `live:rewind` | Rewind to a prompt, dry-run list, Restore code only |
 | `live:display` | text and target sizes across screen sizes and Display size |
 | `live:permissions` | Mac permissions center with a fake backend |
+| `live:acctkinds` | Diagnose per account kind (subscription, API key, cloud, signed in outside the app) and per failure (folder missing, broken link, CLI missing, signed out, timed out, status broken); read-only, Repair asks first (IDX-289/291) |
 | `live:acctui` | account menu "Switch this chat to", terminal `--mcp-config` line, queued-message drag |
 | `live:whatsnew` | the What's new card after an update (not on a first install), Help menu entry |
 | `live:chatdogfood` | chat vs the CLI: a 60-turn messy chat and a 500-message chat, captures, muscle-memory probes, typing latency (measurement plus checks) |
