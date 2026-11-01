@@ -11,14 +11,14 @@ import { makeSessionEnv, type SessionEnv } from './session-env.js';
 let env: SessionEnv | undefined;
 afterEach(() => { env?.cleanup(); env = undefined; });
 
-function setup(allowed: () => boolean = () => true) {
+function setup(allowed: () => boolean = () => true, handoffAllowed?: (projectId: string) => boolean) {
   const e = makeSessionEnv({ autoReply: true, gemini: true });
   env = e;
   const store = new SessionStore(e.deps.db);
   const ledger = new ContextLedger({
     db: e.deps.db, now: e.deps.now, log: () => undefined,
     getSession: (id) => store.getSession(id), messages: (id, f, l) => store.messagesForLabels(id, f, l), permissions: (id) => store.permissionsOf(id),
-    folder: () => e.root, allowed, changed: () => undefined,
+    folder: () => e.root, allowed, ...(handoffAllowed ? { handoffAllowed } : {}), changed: () => undefined,
   });
   return { e, ledger };
 }
@@ -77,5 +77,14 @@ describe('IDX-460 A3 fork pack', () => {
     expect(() => ledger.linkFork(parent.id, parent.id)).toThrow();
     on = false;
     expect(() => ledger.pack(parent.id, null)).toThrow(/off/);
+  });
+
+  it('a Limit card hand-off still builds a pack when the memory record is off, and writes no record', async () => {
+    const { e, ledger } = setup(() => false, () => true);
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'gemini' });
+    await e.sessions.send(s.id, { text: 'quota was reached on this chat' });
+    const pack = ledger.pack(s.id, null);
+    expect(pack.text).toContain('quota was reached on this chat');
+    expect(ledger.read({ chatId: s.id }).entries).toEqual([]);
   });
 });

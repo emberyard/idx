@@ -74,8 +74,9 @@ try {
     await send(a, '!agent explorer 25 0'); await calm(a);
     await send(a, '!agent reviewer 8 1'); await calm(a);
     await send(a, '!bgjob 0 60'); await calm(a);
-    const t = await until('tree', async () => { const x = await tree(a.id); return x && /3 sub-agents/.test(x.count ?? '') ? x : null; }, 15000);
-    check('A: the chat row has a fold saying "3 sub-agents · 3 running"', t.count === '3 sub-agents · 3 running', t);
+    // IDX-756: a shell is a background job, not a sub-agent. Two agent tasks and one job, all running.
+    const t = await until('tree', async () => { const x = await tree(a.id); return x && x.count === '2 sub-agents · 1 background job · 3 running' ? x : null; }, 15000);
+    check('A: the chat row has a fold saying "2 sub-agents · 1 background job · 3 running"', t.count === '2 sub-agents · 1 background job · 3 running', t);
     check('A: the fold is CLOSED (no child rows drawn)', t.open === 'false' && t.rows.length === 0, t);
     const p = await panel();
     check('A: nothing opened by itself (the right panel is closed)', p.open === false, p);

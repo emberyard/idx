@@ -8,7 +8,7 @@ import { asOfText, resetText, startAccountMetaFeed, useAccountMeta, whenText } f
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
@@ -91,7 +91,10 @@ const money = (v: number | null): string => (v === null ? C.costNone : formatUsd
 
 export function UsagePage() {
   const client = useClient();
+  const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
+  // The account list is read at window start. An account added afterwards (another window, or the host) shows up when this page opens.
+  useEffect(() => { void actions.refreshProfiles(); }, [actions]);
   const sessions = useIdx((s) => s.sessions);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);

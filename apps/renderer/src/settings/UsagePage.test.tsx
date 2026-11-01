@@ -32,6 +32,7 @@ const lab = (state: 'on' | 'off'): void => {
 const day = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sample = (windowId: string, percent: number, at: number) => ({ accountId: 'personal', windowId, percent, resetsAt: NOW + 2 * H, source: 'sdk-usage' as const, basis: 'measured' as const, measuredAt: at });
 const host = () => createFakeHost({
+  'profile.list': () => profiles,
   'usage.samples': () => [sample('five_hour', 40, NOW - 4 * H), sample('five_hour', 82, NOW)],
   'usage.daily': () => [{ day: day(new Date()), cli: 'claude', pool: null, accountId: 'key', model: null, fast: null, turns: 3, inTotal: 1, cacheRead: null, cacheWrite: null, out: 1, reasoning: null, costCliUsd: 4.5, costEstimatedUsd: null, unpricedTurns: 0 }],
   'usage.eaters': () => ({ rows: [
@@ -57,6 +58,14 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(within(five).getByTestId('usage-projection')).toHaveTextContent(C.estimated);
     expect(within(card).getByTestId('usage-failed')).toHaveTextContent('Claude asked for a pause.');
     expect(within(card).getByTestId('usage-failed')).toHaveTextContent('last figures are kept');
+  });
+  it('an account added after the window started shows on this page', async () => {
+    const added = makeProfile({ id: 'added', label: 'Added key', kind: 'claude-api-key', metered: true });
+    const client = host();
+    client.handlers['profile.list'] = () => [...profiles, added];
+    renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: profiles.filter((p) => p.id !== 'key') }, client });
+    expect(await screen.findByText('Added key')).toBeInTheDocument();
+    expect(document.querySelector('[data-usage-card="added"] [data-usage-credit] input')).not.toBeNull();
   });
   it('a CLI that reports no limit says so (never 0%); a key-billed account shows spend and asks for a start balance', async () => {
     renderWithIdx(<SettingsView />, { ...state, client: host() });

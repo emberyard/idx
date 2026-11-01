@@ -39,6 +39,14 @@ export const HELLO_MESSAGE = 'idx-hello';
 /** A tap the page has not picked up yet is handed over for this long. */
 export const PENDING_TAP_MS = 30_000;
 
+/**
+ * A tap already handed to an open window is done: the next page load must not jump back to that chat.
+ * A newly opened window may have landed on the start page (WebKit), so that tap stays pending until hello.
+ */
+export function keepPendingTap(delivered: 'focused' | 'opened'): boolean {
+  return delivered === 'opened';
+}
+
 export interface WindowLike { focus?: () => Promise<unknown>; postMessage: (m: unknown) => void }
 export interface ClientsLike {
   matchAll: (o: { type: 'window'; includeUncontrolled: boolean }) => Promise<readonly WindowLike[]>;
