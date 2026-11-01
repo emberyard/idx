@@ -8,6 +8,8 @@
 //   1. Settings ▸ Labs lists the test switch (IDX_TEST_LABS=1; never in a shipped registry) at its ship state, Off.
 //   2. Two windows on Settings ▸ Labs: flipping On in window A shows On in window B within a moment, with no reload; Off in B reaches A.
 //   3. Limited + a project ticked in A: B shows the same project ticked; the host's answer agrees; the switch survives (host-owned).
+//   3b. The switches that still act or spend on their own (away answers, auto-park, Gemini shell) are listed at Off.
+//       Finished rows are gone. Turning the first two On and Off needs no extra confirm. Auto-park asks once, then Off keeps the switch only.
 //   4. Settings ▸ About ▸ Install previous version: reads the fake feed, names the previous release (the newest v* tag below this
 //      build) and offers it. The backup is seeded at THAT release's schema from the real ROLLBACK.knownSchemas, so a bump that forgets
 //      the previous release fails here (IDX-733), not on a person's Mac.
@@ -20,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
-import { ROLLBACK } from '../../packages/protocol/src/config.ts';
+import { FINISHED_LABS, ROLLBACK } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-labsrollback-'));
 mkdirSync(OUT, { recursive: true });
@@ -113,6 +115,43 @@ try {
   const hostRow = (await host.call('labs.get', {})).features.find((f) => f.id === 'test.fixture');
   check('3 Limited to the ticked project: B shows it ticked and the host agrees', hostRow?.state === 'limited' && hostRow.projects.includes(project.id), hostRow);
   await B.shot(join(OUT, 'labs-B-limited.png'));
+
+  // ---------- 3b. switches that still act on their own; finished rows are not switches ----------
+  const ACTING = [
+    ['approvals.away-answer', 'Answer for me when away'],
+    ['chats.auto-park', 'Auto-park old chats'],
+    ['chats.gemini-terminal', 'Gemini runs commands through IDX'],
+  ];
+  const listed = async (id) => A.eval(`document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)})?.dataset.labState ?? null`);
+  const hostState = async (id) => (await host.call('labs.get', {})).features.find((f) => f.id === id)?.state ?? null;
+  const gone = await A.eval(`(${JSON.stringify([...FINISHED_LABS])}).filter((id) => document.querySelector('[data-lab="' + id + '"]'))`);
+  check('3b finished Labs rows are not on the page', gone.length === 0, gone);
+  for (const [id, name] of ACTING) {
+    const st = await listed(id);
+    const text = await A.eval(`document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)})?.innerText ?? ''`);
+    check(`3b ${name} is listed and ships Off`, st === 'off' && text.includes(name), { st, text: text.slice(0, 80) });
+  }
+  const tab = (id, label) => A.eval(`(() => { const t = [...document.querySelectorAll(${JSON.stringify(`[data-lab="${id}"] [role="tab"]`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!t) return false; t.click(); return true; })()`);
+  for (const id of ['approvals.away-answer', 'chats.gemini-terminal']) {
+    check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));
+    await until(`${id} on`, async () => ((await hostState(id)) === 'on' ? true : null), 5000, 100);
+    check(`3b ${id} Off again, still no confirm`, await tab(id, 'Off') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));
+    await until(`${id} off`, async () => ((await hostState(id)) === 'off' ? true : null), 5000, 100);
+  }
+  check('3b auto-park On asks before it parks', await tab('chats.auto-park', 'On'));
+  const parkAsk = await until('auto-park confirm', () => A.eval(`document.querySelector('[data-auto-park-confirm]')?.dataset.autoParkConfirm ?? null`), 8000);
+  check('3b auto-park confirm names a count and the switch is still Off', parkAsk !== null && (await hostState('chats.auto-park')) === 'off', parkAsk);
+  await A.eval(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Cancel')?.click()`);
+  await until('auto-park confirm closed', async () => ((await A.eval(`!!document.querySelector('[data-auto-park-confirm]')`)) ? null : true), 5000);
+  check('3b cancelling auto-park leaves it Off', (await hostState('chats.auto-park')) === 'off' && (await listed('chats.auto-park')) === 'off');
+  await tab('chats.auto-park', 'On');
+  await until('auto-park confirm again', () => A.eval(`!!document.querySelector('[data-auto-park-go]:not([disabled])')`), 8000);
+  await A.eval(`document.querySelector('[data-auto-park-go]').click()`);
+  await until('auto-park on', async () => ((await hostState('chats.auto-park')) === 'on' ? true : null), 5000, 100);
+  check('3b confirming auto-park turns it On', (await hostState('chats.auto-park')) === 'on');
+  check('3b auto-park Off needs no second confirm', await tab('chats.auto-park', 'Off') && !(await A.eval(`!!document.querySelector('[data-auto-park-confirm]')`)));
+  await until('auto-park off', async () => ((await hostState('chats.auto-park')) === 'off' ? true : null), 5000, 100);
+  check('3b auto-park Off is stored and the row follows', (await listed('chats.auto-park')) === 'off');
 
   // ---------- 4. Install previous version ----------
   for (const f of ['db-marker.json', 'version-schemas.json']) { try { log(f, readFileSync(join(DIR, 'data', f), 'utf8')); } catch (e) { log(f, 'missing'); } }

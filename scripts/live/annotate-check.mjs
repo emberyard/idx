@@ -13,7 +13,7 @@
 //   page's own click handler never runs; the bar names the target; Ask puts Markdown (address, selector, HTML, styles) into the message box
 //   and never sends; the cropped screenshot file is a PNG much smaller than the page; Comment saves for the page address (host RPC
 //   `annotate.list`), lists it, marks it resolved and survives a relaunch; a drag picks an area; Esc in the page leaves the mode and the
-//   overlay is gone; Labs Off removes the button at once. Every wait is bounded (15 s). Exit 0 only when every check passes.
+//   overlay is gone; Annotate is finished, so labs.set off leaves the button. Every wait is bounded (15 s). Exit 0 only when every check passes.
 // NOT run in CI: needs a Mac with the Electron build (the PR says so).
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createServer as createHttp } from 'node:http';
@@ -155,16 +155,15 @@ try {
   await until('resolved in host', async () => (await host.call('annotate.list', { projectId: proj.id }))[0]?.status === 'resolved', WAIT);
   check('7 Mark resolved is kept by the host', true);
 
-  step('esc and off');
+  step('esc');
   await key('keyDown', 'Escape');
   await key('keyUp', 'Escape');
   await until('mode ends', async () => !(await el('[data-testid=annotate-bar]')), WAIT);
   await until('overlay gone', async () => !(await overlay()), WAIT);
   check('8 Esc in the page leaves the mode and removes the overlay', true);
   await host.call('labs.set', { id: 'browser.annotate', state: 'off' });
-  await until('button gone', async () => !(await el('button[aria-label="Annotate"]')), WAIT);
-  check('9 Labs Off takes the button away at once', true);
-  await host.call('labs.set', { id: 'browser.annotate', state: 'on' });
+  await sleep(500);
+  check('9 finished: the Annotate button stays after labs.set off', await el('button[aria-label="Annotate"]'));
 
   step('relaunch');
   host.close();

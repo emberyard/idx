@@ -1,5 +1,5 @@
-import { CHAT_LIST, DAY_MS } from '#config';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { CHAT_LIST, DAY_MS, PUT_AWAY } from '#config';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -8,12 +8,6 @@ import { useToasts } from '../ui/Toast';
 import { keepIds, resetKept } from './listKeep';
 import { parkCandidates, parkChats, toUnpark } from './park';
 import { Sidebar } from './Sidebar';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 /** ticket 617: park ("Done with this"), its automatic return, the bulk dialog and the window-life keep set. */
 const now = Date.now();
@@ -59,33 +53,34 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
 describe('park in the sidebar', () => {
-  it('Done with this parks a chat (into the parked fold) with Undo; Bring back returns it to its own place', async () => {
+  it('Put away (until it replies) asks the host and offers Undo; a chat parked by an older build folds under N put away and Bring back clears it', async () => {
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) };
-    const { user } = renderWithIdx(<Sidebar />, { state: state(sessions) });
+    const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
     expect(rows()).toEqual(['a', 'b', 'c']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: /Done with this/ }));
-    expect(usePrefs.getState().parked.b).toBeGreaterThan(0);
-    expect(rows()).toEqual(['a', 'c']);
-    expect(useToasts.getState().items.at(-1)?.title).toBe(CHAT_LIST.copy.parked('Chat b'));
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
+    await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
+    expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });
+    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
     act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    expect(rows()).toEqual(['a', 'b', 'c']);
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
     act(() => { parkChats(['b']); });
-    await user.click(screen.getByRole('button', { name: CHAT_LIST.copy.parkedRow(1) }));
-    expect(rows()).toEqual(['a', 'c', 'b']); // listed inside the open fold
+    await user.click(screen.getByRole('button', { name: PUT_AWAY.copy.row(1) }));
+    expect(rows()).toEqual(['a', 'c', 'b']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: /Bring back to the list/ }));
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.back }));
     expect(usePrefs.getState().parked.b).toBeUndefined();
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
 
-  // ticket 632: was "dimmed" (ticket 473); the row is now left out while the chat works or waits on you.
-  it('Done with this is left out while the chat works or waits on you', () => {
+  it('Put away stays for a working chat and is left out while the chat waits on you', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
     renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
-    expect(screen.queryByRole('menuitem', { name: /Done with this/ })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: /Rename chat/ })).toBeInTheDocument(); // the menu itself is there
+    expect(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat b/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
   });
 
   it('a parked chat that starts working is unparked for good', () => {
@@ -99,19 +94,18 @@ describe('park in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b']);
   });
 
-  it('Park chats not used for…: a preview with the count and names, then park with one Undo', async () => {
+  it('Put away chats not used for…: a preview with the count, then put away with one Undo', async () => {
     const sessions = { a: s('a', { lastEventAt: now, createdAt: now }), b: s('b', { lastEventAt: now - 10 * DAY_MS, createdAt: now - 10 * DAY_MS }), c: s('c', { lastEventAt: now - 40 * DAY_MS, createdAt: now - 40 * DAY_MS }) };
-    const { user } = renderWithIdx(<Sidebar />, { state: state(sessions) });
+    const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
-    await user.click(screen.getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk }));
-    const dialog = screen.getByRole('dialog', { name: CHAT_LIST.copy.parkTitle });
-    expect(within(dialog).getByText(CHAT_LIST.copy.parkPreview(2))).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.bulk }));
+    const dialog = screen.getByRole('dialog', { name: PUT_AWAY.copy.bulkTitle });
+    expect(within(dialog).getByText(PUT_AWAY.copy.bulkPreview(2))).toBeInTheDocument();
     await user.click(within(dialog).getByRole('tab', { name: CHAT_LIST.copy.parkDays(30) }));
-    expect(within(dialog).getByText(CHAT_LIST.copy.parkPreview(1))).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: CHAT_LIST.copy.parkConfirm(1) }));
-    expect(Object.keys(usePrefs.getState().parked)).toEqual(['c']);
-    expect(rows()).toEqual(['a', 'b']);
+    expect(within(dialog).getByText(PUT_AWAY.copy.bulkPreview(1))).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: PUT_AWAY.copy.bulkConfirm(1) }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'snooze.set').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual(['c']));
     act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    expect(usePrefs.getState().parked).toEqual({});
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { sessionId: string }).sessionId === 'c')).toBe(true));
   });
 });

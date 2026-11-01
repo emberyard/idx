@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS, TURN_USAGE } from '#config';
+import { CHAT_WIDTH, DANGER_DIALOGS } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,20 +9,19 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 const ui = <><SettingsNav /><SettingsView /></>;
+const openAdvanced = async (user: { click: (el: Element) => Promise<void> }, id = 'general') => {
+  const toggle = document.querySelector(`[data-advanced-toggle="${id}"]`);
+  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
+};
 
 describe('Settings', () => {
   it('navigates sections and goes back', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
     expect(screen.getByRole('heading', { name: 'Shortcuts' })).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
@@ -33,7 +32,8 @@ describe('Settings', () => {
     const { EMPTY_LEARN } = await import('../keys/hintEngine');
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
     await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
@@ -44,7 +44,8 @@ describe('Settings', () => {
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('tab', { name: 'Shortcuts' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the turn, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
@@ -78,33 +79,15 @@ describe('Settings', () => {
   });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(screen.getAllByRole('tab', { name: /^(Auto|Narrow|Medium|Wide|Full)$/ }).map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
-    await user.click(screen.getByRole('tab', { name: 'Wide' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    const width = screen.getByRole('tablist', { name: CHAT_WIDTH.copy.section });
+    expect(within(width).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
+    await user.click(within(width).getByRole('tab', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
-  });
-  it('the session header can be hidden', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(usePrefs.getState().sessionHeader).toBe(true);
-    await user.click(screen.getByRole('switch', { name: 'Chat header' }));
-    expect(usePrefs.getState().sessionHeader).toBe(false);
-    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').sessionHeader).toBe(false);
-  });
-  it('ticket 632: the token line under answers is Off by default; On shows a per-row Reset that puts it back', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(usePrefs.getState().showTurnUsage).toBe(false);
-    const group = screen.getByRole('tablist', { name: TURN_USAGE.setting.label });
-    expect(within(group).getByRole('tab', { name: 'Off', selected: true })).toBeInTheDocument();
-    await user.click(within(group).getByRole('tab', { name: 'On' }));
-    expect(usePrefs.getState().showTurnUsage).toBe(true);
-    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').showTurnUsage).toBe(true);
-    const rowOf = () => screen.getByRole('tablist', { name: TURN_USAGE.setting.label }).parentElement as HTMLElement;
-    await user.click(within(rowOf()).getByRole('button', { name: TURN_USAGE.setting.reset }));
-    expect(usePrefs.getState().showTurnUsage).toBe(false);
-    expect(within(rowOf()).queryByRole('button', { name: TURN_USAGE.setting.reset })).toBeNull();
   });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Trust & permissions' }));
+    await user.click(screen.getByRole('button', { name: 'Trust' }));
     await user.click(screen.getByRole('button', { name: 'Default permission mode: Accept edits' }));
     expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(6);
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Ask first/ }));
@@ -122,6 +105,7 @@ describe('Settings', () => {
     let days = 0;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
+    await openAdvanced(user);
     expect(screen.getByText('Archive idle sandboxes after')).toBeInTheDocument();
     expect(screen.getByText('Sandboxes stay until you archive or discard them.')).toBeInTheDocument();
     const trigger = await screen.findByRole('button', { name: 'Archive idle sandboxes after: Never' });
@@ -137,6 +121,7 @@ describe('Settings', () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
+    await openAdvanced(user);
     const box = await screen.findByRole('switch', { name: 'Tidy up empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
@@ -148,6 +133,7 @@ describe('Settings', () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
+    await openAdvanced(user);
     const box = await screen.findByRole('switch', { name: 'Auto-continue interrupted work after restart' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
@@ -162,6 +148,7 @@ describe('Settings', () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }), 'settings.set': (p) => { on = p.agentProgressSummaries ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
+    await openAdvanced(user);
     const box = await screen.findByRole('switch', { name: 'Sub-agent progress lines' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
@@ -188,7 +175,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Accounts & CLIs' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

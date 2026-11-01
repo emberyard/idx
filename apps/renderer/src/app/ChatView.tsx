@@ -213,7 +213,7 @@ export function ChatView() {
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-      {sessionId ? <div className="flex justify-center px-gutter"><CostBar sessionId={sessionId} /></div> : null}
+      {sessionId ? <div className="flex min-w-0 justify-center px-gutter"><CostBar sessionId={sessionId} /></div> : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
