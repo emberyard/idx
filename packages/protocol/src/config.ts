@@ -11104,8 +11104,14 @@ export const LABS = {
       what: 'Help, the command palette and Settings open a short guide: windows and projects, chats and drafts, approvals and trust, Needs you, usage, phone, Labs and shortcuts. Each key is read from the shortcut list.',
       writes: 'Nothing. It only opens pages that already exist.',
       since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
-    }
-
+    },
+    {
+      // Ticket 625: a git worktree per new chat, the branch badge, one setup command, and safe delete. Ships On (the ticket asked for that).
+      id: 'chats.worktree-per-task', name: 'A copy per chat',
+      what: 'A new chat in a git project works in its own copy (a worktree on a new branch). The header and the sidebar show the branch, whether it has unsaved changes, and how far it is ahead or behind. Project settings keeps one setup command that runs once in a new copy. Removing a copy lists what is unsaved or unpushed, refuses while a chat in it is working, saves unsaved work onto the branch, and keeps the branch. Undo lasts 10 minutes.',
+      writes: 'Makes a git worktree and a branch named idx/… under the data folder for each new chat in a git project, and may run the one setup command you wrote, in that copy. Your project folder is not the copy. Removing a copy commits unsaved work onto its branch and deletes only the copy. The branch is never deleted.',
+      since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */

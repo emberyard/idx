@@ -102,7 +102,7 @@ describe('chat search index', () => {
     addMsg(db as Db, 'sub', 's1', 'assistant', text('zebra in a sub-agent'), 99, 'toolu_9');
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts')").all()).toEqual([{ name: 'chat_snoozes' }]);
     expect(migrate(db)).toBe(migrations.length);
-    expect(migrations.length).toBe(47); // v47 lesson tags; v46 context_snapshots; IDX-566 v45 background_jobs; IDX-516 v44 annotations
+    expect(migrations.length).toBe(48); // v48 chat copies; v47 lesson tags; v46 context_snapshots; IDX-566 v45 background_jobs; IDX-516 v44 annotations
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts') ORDER BY name").all()).toEqual([{ name: 'chat_fts' }, { name: 'chat_snoozes' }]);
     const idx = new ChatSearchIndex(db as Db, { chunkRows: 7 });
     expect(idx.status()).toMatchObject({ enabled: true, state: 'building', indexed: 0 });

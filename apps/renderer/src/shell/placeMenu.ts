@@ -1,4 +1,5 @@
 import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, WINDOW_PLACE, keysFor } from '#config';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
 import { Archive, ArchiveRestore, Bot, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
@@ -9,6 +10,7 @@ import { setProjectStartCli } from '../store/profiles';
 import { grokEffortChoices, knownGrokModels, setProjectGrokPin } from '../store/grokStart';
 import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
+import { useSetupDialog } from '../chat/WorktreeDialogs';
 import type { IdxState } from '../store/store';
 import { windowLabel } from './windowLabel';
 import { useBgAgentsView } from '../bgagents/state';
@@ -91,6 +93,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       startCliEntry(p),
       openModeEntry(p),
       ...grokStartEntry(p),
+      { kind: 'item', id: 'setup-command', label: WORKTREE_TASK.copy.setupMenu, icon: SquareTerminal, onSelect: () => useSetupDialog.getState().open(p.id) },
       { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     ] },
     { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: Ellipsis, onSelect: () => undefined, submenu: [

@@ -34,6 +34,7 @@ import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, Co
 import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 import { ContextLayers, ContextLayersParams } from './context-layers.js';
+import { WORKTREE_TASK } from '../config-worktree.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -940,6 +941,43 @@ export const methods = {
   'project.releaseIdle': { params: z.object({ projectIds: z.array(Id).max(200) }), result: z.object({ stopped: z.number().int().nonnegative() }) },
   /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
   'session.release': { params: ById, result: ReleaseResult },
+  /** Ticket 625: branch badges for the chats asked (only those on a worktree or a branch other than the usual one). Cached for a few seconds. */
+  'branch.badges': {
+    params: z.object({ ids: z.array(Id).max(WORKTREE_TASK.maxBadges) }),
+    result: z.object({
+      badges: z.array(z.object({
+        sessionId: Id,
+        branch: z.string(),
+        worktree: z.boolean(),
+        dirty: z.boolean(),
+        ahead: z.number().int().nonnegative().nullable(),
+        behind: z.number().int().nonnegative().nullable(),
+        /** This chat's own copy (made here, or a Try it N ways copy), so it can be removed. */
+        copy: z.boolean(),
+      })),
+    }),
+  },
+  /** Ticket 625: the project's one setup command (empty = none). */
+  'worktree.setupGet': { params: z.object({ projectId: ProjectId }), result: z.object({ command: z.string() }) },
+  /** Ticket 625: save or clear (empty) the setup command. One line. */
+  'worktree.setupSet': { params: z.object({ projectId: ProjectId, command: z.string().max(WORKTREE_TASK.commandMax + 20) }), result: z.object({ command: z.string() }) },
+  /** Ticket 625: what removing this chat's copy would keep (unsaved lines, unpushed commits) and whether a chat in it is working. */
+  'worktree.preview': {
+    params: ById,
+    result: z.object({
+      sessionId: Id,
+      branch: z.string(),
+      path: z.string(),
+      dirtyLines: z.array(z.string()),
+      unpushed: z.array(z.string()),
+      unpushedNote: z.string(),
+      working: z.boolean(),
+    }),
+  },
+  /** Ticket 625: save unsaved work onto the branch, remove the copy, keep the branch. Refuses while a chat in it is working. */
+  'worktree.remove': { params: ById, result: z.object({ undoId: z.string(), branch: z.string() }) },
+  /** Ticket 625: put a removed copy back, within 10 minutes. */
+  'worktree.undo': { params: z.object({ undoId: z.string().min(1) }), result: z.object({ restored: z.boolean() }) },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */
