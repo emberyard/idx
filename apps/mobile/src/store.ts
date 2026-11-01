@@ -12,6 +12,7 @@ export type Route =
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
   | { name: 'results' }
+  | { name: 'result'; id: string }
   | { name: 'usage' };
 
 export interface AppState extends CoreState {
