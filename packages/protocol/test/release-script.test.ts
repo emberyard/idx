@@ -73,13 +73,16 @@ describe('release.mjs pure parts (IDX-544)', () => {
       'packages/protocol/changelog.d/IDX-3.json',
     ]);
     const real = readFileSync(`${ROOT}packages/protocol/src/changelog.ts`, 'utf8');
+    const top = /version: '(\d+\.\d+\.\d+)'/.exec(real)![1]!;
+    const [maj, min, pat] = top.split('.').map(Number) as [number, number, number];
+    const next = `${maj}.${min}.${pat + 1}`; // the real changelog already holds the release that just shipped
     expect(real).not.toMatch(/\/\/ NEXT \(not yet released\)/);
-    const onFile = lib.rewriteChangelogNext(real, '0.1.63', '2026-11-02', fragments);
-    expect(onFile.indexOf("version: '0.1.63'")).toBeLessThan(onFile.indexOf("version: '0.1.62'"));
+    const onFile = lib.rewriteChangelogNext(real, next, '2026-11-02', fragments);
+    expect(onFile.indexOf(`version: '${next}'`)).toBeLessThan(onFile.indexOf(`version: '${top}'`));
     expect(onFile).toContain("'Earlier'");
-    expect(onFile).toContain("version: '0.1.62'");
+    expect(onFile).toContain(`version: '${top}'`);
     // The new entry goes right after `= [` of the array literal; the type annotation `readonly ChangelogEntry[]` stays intact (IDX-769 bug: it was cut at the `[` of the type).
-    expect(onFile).toContain('export const CHANGELOG: readonly ChangelogEntry[] = [\n  {\n    version: \'0.1.63\'');
+    expect(onFile).toContain(`export const CHANGELOG: readonly ChangelogEntry[] = [\n  {\n    version: '${next}'`);
     expect(onFile.match(/^export const CHANGELOG\b/gm)).toHaveLength(1);
   });
 
@@ -161,14 +164,16 @@ describe('release flags (IDX-771)', () => {
     expect(lines).toContain('timeline default:');
     expect(lines).toContain('timeline --parallel:');
     expect(lines.indexOf('timeline default:')).toBeLessThan(lines.indexOf('promote only after gate is green'));
-    const r = spawnSync('node', ['scripts/release/release.mjs', '0.1.63', '--ticket', 'IDX-771', '--dry-run', '--parallel'], { cwd: ROOT, encoding: 'utf8' });
+    const [maj, min, pat] = (JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).version as string).split('.').map(Number) as [number, number, number];
+    const next = `${maj}.${min}.${pat + 1}`; // newer than the package.json of whatever release just shipped
+    const r = spawnSync('node', ['scripts/release/release.mjs', next, '--ticket', 'IDX-771', '--dry-run', '--parallel'], { cwd: ROOT, encoding: 'utf8' });
     const out = `${r.stdout}\n${r.stderr}`;
     expect(out).toContain('timeline default:');
     expect(out).toContain('timeline --parallel:');
     expect(out).toContain('promote only after gate is green');
     expect(out).toContain('tag immediately');
     expect(out).toContain('skipping local pnpm typecheck, pnpm test and pnpm build');
-    expect(out).toContain('scripts/release/release-watch.sh 0.1.63 --parallel');
+    expect(out).toContain(`scripts/release/release-watch.sh ${next} --parallel`);
     expect(out).not.toContain('pnpm test\n');
   });
 });
