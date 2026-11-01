@@ -254,6 +254,27 @@ describe('IDX-422 terminal chats', () => {
     expect(t.writes).toEqual([RESTART_RESUME.note, '\r']);
   });
 
+  it('IDX-429: a Gemini terminal chat resumes the saved CLI and types nothing', async () => {
+    make({ autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hello' });
+    await env.sessions.pauseForHandoff(s.id, 't1');
+    env.deps.db.prepare("UPDATE sessions SET kind = 'gemini', status = 'working' WHERE id = ?").run(s.id);
+    env.sessions.settleOrphans();
+    const t = { restored: true, reruns: [] as string[], writes: [] as string[] };
+    env.sessions.setHandoffTerminals({
+      close: () => {}, has: () => true, restoredPending: () => t.restored,
+      rerun: async (id) => { t.reruns.push(id); t.restored = false; },
+      write: (_id, d) => { t.writes.push(d); }, listen: () => () => {},
+    });
+    vi.useFakeTimers();
+    expect(await env.sessions.continueAfterRestart(s.id)).toEqual({ sent: true, typed: 'no' });
+    expect(t.reruns).toEqual(['t1']);
+    await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalReadyCapMs);
+    expect(t.writes).toEqual([]);
+    expect(env.sessions.get(s.id).restartInterrupt).toBeUndefined();
+  });
+
   it('a terminal chat that was working when Claude had already been resumed types at once on Continue', async () => {
     make({ autoReply: true });
     const { s, t } = await terminalChat();

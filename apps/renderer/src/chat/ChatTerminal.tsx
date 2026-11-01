@@ -26,7 +26,7 @@ export function useChatTerminalTab(projectId: string | null, sessionId: string |
  * ticket 422: a terminal chat cut off by a restart: one quiet line above its terminal. Continue resumes the CLI in this tab (when it came back
  * as a plain shell) and types the restart note once; Antigravity is only resumed (the app never types into it). Dismiss drops the mark.
  */
-function RestartedBanner({ sessionId, agy }: { sessionId: string; agy: boolean }) {
+function RestartedBanner({ sessionId, agy, hookless }: { sessionId: string; agy: boolean; hookless: boolean }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   const mark = useIdx((s) => s.sessions[sessionId]?.restartInterrupt);
@@ -35,10 +35,10 @@ function RestartedBanner({ sessionId, agy }: { sessionId: string; agy: boolean }
   return (
     <div data-notice="restarted" data-testid="restarted-banner" className="mb-2 flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
-      <span>{RESTART_RESUME.copy.terminalBanner}</span>
-      <span className="hidden sm:inline">· {agy ? RESTART_RESUME.copy.terminalAgy : RESTART_RESUME.copy.rowDetail}</span>
+      <span>{hookless ? RESTART_RESUME.copy.hooklessRow : RESTART_RESUME.copy.terminalBanner}</span>
+      <span className="hidden sm:inline">· {agy ? RESTART_RESUME.copy.terminalAgy : hookless ? RESTART_RESUME.copy.hooklessDetail : RESTART_RESUME.copy.rowDetail}</span>
       <span className="flex items-center gap-1">
-        <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{agy ? RESTART_RESUME.copy.terminalAgyLabel : RESTART_RESUME.copy.terminalContinue}</Button>
+        <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{agy ? RESTART_RESUME.copy.terminalAgyLabel : hookless ? RESTART_RESUME.copy.continue : RESTART_RESUME.copy.terminalContinue}</Button>
         <Button size="xs" variant="ghost-muted" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
       </span>
     </div>
@@ -48,18 +48,22 @@ function RestartedBanner({ sessionId, agy }: { sessionId: string; agy: boolean }
 /** ticket 115: the real `claude` CLI, full size in the chat column (same PTY, scrollback and restore as any terminal tab). */
 export function ChatTerminal({ projectId, tab }: { projectId: string; tab: TerminalTab }) {
   const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
-  const autoResume = usePrefs((p) => p.autoResumeClaude);
+  const autoResumePref = usePrefs((p) => p.autoResumeClaude);
   const actions = useActions();
   const sessionId = tab.launch?.type === 'claude-handoff' ? tab.launch.sessionId : undefined;
   const attention = useChatAttention(sessionId);
   const agy = useIdx((s) => (sessionId ? s.sessions[sessionId]?.providerSessionId?.startsWith('agy:') === true : false));
   const flash = useAttentionFlash(attention);
   const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  // Only a Claude terminal chat resumes its CLI when the tab is shown. Gemini, Grok and Cursor have no hooks;
+  // the shell stays in the project folder until Continue.
+  const autoResume = autoResumePref && session?.kind === 'claude';
+  const hookless = session !== undefined && session.kind !== 'claude' && !agy;
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
       style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
-      {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} /> : null}
+      {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}

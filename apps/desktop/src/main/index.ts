@@ -62,6 +62,7 @@ import { createElectronWindowFactory } from './windows/electron-window';
 import { createFolderOpener } from './windows/open-folders';
 import { WindowPersister } from './windows/persister';
 import { readWindowHint, writeWindowHint } from './windows/window-hint';
+import { readWindowRoster, writeWindowRoster } from './windows/window-roster';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 import { ViewController } from './windows/view-controller';
@@ -234,7 +235,11 @@ async function main(): Promise<void> {
     // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
     hidden: FLAVOR === 'dev' && process.env[C.ENV_HIDE_WINDOWS] === '1',
   });
-  const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows'), viewHost: host });
+  const rosterFile = join(userData, C.WINDOW_ROSTER_FILE);
+  const windows = new WindowManager({
+    factory, host, persister, newId: randomUUID, log: createLogger('windows'), viewHost: host,
+    roster: { read: () => readWindowRoster(rosterFile), write: (entries) => writeWindowRoster(rosterFile, entries) },
+  });
 
   // IDX-699: the host decides whether work runs (a chat of any CLI Working, a tracked background job); this holds ONE power blocker
   // while it does (per the Settings choice and the power source), lets go a few seconds after it ends, on quit, and when the host goes.
@@ -306,6 +311,7 @@ async function main(): Promise<void> {
       // Ticket 165 placement checks: the one open rule, moves, the lock, and each window's projects.
       place: (projectId: string, from: string, mode: 'default' | 'newWindow' | 'bringHere') => windows.openPlace(projectId, from, { mode }),
       move: (projectId: string, to: string, unlock = false) => windows.moveProject(projectId, to, unlock ? { unlock: true } : {}),
+      reattach: (projectId: string) => windows.reattach(projectId),
       setLocked: (id: string, on: boolean) => windows.setLocked(id, on),
       adopt: (id: string, projectId: string) => { const st = windows.getState(id); if (st && !st.projectIds.includes(projectId)) windows.update(id, { projectIds: [...st.projectIds, projectId], activeProjectId: projectId }); },
       placement: () => windows.list(),
@@ -314,7 +320,7 @@ async function main(): Promise<void> {
       sendState: (id: string, state: unknown) => { windows.send(id, IPC.windowState, state); },
       views: () => host.viewList(),
       close: (id: string) => { factory.browserWindow(id)?.close(); },
-      setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
+      setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); windows.noteBounds(id); },
       webContentsId: (id: string) => factory.browserWindow(id)?.webContents.id,
       // IDX-159: the native title (what the Dock's window list shows).
       title: (id: string) => factory.browserWindow(id)?.getTitle(),
@@ -840,6 +846,11 @@ async function main(): Promise<void> {
         newWindow: () => { windows.openNew([]); },
         reopenClosedWindow: () => { void windows.reopenClosed(); },
         toggleWindowLock: () => { const f = windows.focused(); if (f !== undefined) windows.setLocked(f, !windows.isLocked(f)); },
+        reattach: () => {
+          const f = windows.focused();
+          const projectId = f === undefined ? undefined : windows.getState(f)?.activeProjectId;
+          if (projectId) windows.reattach(projectId);
+        },
         checkForUpdates: () => updater.check({ manual: true }),
         selectAll: () => {
           const f = webContents.getFocusedWebContents();

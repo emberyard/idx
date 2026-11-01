@@ -1,5 +1,5 @@
-import { keysFor } from '#config';
-import { AppWindow, ExternalLink, Lock, LockOpen, SquareArrowOutUpRight } from 'lucide-react';
+import { WINDOW_PLACE, keysFor } from '#config';
+import { AppWindow, ArrowRightToLine, ExternalLink, Lock, LockOpen, SquareArrowOutUpRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -21,6 +21,7 @@ export function WindowMenuButton() {
   const kind = useIdx((s) => s.windowKind);
   const tabs = useIdx((s) => s.windowProjectIds.length);
   const locked = useIdx((s) => s.dedicatedProjectId !== null);
+  const detached = useIdx((s) => s.windowRole === 'detached');
   if (kind === 'view' || !projectId) return null;
   const build = (): MenuEntry[] => {
     const s = store.getState();
@@ -31,6 +32,7 @@ export function WindowMenuButton() {
       { kind: 'label', id: 'l-move', label: `Move ${projectLabel(p)} to` },
       ...t.windows.map((w): MenuEntry => ({ kind: 'item', id: `mv-${w.id}`, label: w.label, icon: w.locked ? Lock : AppWindow, ...(w.locked ? { description: 'Locked: asks to unlock' } : {}),
         onSelect: () => void preload().moveProject(projectId, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
+      ...(detached ? [{ kind: 'item' as const, id: 'reattach', label: WINDOW_PLACE.reattach, icon: ArrowRightToLine, description: WINDOW_PLACE.reattachDetail, onSelect: () => void actions.reattachProject(projectId) }] : []),
       { kind: 'item', id: 'mv-new', label: 'New window', icon: ExternalLink, keys: keysFor('palette.openNewWindow'), disabled: tabs < 2,
         ...(tabs < 2 ? { description: 'It is the only project in this window' } : {}), onSelect: () => void actions.openProjectWindow(projectId) },
       { kind: 'separator', id: 'sep-lock' },

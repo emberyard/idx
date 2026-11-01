@@ -1,3 +1,4 @@
+import { SHARED_INSTRUCTIONS } from '@idx/protocol/config-shared-instructions';
 import { QUIET_FILES, type QuietFileChoice } from '#config';
 import { ShieldQuestion, X } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -156,6 +157,7 @@ function OpenAsks() {
 const when = (at: number): string => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const labelOf = (e: OtherFileChange): string => {
   const cli = QUIET_FILES.cliName[e.cli];
+  if (e.kind === SHARED_INSTRUCTIONS.kind) return SHARED_INSTRUCTIONS.copy.changeMark(cli, e.projectName);
   return e.kind === 'old-backup' ? C.oldBackupLabel(cli) : isImport(e) ? C.importMark(e.projectName ?? '') : C.trustMark(cli, e.projectName ?? '');
 };
 

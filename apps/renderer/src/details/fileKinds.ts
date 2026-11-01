@@ -31,3 +31,7 @@ export const hasSourceTab = (k: FileKind): boolean => k === 'markdown' || k === 
 export const FILE_KIND_LABEL: Readonly<Record<FileKind, string>> = {
   markdown: 'Markdown', html: 'HTML page', image: 'Image', svg: 'SVG image', pdf: 'PDF', video: 'Video', csv: 'Table', json: 'JSON', notebook: 'Notebook', text: 'Text', code: 'Source file',
 };
+
+const LANG: Readonly<Record<string, string>> = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'tsx', jsx: 'jsx', json: 'json', css: 'css', html: 'html', py: 'python', sh: 'bash', yml: 'yaml', yaml: 'yaml', toml: 'toml', rs: 'rust', go: 'go', swift: 'swift', sql: 'sql' };
+/** The syntax-highlight language of a file, from its extension (undefined = plain). */
+export const langFor = (path: string): string | undefined => LANG[path.split('.').pop()?.toLowerCase() ?? ''];

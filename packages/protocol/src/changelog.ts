@@ -133,12 +133,15 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: '0.1.62', date: '2026-11-01',
     headlines: [
       'A chat shows one number for what runs in the background, everywhere.',
-      'One way to do each finished thing.',
+      'A file opens in the same place and looks the same everywhere in the right panel.',
     ],
     new: ['The simpler layout is the only layout. Put away is the only way to set a chat aside.'],
     improved: [
       'Chat, sidebar and the line under the chat count background work the same way.',
+      'A release build spends less time downloading what the build machine already has.',
+      'You can ask the release workflow to build and print how long each step took, without signing or publishing.',
     ],
+    fixed: ['A file looks and works the same wherever you open it. The Files tab and Details now use one viewer, so the same file shows the same name, kind, tabs (Preview, Source) and buttons in both. A click on a file always opens it in the same place, Details, and a web page always opens in Browser. With no chat open, files show in the Files tab.'],
   },
   {
     version: '0.1.61', date: '2026-11-01',
