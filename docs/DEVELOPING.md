@@ -122,6 +122,37 @@ Before restarting a running IDX onto the new version, look at its database read-
 `PRAGMA user_version;`). Migrations are append-only and run on the first start of the new version, so this is the last
 look at the pre-upgrade file. Never write to, copy over or delete the live data folder.
 
+## Release speed
+
+Measured before this change (Actions job `build-mac` on the self-hosted Mac, step clocks from the jobs API). A tag push still signs and notarizes. The checks are the same. What changed is what is downloaded and how much git history is fetched.
+
+| Step | v0.1.59 run 41207252657 | v0.1.60 run 41265407036 | v0.1.61 run 41277673928 |
+|---|---:|---:|---:|
+| Checkout (`fetch-depth: 0`, full history) | 9 s | 11 s | 13 s |
+| pnpm setup + Node | 9 s | 12 s | 13 s |
+| Install | 44 s | 42 s | 45 s |
+| Typecheck and build | 13 s | 14 s | 15 s |
+| Tests | 250 s (gate was not green yet) | 2 s (skipped, gate green) | 1 s (skipped) |
+| Draft release | 3 s | 2 s | 3 s |
+| Package, sign and notarize | 474 s | 452 s | 489 s |
+| Notarize and staple the DMG | 126 s | 124 s | 115 s |
+| Upload | 17 s | 23 s | 17 s |
+| Job total | 962 s | 698 s | 731 s |
+
+What was cold each time, from the v0.1.61 log (the other two match the install and notarize clocks):
+
+- **pnpm store: cold.** Install printed `Packages: +1180` and downloaded tarballs (the agent SDK alone is 125 MB). The store path was `/Users/rahulsoni/setup-pnpm/node_modules/.bin/store/v11`, next to that job's pnpm, so the next release did not see it. `setup-node` had `cache: false` on purpose (IDX-105): the GitHub actions cache would have added a download and an upload.
+- **Electron zip: already on the machine.** electron-builder logged `downloaded` at 100% and extracted the zip in about 2 s (`electron=44.7.0`). The default cache is `~/Library/Caches/electron`.
+- **electron-builder cache: the slow part is not a download.** The package step is about 8 minutes because Apple notarizes the app (`notarization successful` near the end of that step). The DMG step then waits again (`notarytool submit --wait`, about 109 s of the 115 s on v0.1.61, Accepted). Those waits stay. The workflow now also pins `~/Library/Caches/electron-builder` so builder tooling is not fetched into the workspace.
+- **Checkout depth: full history, 9 to 13 s.** `release-notes.ts` does not read git. The gate script fetches `origin/main` itself and does not need tags. The checkout is now one commit (`fetch-depth: 1`). The gate fetches the last 300 commits of `main` only when the checkout is shallow.
+- **Notarize wait: unchanged on a real tag.** It is the long pole (about 8 min for the app plus about 2 min for the DMG).
+
+A pull request's CI (ubuntu, run 41297726710, success) is a different runner. Checkout is already shallow (3 to 4 s). Install is 5 to 8 s because `setup-node` restores the pnpm store from the actions cache. The long pole there is tests (check job 349 s, renderer shards 224 to 292 s), not packaging.
+
+**After.** The release job pins `~/Library/Caches/idx-release/pnpm-store`, `~/Library/Caches/electron` and `~/Library/Caches/electron-builder`, and checks out one commit. The first release after this merges still fills an empty store (same ~45 s install). The next one should log `pnpm store: hot` and spend the install on linking, not on the 125 MB download.
+
+`workflow_dispatch` input `dry_run` (must be true) runs install, the changelog check, typecheck, build and the unsigned `package:dir`, then prints each step's seconds. It does not sign, notarize, open a draft, upload, or call promote. GitHub only shows a dispatch input that exists on `main`. This branch cannot start that run until this workflow is on `main`, so there is no after-number from a dry run yet.
+
 ## The gate
 
 ```sh

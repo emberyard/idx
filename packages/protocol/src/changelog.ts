@@ -128,6 +128,12 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
+  {
+    version: '0.1.62', date: '2026-11-01',
+    headlines: ['A release build spends less time downloading what the build machine already has.'],
+    improved: ['You can ask the release workflow to build and print how long each step took, without signing or publishing.'],
+  },
   {
     version: '0.1.61', date: '2026-11-01',
     headlines: [

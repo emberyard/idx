@@ -4,6 +4,14 @@ on:
   push:
     tags:
       - 'v*'
+  # IDX-545: a button run builds and prints step timings. It never signs, notarizes, publishes or touches the feed.
+  # GitHub only offers this once the workflow on the default branch has the input. dry_run must be true.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and print step timings. Never signs, notarizes, publishes or touches the feed.'
+        type: boolean
+        default: true
 
 # checks:read lets the gate-status step read CI's "gate" check on the tagged commit (IDX-105).
 # actions:write lets the last step ask promote.yml to publish (IDX-542).
@@ -18,27 +26,61 @@ jobs:
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
+      # IDX-545: one commit. release-notes.ts does not read git history or tags (checked). The gate step
+      # fetches origin/main itself (scripts/release-gate-status.sh, recent commits only, no tags).
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          # No `cache: pnpm`: the self-hosted Mac keeps its pnpm store, Electron (~/Library/Caches/electron) and
-          # electron-builder caches between runs, so the actions cache would only add a download and an upload (IDX-105).
+          # No `cache: pnpm` (IDX-105, IDX-545): the actions cache would download and upload a store copy.
+          # The next step pins the store, the Electron zip and the electron-builder cache on this runner's disk,
+          # outside the workspace (which is wiped). v0.1.59–v0.1.61 still downloaded the store: pnpm's default
+          # store lived under the setup-pnpm directory and did not survive the job.
+
+      - name: Keep pnpm, Electron and electron-builder caches on the runner
+        run: |
+          STORE="${HOME}/Library/Caches/idx-release/pnpm-store"
+          ELECTRON="${HOME}/Library/Caches/electron"
+          BUILDER="${HOME}/Library/Caches/electron-builder"
+          mkdir -p "$STORE" "$ELECTRON" "$BUILDER"
+          {
+            echo "npm_config_store_dir=$STORE"
+            echo "ELECTRON_CACHE=$ELECTRON"
+            echo "ELECTRON_BUILDER_CACHE=$BUILDER"
+          } >> "$GITHUB_ENV"
+          if [ -n "$(ls -A "$STORE" 2>/dev/null)" ]; then echo "pnpm store: hot ($STORE)"; else echo "pnpm store: cold ($STORE)"; fi
+          if [ -n "$(ls -A "$ELECTRON" 2>/dev/null)" ]; then echo "electron cache: hot ($ELECTRON)"; else echo "electron cache: cold ($ELECTRON)"; fi
+          if [ -n "$(ls -A "$BUILDER" 2>/dev/null)" ]; then echo "electron-builder cache: hot ($BUILDER)"; else echo "electron-builder cache: cold ($BUILDER)"; fi
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          echo "pnpm store path: $(pnpm store path)"
+          pnpm install --frozen-lockfile
+
+      # A dispatch that is not a dry run stops here. It must not fall through into signing or the feed.
+      - name: Dispatch must be a dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
+        run: |
+          echo "workflow_dispatch only runs when dry_run is true. It never signs, notarizes, publishes or touches the feed."
+          exit 1
 
       # IDX-331: no release without What's new lines for this version (packages/protocol/src/changelog.ts). Fails in seconds,
       # before any build, signing or upload.
       - name: Changelog has this version
+        if: github.event_name != 'workflow_dispatch'
         run: node scripts/release-notes.ts "${GITHUB_REF_NAME#v}"  > /dev/null
 
+      - name: Changelog is well formed
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/release-notes.ts --check
+
       - name: Tag matches desktop version
+        if: github.event_name != 'workflow_dispatch'
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           PKG="$(node -p "require('./apps/desktop/package.json').version")"
@@ -51,6 +93,7 @@ jobs:
         run: pnpm typecheck && pnpm build
 
       - name: Tests (skipped when CI gate is already green on this commit)
+        if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -69,6 +112,7 @@ jobs:
       # check (a published one is only reused for 2 h, and notarization can outlast that), and users never see a
       # release that is still missing files. `gh release view` cannot see drafts by tag, so look it up via the API.
       - name: Ensure draft release exists (idempotent)
+        if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           RELEASES_REPO: emberyard/idx-releases
@@ -85,6 +129,7 @@ jobs:
       # Build + sign + notarize the app and sign the DMG, but do NOT publish from electron-builder: the DMG still has
       # to be notarized + stapled (which changes its bytes), and only then may blockmap / latest-mac.yml / upload happen.
       - name: Package, sign and notarize the app
+        if: github.event_name != 'workflow_dispatch'
         working-directory: apps/desktop
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -100,7 +145,14 @@ jobs:
           rm -rf release
           pnpm run package:release --publish never
 
+      # Dry run: the same unsigned package a developer builds locally (identity off, notarize off, publish never).
+      - name: Package unsigned (dry run)
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: apps/desktop
+        run: pnpm run package:dir
+
       - name: Notarize + staple the DMG, refresh blockmap and latest-mac.yml
+        if: github.event_name != 'workflow_dispatch'
         working-directory: apps/desktop
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -115,6 +167,7 @@ jobs:
       # Any other value of RELEASE_PARALLEL (unset = off) keeps the previous behaviour: publish here. That is also the one-command rollback:
       #   gh variable set RELEASE_PARALLEL --repo emberyard/idx --body false
       - name: Upload assets (draft only when RELEASE_PARALLEL=true, else publish as before)
+        if: github.event_name != 'workflow_dispatch'
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
@@ -143,10 +196,18 @@ jobs:
       # Ask promote.yml to publish. It is a no-op until the regression status is success; scripts/release/regression.sh calls promote.sh
       # itself when it finishes, so whichever of the two ends last does the flip. A failed dispatch must not fail the build.
       - name: Ask promote.yml to publish (waits for the regression status)
-        if: ${{ vars.RELEASE_PARALLEL == 'true' }}
+        if: ${{ github.event_name != 'workflow_dispatch' && vars.RELEASE_PARALLEL == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f tag="$GITHUB_REF_NAME" || echo "::warning::could not dispatch promote.yml; run scripts/release/promote.sh $GITHUB_REF_NAME"
+
+      - name: Print step timings
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" > "$RUNNER_TEMP/release-jobs.json"
+          node scripts/release/step-timings.mjs "$RUNNER_TEMP/release-jobs.json"
 
       # IDX-100: electron-builder registers every IDX.app it produces with LaunchServices, and `open -a IDX` can then
       # launch a runner build copy instead of /Applications/IDX.app (26 copies were registered during v0.1.13).

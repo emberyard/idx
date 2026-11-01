@@ -1,0 +1,40 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const timings = (await import(new URL('../../../scripts/release/step-timings.mjs', import.meta.url).href)) as {
+  formatStepTimings: (payload: unknown) => string;
+  stepDurations: (payload: unknown) => { job: string; step: string; conclusion: string; seconds: number | null }[];
+};
+
+describe('release step timings (IDX-545)', () => {
+  const payload = {
+    jobs: [{
+      name: 'build-mac',
+      steps: [
+        { name: 'Install dependencies', conclusion: 'success', started_at: '2026-11-01T05:38:20Z', completed_at: '2026-11-01T05:39:05Z' },
+        { name: 'Still running', conclusion: null, started_at: '2026-11-01T05:39:05Z', completed_at: null },
+      ],
+    }],
+  };
+
+  it('reports whole seconds and leaves an open step blank', () => {
+    expect(timings.stepDurations(payload)).toEqual([
+      { job: 'build-mac', step: 'Install dependencies', conclusion: 'success', seconds: 45 },
+      { job: 'build-mac', step: 'Still running', conclusion: '', seconds: null },
+    ]);
+    expect(timings.formatStepTimings(payload)).toBe([
+      'step\tseconds\tconclusion',
+      'Install dependencies\t45\tsuccess',
+      'Still running\t\t',
+    ].join('\n'));
+  });
+
+  it('the release workflow pins the store outside the workspace and does not publish on a dry run', () => {
+    const workflow = readFileSync(new URL('../../../.github/workflows/release.yml', import.meta.url), 'utf8');
+    expect(workflow).toContain('Library/Caches/idx-release/pnpm-store');
+    expect(workflow).toContain('fetch-depth: 1');
+    const upload = workflow.indexOf('- name: Upload assets');
+    expect(workflow.slice(upload, upload + 220)).toContain("github.event_name != 'workflow_dispatch'");
+    expect(workflow).toContain('scripts/release/step-timings.mjs');
+  });
+});

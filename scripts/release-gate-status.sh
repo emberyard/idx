@@ -10,7 +10,14 @@ SHA="${1:-$(git rev-parse HEAD)}"
 MAX_WAIT="${2:-480}"
 REPO="${GITHUB_REPOSITORY:-emberyard/idx}"
 
-git fetch --no-tags --quiet origin main 2>/dev/null
+# IDX-545: the Release checkout is one commit (fetch-depth 1). release-notes.ts does not read git.
+# This script only needs origin/main, not tags. A shallow fetch of recent main commits is enough to see
+# whether the tagged sha is on main (it is the tip, or one of the commits just after it). Full history is not fetched.
+if [ -f "$(git rev-parse --git-path shallow)" ]; then
+  git fetch --no-tags --depth=300 origin main 2>/dev/null || git fetch --no-tags origin main 2>/dev/null
+else
+  git fetch --no-tags --quiet origin main 2>/dev/null
+fi
 if ! git merge-base --is-ancestor "$SHA" origin/main 2>/dev/null; then
   echo "$SHA is not on origin/main; a green gate cannot be trusted" >&2; echo other; exit 0
 fi
