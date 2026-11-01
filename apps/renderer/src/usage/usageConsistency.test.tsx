@@ -44,15 +44,16 @@ describe('IDX-754: one usage number', () => {
     expect(screen.getByTestId('thin-usage-bar').textContent).toContain('96%');
     expect(screen.getByTestId('usage-warning').textContent).toContain('Approaching your weekly limit · 96% used');
     expect(screen.getByTestId('plan-usage').textContent).toContain('96%');
-    // The strip yields to the bar while the bar is on, so the same store is read with the bar off.
+    expect(screen.queryByTestId('usage-strip')).toBeNull();
+    // A snapshot that says the bar is off does not bring the strip back.
     view.unmount();
     resetUsageAnnouncements();
     useAccountMeta.setState({ usage: { personal: reading(70, now) } });
     useLabsStore.setState({ snapshot: { features: [lab(USAGE_BAR.labId, 'off')] }, load: 'ready' });
-    renderWithIdx(<UsageStrip place="sidebar" />, { state: { profiles, sessions: { s1: session } } });
+    renderWithIdx(<><UsageStrip place="sidebar" /><UsageBar /></>, { state: { profiles, sessions: { s1: session } } });
     act(() => useAccountMeta.setState({ usage: { personal: reading(96, now) } }));
-    expect(screen.getByTestId('usage-strip').textContent).toContain('96%');
-    expect(screen.getByTestId('usage-strip').textContent).not.toContain('93%');
+    expect(screen.getByTestId('thin-usage-bar').textContent).toContain('96%');
+    expect(screen.queryByTestId('usage-strip')).toBeNull();
   });
 
   it('the approaching line waits for a crossing in this chat, then leaves after the person sends', () => {
@@ -75,8 +76,8 @@ describe('IDX-754: one usage number', () => {
   it('a reading older than the config window says as of the clock', () => {
     const old = Date.now() - ACCOUNTS.usage.staleAfterMs - 60_000;
     useAccountMeta.setState({ usage: { personal: reading(96, old) } });
-    renderWithIdx(<UsageStrip place="sidebar" />, { state: { profiles } });
-    expect(screen.getByTestId('usage-strip').textContent).toContain('96%');
+    renderWithIdx(<UsageBar />, { state: { profiles } });
+    expect(screen.getByTestId('thin-usage-bar').textContent).toContain('96%');
     expect(screen.getByTestId('usage-as-of').textContent).toMatch(/as of /);
   });
 });

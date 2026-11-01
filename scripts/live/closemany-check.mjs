@@ -9,8 +9,8 @@
 //   2 Put away finished (the list's section button) asks with the COUNT of finished chats, Cancel puts nothing away, confirm calls snooze
 //     (the working chat stays), one toast offers Undo, Undo brings them all back. Nothing is archived or deleted.
 //   3 terminals: two shells, right-click a tab ▸ Close all terminals asks "Close 2 terminals?", confirm closes them, Undo opens two fresh ones.
-//   4 helper pages (Labs ▸ Close helper pages with their chat, switched On over the host): a page the app opened for a chat closes when the chat
-//     is put away; a tab the person opened stays; Undo opens the page again. Off: it stays.
+//   4 helper pages (finished: close helpers always close): a page the app opened for a chat closes when the chat
+//     is put away; a tab the person opened stays; Undo opens the page again. labs.set off still closes it.
 // Pictures go to outDir. Every wait is bounded; the run is capped by the stall watch. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer as createHttp } from 'node:http';
@@ -148,8 +148,8 @@ try {
   await M.eval(`(() => { window.__idxTest.actions.openUrlInPanel(${PID}, ${JSON.stringify(`${SITE}other`)}, 'cm-b'); return true; })()`);
   await until('second helper tab', async () => (await tabsN()) === before + 2, WAIT);
   check('4 put away "Another" from the list', await putAwayFromList('Another'));
-  await sleep(1500);
-  check('4 Off: the page stays open', (await tabsN()) === before + 2, await tabsN());
+  await until('helper still closes', async () => (await tabsN()) === before + 1, WAIT).catch(() => {});
+  check('4 finished: labs.set off still closes the page the app opened', (await tabsN()) === before + 1, await tabsN());
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

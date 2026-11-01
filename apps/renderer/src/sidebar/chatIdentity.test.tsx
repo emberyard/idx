@@ -1,4 +1,4 @@
-import { CHAT_IDENTITY, CHAT_LIST, LAYOUT, TURN } from '#config';
+import { CHAT_IDENTITY, CHAT_LIST, LAYOUT, SIMPLER, TURN } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_NAV, navFromSaved } from '../store/nav';
@@ -6,15 +6,9 @@ import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, text
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
-import { ChatListSettings } from '../settings/ChatListSettings';
+import { SimplerSidebarRows } from '../settings/SidebarSettings';
 import { Sidebar } from './Sidebar';
 import { useTurnFilter } from './turnFilterStore';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 /* ticket 599: chat identity on the sidebar row: the about line, the state rail, the cause word, the CLI mark, Your turn first. */
 const now = Date.now();
@@ -78,12 +72,12 @@ describe('chat identity row (ticket 599)', () => {
   it('Your turn names its cause in words and in the accessible name; a shape and a word, never colour alone', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const tag = (re: RegExp, cause: string) => {
-      const el = within(rowOf(re)).getByRole('img', { name: CHAT_IDENTITY.copy.turnAria(TURN.label.you, cause) });
+      const el = within(rowOf(re)).getByRole('img', { name: CHAT_IDENTITY.copy.turnAria(SIMPLER.copy.turnLabel.you, cause) });
       // IDX-645: the row shows the cause word alone; "Your turn" stays in the accessible name and the tooltip.
       expect(el.textContent).toBe(cause);
     };
-    tag(/rerun the corpus dedupe/, 'approval');
-    tag(/summarise the release notes/, 'error');
+    tag(/rerun the corpus dedupe/, SIMPLER.copy.turnCause.approval!);
+    tag(/summarise the release notes/, SIMPLER.copy.turnCause.error!);
     // ticket 617: a finished reply and a working chat say nothing on the row (the unread dot and the spinner do).
     expect(rowOf(/rename columns/).querySelector('[data-turn-cause-word]')).toBeNull();
     expect(within(rowOf(/fix the sidebar overflow/)).queryByRole('img', { name: TURN.label.ai })).toBeNull();
@@ -100,13 +94,13 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('IDX-645: the row tag is the cause word alone, coloured from ATTENTION_VISUAL, so the title keeps its room', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const tag = within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Your turn, approval/ });
-    expect(tag.textContent).toBe('approval');
-    expect(tag.textContent).not.toContain(TURN.label.you);
+    const tag = within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Needs you, approve/ });
+    expect(tag.textContent).toBe('approve');
+    expect(tag.textContent).not.toContain(SIMPLER.copy.turnLabel.you);
     expect(tag.className).toContain('text-attn-needs-foreground');
-    const err = within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Your turn, error/ });
+    const err = within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Needs you, error/ });
     expect(err.className).toContain('text-attn-error-foreground');
-    expect(tag.closest('[data-turn-tag]')?.getAttribute('title')).toContain(TURN.lead.you);
+    expect(tag.closest('[data-turn-tag]')?.getAttribute('title')).toContain(SIMPLER.copy.turnLead.you);
   });
   it('IDX-608: a window under the wide threshold keeps one-line rows: no about line, the CLI mark stays', () => {
     mockMatchMedia((q) => !q.includes(`${LAYOUT.wide.minWidth}px`));
@@ -127,7 +121,7 @@ describe('chat identity row (ticket 599)', () => {
     expect(trail.querySelector('[data-cli-mark]')!.compareDocumentPosition(trail.querySelector('[data-age]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(r.querySelector('[data-turn-tag]')?.className).toContain('min-w-0');
     expect(r.querySelector('[data-turn-tag]')).toHaveAttribute('title');
-    expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent('approval');
+    expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent('approve');
     expect(r.querySelector('[data-age]')?.parentElement?.className).toContain('shrink-0');
   });
   it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
@@ -149,30 +143,20 @@ describe('chat identity row (ticket 599)', () => {
     expect(r).toHaveFocus();
     expect(r).toHaveAccessibleName(/rerun the corpus dedupe/);
   });
-  it('Settings: off gives the row back as before; the length cuts the line; each has Reset', async () => {
-    const { user } = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
+  it('Settings: turning the line under each chat off drops it (and the default CLI mark)', async () => {
+    const { user } = renderWithIdx(<><Sidebar /><SimplerSidebarRows part="main" /></>, { state: state() });
     expect(rowOf(/fix the sidebar overflow/)).toBeInTheDocument();
-    await user.click(screen.getByRole('switch', { name: CHAT_IDENTITY.copy.settingsLabel }));
-    expect(usePrefs.getState().chatAboutLine).toBe(false);
+    await user.click(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel }));
+    expect(usePrefs.getState().rowLine).toBe(false);
     expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
     expect(document.querySelector('[data-cli-mark="claude"]')).toBeNull();
-    await user.click(screen.getAllByRole('button', { name: CHAT_IDENTITY.copy.reset })[2]!); // ticket 617: the older-days row is gone; ticket 653: Chat order's Reset comes before
-    expect(usePrefs.getState().chatAboutLine).toBeNull();
-    const len = screen.getByRole('textbox', { name: CHAT_IDENTITY.copy.lengthLabel });
-    await user.type(len, '30{Enter}');
-    expect(usePrefs.getState().chatAboutChars).toBe(30);
-    expect(screen.queryByRole('button', { name: /fix the sidebar overflow on narrow windows/ })).toBeNull();
-    await user.clear(len);
-    await user.type(len, '5{Enter}');
-    expect(screen.getByRole('alert')).toHaveTextContent(CHAT_IDENTITY.copy.invalid(CHAT_IDENTITY.limits.aboutChars.min, CHAT_IDENTITY.limits.aboutChars.max));
-    expect(usePrefs.getState().chatAboutChars).toBe(30);
   });
-  it('Recent keeps recency; Your turn first lifts approval, error and finished above AI working and the rest', () => {
+  it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });
     expect(ids()).toEqual(['a', 'b', 'c', 'd', 'e']);
     view.unmount();
     renderWithIdx(<Sidebar />, { state: state({ chatSort: 'turn' }) });
-    expect(ids()).toEqual(['c', 'd', 'e', 'a', 'b']);
+    expect(ids()).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 });
 

@@ -81,7 +81,7 @@ let host;
 try {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
-  await host.call('labs.set', { id: 'ui.simpler', state: 'off' }); await sleep(600); // IDX-733: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On and hides the turn footer / changes these screens.
+  // IDX-764: Simpler stays on. Usage is the Worked row title; showTurnUsage does not bring the old token line back.
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -171,7 +171,8 @@ try {
   await sleep(600);
   const usage2 = (await host.call('session.messages', { id: s2.id })).messages.flatMap((m) => m.parts).find((p) => p.type === 'usage');
   check('Auto: the fake routed it and IDX stored the REAL model with requested=auto', t2.requested === 'auto' && usage2?.model === t2.ran && usage2?.requestedModel === 'auto' && t2.ran !== 'auto', { t2, usage2 });
-  check('Auto: the footer reads "Auto → <model>"', await M.eval(`/Auto → /.test(document.body.innerText) || [...document.querySelectorAll('[title]')].some((e) => /Auto → /.test(e.getAttribute('title')))`), await M.eval('document.body.innerText.slice(0, 300)'));
+  // The token line under answers is gone. The Worked row hover names the model that ran. "Auto →" only when the usage row carries a Gemini profile.
+  check('Auto: the stored turn names the model that ran (the token line under answers is gone)', usage2?.model === t2.ran && usage2?.requestedModel === 'auto', { model: usage2?.model, requested: usage2?.requestedModel });
 
   // ---------- 5b. ticket 176: a started Gemini chat never shows the other agent's remembered model ----------
   check('New chat (Claude pick remembered, then Gemini without picking a model)', await newChatIn(M, alpha.id));
@@ -207,10 +208,10 @@ try {
   check('exactly four sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 4, (await allSessions()).map((s) => s.title));
 
   // ---------- 6a. ticket 187: footers on every reply, models-used summary, ONE net "Switched to" line ----------
-  await M.eval(`(() => { const b = document.querySelector('[data-chat-row="${s2.id}"] button'); if (b) b.click(); return !!b; })()`);
-  await until('auto chat open', () => M.eval(`/hello auto/i.test(document.body.innerText) && !!document.querySelector('[data-testid=answer-usage]')`), 8000);
-  const footer = await M.eval(`(() => { const f = document.querySelector('[data-testid=answer-usage]'); return { text: f.textContent, hidden: !!f.closest('.opacity-0') }; })()`);
-  check('footer: every reply shows "<model> · in · out · time", visible without hover; Auto reads "Auto → <model>"', /^Auto → fake-gemini-flash · \d+ in · \d+ out · /i.test(footer.text) && !footer.hidden, footer);
+  await M.eval(`(() => { const b = document.querySelector('[data-chat-row="${s2.id}"] > button'); if (b) b.click(); return !!b; })()`);
+  // Token line under answers is gone. A text-only turn has no Worked row; the usage stays on the stored turn and in the Model menu.
+  await until('auto chat open', async () => /hello auto/i.test(await M.eval('document.body.innerText')), 8000);
+  check('footer: no token line under the answer; the stored turn still has in and out', (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)) && (usage2?.inputTokens ?? 0) > 0 && (usage2?.outputTokens ?? 0) > 0, { in: usage2?.inputTokens, out: usage2?.outputTokens });
   await M.eval(`document.querySelector('[data-picker=model]').click()`); // IDX-230 (#123): the header chip is gone; "Used in this chat" is the end of the composer's Model menu
   const summary = await until('models summary', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
   check('Model menu lists the models used in this chat with replies, time and tokens', /Used in this chat/i.test(summary) && /fake-gemini-flash · 1 reply/i.test(summary), summary);
@@ -219,15 +220,18 @@ try {
   await sleep(300);
   const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Auto'); // ends where it began
+  const turns = () => readLog(GEMINI_LOG).filter((e) => e.event === 'turn').length;
+  const beforeSecond = turns();
   await sendText(M, 'second message');
-  await until('second reply', () => M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length >= 2`), 10000);
+  await until('second reply', async () => turns() > beforeSecond && /second message/i.test(await M.eval('document.body.innerText')), 15000);
   check('three chip changes that end on Auto: no "Switched to" line at all', (await switched()) === 0, await switched());
-  const brief = await M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((f) => f.textContent)`);
-  check('same model twice: the second footer is brief ("N out · Ns")', /^\d+ out · /.test(brief[1] ?? ''), brief);
+  const usageSecond = (await host.call('session.messages', { id: s2.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
+  check('same model twice: the second turn still stores its usage (no token line under the answer)', usageSecond.length >= 2 && (usageSecond[1]?.outputTokens ?? 0) > 0 && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), usageSecond.map((u) => u.outputTokens));
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', 'fake-gemini-pro');
   check('...and nothing is written while only the chips change', (await switched()) === 0);
+  const beforeThird = turns();
   await sendText(M, 'third message');
-  await until('third reply', () => M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length >= 3`), 10000);
+  await until('third reply', async () => turns() > beforeThird && /third message/i.test(await M.eval('document.body.innerText')), 15000);
   check('then exactly ONE "Switched to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Switched to [^\\n]*/g)`));
 
   // ---------- 6b. ticket 176: legacy blank chats are archived, reversibly, with the reason; talked-in chats stay ----------

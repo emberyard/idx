@@ -25,10 +25,11 @@ const result: SyncCheckResult = {
 };
 
 describe('Sync check card (ticket 520)', () => {
-  it('is absent while the Labs switch is Off', () => {
+  it('stays on the page when a snapshot says the Labs switch is Off', () => {
     setLab('off');
     const { container } = renderWithIdx(<SyncCheckCard />);
-    expect(container.querySelector('[data-sync-check]')).toBeNull();
+    expect(container.querySelector('[data-sync-check]')).not.toBeNull();
+    expect(screen.getByText(C.notRun)).toBeInTheDocument();
   });
 
   it('reads nothing until asked, then lists the findings by rule with the notes and the cap', async () => {

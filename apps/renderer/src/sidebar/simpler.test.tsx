@@ -10,9 +10,8 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
 import { buildChatMenu } from '../chat/chatMenu';
 import { migrationPlan } from '../store/putAway';
-import { isSimpler, setSimplerForTest, startLabsFeed } from '../store/labs';
+import { isSimpler, setSimplerForTest } from '../store/labs';
 import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
-import { wayBackOpen } from '../store/simpler';
 import { usePrefs } from '../theme/prefs';
 import { TurnTag } from '../chat/TurnTag';
 import { SettingsView } from '../settings/SettingsView';
@@ -48,21 +47,13 @@ const ops = (): ChatActionOps => ({
 });
 const LEGACY = ['comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'snooze', 'clearSnooze', 'expect'];
 
-describe('the switch', () => {
-  it('ships On, reads On before the host answers, Off only when the host says so', () => {
-    expect(LABS.features.find((f) => f.id === SIMPLER.labId)?.ships).toBe('on');
-    setSimplerForTest(null);
+describe('the only layout', () => {
+  it('has no Simpler switch and no way back to an old layout', () => {
+    expect(LABS.features.find((f) => f.id === SIMPLER.labId)).toBeUndefined();
+    expect(LABS.features.find((f) => f.id === 'chats.reopen-cost')).toBeUndefined();
     expect(isSimpler()).toBe(true);
     setSimplerForTest(false);
-    expect(isSimpler()).toBe(false);
-  });
-  it('the Reopen cost hint switch is retired (the line is part of the recap)', () => {
-    expect(LABS.features.find((f) => f.id === 'chats.reopen-cost')?.retired).toBe(true);
-  });
-  it('the way back is offered for 7 days after it was first seen', () => {
-    expect(wayBackOpen(null, now)).toBe(false);
-    expect(wayBackOpen(now - 86_400_000, now)).toBe(true);
-    expect(wayBackOpen(now - SIMPLER.wayBackDays * 86_400_000, now)).toBe(false);
+    expect(isSimpler()).toBe(true);
   });
 });
 
@@ -90,11 +81,6 @@ describe('one lifecycle verb (pure)', () => {
     const copy = top.find((e) => e.kind === 'item' && e.id === 'copy-group');
     expect(copy && copy.kind === 'item' ? copy.submenu!.map((e) => (e.kind === 'item' ? e.label : '')) : []).toEqual(expect.arrayContaining(['Copy last answer', 'Copy transcript', 'Copy chat ID', 'Copy resume command']));
     for (const e of top) expect(['Copy last answer', 'Copy transcript', 'Copy chat ID'].includes(e.kind === 'item' ? e.label : '')).toBe(false);
-  });
-  it('the old layout keeps its rows (way back)', () => {
-    const old = ids(facts({ simpler: false }));
-    expect(old).toEqual(expect.arrayContaining(['comeBack', 'park', 'snoozeChat', 'expect']));
-    expect(old).not.toContain('putAway');
   });
 });
 
@@ -158,7 +144,7 @@ describe('Put away in the sidebar', () => {
   it('a stored "Your turn first" order reads as Latest activity', () => {
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
     setSimplerForTest(false);
-    expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe('turn');
+    expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
   });
 
   it('⌘K: one command per Put away choice for the chat in front', async () => {
@@ -224,20 +210,9 @@ describe('Settings sections', () => {
     expect(screen.queryByRole('tab', { name: 'Labs' })).toBeNull();
     expect(SIMPLER_SECTIONS.every((g) => g.holds.every((h) => h !== 'time'))).toBe(true);
   });
-  it('the way back is the first row of General while it is offered, and turns the switch Off', async () => {
+  it('General has no way back to an old layout', () => {
     usePrefs.getState().update({ simplerSeenAt: now });
-    const calls: Array<{ method: string; params: unknown }> = [];
-    const f = LABS.features.find((x) => x.id === SIMPLER.labId)!;
-    const fake = {
-      call: (method: string, params: unknown) => { calls.push({ method, params }); return Promise.resolve({ features: [{ ...f, state: method === 'labs.set' ? 'off' : 'on', projects: [], cap: null }] }); },
-      on: () => () => undefined, onStatus: () => () => undefined,
-    } as unknown as Parameters<typeof startLabsFeed>[0];
-    const stop = startLabsFeed(fake);
-    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });
-    await waitFor(() => expect(isSimpler()).toBe(true));
-    await user.click(screen.getByRole('button', { name: SIMPLER.copy.wayBack }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: SIMPLER.labId, state: 'off' }));
-    await waitFor(() => expect(isSimpler()).toBe(false));
-    stop();
+    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });
+    expect(screen.queryByRole('button', { name: SIMPLER.copy.wayBack })).toBeNull();
   });
 });

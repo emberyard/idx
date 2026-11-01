@@ -137,13 +137,11 @@ try {
   await host.call('settings.set', { workingRulesEnabled: true, workingRules: {}, workingRulesByProject: {} });
   check('reset: emptying both layers returns the built-in pack', (await host.call('rules.get', {})).pack === pack);
 
-  // ---------- 3b. ticket 509: layered defaults over the host RPC (set Off, then On; project > user > built-in). The switch ships On. ----------
+  // ---------- 3b. ticket 509: layered defaults are finished (always on). labs.set off does not freeze them. project > user > built-in. ----------
   const HEAD = 'template:handoff.heading';
   await host.call('labs.set', { id: 'defaults.layered', state: 'off' });
-  let refused = false;
-  await host.call('defaults.set', { id: HEAD, text: 'X' }).catch(() => { refused = true; });
-  check('509 switch off: a template cannot be changed and the texts are built-in', refused && (await host.call('defaults.texts', {}))[HEAD] === (await host.call('defaults.get', {})).items.find((i) => i.id === HEAD).defaultText);
-  await host.call('labs.set', { id: 'defaults.layered', state: 'on' });
+  await host.call('defaults.set', { id: HEAD, text: 'STILL EDITABLE' });
+  check('509 finished: a template can still be changed (labs.set off is a no-op)', (await host.call('defaults.texts', {}))[HEAD] === 'STILL EDITABLE');
   await host.call('defaults.set', { id: HEAD, text: 'USER HEADING' });
   await host.call('defaults.set', { projectId: project.id, id: HEAD, text: 'PROJECT HEADING' });
   const dp = (await host.call('defaults.get', { projectId: project.id })).items.find((i) => i.id === HEAD);
@@ -155,7 +153,6 @@ try {
   await host.call('defaults.set', { projectId: project.id, id: HEAD, text: null });
   await host.call('defaults.set', { id: HEAD, text: null });
   await host.call('defaults.set', { id: 'instruction:pack.header', text: null });
-  await host.call('labs.set', { id: 'defaults.layered', state: 'off' });
   check('509 reset: back to the built-in text and pack', (await host.call('rules.get', {})).pack === pack && (await host.call('defaults.get', {})).items.every((i) => i.source === 'built-in'));
 
   // ---------- 4. the screens: Settings > Working rules and the chat disclosure (1440, light and dark) ----------

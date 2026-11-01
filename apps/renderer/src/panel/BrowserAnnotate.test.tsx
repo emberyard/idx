@@ -46,14 +46,14 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('Annotate in the Browser panel (ticket 516)', () => {
-  it('is not there until Labs says so, and Off takes it away at once', async () => {
+  it('is in the toolbar before Labs answers, and a stored Off leaves it there', async () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
-    expect(screen.queryByRole('button', { name: C.action })).toBeNull();
-    act(() => setLab('on'));
     expect(await screen.findByRole('button', { name: C.action })).toBeEnabled();
     act(() => setLab('off'));
-    expect(screen.queryByRole('button', { name: C.action })).toBeNull();
+    expect(screen.getByRole('button', { name: C.action })).toBeEnabled();
+    act(() => setLab('on'));
+    expect(screen.getByRole('button', { name: C.action })).toBeEnabled();
   });
 
   it('needs a web or file page', () => {
@@ -170,14 +170,14 @@ describe('Annotate in the Browser panel (ticket 516)', () => {
     await waitFor(() => expect(pm().browser.annotate).toHaveBeenCalledWith('t1', 'start'));
   });
 
-  it('the mode ends when the switch goes Off', async () => {
+  it('a stored Off does not stop the mode', async () => {
     setLab('on');
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
     await userEvent.click(screen.getByRole('button', { name: C.action }));
     expect(screen.getByTestId('annotate-bar')).toBeInTheDocument();
     act(() => setLab('off'));
-    expect(screen.queryByTestId('annotate-bar')).toBeNull();
-    await waitFor(() => expect(pm().browser.annotate).toHaveBeenCalledWith('t1', 'stop'));
+    expect(screen.getByTestId('annotate-bar')).toBeInTheDocument();
+    expect(pm().browser.annotate).not.toHaveBeenCalledWith('t1', 'stop');
   });
 });
