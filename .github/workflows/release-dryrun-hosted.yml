@@ -1,0 +1,68 @@
+name: Release dry run (hosted)
+
+# IDX-778: the dry-run path of release.yml on a GitHub-hosted macos-15 runner.
+# Unsigned package only (package:dir). Never signs, notarizes, publishes or touches the feed.
+# The self-hosted disk cache steps are omitted. Copy of the dry-run path; release.yml is unchanged.
+# workflow_dispatch is offered only after this file is on the default branch, so a pull request
+# that edits this file runs the dry run once.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and print step timings. Never signs, notarizes, publishes or touches the feed.'
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - .github/workflows/release-dryrun-hosted.yml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Dispatch must be a dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
+        run: |
+          echo "workflow_dispatch only runs when dry_run is true. It never signs, notarizes, publishes or touches the feed."
+          exit 1
+
+      - name: Changelog is well formed
+        run: node scripts/release-notes.ts --check
+
+      - name: Typecheck and build
+        run: pnpm typecheck && pnpm build
+
+      - name: Package unsigned (dry run)
+        working-directory: apps/desktop
+        run: pnpm run package:dir
+
+      - name: Print step timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" > "$RUNNER_TEMP/release-jobs.json"
+          node scripts/release/step-timings.mjs "$RUNNER_TEMP/release-jobs.json"
+
+      - name: Unregister built .app bundles from LaunchServices
+        if: always()
+        continue-on-error: true
+        run: bash scripts/unregister-built-apps.sh "$GITHUB_WORKSPACE" || true
