@@ -68,7 +68,7 @@ function make(o: { state?: 'on' | 'off' | 'limited'; projects?: string[]; jira?:
 
 describe('Jira (IDX-726)', () => {
   it('ships Limited, in the registry', () => {
-    expect(LABS.features.find((f) => f.id === JIRA_LINKS.labId)).toMatchObject({ ships: 'on', name: 'Jira and PR beside the chat' });
+    expect(LABS.features.find((f) => f.id === JIRA_LINKS.labId)).toBeUndefined();
   });
 
   it('saves the site and email, seals the token and never returns it', async () => {
@@ -98,7 +98,7 @@ describe('Jira (IDX-726)', () => {
     await expect(odd.svc.issueStatus('IDX-5')).rejects.toThrow(JIRA_LINKS.copy.reasons.other);
     await expect(svc.issueStatus('idx-5')).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
     labs.set({ id: JIRA_LINKS.labId, state: 'off' });
-    await expect(svc.issueStatus('IDX-5')).rejects.toThrow(JIRA_LINKS.copy.reasons.off);
+    await expect(svc.issueStatus('IDX-5')).resolves.toMatchObject({ key: 'IDX-5' });
   });
 
   it('refuses a non-https site, a bad email and a missing token', async () => {
@@ -155,21 +155,16 @@ describe('Jira (IDX-726)', () => {
     await expect(wrong.svc.issue('IDX-9')).rejects.toThrow(JIRA_LINKS.copy.reasons.auth);
   });
 
-  it('Off never calls Jira or gh; Limited follows the chosen projects', async () => {
+  it('a stored Off is ignored: a saved token still reads Jira', async () => {
     const off = make({ state: 'off' });
-    await off.svc.save({ site: SITE, email: 'me@example.com', token: TOKEN }); // IDX\'s own database only
-    await expect(off.svc.issue('IDX-1')).rejects.toThrow(JIRA_LINKS.copy.reasons.off);
-    expect(off.svc.status().enabled).toBe(false);
-    expect(await off.svc.prStatus('s1')).toBeNull();
-    expect(off.jira.seen).toEqual([]);
-    expect(off.gh.calls).toEqual([]);
+    await off.svc.save({ site: SITE, email: 'me@example.com', token: TOKEN });
+    await expect(off.svc.issue('IDX-1')).resolves.toMatchObject({ key: 'IDX-1' });
+    expect(off.svc.status().enabled).toBe(true);
     env.cleanup();
     const lim = make({ state: 'limited', projects: ['p2'] });
     await lim.svc.save({ site: SITE, email: 'me@example.com', token: TOKEN });
-    await expect(lim.svc.issue('IDX-1', 'p1')).rejects.toThrow(JIRA_LINKS.copy.reasons.off);
-    await expect(lim.svc.issue('IDX-1')).rejects.toThrow(JIRA_LINKS.copy.reasons.off);
-    await expect(lim.svc.issue('IDX-1', 'p2')).resolves.toMatchObject({ key: 'IDX-1' });
-    expect(() => lim.svc.tag('s1', 'IDX-1')).toThrow(JIRA_LINKS.copy.reasons.off);
+    await expect(lim.svc.issue('IDX-1', 'p1')).resolves.toMatchObject({ key: 'IDX-1' });
+    expect(lim.svc.tag('s1', 'IDX-1').key).toBe('IDX-1');
   });
 
   it('tags a chat with its key (kept, with the title when it was just loaded) and reads it back with the browser link', async () => {

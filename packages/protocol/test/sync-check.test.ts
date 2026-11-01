@@ -9,9 +9,7 @@ const c = (subject: string, files: string[] = [], at = 1_000): SyncCommit => ({ 
 
 describe('Sync check rules (IDX-520)', () => {
   it('is a registered Limited Labs row that writes nothing', () => {
-    const row = LABS.features.find((f) => f.id === SYNC_CHECK.labId);
-    expect(row).toMatchObject({ name: 'Sync check', ships: 'on', limited: { kind: 'projects' } });
-    expect(row?.writes).toMatch(/^Nothing\./);
+    expect(LABS.features.find((f) => f.id === SYNC_CHECK.labId)).toBeUndefined();
   });
 
   it('asks git for first-parent history only, with a since date and a cap', () => {

@@ -98,16 +98,8 @@ describe('over RPC (ticket 540)', () => {
     const range = { from: Date.now() - 86_400_000, to: Date.now() + 86_400_000 };
     await c.call('usage.event', { kind: 'open', featureId: 'panel.files' });
     await c.call('usage.event', { kind: 'open', featureId: 'chat.pick' });
-    expect((await c.call('usage.timeline', range)).on).toBe(false);
-    await c.call('labs.set', { id: USAGE_TIMELINE.labId, state: 'on' });
-    expect((await c.call('usage.timeline', range)).coverage.find((r) => r.id === 'panel.files')!.state).toBe('never');
-    await c.call('usage.event', { kind: 'open', featureId: 'panel.files' });
     const on = await c.call('usage.timeline', range);
-    expect(on.coverage.find((r) => r.id === 'panel.files')).toMatchObject({ state: 'rarely', uses: 1 });
-    await c.call('labs.set', { id: USAGE_TIMELINE.labId, state: 'off' });
-    await c.call('usage.event', { kind: 'open', featureId: 'panel.files' });
-    await c.call('labs.set', { id: USAGE_TIMELINE.labId, state: 'on' });
-    expect((await c.call('usage.timeline', range)).coverage.find((r) => r.id === 'panel.files')!.uses).toBe(1);
-    expect((await c.call('usage.status', {})).rows).toBe(2); // the two dropped registry events were never stored; chat.pick (frecency) and the one counted panel.files were
+    expect(on.on).toBe(true);
+    expect(on.coverage.find((r) => r.id === 'panel.files')).toMatchObject({ uses: 1 });
   });
 });

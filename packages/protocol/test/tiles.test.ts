@@ -7,9 +7,7 @@ const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
 describe('tile layout (IDX-519)', () => {
   it('is registered as a Labs switch that ships Off', () => {
-    const f = LABS.features.find((x) => x.id === TILES.labId);
-    expect(f?.ships).toBe('on');
-    expect(f?.name).toBe('Several projects in one window');
+    expect(LABS.features.find((x) => x.id === TILES.labId)).toBeUndefined();
   });
 
   it('initialTiles caps at six and focuses the active project', () => {

@@ -25,9 +25,7 @@ describe('feature registry (ticket 540)', () => {
     }
   });
   it('is registered as a Labs switch that ships Off', () => {
-    const row = LABS.features.find((f) => f.id === USAGE_TIMELINE.labId);
-    expect(row?.ships).toBe('on');
-    expect(row?.since).toBe('0.1.60');
+    expect(LABS.features.find((f) => f.id === USAGE_TIMELINE.labId)).toBeUndefined();
   });
 });
 

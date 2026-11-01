@@ -62,9 +62,7 @@ describe('ticket 516 annotationPageKey', () => {
 
 describe('ticket 516 registry', () => {
   it('has a Labs row (ships On), a shortcut with a guide row, and its three kinds each have words', () => {
-    const row = LABS.features.find((f) => f.id === ANNOTATE_LAB_ID);
-    expect(row).toMatchObject({ name: 'Annotate', ships: 'on' });
-    expect(row?.since).toBe('0.1.60');
+    expect(LABS.features.find((f) => f.id === ANNOTATE_LAB_ID)).toBeUndefined();
     expect(SHORTCUTS.find((s) => s.id === 'browser.annotate')?.keys).toEqual(['mod+alt+a']);
     expect(SHORTCUT_GUIDE['browser.annotate'].group).toBe('browser');
     for (const k of ANNOTATE.kinds) {

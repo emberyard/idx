@@ -21,8 +21,7 @@ const limitNotes = (id: string) => env.sessions.messages(id, { limit: 50 }).mess
 
 describe('limit card: the host note (IDX-728)', () => {
   it('is registered, ships On, and every kind it reads has a code list', () => {
-    const row = LABS.features.find((f) => f.id === LIMIT_CARD.labId);
-    expect(row).toMatchObject({ name: 'Limit card', ships: 'on' });
+    expect(LABS.features.find((f) => f.id === LIMIT_CARD.labId)).toBeUndefined();
     expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['cursor', 'gemini', 'grok']);
   });
 

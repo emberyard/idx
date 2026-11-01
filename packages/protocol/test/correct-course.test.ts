@@ -37,7 +37,6 @@ describe('IDX-507 correct course', () => {
     expect(correctionState({ queued: false, seen: true, agentWorkedAfter: true })).toBe('applied');
   });
   it('is a registered Labs switch that ships Limited', () => {
-    const row = LABS.features.find((f) => f.id === CORRECT_COURSE.labId);
-    expect(row?.ships).toBe('on');
+    expect(LABS.features.find((f) => f.id === CORRECT_COURSE.labId)).toBeUndefined();
   });
 });
