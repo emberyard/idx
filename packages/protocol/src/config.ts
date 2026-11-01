@@ -11230,7 +11230,46 @@ export const LESSONS = {
   labId: 'lessons.ledger',
   statuses: ['active', 'disputed', 'superseded', 'false'] as const,
   limits: { title: 160, symptom: 4_000, fix: 4_000, evidence: 8, evidenceLabel: 120, evidenceRef: 400, maxRows: 10_000, listDefault: 50, listMax: 200, queryChars: 200, contradicts: 20, queryWords: 12, searchDebounceMs: 120 },
-  evidenceKinds: ['message', 'file', 'link', 'commit', 'note'] as const,
+  evidenceKinds: ['message', 'file', 'command', 'link', 'commit', 'note'] as const,
+  /** IDX-522: tags (a few short words the person adds; searched like the title, never made up). */
+  tags: { max: 8, chars: 32 },
+  /**
+   * Ranked search (plain TypeScript BM25, no model, no network). A word counts in the title, text (what went wrong and what fixed it) or tags,
+   * each with its own weight; a word that begins another word counts too (typing "dock" finds "docker") at `prefixWeight`. Newer lessons get a
+   * bounded boost that halves every `recencyHalfLifeDays`; a lesson that is not active ranks lower (`statusFactor`). An empty search keeps the
+   * old order (active first, newest first).
+   */
+  rank: {
+    k1: 1.2, b: 0.75, titleWeight: 3, textWeight: 1, tagWeight: 2, prefixWeight: 0.5, prefixMinChars: 3,
+    recencyWeight: 0.25, recencyHalfLifeDays: 90,
+    statusFactor: { active: 1, disputed: 0.6, superseded: 0.3, false: 0.1 } as Readonly<Record<'active' | 'disputed' | 'superseded' | 'false', number>>,
+    /** Words too common to say anything; never searched, never used to compare two lessons. */
+    stopwords: ['a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those', 'as', 'if', 'then', 'so', 'we', 'you', 'i', 'my', 'your', 'our', 'do', 'does', 'did', 'when', 'than', 'but', 'into', 'out', 'up', 'can', 'will', 'would', 'should', 'has', 'have', 'had', 'there', 'here', 'which', 'what', 'also', 'just', 'now'] as readonly string[],
+  },
+  /**
+   * Contradiction check when a lesson is saved (rules only, nothing sent anywhere). Two lessons are about the SAME SUBJECT when their titles and
+   * symptoms share at least `minSharedSubject` words and `minSubjectOverlap` of the smaller set; they SAY THE OPPOSITE when their fixes use
+   * opposite words (one of a pair in `opposites`) or one has a negation and the other not while sharing `minSharedFix` fix words.
+   * Only active and disputed lessons are compared; at most `maxCandidates` are shown.
+   */
+  contradiction: {
+    minSharedSubject: 2, minSubjectOverlap: 0.34, minSharedFix: 1, maxCandidates: 5,
+    negations: ['not', 'no', 'never', 'without', 'cannot', 'dont', 'doesnt', 'didnt', 'isnt', 'arent', 'wont', 'shouldnt', 'mustnt', 'wouldnt', 'cant', 'neither', 'nor'] as readonly string[],
+    opposites: [
+      ['enable', 'disable'], ['add', 'remove'], ['use', 'avoid'], ['allow', 'deny'], ['allow', 'block'], ['increase', 'decrease'], ['raise', 'lower'],
+      ['on', 'off'], ['start', 'stop'], ['always', 'never'], ['open', 'close'], ['install', 'uninstall'], ['upgrade', 'downgrade'], ['include', 'exclude'],
+      ['show', 'hide'], ['accept', 'reject'], ['keep', 'delete'], ['before', 'after'], ['sync', 'async'], ['public', 'private'], ['safe', 'unsafe'],
+      ['require', 'skip'], ['commit', 'revert'], ['true', 'false'], ['yes', 'no'], ['fast', 'slow'], ['more', 'less'], ['mock', 'real'], ['lock', 'unlock'],
+    ] as ReadonlyArray<readonly [string, string]>,
+  },
+  /** The evidence picker lists what the chat in front holds: its messages, the files its tools touched and the commands it ran. */
+  picker: {
+    maxOptions: 200, snippet: 90,
+    fileKeys: ['file_path', 'notebook_path', 'path'] as readonly string[],
+    commandTools: ['Bash', 'run_shell_command', 'shell', 'terminal'] as readonly string[],
+  },
+  /** "Copy as context": the best lessons for the project and the words typed, put into the message box for the person to send. */
+  context: { top: 5, maxChars: 6_000, fixChars: 600, symptomChars: 300 },
   copy: {
     title: 'Lessons',
     palette: 'Lessons…',
@@ -11244,13 +11283,59 @@ export const LESSONS = {
     empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
     noMatch: 'No lesson matches.',
     off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
-    fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts' },
+    fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts', tags: 'Tags (separate with commas)' },
+    tagsLabel: 'Tags',
+    contradiction: {
+      heading: 'These may say the opposite',
+      explain: 'A lesson you saved earlier looks like it is about the same thing but says something different. Compare them, then choose.',
+      yours: 'New lesson',
+      earlier: 'Saved earlier',
+      why: (reason: string) => `Why it looks opposite: ${reason}`,
+      reasonWords: (a: string, b: string) => `one says "${a}", the other "${b}"`,
+      reasonNegation: 'one says not to, the other does not',
+      supersede: 'Replace it with the new one',
+      keepBoth: 'Keep both',
+      supersedeTip: 'The earlier lesson is marked Superseded and points to the new one. Nothing is deleted.',
+      keepBothTip: 'Both stay Active.',
+      saveAnyway: 'Save',
+      checking: 'Checking against saved lessons…',
+    },
+    evidence: {
+      heading: 'Evidence',
+      none: 'No evidence attached.',
+      add: 'Add evidence from this chat',
+      addTip: 'Attach a message, a file or a command output from the chat in front, with a link back to it',
+      pickerTitle: 'Add evidence from this chat',
+      pickerSearch: 'Filter this chat',
+      noChat: 'Open the chat the evidence is in, then add it.',
+      nothing: 'Nothing in this chat to attach.',
+      kinds: { message: 'Message', file: 'File', command: 'Command', link: 'Link', commit: 'Commit', note: 'Note' } as Readonly<Record<'message' | 'file' | 'command' | 'link' | 'commit' | 'note', string>>,
+      groups: { message: 'Messages', file: 'Files', command: 'Command output' } as Readonly<Record<'message' | 'file' | 'command', string>>,
+      goBack: 'Open in the chat',
+      goBackGone: 'This chat is not here any more',
+      attach: 'Attach',
+      attached: 'Attached',
+      remove: 'Remove from this lesson',
+      you: 'You',
+      agent: 'Agent',
+      maxReached: 'This lesson has the most evidence it can hold.',
+    },
+    copyContext: 'Copy as context',
+    copyContextTip: 'Put the best matching lessons into the message box. Nothing is sent until you send it.',
+    contextNone: 'No active lesson matches yet.',
+    contextPut: (n: number) => `${n} lesson${n === 1 ? '' : 's'} put in the message box`,
+    contextHeader: 'Lessons I saved earlier that may help (from my own ledger on this Mac; check they still apply):',
+    contextEvidence: 'Evidence:',
+    contextFix: 'Fix:',
+    contextProblem: 'Problem:',
+    supersededBy: (title: string) => `Replaced by a newer lesson: ${title}`,
     statusLabel: { active: 'Active', disputed: 'Disputed', superseded: 'Superseded', false: 'False' },
     disputedBy: (title: string) => `Disputed by a newer lesson: ${title}`,
     markFalse: 'Mark false',
     markSuperseded: 'Mark superseded',
     markActive: 'Mark active',
     save: 'Save',
+    back: 'Back',
     cancel: 'Cancel',
     close: 'Close',
     noProject: 'No project',
