@@ -6,6 +6,12 @@ name: Mac probe
 
 on:
   workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Comma-separated live suites: search, switch, dock. Empty runs all three.'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -45,16 +51,29 @@ jobs:
 
       - name: live:search
         id: search
+        if: inputs.suites == '' || contains(format(',{0},', inputs.suites), ',search,')
         continue-on-error: true
         run: bash .github/workflows/mac-probe-suite.sh search "pnpm live:search"
 
       - name: live:switch
         id: switch
+        if: inputs.suites == '' || contains(format(',{0},', inputs.suites), ',switch,')
         continue-on-error: true
-        run: bash .github/workflows/mac-probe-suite.sh switch "pnpm live:switch"
+        env:
+          IDX_PROBE_DIAG: "1"
+        run: bash .github/workflows/mac-probe-suite.sh switch "pnpm live:switch \"${RUNNER_TEMP}/switch-out\""
+
+      - name: Switch failure capture
+        if: always() && steps.switch.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: switch-probe
+          path: ${{ runner.temp }}/switch-out/probe-fail.png
+          if-no-files-found: ignore
 
       - name: live:dock
         id: dock
+        if: inputs.suites == '' || contains(format(',{0},', inputs.suites), ',dock,')
         continue-on-error: true
         run: bash .github/workflows/mac-probe-suite.sh dock "pnpm live:dock"
 
@@ -73,6 +92,6 @@ jobs:
           echo "search=${{ steps.search.outcome }} ${{ steps.search.outputs.seconds }}s"
           echo "switch=${{ steps.switch.outcome }} ${{ steps.switch.outputs.seconds }}s"
           echo "dock=${{ steps.dock.outcome }} ${{ steps.dock.outputs.seconds }}s"
-          test "${{ steps.search.outcome }}" = "success"
-          test "${{ steps.switch.outcome }}" = "success"
-          test "${{ steps.dock.outcome }}" = "success"
+          test "${{ steps.search.outcome }}" = "success" || test "${{ steps.search.outcome }}" = "skipped"
+          test "${{ steps.switch.outcome }}" = "success" || test "${{ steps.switch.outcome }}" = "skipped"
+          test "${{ steps.dock.outcome }}" = "success" || test "${{ steps.dock.outcome }}" = "skipped"
