@@ -94,6 +94,50 @@ export const DEFAULT_SESSION_TITLE = 'New chat';
  * product name. Main truncates to `maxChars` and numbers duplicates ("IDX", "IDX 2"), never "Untitled".
  */
 export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', maxChars: 60, chatFallback: 'Chat' } as const;
+/**
+ * Ticket 773: a dev-flavor build puts `word` at the front of the window title and a sidebar-footer badge
+ * "<short> · main <age>". A prod build passes `dev: false` and shows neither. Age units are the suffixes here.
+ */
+export const DEV_MARKER = {
+  word: 'DEV',
+  titleSep: ' · ',
+  branch: 'main',
+  shortChars: 7,
+  justNow: 'just now',
+  minute: 'm',
+  hour: 'h',
+  day: 'd',
+  secondMs: 1000,
+  minuteMs: 60_000,
+  hourMs: 3_600_000,
+  dayMs: 86_400_000,
+  /** Hours before the badge switches from hours to days. */
+  dayAfterHours: 48,
+} as const;
+
+/** Prefix the native window title in a dev-flavor build. Prod returns `title` unchanged. */
+export function devMarkedTitle(title: string, dev: boolean): string {
+  if (!dev) return title;
+  const prefix = `${DEV_MARKER.word}${DEV_MARKER.titleSep}`;
+  return title.startsWith(prefix) ? title : `${prefix}${title}`;
+}
+
+/** Age of the main commit, for the dev badge: "just now", "5m", "3h", "2d". */
+export function devMainAge(ageMs: number): string {
+  const ms = Math.max(0, ageMs);
+  if (ms < DEV_MARKER.minuteMs) return DEV_MARKER.justNow;
+  const minutes = Math.floor(ms / DEV_MARKER.minuteMs);
+  if (minutes < 60) return `${minutes}${DEV_MARKER.minute}`;
+  const hours = Math.floor(ms / DEV_MARKER.hourMs);
+  if (hours < DEV_MARKER.dayAfterHours) return `${hours}${DEV_MARKER.hour}`;
+  return `${Math.floor(ms / DEV_MARKER.dayMs)}${DEV_MARKER.day}`;
+}
+
+/** Sidebar footer badge. `short` is cut to `shortChars`. */
+export function devBadgeLabel(short: string, ageMs: number): string {
+  const id = short.trim().slice(0, DEV_MARKER.shortChars);
+  return `${id}${DEV_MARKER.titleSep}${DEV_MARKER.branch} ${devMainAge(ageMs)}`;
+}
 export const LEGACY_DEFAULT_SESSION_TITLES: readonly string[] = ['New session'];
 /** Quick chats (project-less chats) are sandboxes named `<prefix>-<short id>` until the first prompt titles them. */
 export const QUICK_CHAT_NAME_PREFIX = 'chat';
@@ -4665,35 +4709,89 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
  */
 /**
- * IDX-747: opt-in plan-usage readers. Absent or false in host settings = off (a new install).
- * Each reader is a CLI command only. See docs/adapters/agy.md, grok.md, cursor.md.
+ * Ticket 770: plan-usage readers run when the person checks and when a chat on that account replies.
+ * There is no timer and no Off switch. See docs/design/usage-readers-orca-2026-11-01.md.
  */
 export const USAGE_READERS = {
   timeoutMs: 10_000,
   /** Largest CLI output read (bytes); a reason shown to the user is cut to this many characters; percent is kept to one decimal. */
   maxOutputBytes: 1_000_000,
   reasonMaxChars: 180,
+  /** A window id built from a reader label, and a failure sentence stored on the account. */
+  windowIdMaxChars: 60,
+  storedReasonMaxChars: 300,
   /** Percent kept to one decimal: round(x * pctScale) / pctScale. */
   pctScale: 10,
   agy: {
-    setting: 'readAgyUsage',
-    label: 'Read Antigravity usage',
-    hint: 'Off until you turn it on. When on, IDX runs agy -p "/usage" --output-format json (10 seconds) and shows the weekly and 5-hour limits Antigravity reports. It does not read sign-in files.',
     bin: 'agy',
     args: ['-p', '/usage', '--output-format', 'json', '--print-timeout', '10s'] as readonly string[],
     source: 'agy /usage',
+    /** Shown when the command cannot be run. The command itself is the check. */
+    command: 'agy -p "/usage" --output-format json',
   },
   grok: {
-    setting: 'readGrokUsage',
-    label: 'Read Grok usage',
-    hint: 'Off until you turn it on. The Grok CLI prints tokens for one past session (grok usage) and does not report the plan window. A check says so. IDX does not call Grok billing with the saved sign-in.',
+    /** `grok usage` is one session's tokens, not the plan window. IDX does not call billing with the saved sign-in. */
+    command: 'grok usage',
+    reason: 'Grok CLI does not report a plan window. It prints tokens for one past session: grok usage <session id>. IDX does not call Grok billing.',
   },
   cursor: {
-    setting: 'readCursorUsage',
-    label: 'Read Cursor usage',
-    hint: 'Off until you turn it on. cursor-agent status and about show that you are signed in and the plan name, not how much of the plan is used. A check says so. IDX does not read the Cursor sign-in.',
+    command: 'cursor-agent status',
+    reason: 'Cursor CLI does not report how much of the plan is used. cursor-agent status shows the sign-in. IDX does not call cursor.com with the saved sign-in.',
+  },
+  gemini: {
+    command: 'gemini',
+    reason: 'Gemini CLI does not print a plan window. IDX does not call Google quota with a saved login.',
+    /** Login shell has GEMINI_API_KEY and this account does not. The value is never shown. */
+    shellKey: 'GEMINI_API_KEY is set in your login shell and was not given to this account.',
+    useIt: 'Use it',
+  },
+  codex: {
+    command: 'codex',
+    reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
 } as const;
+
+/**
+ * Ticket 770: names for Claude usage windows. The weekly limit (and the 5-hour window) are the plan.
+ * A codename with a reset date is the included cloud-session credit. Money pots are never drawn as that weekly bar.
+ */
+export const USAGE_LIMIT_LABELS = {
+  weekly: 'Weekly limit',
+  session: '5-hour window',
+  cloud: 'Cloud session credit',
+  cloudApplies: 'Applies to: cloud sessions only',
+  usageCredits: 'Usage credits',
+  usageApplies: 'Applies to: any chat past the plan limit',
+  apiCredits: 'API key credits',
+  apiRenewal: 'balance (renewal unknown)',
+  apiApplies: 'Applies to: API key chats',
+  other: 'Other limit',
+} as const;
+
+export type UsageLimitRole = 'weekly' | 'session' | 'cloud' | 'usage' | 'api' | 'other';
+
+/** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
+export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
+  const raw = id.replace(/_/g, ' ');
+  const known = ACCOUNTS.usage.windows.find((w) => w.id === id);
+  if (id === 'five_hour' || id.endsWith('_5h') || id.endsWith('-5h')) {
+    return { role: 'session', label: USAGE_LIMIT_LABELS.session, short: '5-hour', tooltip: raw };
+  }
+  if (id === 'overage' || id === 'extra_usage' || id === 'usage_credits') {
+    return { role: 'usage', label: USAGE_LIMIT_LABELS.usageCredits, short: USAGE_LIMIT_LABELS.usageCredits, tooltip: raw, applies: USAGE_LIMIT_LABELS.usageApplies };
+  }
+  if (id === 'api_key_credits') {
+    return { role: 'api', label: USAGE_LIMIT_LABELS.apiCredits, short: USAGE_LIMIT_LABELS.apiCredits, tooltip: `${raw}. ${USAGE_LIMIT_LABELS.apiRenewal}`, applies: USAGE_LIMIT_LABELS.apiApplies };
+  }
+  if (id === 'seven_day' || id.startsWith('seven_day') || id.includes('weekly')) {
+    return { role: 'weekly', label: known?.label ?? USAGE_LIMIT_LABELS.weekly, short: known?.short ?? 'Weekly', tooltip: raw };
+  }
+  if (known) return { role: 'weekly', label: known.label, short: known.short, tooltip: raw };
+  if (resetsAt !== undefined) {
+    return { role: 'cloud', label: USAGE_LIMIT_LABELS.cloud, short: USAGE_LIMIT_LABELS.cloud, tooltip: raw, applies: USAGE_LIMIT_LABELS.cloudApplies };
+  }
+  return { role: 'other', label: USAGE_LIMIT_LABELS.other, short: USAGE_LIMIT_LABELS.other, tooltip: raw };
+}
 
 export const AGY_CHAT = {
   binaryName: 'agy',
@@ -11369,7 +11467,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46,
+    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',

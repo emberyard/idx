@@ -10,6 +10,7 @@ import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
 import { runtimeIdentity } from './identity';
+import { loadDevCommit, type DevCommit } from './dev-commit';
 import * as C from '@idx/protocol/config-desktop';
 import { DB_RECOVERY, DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { RecoveryController } from './recovery';
@@ -84,6 +85,12 @@ import { ViewController } from './windows/view-controller';
 const SCRUBBED_ENV = scrubClaudeSessionEnv(process.env);
 const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
 const FLAVOR = IDENTITY.flavor;
+/** Ticket 773: one git read for the dev badge. Prod skips git and stays null. */
+let devCommitCache: DevCommit | null | undefined;
+function devCommit(): DevCommit | null {
+  if (devCommitCache === undefined) devCommitCache = loadDevCommit(FLAVOR);
+  return devCommitCache;
+}
 const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
 // Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
@@ -825,7 +832,7 @@ async function main(): Promise<void> {
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;
-        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current };
+        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current, devCommit: devCommit() };
       },
       rollback,
       recovery: {

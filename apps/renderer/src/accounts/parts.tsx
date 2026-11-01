@@ -1,4 +1,4 @@
-import { ACCOUNTS, UNITS, type AccountKindId } from '#config';
+import { ACCOUNTS, UNITS, usageLimitLabel, type AccountKindId } from '#config';
 import { Cloud, KeyRound, Orbit, Server, Sparkles, SquareTerminal, UserRound, Users, Zap, type LucideIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
@@ -39,19 +39,27 @@ export const meterTone = (p: number): string => (p >= ACCOUNTS.usage.criticalAtP
  */
 export function UsageMeter({ usage, className, asOf = false }: { usage: AccountUsage | undefined; className?: string; asOf?: boolean }) {
   const now = Date.now();
-  const rows = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
+  const rows = (usage?.windows ?? []).filter((w) => (w.percent !== undefined || w.left !== undefined) && (w.resetsAt === undefined || w.resetsAt > now));
+  const rank = (id: string, resetsAt?: number): number => {
+    const role = usageLimitLabel(id, resetsAt).role;
+    return role === 'weekly' ? 0 : role === 'session' ? 1 : 2;
+  };
+  rows.sort((a, b) => rank(a.id, a.resetsAt) - rank(b.id, b.resetsAt));
   if (rows.length === 0) return null;
+  const plan = rows.filter((w) => rank(w.id, w.resetsAt) < 2);
+  const pots = rows.filter((w) => rank(w.id, w.resetsAt) === 2);
   return (
     // ticket 82: one grid for all rows (name | bar | % | resets), so every bar starts and ends at the same x whatever
     // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
     <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
-      {rows.map((w) => {
+      {plan.map((w) => {
         const p = Math.min(100, w.percent ?? 0);
         const reset = resetText(w.resetsAt, now);
-        const name = windowInfo(w.id).label;
+        const info = windowInfo(w.id, w.resetsAt);
+        const name = info.label;
         return (
           <div key={w.id} data-usage-window={w.id} className="contents">
-            <span className="truncate" title={name}>{name}</span>
+            <span className="truncate" title={info.tooltip}>{name}</span>
             <span role="meter" aria-label={`${name} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
               className="relative h-1 overflow-hidden rounded-full bg-muted">
               <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(w.percent ?? 0))} style={{ width: `${p}%` }} />
@@ -59,6 +67,16 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
             <span className="text-right tabular-nums">{w.percent}%</span>
             <span className="hidden truncate sm:inline">{reset ? `${ACCOUNTS.copy.usageResets} ${reset}` : ''}</span>
           </div>
+        );
+      })}
+      {pots.map((w) => {
+        const info = windowInfo(w.id, w.resetsAt);
+        const reset = resetText(w.resetsAt, now);
+        const money = w.left !== undefined ? `$${w.left.toFixed(2)}${w.cap !== undefined ? ` of $${w.cap.toFixed(2)}` : ''}` : `${w.percent}% used`;
+        return (
+          <p key={w.id} data-usage-pot={w.id} title={info.tooltip} className="col-span-full text-2xs text-muted-foreground">
+            {info.label} · {money}{reset ? ` · ${ACCOUNTS.copy.usageResets} ${reset}` : ''}{info.applies ? ` · ${info.applies}` : ''}
+          </p>
         );
       })}
       {asOf && usage ? <p data-testid="usage-asof" className="col-span-full text-2xs text-subtle-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}</p> : null}

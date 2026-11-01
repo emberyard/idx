@@ -126,7 +126,11 @@ export function entryFromFragments(fragments: readonly NamedFragment[], version:
     const { [section]: _dropped, ...kept } = withHeadline;
     return { key: item.key, fragment: kept };
   });
-  return foldNextEntry(blank, promoted, maxHeadlines);
+  const entry = foldNextEntry(blank, promoted, maxHeadlines);
+  // One fragment with one line: promoting it to the headline leaves the entry with nothing under New, Improved or Fixed, which the check rejects. Keep the line in its section too.
+  const lineCount = (entry.new?.length ?? 0) + (entry.improved?.length ?? 0) + (entry.fixed?.length ?? 0);
+  if (lineCount === 0 && entry.headlines[0] !== undefined) return { ...entry, [section]: [entry.headlines[0]] };
+  return entry;
 }
 
 /**
@@ -179,6 +183,34 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  {
+    version: '0.1.63', date: '2026-11-01',
+    headlines: [
+      'A chat on another branch shows that branch, and removing its copy keeps the branch.',
+      'Undo a turn\'s file changes, and see why a line changed',
+    ],
+    new: [
+      'Settings > Connections shows each account, the tool servers saved in each project, phone access, and the installed CLIs. When something is missing or old it names one next step. It only reads. It does not sign in or change anything.',
+      'A chat that works in its own copy, or on a branch other than the default, shows a small branch badge in the header and the sidebar: the name, whether it is clean or unsaved, and how far ahead or behind.',
+      'Settings > Project settings > Setup command is one line (for example pnpm install). It runs once when a chat starts in a new copy. The output sits in a collapsed Worked row. If it fails, the chat still starts.',
+      'Removing a copy lists exactly what is unsaved or not pushed, refuses while a chat in it is working, saves unsaved work onto the branch first, and always keeps the branch. Undo lasts 10 minutes.',
+      'Undo this turn (in the Rewind panel) puts back only the files that turn changed. It lists every file, shows what undoing does to each one, and lets you leave files out. A file that was changed again since, by a later turn or by hand, is named and never put back. Your files are saved first, so you can undo the undo.',
+      'In the Diff panel, click a line to see which turn last changed it: the turn number, what you asked, the agent\'s own words about it and when, with a link that jumps to that turn in the chat. A line from before any saved turn shows the project\'s own git commit. It only reads, runs no model, and nothing leaves your Mac.',
+    ],
+    improved: [
+      'Several projects in one window is always on. Each tile can be Glance (the name, a status dot and one line), Compact (the last few lines, read only) or Full, and that choice stays with the project. Each screen keeps its own arrangement, including two screens of the same size. A tile that is not in front pauses its live stream and shows it again as soon as you focus it.',
+      'One chat now shows one number for what is running in the background: the chat header, the Background work list, the sidebar and the line under the chat all say the same "N running".',
+    ],
+    fixed: [
+      'Return to chat after working in the terminal now shows the mode the terminal ended in (for example Plan after Shift+Tab), so the mode on screen matches the CLI.',
+    ],
+    removed: [
+      'Settings no longer has a switch for several projects in one window. The tiles are always available.',
+    ],
+    switches: [
+      'A copy per chat',
+    ],
+  },
   {
     version: '0.1.62', date: '2026-11-01',
     headlines: [
