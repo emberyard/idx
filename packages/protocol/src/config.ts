@@ -92,6 +92,50 @@ export const DEFAULT_SESSION_TITLE = 'New chat';
  * product name. Main truncates to `maxChars` and numbers duplicates ("IDX", "IDX 2"), never "Untitled".
  */
 export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', maxChars: 60, chatFallback: 'Chat' } as const;
+/**
+ * Ticket 773: a dev-flavor build puts `word` at the front of the window title and a sidebar-footer badge
+ * "<short> · main <age>". A prod build passes `dev: false` and shows neither. Age units are the suffixes here.
+ */
+export const DEV_MARKER = {
+  word: 'DEV',
+  titleSep: ' · ',
+  branch: 'main',
+  shortChars: 7,
+  justNow: 'just now',
+  minute: 'm',
+  hour: 'h',
+  day: 'd',
+  secondMs: 1000,
+  minuteMs: 60_000,
+  hourMs: 3_600_000,
+  dayMs: 86_400_000,
+  /** Hours before the badge switches from hours to days. */
+  dayAfterHours: 48,
+} as const;
+
+/** Prefix the native window title in a dev-flavor build. Prod returns `title` unchanged. */
+export function devMarkedTitle(title: string, dev: boolean): string {
+  if (!dev) return title;
+  const prefix = `${DEV_MARKER.word}${DEV_MARKER.titleSep}`;
+  return title.startsWith(prefix) ? title : `${prefix}${title}`;
+}
+
+/** Age of the main commit, for the dev badge: "just now", "5m", "3h", "2d". */
+export function devMainAge(ageMs: number): string {
+  const ms = Math.max(0, ageMs);
+  if (ms < DEV_MARKER.minuteMs) return DEV_MARKER.justNow;
+  const minutes = Math.floor(ms / DEV_MARKER.minuteMs);
+  if (minutes < 60) return `${minutes}${DEV_MARKER.minute}`;
+  const hours = Math.floor(ms / DEV_MARKER.hourMs);
+  if (hours < DEV_MARKER.dayAfterHours) return `${hours}${DEV_MARKER.hour}`;
+  return `${Math.floor(ms / DEV_MARKER.dayMs)}${DEV_MARKER.day}`;
+}
+
+/** Sidebar footer badge. `short` is cut to `shortChars`. */
+export function devBadgeLabel(short: string, ageMs: number): string {
+  const id = short.trim().slice(0, DEV_MARKER.shortChars);
+  return `${id}${DEV_MARKER.titleSep}${DEV_MARKER.branch} ${devMainAge(ageMs)}`;
+}
 export const LEGACY_DEFAULT_SESSION_TITLES: readonly string[] = ['New session'];
 /** Quick chats (project-less chats) are sandboxes named `<prefix>-<short id>` until the first prompt titles them. */
 export const QUICK_CHAT_NAME_PREFIX = 'chat';

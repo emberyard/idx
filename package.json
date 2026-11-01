@@ -14,6 +14,7 @@
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
     "dev": "pnpm --filter @idx/desktop dev",
+    "dev:latest": "node scripts/dev/latest.mjs",
     "smoke:real": "node scripts/smoke-real.mjs",
     "record:acp": "node scripts/record-acp.mjs",
     "drift:fakes": "node scripts/drift-fakes.mjs",
