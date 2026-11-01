@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { usageView } from '../src/usage.ts';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { usageGlance, usageView } from '../src/usage.ts';
 
 const acct = (label: string, windows: Array<{ id: string; percent?: number; status?: 'allowed' | 'allowed_warning' | 'rejected' }>, reportedAt?: number) => ({ label, provider: 'claude', windows, ...(reportedAt !== undefined ? { reportedAt } : {}) });
 
@@ -30,5 +31,15 @@ describe('usageView (IDX-747 P6)', () => {
   it('names known windows from the table and still shows an unknown id', () => {
     const [a] = usageView({ enabled: true, accounts: [acct('A', [{ id: 'seven_day', percent: 1 }, { id: 'seven_day_future', percent: 2 }])] });
     expect(a!.windows.map((w) => w.label).sort()).toEqual(['Seven day future', 'Weekly']);
+  });
+
+  it('glance names the fullest reported window and stays quiet when nothing was reported', () => {
+    expect(usageGlance(null)).toBeNull();
+    expect(usageGlance({ enabled: true, accounts: [acct('Grok', [{ id: 'five_hour' }])] })).toBeNull();
+    const line = usageGlance({ enabled: true, accounts: [
+      acct('Claude', [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 18 }]),
+      acct('Cursor', [{ id: 'month', percent: 63 }]),
+    ] });
+    expect(line).toBe(PHONE_REMOTE.v2.usage.glance('Cursor · Month', 63));
   });
 });

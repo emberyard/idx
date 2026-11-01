@@ -20,6 +20,7 @@ import { NewChatScreen } from './screens/NewChat';
 import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
+import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
 import { UsageScreen } from './screens/Usage';
 
@@ -55,6 +56,7 @@ function Paired({ host }: { host: PairedHost }) {
     case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
     case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
     case 'results': return <ResultsScreen conn={conn} />;
+    case 'result': return <ResultDetailScreen conn={conn} id={route.id} />;
     case 'usage': return <UsageScreen conn={conn} />;
     default: return <Root conn={conn} />;
   }

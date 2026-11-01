@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { has, inboxOf, type Connection } from '@idx/phone-core';
+import { has, inboxOf, usageGlance, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME, SNOOZE } from '@idx/protocol/config';
 import { forgetHost } from '../hosts';
@@ -29,7 +29,9 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   const loaded = useApp((x) => x.homeLoaded);
   const state = useApp((x) => x.conn);
   // IDX-747 P6: the Usage entry shows only when the Mac says Labs ▸ Phone usage is on.
-  const usageOn = useApp((x) => x.usage?.enabled === true);
+  const usage = useApp((x) => x.usage);
+  const usageOn = usage?.enabled === true;
+  const glance = useMemo(() => usageGlance(usage), [usage]);
   const inbox = useMemo(() => inboxOf({ sessions, attention, projects, snoozes }), [sessions, attention, projects, snoozes]);
   const [showAway, setShowAway] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -128,6 +130,11 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
           <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
         </View>
       )} />
+      {glance ? (
+        <Pressable accessibilityRole="button" onPress={() => go({ name: 'usage' })} testID="usage-glance" style={st.glance}>
+          <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{glance}</T>
+        </Pressable>
+      ) : null}
       {hasResults ? null : <T style={[TYPE.footnote, st.needs, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
       {unpaired ? <View style={s.pad}><Btn big kind="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
       <ScrollView contentContainerStyle={st.list} testID="inbox-list"
@@ -153,6 +160,7 @@ function Plus({ color }: { color: string }) {
 }
 
 const st = StyleSheet.create({
+  glance: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
   calm: { marginHorizontal: SPACE.lg + SPACE.lg },
