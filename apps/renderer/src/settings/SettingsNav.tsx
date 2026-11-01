@@ -1,4 +1,5 @@
-import { Activity, Gauge, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, MessagesSquare, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
+import { Link2, Activity, Gauge, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, MessagesSquare, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
+import { SHARED_INSTRUCTIONS } from '@idx/protocol/config-shared-instructions';
 import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, SIMPLER, USAGE_PAGE, type SimplerSectionId, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -12,6 +13,7 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
   { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'phone', label: PHONE_REMOTE.copy.section, icon: Smartphone },
   { id: 'rules', label: WORKING_RULES.section, icon: ListChecks },
+  { id: 'instructions', label: SHARED_INSTRUCTIONS.section, icon: Link2 },
   { id: 'context', label: INTEL_POINTERS.section, icon: FileText },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'archive', label: 'Archive', icon: Archive },

@@ -53,22 +53,29 @@ export interface FilePlan {
 }
 
 interface Region { start: number; end: number }
+/** The two lines that delimit an added block (IDX-736: the shared-instructions block uses its own pair). */
+export interface BlockMarkers { begin: string; end: string }
 /** The block's place in a text: `null` = none, `'bad'` = markers that do not pair up exactly once. */
-function findRegion(text: string): Region | null | 'bad' {
-  const b = text.indexOf(P.markers.begin);
-  const e = text.indexOf(P.markers.end);
+function findRegion(text: string, m: BlockMarkers = P.markers): Region | null | 'bad' {
+  const b = text.indexOf(m.begin);
+  const e = text.indexOf(m.end);
   if (b < 0 && e < 0) return null;
   if (b < 0 || e < 0 || e < b) return 'bad';
-  if (text.indexOf(P.markers.begin, b + 1) >= 0 || text.indexOf(P.markers.end, e + 1) >= 0) return 'bad';
-  return { start: b, end: e + P.markers.end.length };
+  if (text.indexOf(m.begin, b + 1) >= 0 || text.indexOf(m.end, e + 1) >= 0) return 'bad';
+  return { start: b, end: e + m.end.length };
 }
 
 /** What writing `block` into a file (`null` = no file yet) would do. Never replaces anything outside the markers. */
 export function planAgentsFile(existing: string | null, block: string): FilePlan {
+  return planBlockFile(existing, block, P.markers, P.maxExistingBytes);
+}
+
+/** The same plan for any marker pair and size cap (IDX-736 reuses it for GEMINI.md). */
+export function planBlockFile(existing: string | null, block: string, markers: BlockMarkers, maxBytes: number): FilePlan {
   const blockLines = lines(block);
   if (existing === null) return { action: 'create', after: `${block}\n`, removed: [], added: blockLines };
-  if (existing.length > P.maxExistingBytes) return { action: 'blocked', reason: `the file is larger than ${P.maxExistingBytes} bytes`, after: existing, removed: [], added: [] };
-  const r = findRegion(existing);
+  if (existing.length > maxBytes) return { action: 'blocked', reason: `the file is larger than ${maxBytes} bytes`, after: existing, removed: [], added: [] };
+  const r = findRegion(existing, markers);
   if (r === 'bad') return { action: 'blocked', reason: 'the begin and end markers do not pair up; fix or delete them by hand', after: existing, removed: [], added: [] };
   if (r === null) {
     const sep = existing === '' ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
@@ -91,7 +98,12 @@ export interface RemovePlan {
 
 /** Takes out only the block (and the blank line the append added before it). */
 export function removeAgentsBlock(existing: string, createdByApp: boolean): RemovePlan {
-  const r = findRegion(existing);
+  return removeBlock(existing, createdByApp, P.markers);
+}
+
+/** The same takeback for any marker pair. */
+export function removeBlock(existing: string, createdByApp: boolean, markers: BlockMarkers): RemovePlan {
+  const r = findRegion(existing, markers);
   if (r === null) return { changed: false, text: existing, deleteFile: false };
   if (r === 'bad') return { changed: false, text: existing, deleteFile: false, blocked: 'the begin and end markers do not pair up; delete the lines by hand' };
   let before = existing.slice(0, r.start);
