@@ -116,6 +116,17 @@ try {
   st = await until('back on', async () => { const s = await state(); return s.list && s.list.length > 0 ? s : null; }, 20000, 500).catch(() => null);
   check('5 switched on again, the line is back', !!st && st.list.length === 1, st);
 
+  // ---------- 5b. ticket 506: the Supervisor (host side, same silent chat) ----------
+  await host.call('settings.set', { supervisorLimits: { stuck: 1 } });
+  const sup = await until('supervisor flag', async () => { const l = await host.call('supervisor.list', {}); return l.chats.find((c) => c.sessionId === silent.id) ? l : null; }, 120000, 2000).catch(() => null);
+  const supChat = sup?.chats.find((c) => c.sessionId === silent.id);
+  check('5b the Supervisor flags the silent working chat as Stuck, with a reason and the time split', !!supChat && supChat.flags.some((f) => f.rule === 'stuck' && /no progress/.test(f.text)) && typeof supChat.stats.agentMs !== 'undefined', supChat);
+  check('5b the calm chat is never flagged', !sup?.chats.some((c) => c.sessionId === calm.id), sup);
+  await host.call('settings.set', { supervisorOff: ['stuck'] });
+  const supOff = await host.call('supervisor.list', {});
+  check('5b with the Stuck rule switched off its flag goes', !supOff.chats.some((c) => c.sessionId === silent.id && c.flags.some((f) => f.rule === 'stuck')), supOff);
+  await host.call('settings.set', { supervisorOff: [], supervisorLimits: {} });
+
   // ---------- 6. Stop ----------
   await host.call('session.interrupt', { id: silent.id });
   await until('stopped', async () => (await hostStatus(silent)) !== 'working', 20000);

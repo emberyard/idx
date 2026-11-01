@@ -1,0 +1,6 @@
+{
+  "new": [
+    "Supervisor (Settings > Labs, on): watches every working chat by rules, with no model and no cost. It flags a chat with no progress for 10 minutes, three tool steps failing in a row, the same call made four times, or the chat budget crossed (Settings > General > Spend alerts). Settings > Diagnostics > Supervisor lists each flag with why, the spend rate and how long the chat worked versus waited on you, with a switch, a number and Reset for each rule. A flag also shows as one notification in the app and, if you allow it, one alert on your phone. It never stops or changes a chat."
+  ],
+  "switches": ["Supervisor"]
+}

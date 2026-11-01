@@ -7,6 +7,8 @@ import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDail
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
+import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
+export type { SupervisorFlag, SupervisorList };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 export type { UsageTimeline };
 import type { ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
@@ -330,6 +332,8 @@ export interface RpcMap {
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
+  /** ticket 506 */
+  'supervisor.list': { params: Record<string, never>; result: SupervisorList };
   'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
@@ -530,6 +534,7 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  'supervisor.flag': SupervisorFlag;
   'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;

@@ -32,6 +32,8 @@
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-frecency": { "@idx/source": "./src/config-frecency.ts", "types": "./dist/config-frecency.d.ts", "default": "./dist/config-frecency.js" },
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
+    "./config-supervisor": { "@idx/source": "./src/config-supervisor.ts", "types": "./dist/config-supervisor.d.ts", "default": "./dist/config-supervisor.js" },
+    "./supervisor": { "@idx/source": "./src/supervisor.ts", "types": "./dist/supervisor.d.ts", "default": "./dist/supervisor.js" },
     "./config-sync-check": { "@idx/source": "./src/config-sync-check.ts", "types": "./dist/config-sync-check.d.ts", "default": "./dist/config-sync-check.js" },
     "./sync-check": { "@idx/source": "./src/sync-check.ts", "types": "./dist/sync-check.d.ts", "default": "./dist/sync-check.js" },
     "./context-intel": { "@idx/source": "./src/context-intel.ts", "types": "./dist/context-intel.d.ts", "default": "./dist/context-intel.js" },

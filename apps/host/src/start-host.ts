@@ -58,6 +58,8 @@ import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
+import { SupervisorService } from './supervisor/supervisor-service.js';
+import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { MacPresence } from './phone/mac-presence.js';
@@ -92,7 +94,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -598,6 +600,31 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
+  // ticket 506: the Supervisor (rules only, read-only). `phone` is created below; the timer only fires after start-up, so the lazy reference is safe.
+  const supervisor = new SupervisorService({
+    now, log,
+    allowed: () => labs.allows(SUPERVISOR.labId),
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
+    messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    settings: () => {
+      const st = settings.get();
+      const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;
+      return { off: st.supervisorOff ?? [], limits: st.supervisorLimits ?? {}, budgetUsd: chatUsd > 0 ? chatUsd : null };
+    },
+    names: (id) => {
+      try {
+        const s = sessions.get(id);
+        if (s.archived || s.kind === 'shell') return null;
+        const p = projects.get(s.projectId);
+        return { project: p.quick ? PHONE_REMOTE.push.copy.noProject : p.name, chat: s.title || DEFAULT_SESSION_TITLE };
+      } catch { return null; }
+    },
+    time: (id) => {
+      try { if (!time.enabled()) return null; const t = time.session(id); return { agentMs: t.agent, waitMs: t.wait }; } catch { return null; }
+    },
+    raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
+  });
+  supervisor.start();
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
@@ -607,7 +634,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -789,6 +816,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       keepAwake.stop();
       smokeScheduler.stop();
       usageMonitor.stop();
+      supervisor.stop();
       projectCards.dispose();
       foundFolders.dispose();
       memory.dispose();

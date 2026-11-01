@@ -943,15 +943,15 @@ export const PHONE_REMOTE = {
    * The text is the project, the chat name and the state: never message content, tool output or paths.
    */
   push: {
-    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished. */
-    kinds: ['approval', 'finished', 'failed', 'stopped', 'limit'] as const,
+    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished; supervisor (ticket 506) = the Supervisor flagged a working chat (stuck, failing, looping or over its budget); limit = a chat hit a usage limit. */
+    kinds: ['approval', 'finished', 'failed', 'stopped', 'supervisor', 'limit'] as const,
     /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
     channels: ['webpush'] as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
-    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, limit: true } },
+    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
     ttlSec: 4 * 60 * 60,
-    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
+    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', supervisor: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
     /** VAPID JWT lifetime (at most 24 h) and how long one is reused per push service (Apple: refresh at most once an hour). */
     jwtTtlSec: 12 * 60 * 60,
     jwtReuseMs: 60 * 60_000,
@@ -982,7 +982,7 @@ export const PHONE_REMOTE = {
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {
       /** The alert's second line: the chat name, then its state. */
-      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
+      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', supervisor: 'Needs a look', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit', string>>,
       /** The alert's first line for a chat with no project. */
       noProject: 'Chats',
       testBody: 'Alerts work on this phone.',
@@ -990,7 +990,7 @@ export const PHONE_REMOTE = {
       title: 'Alerts',
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
-      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'limit', string>>,
+      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit', string>>,
       reset: 'Reset alerts to default',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
@@ -10900,6 +10900,13 @@ export const LABS = {
       what: 'Gives the iPhone app four tabs (Inbox, Projects, Search, Activity), an Inbox with Needs you, Running and Done, a risk chip on each approval and swipe to allow a low or medium risk request. Off keeps the single Inbox screen.',
       writes: 'Nothing on the Mac. A swipe to allow answers that chat\'s approval exactly as the Allow button in the chat does.',
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // ticket 506: reads rows IDX already stores and raises notes; it never stops or changes a chat, so it ships On.
+      id: 'supervisor', name: 'Supervisor',
+      what: 'Watches every working chat by rules (no model, no cost): no progress for a while, tool steps failing again and again, the same call repeated, or the chat budget crossed. Flags are listed in Settings > Diagnostics > Supervisor, show as an attention note in the app and can alert your phone. Thresholds are in Diagnostics.',
+      writes: 'Nothing. It reads the chats\' stored rows and the time ledger; it never stops, answers or changes a chat.',
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'defaults.layered', name: 'Layered defaults',

@@ -26,6 +26,7 @@ import type { MetricsService } from './metrics/metrics-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
+import type { SupervisorService } from './supervisor/supervisor-service.js';
 import type { TimeLedger } from './time/time-ledger.js';
 import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
@@ -80,6 +81,8 @@ export interface HostServices {
   /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
   usageSamples?: UsageSamples | undefined;
   usageMonitor?: UsageMonitor | undefined;
+  /** ticket 506 */
+  supervisor?: SupervisorService | undefined;
   /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -230,6 +233,7 @@ export function registerCoreHandlers(
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
+  server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
   server.handle('time.status', () => s.time?.status() ?? { enabled: false, rows: 0, since: null, idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 });
   server.handle('time.summary', (p) => {
