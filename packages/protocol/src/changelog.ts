@@ -128,16 +128,41 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // NEXT (not yet released)
   {
     version: '0.1.62', date: '2026-11-01',
     headlines: [
       'One way to do each finished thing.',
       'A file opens in the same place and looks the same everywhere in the right panel.',
     ],
-    new: ['The simpler layout is the only layout. Put away is the only way to set a chat aside.'],
-    improved: ['A release build spends less time downloading what the build machine already has.', 'You can ask the release workflow to build and print how long each step took, without signing or publishing.'],
-    fixed: ['A file looks and works the same wherever you open it. The Files tab and Details now use one viewer, so the same file shows the same name, kind, tabs (Preview, Source) and buttons in both. A click on a file always opens it in the same place, Details, and a web page always opens in Browser. With no chat open, files show in the Files tab.'],
+    new: [
+      'The simpler layout is the only layout. Put away is the only way to set a chat aside.',
+      'Help > Guide, also in the command palette and in Settings > About: a short guide to windows and projects, chats and drafts, approvals and trust, Needs you, usage, the phone, Labs and shortcuts. Each key is read from the shortcut list, and each section opens its Settings page.',
+      'Lessons warn you when a new one says the opposite of one you already saved. You see both side by side and choose to replace the old one or keep both. The old one is never deleted.',
+      'Lesson search ranks the best match first. It looks at the title, the text and the tags, prefers newer lessons a little, and ranks settled ones lower. Lessons can have tags.',
+      'You can attach evidence to a lesson from the chat in front: a message, a file or a command with its output. Each one links back to the chat.',
+      'Copy as context puts your best matching lessons in the message box. You read it and send it. Lessons are never added to a chat by themselves.',
+      'Settings, General, Files open in: choose whether a click on a file opens it in Details (the default) or in the Files tab.',
+      'Settings now has a Shared instructions page. Claude Code reads your CLAUDE.md; Gemini CLI and Cursor did not. For your own instructions (all projects) and for each project, the page shows whether each CLI is in sync, out of date or not set up, and one button per CLI previews the exact lines and sets it up. Your CLAUDE.md is only read and never changed, nothing is copied, nothing is written until you press Apply, and every change is listed under Files changed with Undo. Grok already reads CLAUDE.md on its own, and Antigravity uses the Gemini file.',
+      'One way to do each finished thing',
+      'The simpler layout is the only layout. Put away is the only way to set a chat aside.',
+      'Usage shows on the bar and the Usage page. It refreshes when a chat sends or replies, and when you press Re-check.',
+      'Finished features no longer have an Off switch. Spend alerts stay.',
+    ],
+    improved: [
+      'A release build spends less time downloading what the build machine already has.',
+      'You can ask the release workflow to build and print how long each step took, without signing or publishing.',
+      'Read-only checks no longer ask: git in another folder, docker ps and image lists, version checks, and read-only MCP tools. Publishing, spending, force-push, deletes and secrets still wait.',
+      'Reports built with the report kit can now be checked before you hand them over: a gate draws each one at three sizes and says what is wrong, and a catalogue page lists a folder of reports newest first with frozen copies. A separate command you run yourself adds a report summary to a Confluence page.',
+      'A release build keeps the package store and the Electron download on the build machine, and fetches only the one commit it builds.',
+    ],
+    fixed: [
+      'A file looks and works the same wherever you open it. The Files tab and Details now use one viewer, so the same file shows the same name, kind, tabs (Preview, Source) and buttons in both. A click on a file always opens it in the same place, Details, and a web page always opens in Browser. With no chat open, files show in the Files tab.',
+      'After a restart, a Gemini chat resumes with the CLI\'s own session resume, and a terminal chat without hooks reopens in its folder with Interrupted: Continue instead of carrying on by itself.',
+      'A project opened in its own window comes back after a restart or a crash, in the same place on the same display. Re-attach puts it back in the main window. A window that would open off-screen is moved onto a display that is there.',
+    ],
+    switches: [
+      'Guide',
+    ],
   },
   {
     version: '0.1.61', date: '2026-11-01',

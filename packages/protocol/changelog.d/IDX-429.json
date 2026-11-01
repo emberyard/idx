@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "After a restart, a Gemini chat resumes with the CLI's own session resume, and a terminal chat without hooks reopens in its folder with Interrupted: Continue instead of carrying on by itself."
-  ]
-}
