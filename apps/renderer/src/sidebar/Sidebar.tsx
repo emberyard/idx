@@ -33,7 +33,6 @@ import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
 import { useSimpler } from '../store/labs';
 import { usePutAwayMigration } from '../store/putAway';
-import { useSimplerSeen } from '../store/simpler';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
@@ -94,7 +93,6 @@ export function Sidebar() {
   useAutoUnpark();
   // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
   usePutAwayMigration();
-  useSimplerSeen();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (

@@ -9,12 +9,6 @@ import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
 import { SessionHeader } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
-
-// ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
-afterEachLayout(() => setSimplerForTest(null));
 
 type Handler = (p: Record<string, unknown>) => unknown;
 const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell', providerSessionId: 'prov-1', model: 'opus-x', permissionMode: 'plan' });
@@ -38,9 +32,9 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Come back to this', 'Done with this', 'Snooze', 'Fork chat', 'Retry last answer', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat'];
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Fork chat', 'Retry last answer', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
-const MORE = ['More', 'Snooze Watch alerts', 'Expect this to take or cost', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in']; // first row is Back. ticket 639: New chats here moved to the project menu, What closing means… to Help
+const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
@@ -207,10 +201,10 @@ describe('SessionHeader', () => {
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Rename/ }));
     expect(screen.getByRole('textbox', { name: 'Chat title' })).toHaveFocus();
   });
-  it('is hidden when turned off in Settings, and with no session', () => {
+  it('stays shown when the old Settings switch is off, and is absent with no session', () => {
     act(() => usePrefs.getState().update({ sessionHeader: false }));
     const { unmount } = renderWithIdx(<SessionHeader />, { state });
-    expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
+    expect(screen.getByRole('banner', { name: 'Chat' })).toBeTruthy();
     unmount();
     act(() => usePrefs.getState().update({ sessionHeader: true }));
     renderWithIdx(<SessionHeader />, { state: { ...state, activeSessionByProject: { p1: null } } });

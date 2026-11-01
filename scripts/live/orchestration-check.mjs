@@ -5,9 +5,9 @@
 //
 // A hidden scratch IDX Dev (scratch data dir and HOME, CDP and host RPC only) on the built-in FAKE driver (no CLI, no sign-in, no spend).
 // NOT YET RUN on a Mac when this was written (the author's machine could not launch Electron): read the first run's output before trusting it.
-//   A  switch Off (Settings > Labs > Orchestration): delegate is refused with the Labs words; the Details board shows no Children section.
-//   B  switch Limited, cap 1: delegate two children from one main chat. The first starts (a real chat in the same project, mode no higher
-//      than the main chat's), the second waits ("queued", 0 ahead). The first child's turn ends, the second starts by itself.
+//   A  Finished (no Off): labs.set off does not refuse delegate. An empty task is still the ordinary refusal, and nothing is created.
+//   B  The default cap (ORCHESTRATION.perMainDefault; labs.set cannot change it): that many children start, the next waits ("queued").
+//      When one ends, the waiting one starts by itself. The first child is a real chat in the same project, mode no higher than the main chat's.
 //   C  a finished child leaves ONE summary card in the main chat (notice row with childResult, the child's own words, link to the child).
 //   D  a child chat cannot delegate; an empty task and a task over the limit are refused.
 //   E  the board in the UI: Sub-agents board open for the main chat lists the children with state words and the Delegate… button; stopping
@@ -17,6 +17,7 @@
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ORCHESTRATION } from '../../packages/protocol/src/config-orchestration.ts';
 import { hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-orchestration-scratch-')));
@@ -40,32 +41,33 @@ try {
   const mainChat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const board = () => host.call('orchestration.board', { mainId: mainChat.id });
 
+  const cap = ORCHESTRATION.perMainDefault;
   await section('A', async () => {
     await host.call('labs.set', { id: 'orchestration', state: 'off' });
     let msg = '';
-    try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'x', cli: 'claude' }); } catch (e) { msg = String(e.message ?? e); }
-    check('A: delegate is refused while the switch is Off, in the Labs words', /Orchestration is off/.test(msg), msg);
+    try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: '  ', cli: 'claude' }); } catch (e) { msg = String(e.message ?? e); }
+    check('A: labs.set off does not refuse delegate (an empty task is still refused)', /Say what the child should do/.test(msg) && !/Orchestration is off/.test(msg), msg);
     check('A: nothing was created', (await board()).rows.length === 0);
   });
 
   await section('B/C/D', async () => {
-    await host.call('labs.set', { id: 'orchestration', state: 'limited', cap: 1 });
-    const r1 = await host.call('orchestration.delegate', { mainId: mainChat.id, task: '!pace First task', cli: 'claude' });
-    const r2 = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Second task', cli: 'claude' });
-    check('B: the first child starts, the second waits', r1.status === 'started' && r2.status === 'queued', { r1: r1.status, r2: r2.status });
+    const started = [];
+    for (let i = 0; i < cap; i++) started.push(await host.call('orchestration.delegate', { mainId: mainChat.id, task: `!pace Slot ${i}`, cli: 'claude' }));
+    const waiting = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Past the cap', cli: 'claude' });
+    check(`B: the default cap ${cap} start and the next waits`, started.every((r) => r.status === 'started') && waiting.status === 'queued', { started: started.map((r) => r.status), waiting: waiting.status });
     const sessions = await host.call('session.list', { projectId: project.id });
-    const child = sessions.find((s) => s.id === r1.row.sessionId);
+    const child = sessions.find((s) => s.id === started[0].row.sessionId);
     check('B: the child is a chat in the same project with the main chat\'s mode', child?.projectId === project.id && child?.permissionMode === 'ask', child);
-    check('B: the second child has no chat yet', r2.row.sessionId === undefined && r2.row.ahead === 0, r2.row);
-    await until('second child started after the first ended', async () => (await board()).rows.every((r) => r.sessionId), 30000);
-    const done = await until('both children finished', async () => (await board()).rows.every((r) => r.state === 'done'), 60000).catch(() => false);
-    check('B: when the first child ended the second started by itself, and both finished', done !== false, await board());
+    check('B: the child past the cap has no chat yet', waiting.row.sessionId === undefined && waiting.row.ahead === 0, waiting.row);
+    await until('queued child started after a slot freed', async () => (await board()).rows.every((r) => r.sessionId), 30000);
+    const done = await until('every child finished', async () => (await board()).rows.every((r) => r.state === 'done'), 60000).catch(() => false);
+    check('B: when a slot freed the waiting child started by itself, and all finished', done !== false, (await board()).rows.map((r) => r.state));
     const msgs = (await host.call('session.messages', { id: mainChat.id })).messages;
     const cards = msgs.flatMap((m) => m.parts).filter((p) => p.type === 'notice' && p.childResult);
-    check('C: one summary card per finished child in the main chat', cards.length === 2 && cards.every((c) => c.linkSessionId), cards.length);
+    check('C: one summary card per finished child in the main chat', cards.length === cap + 1 && cards.every((c) => c.linkSessionId), cards.length);
     check('C: the card quotes the child (not a model summary) and says which CLI', cards.every((c) => c.childResult.cli === 'claude' && typeof c.detail === 'string' && c.detail.length > 0));
     let nested = '';
-    try { await host.call('orchestration.delegate', { mainId: r1.row.sessionId, task: 'deeper', cli: 'claude' }); } catch (e) { nested = String(e.message ?? e); }
+    try { await host.call('orchestration.delegate', { mainId: started[0].row.sessionId, task: 'deeper', cli: 'claude' }); } catch (e) { nested = String(e.message ?? e); }
     check('D: a child cannot hand work on', /cannot hand work on/.test(nested), nested);
     let empty = '';
     try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: '  ', cli: 'claude' }); } catch (e) { empty = String(e.message ?? e); }
@@ -73,10 +75,12 @@ try {
   });
 
   await section('E', async () => {
-    // A queued child to stop from the UI: start one, queue another.
+    // A queued child to stop from the UI: fill the default cap, then one more waits.
+    for (let i = 0; i < cap - 1; i++) await host.call('orchestration.delegate', { mainId: mainChat.id, task: `!pace Hold ${i}`, cli: 'claude' });
     const a = await host.call('orchestration.delegate', { mainId: mainChat.id, task: '!pace Long one', cli: 'claude' });
     await sleep(100);
     const b = await host.call('orchestration.delegate', { mainId: mainChat.id, task: 'Waiting one', cli: 'claude' });
+    check('E: the child past the default cap is queued', b.status === 'queued', b.status);
     await M.eval(`(window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(mainChat.id)}), 0)`); await sleep(600);
     await M.eval('(window.__idxTest.actions.openPanel("details"), 0)'); await sleep(400);
     await M.eval(`document.querySelector('[data-testid=subagent-board-toggle]:not([aria-pressed=true])')?.click()`); await sleep(600);

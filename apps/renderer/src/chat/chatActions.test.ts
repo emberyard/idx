@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CHAT_STOP, CLI_FEATURES, MENU_DANGER, keysFor, TURN } from '#config';
+import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CHAT_STOP, CLI_FEATURES, MENU_DANGER, PUT_AWAY, keysFor } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries } from './chatActions';
 
@@ -9,7 +9,7 @@ const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
   showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), runShell: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
-  comeBack: vi.fn(), clearComeBack: vi.fn(), markHandled: vi.fn(),
+  comeBack: vi.fn(), clearComeBack: vi.fn(), markHandled: vi.fn(), putAway: vi.fn(), bringBack: vi.fn(),
 });
 const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = ops()) => {
   const list = buildChatActions(surface, f, o);
@@ -90,30 +90,28 @@ describe('chat actions builder (ticket 529)', () => {
     expect(none('showTerminal')).toBeUndefined();
     expect(none('showChat')).toBeUndefined();
   });
-  it('Come back to this carries the reminder choices and flags with none by default; a flagged chat offers Clear instead (IDX-502)', () => {
+  it('Put away replaces Come back, Done with this and Snooze; Until it replies is the plain click', () => {
     const o = ops();
-    const a = get('sidebar', facts(), o)('comeBack')!;
-    expect(a.label).toBe('Come back to this');
-    expect(get('sidebar', facts())('clearComeBack')).toBeUndefined();
-    expect(a.submenu?.map((e) => (e.kind === 'item' ? e.label : ''))).toEqual(TURN.flag.reminders.map((r) => r.label));
+    const a = get('sidebar', facts(), o)('putAway')!;
+    expect(a.label).toBe('Put away');
+    for (const id of ['comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat'] as const) expect(get('sidebar', facts(), o)(id)).toBeUndefined();
+    expect(a.submenu?.map((e) => (e.kind === 'item' ? e.label : ''))[0]).toBe(PUT_AWAY.copy.untilReply);
     a.run();
-    expect(o.comeBack).toHaveBeenCalledWith('none');
-    const hour = a.submenu?.find((e) => e.kind === 'item' && e.id === 'come-back-hour');
+    expect(o.putAway).toHaveBeenCalledWith(PUT_AWAY.presets[0]);
+    const hour = a.submenu?.find((e) => e.kind === 'item' && e.id === 'put-away-hour');
     if (hour?.kind === 'item') hour.onSelect();
-    expect(o.comeBack).toHaveBeenLastCalledWith('hour');
-    const flagged = get('header', facts({ flagged: true }), o);
-    expect(flagged('comeBack')).toBeUndefined();
-    flagged('clearComeBack')?.run();
-    expect(o.clearComeBack).toHaveBeenCalledOnce();
+    expect(o.putAway).toHaveBeenLastCalledWith('hour');
+    const away = get('header', facts({ chatSnoozed: true }), o);
+    expect(away('putAway')).toBeUndefined();
+    away('bringBack')?.run();
+    expect(o.bringBack).toHaveBeenCalledOnce();
   });
-  it('Mark as handled works on a finished reply only; otherwise it stays, dimmed with the reason (IDX-502)', () => {
-    const o = ops();
-    get('palette', facts({ turn: 'you', turnCause: 'finished' }), o)('markHandled')?.run();
-    expect(o.markHandled).toHaveBeenCalledOnce();
-    expect(get('palette', facts({ turn: 'you', turnCause: 'approval' }))('markHandled')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.answerFirst });
-    expect(get('palette', facts({ turn: 'ai', turnCause: 'working' }))('markHandled')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.notWaiting });
-    expect(get('palette', facts({ turn: null, turnCause: null }))('markHandled')?.disabled).toBe(true);
-    expect(get('menubar', facts())('markHandled')).toBeUndefined(); // not in the native menu: no key, no command
+  it('Put away is dimmed while the chat waits on you, and it is not in the menu bar', () => {
+    const waiting = get('palette', facts({ turn: 'you', turnCause: 'approval' }));
+    expect(waiting('putAway')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.answerFirst });
+    expect(waiting('markHandled')).toBeUndefined();
+    expect(get('menubar', facts())('putAway')).toBeUndefined();
+    expect(get('menubar', facts())('markHandled')).toBeUndefined();
   });
   it('menu entries keep the order asked for, skip absent ids and carry key, dimming and reason', () => {
     const list = buildChatActions('header', facts({ started: false }), ops());

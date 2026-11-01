@@ -36,9 +36,10 @@ try {
   setStatus({ fullDisk: 'denied', accessibility: 'granted', camera: 'granted' });
   let C = await open();
   const host0 = await hostRpc(DIR);
-  // First-run setup ships On and, while it is pending, the permissions walk stays hidden. This suite is the permissions walk.
-  await host0.call('labs.set', { id: 'setup.first-run', state: 'off' });
   host0.close();
+  // First-run setup is finished (always on). labs.set cannot hide it; skip the card, then the permissions walk is the dialog.
+  await until('first-run or permissions', () => C.eval(`!!document.querySelector('[data-first-run], [data-perm-intro]')`), 20000).catch(() => false);
+  await C.eval(`[...document.querySelectorAll('[data-first-run] button')].find((b) => /^Skip for now$/.test(b.innerText.trim()))?.click()`);
   await sleep(400);
   const click = (sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => new RegExp(${JSON.stringify(re)}).test((e.getAttribute('aria-label') || e.innerText || '').trim())); if (e) e.click(); return !!e; })()`);
   const has = (sel) => C.eval(`!!document.querySelector(${JSON.stringify(sel)})`);

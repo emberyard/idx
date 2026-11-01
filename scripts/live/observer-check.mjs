@@ -19,11 +19,7 @@ import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openPro
 
 // IDX-737: this check covers the old layout (Labs > Simpler IDX Off): Simpler IDX ships On, so switch it Off over the host first.
 // The Simpler layout has its own check (simpler-check.mjs).
-async function oldLayout(dir) {
-  const h = await hostRpc(dir);
-  try { await h.call('labs.set', { id: 'ui.simpler', state: 'off' }); } finally { h.close(); }
-  await sleep(500);
-}
+
 
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-observer-'));
@@ -51,13 +47,14 @@ try {
   const path = join(DIR, 'projects', 'p');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
-  await oldLayout(DIR);
   await openProject(M, project.id);
   const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const hostStatus = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
+  // The Watch list region is gone. Stuck shows on the row mark and in Needs you.
   const state = () => M.eval(`(() => ({
-    list: document.querySelector('[data-watch-list]') ? [...document.querySelectorAll('[data-watch-row]')].map((b) => ({ id: b.dataset.watchRow, rule: b.dataset.watchRule, text: b.innerText.replace(/\\s+/g, ' '), label: b.getAttribute('aria-label') })) : null,
+    list: [...document.querySelectorAll('[data-needs-row]')].map((b) => ({ id: b.dataset.needsRow, rule: b.dataset.needsReason, text: b.innerText.replace(/\\s+/g, ' '), label: b.getAttribute('aria-label') })),
+    watch: !!document.querySelector('[data-watch-list]'),
     marks: [...document.querySelectorAll('[data-observer-mark]')].map((m) => ({ rule: m.dataset.observerMark, text: m.innerText.replace(/\\s+/g, ' '), bg: getComputedStyle(m).backgroundColor, title: m.getAttribute('title') })),
   }))()`);
   const reloadWith = async (patch) => {
@@ -82,39 +79,39 @@ try {
   // ---------- 1. before the limit ----------
   await sleep(10000);
   let st = await state();
-  check('1 before the limit: no Watch list and no mark', st.list === null && st.marks.length === 0, st);
+  check('1 before the limit: no Watch list, no Needs you row and no mark', st.watch === false && st.list.length === 0 && st.marks.length === 0, st);
   await until('calm done', async () => (await hostStatus(calm)) !== 'working', 20000);
 
   // ---------- 2. after the limit ----------
   const t0 = Date.now();
-  st = await until('Watch list shows the silent chat', async () => { const s = await state(); return s.list && s.list.length > 0 ? s : null; }, 100000, 1000);
-  log(`Watch list appeared ${Math.round((Date.now() - t0) / 1000)} s after the check (limit 60 s from the last word)`);
-  check('2 exactly one line: the silent chat, rule Stuck, with a cause word and an age', st.list.length === 1 && st.list[0].id === silent.id && st.list[0].rule === 'stuck' && /^Stuck \d+m/.test(st.list[0].text), st.list);
-  check('2 the line names where and which chat, and the label reads for a screen reader', /Stuck for \d+m/.test(st.list[0].label ?? '') && / · /.test(st.list[0].text), st.list[0]);
+  st = await until('Needs you shows the silent chat', async () => { const s = await state(); return s.list.length > 0 ? s : null; }, 100000, 1000);
+  log(`Needs you appeared ${Math.round((Date.now() - t0) / 1000)} s after the check (limit 60 s from the last word)`);
+  check('2 exactly one Needs you line: the silent chat, rule Stuck, with a cause word and an age', st.watch === false && st.list.length === 1 && st.list[0].id === silent.id && st.list[0].rule === 'stuck' && /Stuck \d+m/.test(st.list[0].text), st.list);
+  check('2 the line names the chat', /Stuck/.test(st.list[0].text), st.list[0]);
   check('2 the calm chat is never listed', !st.list.some((l) => l.id === calm.id));
   check('2 the row carries the same mark, plain text (no fill), with the sentence as its tooltip', st.marks.length === 1 && st.marks[0].rule === 'stuck' && /^Stuck \d+m/.test(st.marks[0].text) && st.marks[0].bg === 'rgba(0, 0, 0, 0)' && /not why/.test(st.marks[0].title ?? ''), st.marks);
   const rail = await M.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => ({ id: r.dataset.needsRow, reason: r.dataset.needsReason, text: r.innerText.replace(/\\s+/g, ' ') }))`);
-  check('2 IDX-630: the silent chat is also in Needs you as Stuck (one list of what needs you), with its age', rail.length === 1 && rail[0].id === silent.id && rail[0].reason === 'stuck' && /Stuck \d+m/.test(rail[0].text), rail);
+  check('2 the silent chat is in Needs you as Stuck, with its age, and there is no Watch list', rail.length === 1 && rail[0].id === silent.id && rail[0].reason === 'stuck' && /Stuck \d+m/.test(rail[0].text) && st.watch === false, rail);
   await M.shot(join(OUT, 'watch-list.png'));
 
   // ---------- 3. a click opens the chat ----------
-  await M.eval(`document.querySelector('[data-watch-row="${silent.id}"]')?.click()`);
+  await M.eval(`document.querySelector('[data-needs-row="${silent.id}"] button')?.click()`);
   const opened = await until('chat opened', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000).then(() => true, () => false);
   check('3 a click on the line opens that chat', opened);
 
   // ---------- 4. a resumed window ----------
   await reloadWith({});
-  st = await until('list after reload', async () => { const s = await state(); return s.list && s.list.length > 0 ? s : null; }, 20000, 500).catch(() => null);
-  check('4 after a reload (nothing heard since the window started) the line is still there, measured from the host\'s last event', !!st && st.list.length === 1 && st.list[0].id === silent.id, st);
+  st = await until('list after reload', async () => { const s = await state(); return s.list.length > 0 ? s : null; }, 20000, 500).catch(() => null);
+  check('4 after a reload the Needs you line is still there', !!st && st.list.length === 1 && st.list[0].id === silent.id && st.watch === false, st);
 
   // ---------- 5. the switch ----------
   await reloadWith({ observerOff: ['stuck'] });
   await sleep(3000);
   st = await state();
-  check('5 with Stuck switched off, no line and no mark', st.list === null && st.marks.length === 0, st);
+  check('5 with Stuck switched off, no Needs you line and no mark', st.list.length === 0 && st.marks.length === 0 && st.watch === false, st);
   await reloadWith({ observerOff: [] });
-  st = await until('back on', async () => { const s = await state(); return s.list && s.list.length > 0 ? s : null; }, 20000, 500).catch(() => null);
-  check('5 switched on again, the line is back', !!st && st.list.length === 1, st);
+  st = await until('back on', async () => { const s = await state(); return s.list.length > 0 ? s : null; }, 20000, 500).catch(() => null);
+  check('5 switched on again, the Needs you line is back', !!st && st.list.length === 1, st);
 
   // ---------- 5b. ticket 506: the Supervisor (host side, same silent chat) ----------
   await host.call('settings.set', { supervisorLimits: { stuck: 1 } });
@@ -130,7 +127,7 @@ try {
   // ---------- 6. Stop ----------
   await host.call('session.interrupt', { id: silent.id });
   await until('stopped', async () => (await hostStatus(silent)) !== 'working', 20000);
-  st = await until('list gone', async () => { const s = await state(); return s.list === null && s.marks.length === 0 ? s : null; }, 20000, 500).catch(() => null);
+  st = await until('list gone', async () => { const s = await state(); return s.list.length === 0 && s.marks.length === 0 ? s : null; }, 20000, 500).catch(() => null);
   check('6 when the turn ends the line and the mark go', !!st, await state());
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

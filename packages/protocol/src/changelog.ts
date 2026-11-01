@@ -131,7 +131,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   // NEXT (not yet released)
   {
     version: '0.1.62', date: '2026-11-01',
-    headlines: ['A release build spends less time downloading what the build machine already has.'],
+    headlines: [
+      'One way to do each finished thing.',
+      'A release build spends less time downloading what the build machine already has.',
+    ],
+    new: ['The simpler layout is the only layout. Put away is the only way to set a chat aside.'],
     improved: ['You can ask the release workflow to build and print how long each step took, without signing or publishing.'],
   },
   {
