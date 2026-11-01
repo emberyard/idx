@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product groups lab (IDX-765)</title>
+<style>
+/* Tokens mirror packages/tokens (warm neutrals, hue 85; ink primary; steel-blue focus; no purple). Mock data only. */
+:root, :root[data-theme="balanced"]{
+  --bg:oklch(0.3 0.004 85); --card:oklch(0.33 0.004 85); --pop:oklch(0.356 0.005 85); --msg:oklch(0.375 0.007 85);
+  --fg:oklch(0.945 0.007 85); --fg-strong:oklch(0.98 0.005 85); --mut:oklch(0.84 0.011 85); --sub:oklch(0.78 0.011 85);
+  --side:oklch(0.26 0.004 85); --row-hover:oklch(0.31 0.004 85); --row-on:oklch(0.37 0.005 85); --well:oklch(0.235 0.004 85);
+  --line:oklch(0.95 0.01 85 / 0.11); --line2:oklch(0.95 0.01 85 / 0.18);
+  --pri:oklch(0.92 0.01 85); --pri-fg:oklch(0.2 0.0075 85);
+  --ring:oklch(0.72 0.07 240);
+  --err:oklch(0.56 0.19 22); --err-fg:oklch(0.81 0.11 18); --err-bg:color-mix(in srgb, oklch(0.56 0.19 22) 14%, transparent);
+  --ok:oklch(0.7 0.13 152); --ok-fg:oklch(0.8 0.12 152); --ok-bg:color-mix(in srgb, oklch(0.7 0.13 152) 12%, transparent);
+  --need:oklch(0.8 0.14 68); --need-fg:oklch(0.85 0.1 70); --need-bg:color-mix(in srgb, oklch(0.76 0.13 65) 11%, transparent);
+  --work:oklch(0.78 0.11 205); --work-bg:color-mix(in srgb, oklch(0.78 0.11 205) 12%, transparent);
+  --folder:oklch(0.76 0.02 85);
+  --shadow:0 0 0 transparent; --float:0 14px 40px oklch(0.1 0.005 85 / 0.5);
+}
+:root[data-theme="dark"]{
+  --bg:oklch(0.245 0.005 85); --card:oklch(0.28 0.005 85); --pop:oklch(0.305 0.005 85); --msg:oklch(0.34 0.006 85);
+  --fg:oklch(0.93 0.008 85); --fg-strong:oklch(0.975 0.006 85); --mut:oklch(0.8 0.011 85); --sub:oklch(0.73 0.011 85);
+  --side:oklch(0.19 0.005 85); --row-hover:oklch(0.24 0.005 85); --row-on:oklch(0.295 0.005 85); --well:oklch(0.17 0.005 85);
+  --line:oklch(0.95 0.01 85 / 0.11); --line2:oklch(0.95 0.01 85 / 0.18);
+  --pri:oklch(0.92 0.01 85); --pri-fg:oklch(0.2 0.0075 85);
+  --ring:oklch(0.72 0.07 240);
+  --err:oklch(0.56 0.19 22); --err-fg:oklch(0.78 0.12 18); --err-bg:color-mix(in srgb, oklch(0.56 0.19 22) 14%, transparent);
+  --ok:oklch(0.7 0.13 152); --ok-fg:oklch(0.8 0.12 152); --ok-bg:color-mix(in srgb, oklch(0.7 0.13 152) 12%, transparent);
+  --need:oklch(0.8 0.14 68); --need-fg:oklch(0.85 0.1 70); --need-bg:color-mix(in srgb, oklch(0.76 0.13 65) 9%, transparent);
+  --work:oklch(0.78 0.11 205); --work-bg:color-mix(in srgb, oklch(0.78 0.11 205) 12%, transparent);
+  --folder:oklch(0.72 0.02 85);
+  --float:0 14px 40px oklch(0.05 0.005 85 / 0.6);
+}
+:root[data-theme="light"]{
+  --bg:oklch(0.972 0.007 85); --card:oklch(1 0 85); --pop:oklch(1 0 85); --msg:oklch(0.94 0.01 85);
+  --fg:oklch(0.27 0.0075 85); --fg-strong:oklch(0.2 0.0075 85); --mut:oklch(0.46 0.012 85); --sub:oklch(0.5 0.012 85);
+  --side:oklch(0.946 0.01 85); --row-hover:oklch(0.27 0.02 85 / 0.06); --row-on:oklch(1 0 85); --well:oklch(0.93 0.01 85);
+  --line:oklch(0.27 0.02 85 / 0.1); --line2:oklch(0.27 0.02 85 / 0.2);
+  --pri:oklch(0.27 0.0075 85); --pri-fg:oklch(0.985 0.004 85);
+  --ring:oklch(0.55 0.075 240);
+  --err:oklch(0.55 0.2 22); --err-fg:oklch(0.5 0.19 22); --err-bg:color-mix(in srgb, oklch(0.55 0.2 22) 8%, transparent);
+  --ok:oklch(0.6 0.14 152); --ok-fg:oklch(0.47 0.12 152); --ok-bg:color-mix(in srgb, oklch(0.6 0.14 152) 9%, transparent);
+  --need:oklch(0.6 0.15 58); --need-fg:oklch(0.48 0.12 55); --need-bg:color-mix(in srgb, oklch(0.72 0.15 62) 12%, transparent);
+  --work:oklch(0.55 0.11 215); --work-bg:color-mix(in srgb, oklch(0.55 0.11 215) 9%, transparent);
+  --folder:oklch(0.5 0.02 85);
+  --shadow:0 1px 2px oklch(0.2 0.01 85 / 0.06), 0 4px 14px oklch(0.2 0.01 85 / 0.05); --float:0 14px 40px oklch(0.2 0.01 85 / 0.2);
+}
+*{box-sizing:border-box}
+/* 4K first: the whole page scales with the screen, so text is as readable on 3840 as on a laptop. */
+html{font-size:15px;scroll-behavior:smooth}
+@media (min-width:2200px){html{font-size:20px}}
+@media (min-width:3200px){html{font-size:26px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 0.9rem/1.45 "Inter Bundled","Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.mono{font-family:"JetBrains Mono Bundled","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+.wrap{display:grid;grid-template-columns:14.5rem minmax(0,1fr);min-height:100vh}
+.rail{position:sticky;top:0;height:100vh;padding:1.25rem 0.9rem;border-right:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;gap:0.15rem;min-width:0}
+.rail b{font-size:0.85rem;margin:0 0.5rem 0.2rem}
+.rail small{margin:0 0.5rem 0.8rem;color:var(--sub);font-size:0.8rem}
+.rail a{color:var(--mut);text-decoration:none;padding:0.4rem 0.55rem;border-radius:6px;font-size:0.85rem}
+.rail a:hover{background:var(--row-hover);color:var(--fg)}
+.themes{margin-top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.2rem}.themes button{font-size:0.72rem;padding:0.3rem 0}
+.themes button,.seg button{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:6px;cursor:pointer;padding:0.3rem 0.2rem;font-size:0.8rem}
+.themes button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
+main{padding:1.75rem clamp(1rem,3vw,3.5rem) 5rem;min-width:0;max-width:128rem}
+h1{font-size:1.7rem;line-height:1.2;margin:0 0 0.4rem;font-weight:650;letter-spacing:-0.01em}
+h2{font-size:1.25rem;margin:0;font-weight:650;letter-spacing:-0.005em}
+h3{font-size:0.95rem;margin:0;font-weight:650}
+section{margin-top:3.2rem;scroll-margin-top:1rem}
+.lead{color:var(--mut);margin:0;max-width:52rem;font-size:0.95rem}
+.sec-head{display:flex;flex-direction:column;gap:0.3rem;margin-bottom:1rem}
+.tag{display:inline-flex;align-items:center;height:1.45rem;padding:0 0.55rem;border:1px solid var(--line2);border-radius:99px;font-size:0.78rem;color:var(--mut);white-space:nowrap}
+.tag.rec{color:var(--ok-fg);background:var(--ok-bg);border-color:transparent}
+.tags{display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.7rem}
+.controls{display:flex;flex-wrap:wrap;gap:0.8rem 1.5rem;align-items:center;margin-bottom:0.9rem}
+.seg{display:inline-flex;gap:0.25rem;padding:0.2rem;border:1px solid var(--line);border-radius:9px;background:var(--side)}
+.seg button{padding:0.35rem 0.8rem;border-color:transparent;font-size:0.85rem}
+.ctl-label{font-size:0.8rem;color:var(--sub);margin-right:0.5rem}
+.ctl{display:flex;align-items:center}
+
+/* ---------- mock app window ---------- */
+.win{container-type:inline-size;container-name:win;border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);min-width:0}
+.titlebar{height:2.3rem;display:flex;align-items:center;gap:0.5rem;padding:0 0.8rem;border-bottom:1px solid var(--line);background:var(--side)}
+.dots{display:flex;gap:0.3rem;flex:none}.dots i{width:0.65rem;height:0.65rem;border-radius:50%;background:var(--line2)}
+.titlebar .wn{font-size:0.8rem;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.appbody{display:grid;grid-template-columns:21rem minmax(0,1fr);min-height:36rem;position:relative}
+.sb{background:var(--side);border-right:1px solid var(--line);padding:0.6rem 0.5rem 0.8rem;display:flex;flex-direction:column;gap:0.1rem;min-width:0}
+.sb-top{display:flex;gap:0.4rem;padding:0.1rem 0.2rem 0.5rem}
+.sb-top .btn{flex:1}
+.sec{display:flex;align-items:center;gap:0.4rem;padding:0.7rem 0.55rem 0.3rem;font-size:0.72rem;font-weight:650;letter-spacing:0.05em;text-transform:uppercase;color:var(--sub)}
+.sec .n{margin-left:auto;font-weight:500;letter-spacing:0}
+.row{display:flex;align-items:center;gap:0.5rem;padding:0.38rem 0.55rem;border-radius:7px;min-width:0;font-size:0.88rem}
+.row:hover{background:var(--row-hover)}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.row.on{background:var(--row-on);box-shadow:var(--shadow)}
+.ic{width:1rem;height:1rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ic.fold{color:var(--folder)}
+.chev{color:var(--sub);transition:transform .12s}
+.chev.open{transform:rotate(90deg)}
+.prod{margin:0.1rem 0 0.35rem;border-radius:9px}
+.prod.cur{background:color-mix(in srgb,var(--fg) 4%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
+.prod-h{display:flex;align-items:center;gap:0.5rem;padding:0.45rem 0.55rem;min-width:0}
+.prod-h .t{min-width:0;flex:1}
+.prod-h .t b{display:block;font-size:0.92rem;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status{display:block;font-size:0.78rem;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.members{padding:0 0.3rem 0.4rem 1.35rem;display:flex;flex-direction:column;gap:0.05rem;position:relative}
+.members::before{content:"";position:absolute;left:1.05rem;top:0.1rem;bottom:0.7rem;width:1px;background:var(--line2)}
+.mem{display:block;padding:0.38rem 0.5rem;border-radius:7px;min-width:0}
+.mem:hover{background:var(--row-hover)}
+.mem.on{background:var(--row-on);box-shadow:var(--shadow)}
+.mem .l1{display:flex;align-items:center;gap:0.45rem;min-width:0;font-size:0.88rem}
+.mem .l1 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.mem .l2{display:flex;align-items:center;gap:0.35rem;margin:0.18rem 0 0 1.45rem;min-width:0;overflow:hidden}
+.mark{display:inline-grid;place-items:center;width:1.7rem;height:1.7rem;border-radius:7px;background:var(--row-on);border:1px solid var(--line2);font-size:0.68rem;font-weight:700;color:var(--fg);flex:none;letter-spacing:0.02em}
+.mark.lg{width:2.6rem;height:2.6rem;border-radius:10px;font-size:0.95rem}
+.light-card .mark,:root[data-theme=light] .mark{background:var(--side)}
+
+/* badges */
+.pill{display:inline-flex;align-items:center;gap:0.25rem;height:1.3rem;padding:0 0.45rem;border-radius:5px;font-size:0.76rem;line-height:1;border:1px solid var(--line2);color:var(--mut);white-space:nowrap;flex:none}
+.pill .ic{width:0.8rem;height:0.8rem}
+.pill.ro{color:var(--fg);background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.pill.nogit{border-style:dashed}
+.pill.need{color:var(--need-fg);background:var(--need-bg);border-color:transparent}
+.pill.fail{color:var(--err-fg);background:var(--err-bg);border-color:transparent}
+.pill.work{color:var(--work);background:var(--work-bg);border-color:transparent}
+.pill.ok{color:var(--ok-fg);background:var(--ok-bg);border-color:transparent}
+.br{display:inline-flex;align-items:center;gap:0.25rem;height:1.3rem;padding:0 0.4rem;border-radius:5px;font-size:0.74rem;color:var(--mut);background:color-mix(in srgb,var(--fg) 6%,transparent);min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:0 1 auto}
+.br .ic{width:0.8rem;height:0.8rem;flex:none}
+.ring{width:0.6rem;height:0.6rem;border-radius:50%;border:1.5px solid currentColor;flex:none}
+.dot{width:0.55rem;height:0.55rem;border-radius:50%;flex:none}
+.dot.need{background:var(--need)}.dot.fail{background:var(--err)}.dot.work{border:1.5px solid var(--work);width:0.6rem;height:0.6rem}.dot.ok{background:transparent;border:1.5px solid var(--line2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:0.4rem;height:2rem;padding:0 0.8rem;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);cursor:pointer;font-size:0.85rem;white-space:nowrap}
+.btn:hover{background:var(--row-hover)}
+.btn.pri{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
+.btn.sm{height:1.7rem;padding:0 0.6rem;font-size:0.8rem}
+.btn[disabled]{opacity:.5;cursor:default}
+
+/* ---------- main pane: chat ---------- */
+.pane{min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.ph{display:flex;align-items:center;gap:0.6rem;padding:0.65rem 1rem;border-bottom:1px solid var(--line);min-width:0;flex-wrap:wrap}
+.ph .crumb{font-size:0.8rem;color:var(--sub);display:flex;gap:0.35rem;align-items:center;min-width:0}
+.ph b{font-size:0.95rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ph .sp{flex:1}
+.thread{padding:1.1rem 1.2rem;display:flex;flex-direction:column;gap:0.8rem;flex:1;min-width:0}
+.me{align-self:flex-end;max-width:min(34rem,90%);background:var(--msg);border-radius:12px;padding:0.6rem 0.8rem;overflow-wrap:anywhere}
+.ai{max-width:42rem;overflow-wrap:anywhere}
+.ai p{margin:0 0 0.5rem}
+.strip{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;padding:0.55rem 0.7rem;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:0.82rem;color:var(--mut);max-width:42rem}
+.strip b{color:var(--fg);font-weight:600}
+.composer{margin:0 1.2rem 1rem;border:1px solid var(--line2);border-radius:12px;background:var(--card);padding:0.7rem 0.8rem;color:var(--sub);display:flex;justify-content:space-between;align-items:center;gap:0.6rem;min-width:0}
+.composer span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* ---------- product home ---------- */
+.home{padding:1.2rem 1.4rem 1.6rem;display:flex;flex-direction:column;gap:1.1rem;min-width:0}
+.hh{display:flex;align-items:center;gap:0.9rem;flex-wrap:wrap}
+.hh .t{min-width:0;flex:1 1 14rem}
+.hh h2{font-size:1.4rem}
+.hh .status{font-size:0.88rem;white-space:normal}
+.hh .acts{display:flex;gap:0.5rem;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:1.1rem;align-items:start}
+.stack{display:flex;flex-direction:column;gap:1.1rem;min-width:0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;min-width:0;box-shadow:var(--shadow)}
+.box-h{display:flex;align-items:baseline;justify-content:space-between;gap:0.8rem;margin-bottom:0.8rem;flex-wrap:wrap}
+.box-h small{color:var(--sub);font-size:0.78rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:0.7rem}
+.mc{border:1px solid var(--line);border-radius:10px;padding:0.75rem 0.8rem;background:var(--bg);display:flex;flex-direction:column;gap:0.5rem;min-width:0}
+.mc.ro{border-style:dashed;border-color:var(--line2)}
+.mc .top{display:flex;align-items:flex-start;gap:0.5rem;min-width:0}
+.mc .top b{font-size:0.92rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.mc .sub{color:var(--mut);font-size:0.8rem}
+.mc .badges{display:flex;flex-wrap:wrap;gap:0.3rem;min-width:0}
+.mc .foot{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.8rem;color:var(--mut);margin-top:auto}
+.mapbox svg{display:block;width:100%;height:auto}
+.mapbox .node rect{fill:var(--bg);stroke:var(--line2);stroke-width:1.2}
+.mapbox .node.ro rect{stroke-dasharray:5 4;fill:color-mix(in srgb,var(--fg) 5%,var(--bg))}
+.mapbox .node.fail rect{stroke:var(--err);stroke-width:1.6}
+.mapbox .node.need rect{stroke:var(--need);stroke-width:1.6}
+.mapbox .node.task rect{fill:color-mix(in srgb,var(--fg) 9%,var(--bg))}
+.mapbox text{fill:var(--fg);font-size:13.5px;font-family:inherit}
+.mapbox text.s{fill:var(--mut);font-size:11.5px}
+.mapbox .edge{stroke:var(--sub);stroke-width:1.3;fill:none}
+.mapbox .elabel{fill:var(--mut);font-size:11.5px;paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
+.mapbox marker path{fill:var(--sub)}
+.legend{display:flex;flex-wrap:wrap;gap:0.4rem 1rem;margin-top:0.7rem;font-size:0.78rem;color:var(--mut)}
+.legend span{display:inline-flex;align-items:center;gap:0.4rem}
+.sw{width:1.3rem;height:0.9rem;border:1.2px solid var(--line2);border-radius:3px;background:var(--bg);display:inline-block}
+.sw.d{border-style:dashed}.sw.t{background:color-mix(in srgb,var(--fg) 9%,var(--bg))}
+.task-h{display:flex;flex-direction:column;gap:0.2rem;margin-bottom:0.8rem}
+.task-h b{font-size:1.02rem}
+.task-h span{color:var(--mut);font-size:0.82rem}
+.tparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0.6rem}
+.tp{border:1px solid var(--line);border-radius:10px;padding:0.7rem 0.75rem;background:var(--bg);min-width:0;display:flex;flex-direction:column;gap:0.5rem}
+.tp .h{display:flex;justify-content:space-between;align-items:center;gap:0.5rem;min-width:0}
+.tp .h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tp dl{margin:0;display:flex;flex-direction:column;gap:0.4rem;font-size:0.8rem}
+.tp dl>div{min-width:0}
+.tp dt{color:var(--sub);font-size:0.74rem}
+.tp dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.tp.ref{border-style:dashed;background:transparent}
+.note{margin:0.8rem 0 0;font-size:0.8rem;color:var(--mut)}
+.task-foot{display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.9rem;align-items:center}
+.task-foot .note{margin:0 0 0 auto}
+
+/* ---------- switcher (C) ---------- */
+.pops{position:absolute;inset:0.9rem 1rem auto auto;display:flex;gap:1rem;z-index:3;pointer-events:none}
+.pops>*{pointer-events:auto}
+.sw-pop{width:25rem;max-width:calc(100cqw - 22rem);background:var(--pop);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--float);overflow:hidden;min-width:0}
+.sw-search{display:flex;align-items:center;gap:0.5rem;padding:0.65rem 0.8rem;border-bottom:1px solid var(--line);color:var(--sub)}
+.sw-search span.q{color:var(--fg)}
+.sw-search .cursor{width:1.5px;height:1.05em;background:var(--fg);display:inline-block;vertical-align:-0.15em;margin-left:1px}
+.sw-sec{padding:0.5rem 0.4rem 0.2rem}
+.sw-sec>.sec{padding-top:0.3rem}
+.sw-row{display:flex;align-items:center;gap:0.65rem;padding:0.4rem 0.5rem;border-radius:8px;min-width:0}
+.sw-row.sel{background:var(--row-on)}
+.sw-row .t{min-width:0;flex:1}
+.sw-row .t b{display:block;font-size:0.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw-row .where{font-size:0.76rem;color:var(--sub);flex:none}
+.sw-foot{display:flex;justify-content:space-between;gap:0.6rem;padding:0.55rem 0.8rem;border-top:1px solid var(--line);font-size:0.78rem;color:var(--sub)}
+.hl{background:color-mix(in srgb,var(--ring) 30%,transparent);border-radius:2px;color:var(--fg-strong)}
+.dim .pane{opacity:.5}
+
+/* ---------- layout notes ---------- */
+.pros{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:0.9rem 2rem;margin-top:0.9rem}
+.pros .nh{grid-column:1/-1;display:flex;align-items:center;gap:0.7rem}
+.pros .nh+div h3,.pros h3{font-size:0.78rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--sub);margin-bottom:0.3rem}
+.pros .nh h3{text-transform:none;letter-spacing:0;color:var(--fg);margin:0}
+.pros ul{margin:0;padding-left:1.1rem;color:var(--mut);font-size:0.86rem}
+.pros li{margin:0.15rem 0}
+
+/* ---------- flows & states ---------- */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(19rem,1fr));gap:1rem}
+.step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;display:flex;flex-direction:column;gap:0.7rem;min-width:0}
+.step .n{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--pri);color:var(--pri-fg);font-weight:650;font-size:0.8rem;flex:none}
+.step .h{display:flex;gap:0.6rem;align-items:center}
+.step p{margin:0;color:var(--mut);font-size:0.86rem}
+.pick{display:flex;flex-direction:column;gap:0.25rem}
+.opt{display:flex;gap:0.6rem;align-items:flex-start;padding:0.55rem 0.65rem;border:1px solid var(--line);border-radius:9px;min-width:0;background:var(--bg)}
+.opt.sel{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+.opt .t{min-width:0;flex:1}
+.opt b{display:block;font-size:0.88rem}
+.opt span.d{display:block;color:var(--mut);font-size:0.8rem}
+.radio{width:1rem;height:1rem;border-radius:50%;border:1.5px solid var(--line2);flex:none;margin-top:0.15rem;position:relative}
+.opt.sel .radio{border-color:var(--fg)}
+.opt.sel .radio::after{content:"";position:absolute;inset:2px;border-radius:50%;background:var(--fg)}
+.check{display:flex;flex-direction:column;gap:0.4rem;font-size:0.86rem}
+.check div{display:flex;gap:0.5rem;align-items:flex-start}
+.check .ic{margin-top:0.18rem;color:var(--ok-fg)}
+.check .no .ic{color:var(--fg)}
+.step .btns{display:flex;gap:0.5rem;margin-top:auto;flex-wrap:wrap}
+.cmp{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.cmp-r{display:grid;grid-template-columns:minmax(8rem,0.8fr) minmax(0,1.3fr) minmax(0,1.3fr);gap:0 1rem;padding:0.65rem 1rem;border-bottom:1px solid var(--line);align-items:start}
+.cmp-r:last-child{border-bottom:0}
+.cmp-r.hd{background:var(--side);font-size:0.78rem;font-weight:650;color:var(--sub);text-transform:uppercase;letter-spacing:0.05em;padding-top:0.55rem;padding-bottom:0.55rem}
+.cmp-r>div{min-width:0;overflow-wrap:anywhere}
+.cmp-r .k{color:var(--mut)}
+.cmp-r .diff{color:var(--fg);font-weight:550}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(21rem,1fr));gap:1rem;align-items:start}
+.state{display:flex;flex-direction:column;gap:0.6rem;min-width:0}
+.state>.tag{align-self:flex-start}
+.empty{border:1.5px dashed var(--line2);border-radius:10px;padding:1.3rem 1rem;display:flex;flex-direction:column;align-items:center;text-align:center;gap:0.5rem}
+.empty b{font-size:0.95rem}.empty p{margin:0;color:var(--mut);font-size:0.84rem;max-width:20rem}
+.empty .btns{display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:center;margin-top:0.3rem}
+.sbox{background:var(--side);border:1px solid var(--line);border-radius:12px;padding:0.5rem;min-width:0}
+.blocked{border:1px solid var(--line2);border-radius:10px;background:var(--bg);padding:0.8rem;display:flex;flex-direction:column;gap:0.55rem}
+.blocked .h{display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap}
+.blocked p{margin:0;font-size:0.86rem;color:var(--mut)}
+.blocked code{font-size:0.8rem;background:color-mix(in srgb,var(--fg) 8%,transparent);padding:0.05rem 0.3rem;border-radius:4px}
+.blocked .btns{display:flex;gap:0.5rem;flex-wrap:wrap}
+.fail-line{display:flex;gap:0.5rem;align-items:flex-start;color:var(--err-fg);font-size:0.82rem;padding:0.4rem 0.6rem;background:var(--err-bg);border-radius:8px;margin:0.2rem 0.4rem 0.3rem}
+.fail-line .ic{margin-top:0.15rem}
+
+/* ---------- phone ---------- */
+.phones{display:flex;flex-wrap:wrap;gap:2rem;align-items:flex-start}
+.phone{display:flex;flex-direction:column;gap:0.6rem;width:fit-content;max-width:100%}
+.phone .frame{border:1px solid var(--line2);border-radius:34px;padding:10px;background:var(--side);width:fit-content;max-width:100%}
+.phone iframe{display:block;border:0;width:390px;height:780px;border-radius:26px;background:var(--bg);max-width:100%}
+.phone .cap{font-size:0.82rem;color:var(--mut);max-width:390px}
+.phone-notes{flex:1 1 20rem;max-width:34rem;display:flex;flex-direction:column;gap:0.6rem}
+.phone-notes ul{margin:0;padding-left:1.1rem;color:var(--mut)}
+.phone-notes li{margin:0.25rem 0}
+.decide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:1.5rem}
+.decide .box{display:flex;flex-direction:column;gap:0.6rem}.decide .box>.tag{align-self:flex-start}
+.decide ol{margin:0;padding-left:1.2rem;color:var(--mut)}
+.decide li{margin:0.4rem 0}
+.decide li b{color:var(--fg)}
+.decide p{margin:0;color:var(--mut)}
+
+/* ---------- responsive ---------- */
+@container win (max-width:78rem){
+  .cols{grid-template-columns:minmax(0,1fr)}
+}
+@container win (max-width:56rem){
+  .appbody{grid-template-columns:minmax(0,1fr)}
+  .sb{border-right:0;border-bottom:1px solid var(--line)}
+  .pops{position:static;padding:0.8rem;flex-direction:column}
+  .sw-pop{width:auto;max-width:none}
+}
+@media (max-width:900px){
+  .wrap{display:block}
+  .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center;gap:0.3rem}
+  .rail small{display:none}
+  .themes{margin:0 0 0 auto;width:15rem}
+  .decide{grid-template-columns:minmax(0,1fr)}
+  .cmp-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  .cmp-r>.k{grid-column:1/-1;font-weight:600;color:var(--fg)}
+  .cmp-r.hd>div:first-child{display:none}
+}
+
+/* ---------- phone screens (inside the iframe) ---------- */
+body.in-phone{background:var(--bg)}
+body.in-phone .wrap{display:block}
+body.in-phone .rail,body.in-phone main>.intro,body.in-phone main>section{display:none}
+body.in-phone main{padding:0;max-width:none}
+.ps{display:none}
+body.in-phone .ps{display:flex;flex-direction:column;min-height:100vh;padding-bottom:1rem}
+.ps-bar{display:flex;align-items:center;gap:0.5rem;padding:0.8rem 0.9rem 0.6rem;border-bottom:1px solid var(--line)}
+.ps-bar .t{min-width:0;flex:1}
+.ps-bar b{font-size:1.05rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-body{padding:0.8rem 0.9rem;display:flex;flex-direction:column;gap:0.8rem}
+.ps .sec{padding-left:0.1rem}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0.7rem 0.8rem;display:flex;flex-direction:column;gap:0.4rem;min-width:0}
+.pcard.ro{border-style:dashed}
+.pcard .l1{display:flex;align-items:center;gap:0.5rem;min-width:0}
+.pcard .l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.95rem}
+.pcard .l2{display:flex;flex-wrap:wrap;gap:0.3rem;align-items:center}
+.pcard .l3{font-size:0.8rem;color:var(--mut)}
+.ps .btn{height:2.6rem;font-size:0.95rem;width:100%}
+.ps .hint{font-size:0.78rem;color:var(--sub);text-align:center;margin-top:-0.3rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <b>IDX-765 · Groups lab</b>
+  <small>Mock data. Nothing is wired.</small>
+  <a href="#group">1 · Group view</a>
+  <a href="#attach">2 · Attach read only</a>
+  <a href="#nogit">3 · Part with no git</a>
+  <a href="#states">4 · States</a>
+  <a href="#phone">5 · Phone</a>
+  <a href="#decide">6 · Pick one</a>
+  <div class="themes" role="group" aria-label="Theme">
+    <button type="button" data-t="light" aria-pressed="false">Light</button>
+    <button type="button" data-t="balanced" aria-pressed="true">Balanced</button>
+    <button type="button" data-t="dark" aria-pressed="false">Dark</button>
+  </div>
+</nav>
+<main>
+<div class="intro">
+  <h1>Product groups</h1>
+  <p class="lead">A product is a list of projects you already have. Each part is read only or editable. One task can touch several parts and gets its own copy, branch and pull request in each editable git part. Sample products are called IDX and Atlas; the app's own name is a working name.</p>
+  <div class="tags"><span class="tag">Option B from the research</span><span class="tag">Mock data</span><span class="tag">Light · Balanced · Dark</span></div>
+</div>
+
+<section id="group">
+  <div class="sec-head"><h2>1 · The group view, three ways</h2><p class="lead">Same data in each layout. Switch layout and product below.</p></div>
+  <div class="controls">
+    <div class="ctl"><span class="ctl-label">Layout</span>
+      <div class="seg" id="seg-layout" role="group" aria-label="Layout">
+        <button type="button" data-l="a" aria-pressed="true">A · In the sidebar</button>
+        <button type="button" data-l="b" aria-pressed="false">B · Product home</button>
+        <button type="button" data-l="c" aria-pressed="false">C · Switcher</button>
+      </div></div>
+    <div class="ctl"><span class="ctl-label">Product</span>
+      <div class="seg" id="seg-prod" role="group" aria-label="Product">
+        <button type="button" data-p="idx" aria-pressed="true">IDX</button>
+        <button type="button" data-p="atlas" aria-pressed="false">Atlas</button>
+      </div></div>
+  </div>
+  <div id="layout-view"></div>
+  <div class="pros" id="layout-notes"></div>
+</section>
+
+<section id="attach">
+  <div class="sec-head"><h2>2 · Attach a part read only</h2><p class="lead">Atlas reuses the Auth service from another project, Platform. Three steps. Platform keeps editing it as before.</p></div>
+  <div class="steps" id="attach-steps"></div>
+</section>
+
+<section id="nogit">
+  <div class="sec-head"><h2>3 · A part with no git</h2><p class="lead">The Release feed service is a plain folder. It can be a part. Here is what changes for a task that touches it.</p></div>
+  <div class="cmp" id="cmp"></div>
+</section>
+
+<section id="states">
+  <div class="sec-head"><h2>4 · Three states to get right</h2></div>
+  <div class="states" id="states-grid"></div>
+</section>
+
+<section id="phone">
+  <div class="sec-head"><h2>5 · On the phone</h2><p class="lead">390 px wide. The product is a section; the same locks and badges show.</p></div>
+  <div class="phones">
+    <div class="phone"><div class="frame"><iframe id="ph1" title="Phone: product" src="?frame=phone&screen=group" style="height:900px"></iframe></div><div class="cap">Product: parts and the task in flight</div></div>
+    <div class="phone"><div class="frame"><iframe id="ph2" title="Phone: blocked edit" src="?frame=phone&screen=blocked" style="height:520px"></iframe></div><div class="cap">A read only part refuses an edit</div></div>
+    <div class="phone-notes">
+      <h3>What is the same</h3>
+      <ul><li>Same list of parts, same badges, same status line.</li><li>Read only is read only. The phone cannot raise it.</li><li>Tapping a part opens its chats, one at a time.</li></ul>
+      <h3>Not decided</h3>
+      <ul><li>Whether the phone can start a task across parts, or only find chats. The button is drawn so you can judge it.</li></ul>
+    </div>
+  </div>
+</section>
+
+<section id="decide">
+  <div class="sec-head"><h2>6 · What to pick</h2></div>
+  <div class="decide">
+    <div class="box"><span class="tag rec">Recommended: B</span><p>B is where a task across parts, the map and the locks all fit. Keep A's sidebar row as the door to it. Add C only when you have more than about eight products.</p></div>
+    <div class="box"><h3>Questions this lab cannot answer</h3><ol>
+      <li><b>Is read only per product or global?</b> Atlas locks the Auth service. Can Platform's other products still edit it?</li>
+      <li><b>One chat or one per part?</b> The task panel shows three copies. It does not show whether you talk to one chat or three.</li>
+      <li><b>Can the phone start a task across parts?</b> Or only find chats?</li></ol></div>
+  </div>
+</section>
+
+<!-- phone screens render here when this file is opened as ?frame=phone -->
+<div class="ps" id="ps"></div>
+</main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ data */
+  var DATA = {
+    idx: {
+      id: 'idx', name: 'IDX', mark: 'ID',
+      parts: [
+        { id: 'mac', name: 'Mac app', kind: 'Desktop app', git: true, role: 'edit', branch: 'idx/early-channel', state: 'need', stateText: 'Needs you', chats: '3 chats · 1 waiting', inTask: true, tree: '~/.idx/trees/IDX-771/mac-app', pr: 'PR #413', prState: 'Draft', prKind: '' },
+        { id: 'phone', name: 'Phone app', kind: 'iPhone app', git: true, role: 'edit', branch: 'idx/early-channel', state: 'work', stateText: 'Working', chats: '1 chat · working', inTask: true, tree: '~/.idx/trees/IDX-771/phone-app', pr: 'No PR yet', prState: 'Not opened', prKind: '' },
+        { id: 'site', name: 'Website', kind: 'Marketing site', git: true, role: 'edit', branch: 'main', state: 'ok', stateText: '', chats: 'No chats open' },
+        { id: 'proto', name: 'Protocol library', kind: 'Shared library', git: true, role: 'edit', branch: 'idx/early-channel', state: 'ok', stateText: '', chats: '2 chats · idle', inTask: true, tree: '~/.idx/trees/IDX-771/protocol', pr: 'PR #412', prState: 'Checks pass', prKind: 'ok' },
+        { id: 'feed', name: 'Release feed service', kind: 'Server folder', git: false, role: 'edit', branch: '', state: 'ok', stateText: '', chats: 'No chats open' }
+      ],
+      status: '5 parts · 3 in a task · 1 needs you',
+      edges: [
+        ['mac', 'proto', 'uses', 0, 0], ['phone', 'proto', 'uses', 0, 0],
+        ['mac', 'feed', 'checks for updates', 0, 0], ['site', 'feed', 'reads versions', 0, 0]
+      ],
+      nodes: { phone: [20, 24], mac: [270, 24], site: [520, 24], proto: [120, 214], feed: [440, 214] },
+      box: [700, 290],
+      task: { title: 'Add an Early release channel', key: 'IDX-771', base: 'main', note: 'Website and Release feed service stay as they are.' },
+      transcript: ['Add an Early release channel. The Mac app picks it in Settings, the phone shows it, the library defines it.', 'Working in 3 parts: Protocol library, Mac app, Phone app.', 'Mac app: ask before I change the update check?'],
+      others: [{ name: 'Atlas', st: '7 parts · 1 failing · 1 read only' }]
+    },
+    atlas: {
+      id: 'atlas', name: 'Atlas', mark: 'AT',
+      parts: [
+        { id: 'gw', name: 'Gateway', kind: 'Backend service', git: true, role: 'edit', branch: 'atl/order-notes', state: 'ok', stateText: '', chats: '1 chat · idle', inTask: true, tree: '~/.idx/trees/ATL-212/gateway', pr: 'PR #88', prState: 'Checks pass', prKind: 'ok' },
+        { id: 'orders', name: 'Orders service', kind: 'Backend service', git: true, role: 'edit', branch: 'atl/order-notes', state: 'work', stateText: 'Working', chats: '2 chats · working', inTask: true, tree: '~/.idx/trees/ATL-212/orders', pr: 'PR #91', prState: 'Draft', prKind: '' },
+        { id: 'pay', name: 'Payments service', kind: 'Backend service', git: true, role: 'edit', branch: 'main', state: 'fail', stateText: 'Failing', chats: '3 tests fail', fail: '3 of 41 tests fail since Tuesday' },
+        { id: 'inv', name: 'Inventory service', kind: 'Backend service', git: true, role: 'edit', branch: 'main', state: 'ok', stateText: '', chats: 'No chats open' },
+        { id: 'web', name: 'Web client', kind: 'Web app', git: true, role: 'edit', branch: 'atl/order-notes', state: 'ok', stateText: '', chats: '1 chat · idle', inTask: true, tree: '~/.idx/trees/ATL-212/web', pr: 'No PR yet', prState: 'Not opened', prKind: '' },
+        { id: 'mob', name: 'Mobile client', kind: 'iPhone app', git: true, role: 'edit', branch: 'main', state: 'ok', stateText: '', chats: 'No chats open' },
+        { id: 'auth', name: 'Auth service', kind: 'From project Platform', git: true, role: 'read', branch: 'main', state: 'ok', stateText: '', chats: 'Read only here', ref: true }
+      ],
+      status: '7 parts · 1 failing · 1 read only',
+      edges: [
+        ['web', 'gw', 'calls', 0, 0], ['mob', 'gw', 'calls', 0, 0],
+        ['gw', 'orders', '', 0, 0], ['gw', 'pay', '', 0, 0], ['gw', 'inv', '', 0, 0],
+        ['gw', 'auth', 'signs in', 0, 0], ['orders', 'pay', 'charges', 0, 0]
+      ],
+      nodes: { web: [110, 12], mob: [330, 12], gw: [220, 112], auth: [520, 112], orders: [20, 232], pay: [245, 232], inv: [470, 232] },
+      box: [700, 296],
+      task: { title: 'Add order notes', key: 'ATL-212', base: 'main', note: 'Auth service is passed to the agent as read only.' },
+      transcript: ['Add a notes field to orders. Show it in the web client.', 'Working in 3 parts: Orders service, Gateway, Web client. Reading Auth service (read only).', 'Orders service: migration written. Running the tests.'],
+      others: [{ name: 'IDX', st: '5 parts · 3 in a task · 1 needs you' }]
+    }
+  };
+  var OTHER_PRODUCTS = [
+    { name: 'Billing', mark: 'BI', st: '4 parts · all quiet', pin: false, recent: true },
+    { name: 'Shop site', mark: 'SH', st: '3 parts · 1 working', pin: false, recent: true },
+    { name: 'Notes toolkit', mark: 'NO', st: '2 parts · no git', pin: false, recent: true },
+    { name: 'Mobile kit', mark: 'MO', st: '6 parts · 2 need you', pin: true, recent: false },
+    { name: 'Docs', mark: 'DO', st: '1 part', pin: false, recent: false },
+    { name: 'Data pipeline', mark: 'DA', st: '5 parts · 1 failing', pin: false, recent: false },
+    { name: 'Platform', mark: 'PL', st: '3 parts · all quiet', pin: false, recent: false }
+  ];
+
+  var state = { layout: 'a', product: 'idx' };
+
+  /* ----------------------------------------------------------------- helpers */
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var ICONS = {
+    folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
+    lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.3"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/>',
+    branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.2-2.6 3-7 3.8"/>',
+    nogit: '<path d="M8 2.2l5.8 5.8L8 13.8 2.2 8z"/><path d="M3 3l10 10"/>',
+    chev: '<path d="M6 4l4 4-4 4"/>',
+    alert: '<circle cx="8" cy="8" r="6"/><path d="M8 4.8v3.6M8 10.8v.1"/>',
+    cross: '<circle cx="8" cy="8" r="6"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>',
+    tick: '<path d="M3.5 8.5l3 3 6-6.5"/>',
+    plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+    search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13.5 13.5"/>',
+    pin: '<path d="M6 2.5h4l-.6 4 2.1 2H4.5l2.1-2zM8 8.5v5"/>',
+    back: '<path d="M10 4L6 8l4 4"/>',
+    up: '<path d="M3 8l5-5 5 5M8 3v10"/>'
+  };
+  function ic(n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 16 16" aria-hidden="true">' + ICONS[n] + '</svg>'; }
+  function pill(kind, text, icon) { return '<span class="pill ' + kind + '">' + (icon ? ic(icon) : '') + esc(text) + '</span>'; }
+  function branchChip(b) { return '<span class="br mono" title="Branch ' + esc(b) + '">' + ic('branch') + esc(b) + '</span>'; }
+  function stateBadge(p) {
+    if (p.state === 'need') return pill('need', 'Needs you', 'alert');
+    if (p.state === 'fail') return pill('fail', 'Failing', 'cross');
+    if (p.state === 'work') return '<span class="pill work"><span class="ring"></span>Working</span>';
+    return '';
+  }
+  function stateDot(p) { return '<span class="dot ' + p.state + '" title="' + esc(p.stateText || 'Quiet') + '"></span>'; }
+  function roleBadges(p, withBranch) {
+    var h = '';
+    if (p.role === 'read') h += pill('ro', 'Read only', 'lock');
+    if (!p.git) h += pill('nogit', 'No git', 'nogit');
+    if (withBranch && p.git) h += branchChip(p.branch);
+    return h;
+  }
+  function prod() { return DATA[state.product]; }
+  function titlebar(t) { return '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="wn">' + esc(t) + '</span></div>'; }
+
+  /* --------------------------------------------------------------- sidebar */
+  function otherProductRow(o) {
+    var ot = DATA[o.name === 'Atlas' ? 'atlas' : 'idx'];
+    return '<div class="prod"><div class="prod-h row" style="padding:0.45rem 0.55rem">' + ic('chev', 'chev') + '<span class="mark">' + esc(ot.mark) + '</span><span class="t"><b>' + esc(o.name) + '</b><span class="status" title="' + esc(o.st) + '">' + esc(o.st) + '</span></span></div></div>';
+  }
+  function sidebar(mode) {
+    var p = prod(), h = '<aside class="sb" aria-label="Sidebar">';
+    h += '<div class="sb-top"><button class="btn sm" type="button">' + ic('plus') + 'New chat</button><button class="btn sm" type="button" aria-label="Search">' + ic('search') + '</button></div>';
+    h += '<div class="sec">Products<span class="n">' + (OTHER_PRODUCTS.length + 2) + '</span></div>';
+    if (mode === 'expanded') {
+      h += '<div class="prod cur"><div class="prod-h">' + ic('chev', 'chev open') + '<span class="mark">' + esc(p.mark) + '</span><span class="t"><b>' + esc(p.name) + '</b><span class="status" title="' + esc(p.status) + '">' + esc(p.status) + '</span></span></div>';
+      h += '<div class="members">';
+      p.parts.forEach(function (m, i) {
+        var on = m.inTask && i === 0 ? ' on' : '';
+        h += '<div class="mem' + on + '"><div class="l1">' + ic('folder', 'fold') + '<span class="nm" title="' + esc(m.name) + '">' + esc(m.name) + '</span>' + stateDot(m) + '</div>';
+        h += '<div class="l2">' + roleBadges(m, true) + (m.git || m.role === 'read' ? '' : '') + '</div></div>';
+      });
+      h += '</div></div>';
+    } else if (mode === 'single') {
+      h += '<div class="prod cur"><div class="prod-h">' + ic('chev', 'chev') + '<span class="mark">' + esc(p.mark) + '</span><span class="t"><b>' + esc(p.name) + '</b><span class="status" title="' + esc(p.status) + '">' + esc(p.status) + '</span></span></div></div>';
+    } else {
+      h += '<div class="prod cur"><div class="prod-h">' + ic('chev', 'chev') + '<span class="mark">' + esc(p.mark) + '</span><span class="t"><b>' + esc(p.name) + '</b><span class="status" title="' + esc(p.status) + '">' + esc(p.status) + '</span></span></div></div>';
+    }
+    if (mode !== 'single') p.others.forEach(function (o) { h += otherProductRow(o); });
+    if (mode === 'single') h += '<div class="row" style="color:var(--sub)"><span class="nm">' + (OTHER_PRODUCTS.length + 1) + ' more products</span></div>';
+    h += '<div class="sec">Projects<span class="n">2</span></div>';
+    h += '<div class="row">' + ic('folder', 'fold') + '<span class="nm">notes</span></div><div class="row">' + ic('folder', 'fold') + '<span class="nm">dotfiles</span></div>';
+    h += '</aside>';
+    return h;
+  }
+
+  /* ------------------------------------------------------------ chat pane */
+  function chatPane() {
+    var p = prod(), t = p.task, tp = p.parts.filter(function (x) { return x.inTask; });
+    var first = tp[0];
+    var h = '<div class="pane"><div class="ph"><div class="crumb">' + esc(p.name) + ic('chev') + esc(first.name) + '</div><b>' + esc(t.title) + '</b><span class="sp"></span>' + pill('', t.key) + '</div>';
+    h += '<div class="thread"><div class="me">' + esc(p.transcript[0]) + '</div>';
+    h += '<div class="strip">' + ic('branch') + '<b>' + tp.length + ' parts in this task</b>' + tp.map(function (x) { return '<span class="br mono">' + esc(x.name) + '</span>'; }).join('') + '</div>';
+    h += '<div class="ai"><p>' + esc(p.transcript[1]) + '</p><p>' + esc(p.transcript[2]) + '</p></div></div>';
+    h += '<div class="composer"><span>Message ' + esc(p.name) + '…</span>' + ic('up') + '</div></div>';
+    return h;
+  }
+
+  /* ----------------------------------------------------- dependency map */
+  function mapSvg() {
+    var p = prod(), W = p.box[0], H = p.box[1], NW = 160, NH = 54, byId = {};
+    p.parts.forEach(function (m) { byId[m.id] = m; });
+    function rect(id) { var c = p.nodes[id]; return { x: c[0], y: c[1], w: id === 'auth' ? 150 : NW, h: NH }; }
+    function pt(a, b) { /* edge ends: from the side of a facing b to the side of b facing a */
+      var A = rect(a), B = rect(b), ac = { x: A.x + A.w / 2, y: A.y + A.h / 2 }, bc = { x: B.x + B.w / 2, y: B.y + B.h / 2 }, s, e;
+      if (Math.abs(bc.y - ac.y) < 20) { /* same row */
+        if (bc.x > ac.x) { s = { x: A.x + A.w, y: ac.y }; e = { x: B.x, y: bc.y }; } else { s = { x: A.x, y: ac.y }; e = { x: B.x + B.w, y: bc.y }; }
+      } else if (bc.y > ac.y) { s = { x: ac.x + (bc.x - ac.x) * 0.12, y: A.y + A.h }; e = { x: bc.x - (bc.x - ac.x) * 0.12, y: B.y }; }
+      else { s = { x: ac.x, y: A.y }; e = { x: bc.x, y: B.y + B.h }; }
+      return [s, e];
+    }
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Who calls whom in ' + esc(p.name) + '"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1.5L9 5L1 8.5z"/></marker></defs>';
+    p.edges.forEach(function (ed) {
+      var se = pt(ed[0], ed[1]), s = se[0], e = se[1];
+      h += '<line class="edge" x1="' + s.x.toFixed(1) + '" y1="' + s.y.toFixed(1) + '" x2="' + e.x.toFixed(1) + '" y2="' + e.y.toFixed(1) + '" marker-end="url(#ah)"/>';
+    });
+    p.edges.forEach(function (ed) {
+      if (!ed[2]) return;
+      var se = pt(ed[0], ed[1]), s = se[0], e = se[1];
+      h += '<text class="elabel" x="' + ((s.x + e.x) / 2).toFixed(1) + '" y="' + ((s.y + e.y) / 2 + 4).toFixed(1) + '" text-anchor="middle">' + esc(ed[2]) + '</text>';
+    });
+    p.parts.forEach(function (m) {
+      var r = rect(m.id), cls = 'node' + (m.role === 'read' ? ' ro' : '') + (m.state === 'fail' ? ' fail' : '') + (m.state === 'need' ? ' need' : '') + (m.inTask ? ' task' : '');
+      var sub = m.role === 'read' ? 'Read only' : (m.state === 'fail' ? 'Failing' : (m.state === 'need' ? 'Needs you' : (!m.git ? 'No git' : (m.inTask ? 'In this task' : ''))));
+      h += '<g class="' + cls + '"><rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="9"/>';
+      h += '<text x="' + (r.x + r.w / 2) + '" y="' + (r.y + (sub ? 23 : 32)) + '" text-anchor="middle">' + esc(m.name.length > 19 ? m.name.replace(' service', '') : m.name) + '</text>';
+      if (sub) h += '<text class="s" x="' + (r.x + r.w / 2) + '" y="' + (r.y + 40) + '" text-anchor="middle">' + esc(sub) + '</text>';
+      h += '</g>';
+    });
+    return h + '</svg>';
+  }
+
+  /* -------------------------------------------------------- task panel */
+  function taskPanel(compact) {
+    var p = prod(), t = p.task;
+    var tp = p.parts.filter(function (x) { return x.inTask; }), ref = p.parts.filter(function (x) { return x.ref; });
+    var h = '<div class="box"><div class="box-h"><h3>Task across parts</h3><small>Touches ' + tp.length + ' of ' + p.parts.length + ' parts</small></div>';
+    h += '<div class="task-h"><b>' + esc(t.title) + '</b><span>' + esc(t.key) + ' · starts from ' + esc(t.base) + ' in each part</span></div><div class="tparts">';
+    tp.forEach(function (m) {
+      h += '<div class="tp"><div class="h"><b title="' + esc(m.name) + '">' + esc(m.name) + '</b>' + (m.prKind === 'ok' ? pill('ok', m.prState, 'tick') : pill('', m.prState)) + '</div><dl>';
+      h += '<div><dt>Own copy</dt><dd class="mono">' + esc(m.tree) + '</dd></div>';
+      h += '<div><dt>Branch</dt><dd class="mono">' + esc(m.branch) + '</dd></div>';
+      h += '<div><dt>Pull request</dt><dd>' + esc(m.pr) + '</dd></div></dl></div>';
+    });
+    ref.forEach(function (m) {
+      h += '<div class="tp ref"><div class="h"><b>' + esc(m.name) + '</b>' + pill('ro', 'Read only', 'lock') + '</div><dl><div><dt>Own copy</dt><dd>None</dd></div><div><dt>Branch</dt><dd class="mono">main, untouched</dd></div><div><dt>Pull request</dt><dd>None</dd></div></dl></div>';
+    });
+    h += '</div><p class="note">' + esc(t.note) + ' Every pull request title starts with ' + esc(t.key) + '.</p>';
+    h += '<div class="task-foot"><button class="btn pri sm" type="button">Review ' + tp.length + ' changes</button><button class="btn sm" type="button">Open ' + tp.length + ' pull requests</button></div></div>';
+    return h;
+  }
+
+  /* ------------------------------------------------------------ B: home */
+  function partCard(m) {
+    var h = '<div class="mc' + (m.role === 'read' ? ' ro' : '') + '"><div class="top">' + ic('folder', 'fold') + '<b title="' + esc(m.name) + '">' + esc(m.name) + '</b>' + stateBadge(m) + '</div>';
+    h += '<div class="sub">' + esc(m.kind) + '</div><div class="badges">' + roleBadges(m, true) + '</div>';
+    h += '<div class="foot"><span>' + esc(m.chats) + '</span>' + (m.role === 'read' ? '<span>Open in Platform</span>' : '<button class="btn sm" type="button">Open</button>') + '</div></div>';
+    return h;
+  }
+  function homePane() {
+    var p = prod();
+    var h = '<div class="pane"><div class="home"><div class="hh"><span class="mark lg">' + esc(p.mark) + '</span><div class="t"><h2>' + esc(p.name) + '</h2><span class="status">' + esc(p.status) + '</span></div>';
+    h += '<div class="acts"><button class="btn sm" type="button">' + ic('plus') + 'Add a part</button><button class="btn pri sm" type="button">New task across parts</button></div></div>';
+    h += '<div class="cols"><div class="stack"><div class="box"><div class="box-h"><h3>Parts</h3><small>' + p.parts.length + ' folders</small></div><div class="cards">' + p.parts.map(partCard).join('') + '</div></div></div>';
+    h += '<div class="stack"><div class="box mapbox"><div class="box-h"><h3>Who calls whom</h3><small>Read from the code; you confirm each link</small></div>' + mapSvg();
+    h += '<div class="legend"><span>An arrow points to the part being called</span><span><i class="sw t"></i>In this task</span><span><i class="sw d"></i>Read only</span></div></div>' + taskPanel() + '</div></div></div></div>';
+    return h;
+  }
+
+  /* -------------------------------------------------------- C: switcher */
+  function swRow(name, mark, st, where, sel, q) {
+    var label = esc(name);
+    if (q) { var i = name.toLowerCase().indexOf(q); if (i >= 0) label = esc(name.slice(0, i)) + '<span class="hl">' + esc(name.slice(i, i + q.length)) + '</span>' + esc(name.slice(i + q.length)); }
+    return '<div class="sw-row' + (sel ? ' sel' : '') + '"><span class="mark">' + esc(mark) + '</span><span class="t"><b>' + label + '</b><span class="status" title="' + esc(st) + '">' + esc(st) + '</span></span>' + (where ? '<span class="where">' + esc(where) + '</span>' : '') + '</div>';
+  }
+  function switcherPops() {
+    var p = prod(), o = DATA[p.id === 'idx' ? 'atlas' : 'idx'];
+    var pinned = OTHER_PRODUCTS.filter(function (x) { return x.pin; });
+    var recent = OTHER_PRODUCTS.filter(function (x) { return x.recent; });
+    var a = '<div class="sw-pop" role="dialog" aria-label="Switch product"><div class="sw-search">' + ic('search') + '<span>Find a product or part</span></div>';
+    a += '<div class="sw-sec"><div class="sec">' + ic('pin') + 'Pinned</div>' + swRow(p.name, p.mark, p.status, 'Open now', true) + swRow(o.name, o.mark, o.status, '', false) + pinned.map(function (x) { return swRow(x.name, x.mark, x.st, '', false); }).join('') + '</div>';
+    a += '<div class="sw-sec"><div class="sec">Recent</div>' + recent.map(function (x) { return swRow(x.name, x.mark, x.st, '', false); }).join('') + '</div>';
+    a += '<div class="sw-foot"><span>All ' + (OTHER_PRODUCTS.length + 2) + ' products</span><span>Return opens · Esc closes</span></div></div>';
+    var b = '<div class="sw-pop" role="dialog" aria-label="Search result example"><div class="sw-search">' + ic('search') + '<span class="q">pay<i class="cursor"></i></span></div>';
+    b += '<div class="sw-sec"><div class="sec">Parts</div>' + swRow('Payments service', 'AT', 'Failing · 3 tests', 'in Atlas', true, 'pay') + '</div>';
+    b += '<div class="sw-sec"><div class="sec">Products</div>' + swRow('Data pipeline', 'DA', '5 parts · 1 failing', '', false, '') + '</div>';
+    b += '<div class="sw-foot"><span>2 matches</span><span>A part opens inside its product</span></div></div>';
+    return '<div class="pops">' + a + b + '</div>';
+  }
+
+  /* ----------------------------------------------------------- layouts */
+  var LAYOUTS = {
+    a: {
+      title: 'A · In the sidebar',
+      render: function () { return '<div class="win">' + titlebar(prod().name + ' · ' + prod().task.title) + '<div class="appbody">' + sidebar('expanded') + chatPane() + '</div></div>'; },
+      good: ['Always in view. One click to a part.', 'Badges say read only, no git and branch at a glance.', 'No new screen to build first.'],
+      cost: ['The sidebar gets long with 7 parts and several products.', 'No room for the map or a task across parts.', 'Hard to see that three parts belong to one task.']
+    },
+    b: {
+      title: 'B · Product home',
+      render: function () { return '<div class="win">' + titlebar(prod().name + ' · Product home') + '<div class="appbody">' + sidebar('collapsed') + homePane() + '</div></div>'; },
+      good: ['One place for parts, links and the task across them.', 'Per part: its own copy, branch and pull request, side by side.', 'Locks and failures are on the cards, not hidden.'],
+      cost: ['A new page to build and keep calm.', 'The map needs links read from code; people must confirm them.', 'One click further than A.']
+    },
+    c: {
+      title: 'C · Switcher',
+      render: function () { return '<div class="win">' + titlebar(prod().name + ' · switching') + '<div class="appbody">' + sidebar('single') + chatPane() + switcherPops() + '</div></div>'; },
+      good: ['Scales to dozens of products.', 'Search finds a part and opens it inside its product.', 'Sidebar stays one row per product.'],
+      cost: ['Hidden until opened. Parts are not visible at rest.', 'Shows nothing about a task across parts.', 'Pinned and recent need rules people can predict.']
+    }
+  };
+  function renderLayout() {
+    var L = LAYOUTS[state.layout];
+    document.getElementById('layout-view').innerHTML = L.render();
+    var rec = state.layout === 'b' ? '<span class="tag rec">Recommended</span>' : '';
+    document.getElementById('layout-notes').innerHTML =
+      '<div class="nh"><h3 style="font-size:1.05rem">' + esc(L.title) + '</h3>' + rec + '</div>' +
+      '<div><h3>Good for</h3><ul>' + L.good.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h3>Costs</h3><ul>' + L.cost.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+    [].forEach.call(document.querySelectorAll('#seg-layout button'), function (b) { b.setAttribute('aria-pressed', b.dataset.l === state.layout ? 'true' : 'false'); });
+    [].forEach.call(document.querySelectorAll('#seg-prod button'), function (b) { b.setAttribute('aria-pressed', b.dataset.p === state.product ? 'true' : 'false'); });
+  }
+
+  /* --------------------------------------------------- attach read only */
+  function renderAttach() {
+    var h = '';
+    h += '<div class="step"><div class="h"><span class="n">1</span><h3>Pick the project</h3></div><p>Choose one you already have. Nothing is copied.</p><div class="pick">';
+    [['Auth service', 'Platform · 3 parts', true], ['Billing API', 'Billing', false], ['Design tokens', 'Docs', false]].forEach(function (r) {
+      h += '<div class="opt' + (r[2] ? ' sel' : '') + '"><span class="radio"></span><span class="t"><b>' + r[0] + '</b><span class="d">' + r[1] + '</span></span></div>';
+    });
+    h += '</div><div class="btns"><button class="btn pri sm" type="button">Next</button></div></div>';
+
+    h += '<div class="step"><div class="h"><span class="n">2</span><h3>Choose what Atlas may do</h3></div><p>This is about Atlas only.</p><div class="pick">';
+    h += '<div class="opt sel"><span class="radio"></span><span class="t"><b>Read only</b><span class="d">Agents can read and search it. They cannot change it.</span></span></div>';
+    h += '<div class="opt"><span class="radio"></span><span class="t"><b>Can edit</b><span class="d">Atlas tasks get their own copy, branch and pull request here.</span></span></div>';
+    h += '</div><div class="btns"><button class="btn sm" type="button">Back</button><button class="btn pri sm" type="button">Next</button></div></div>';
+
+    h += '<div class="step"><div class="h"><span class="n">3</span><h3>Check, then attach</h3></div><p>Auth service in Atlas will be:</p><div class="check">';
+    h += '<div>' + ic('tick') + '<span>Readable by every Atlas chat</span></div>';
+    h += '<div class="no">' + ic('lock') + '<span>Refused for edits, in every permission mode</span></div>';
+    h += '<div>' + ic('tick') + '<span>Still edited as usual in Platform</span></div>';
+    h += '<div>' + ic('tick') + '<span>Removed from Atlas later without touching the folder</span></div>';
+    h += '</div><div class="btns"><button class="btn sm" type="button">Back</button><button class="btn pri sm" type="button">' + ic('lock') + 'Attach read only</button></div></div>';
+    document.getElementById('attach-steps').innerHTML = h;
+  }
+
+  /* ---------------------------------------------------------- no git */
+  function renderNoGit() {
+    var rows = [
+      ['Own copy for a task', 'Yes. A new copy of the folder.', 'No. Edited in place.'],
+      ['Branch', 'idx/IDX-771-early-channel', 'None'],
+      ['Pull request', 'One for this part', 'None. You deploy it yourself.'],
+      ['Review', 'The diff against the base branch', 'What changed since the task began'],
+      ['Undo', 'Throw the copy away', 'Restore from the copy IDX saved first'],
+      ['Two chats at once', 'Yes. Each has its own copy.', 'One at a time. The second waits.']
+    ];
+    var h = '<div class="cmp-r hd"><div>What changes</div><div>Part with git</div><div>Part with no git</div></div>';
+    rows.forEach(function (r) { h += '<div class="cmp-r"><div class="k">' + r[0] + '</div><div>' + esc(r[1]) + '</div><div class="diff">' + esc(r[2]) + '</div></div>'; });
+    document.getElementById('cmp').innerHTML = h;
+  }
+
+  /* ----------------------------------------------------------- states */
+  function renderStates() {
+    var atlas = DATA.atlas, h = '';
+    h += '<div class="state"><span class="tag">Empty product</span><div class="box"><div class="hh" style="margin-bottom:0.9rem"><span class="mark lg">BI</span><div class="t"><h3 style="font-size:1.1rem">Billing</h3><span class="status">No parts yet</span></div></div>';
+    h += '<div class="empty"><b>Add the folders that make up Billing</b><p>Pick projects you already have. IDX can suggest folders next to each other. Nothing is added until you say so.</p><div class="btns"><button class="btn pri sm" type="button">' + ic('plus') + 'Add a project</button><button class="btn sm" type="button">Suggest from a folder</button></div></div></div></div>';
+
+    h += '<div class="state"><span class="tag">One part failing</span><div class="sbox"><div class="prod cur" style="margin:0"><div class="prod-h"><span class="mark">AT</span><span class="t"><b>Atlas</b><span class="status">7 parts · 1 failing · 1 read only</span></div><div class="members">';
+    atlas.parts.slice(0, 4).forEach(function (m) {
+      h += '<div class="mem' + (m.state === 'fail' ? ' on' : '') + '"><div class="l1">' + ic('folder', 'fold') + '<span class="nm">' + esc(m.name) + '</span>' + stateDot(m) + '</div><div class="l2">' + roleBadges(m, true) + '</div></div>';
+      if (m.state === 'fail') h += '<div class="fail-line">' + ic('cross') + '<span>' + esc(m.fail) + '. Tasks keep going in other parts.</span></div>';
+    });
+    h += '</div></div></div></div>';
+
+    h += '<div class="state"><span class="tag">Read only part, edit refused</span><div class="blocked" role="group" aria-label="Blocked edit">';
+    h += '<div class="h">' + pill('ro', 'Read only', 'lock') + '<b>Auth service</b></div>';
+    h += '<p>The agent tried to change <code class="mono">src/token.ts</code>. Nothing was written.</p>';
+    h += '<p>Auth service is read only in Atlas. This holds in every permission mode.</p>';
+    h += '<div class="btns"><button class="btn sm" type="button">Edit it in Platform</button><button class="btn sm" type="button">Let Atlas edit it…</button></div></div></div>';
+    document.getElementById('states-grid').innerHTML = h;
+  }
+
+  /* ------------------------------------------------------------ phone */
+  function phoneScreen(which) {
+    var p = DATA.idx, a = DATA.atlas, h = '';
+    if (which === 'blocked') {
+      h += '<div class="ps-bar">' + ic('back') + '<span class="t"><b>Add order notes</b><span class="status">Atlas · ATL-212</span></span>' + pill('', 'ATL-212') + '</div>';
+      h += '<div class="ps-body"><div class="me" style="max-width:100%">Make tokens last 30 minutes.</div>';
+      h += '<div class="pcard ro"><div class="l1">' + ic('lock') + '<b>Edit refused</b>' + pill('ro', 'Read only', 'lock') + '</div><div class="l3">The agent tried to change <span class="mono">src/token.ts</span> in Auth service. Nothing was written.</div><div class="l3">Auth service is read only in Atlas, in every permission mode.</div></div>';
+      h += '<button class="btn" type="button">Edit it in Platform</button><div class="hint">Changing the lock is done on the Mac</div></div>';
+      return h;
+    }
+    h += '<div class="ps-bar">' + ic('back') + '<span class="mark">' + esc(p.mark) + '</span><span class="t"><b>' + esc(p.name) + '</b><span class="status">' + esc(p.status) + '</span></span></div>';
+    h += '<div class="ps-body"><div class="sec">Parts<span class="n">5</span></div>';
+    p.parts.forEach(function (m) {
+      h += '<div class="pcard"><div class="l1">' + ic('folder', 'fold') + '<b title="' + esc(m.name) + '">' + esc(m.name) + '</b>' + stateBadge(m) + '</div><div class="l2">' + roleBadges(m, true) + '</div><div class="l3">' + esc(m.chats) + '</div></div>';
+    });
+    h += '<div class="sec" style="padding-top:0.4rem">Task in flight</div><div class="pcard"><div class="l1"><b>' + esc(p.task.title) + '</b></div><div class="l3">' + esc(p.task.key) + ' · 3 parts · 1 pull request open</div></div>';
+    h += '<button class="btn pri" type="button">New task across parts</button><div class="hint">Undecided: start from the phone?</div></div>';
+    return h;
+  }
+
+  /* ----------------------------------------------------------- theme */
+  function setTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    [].forEach.call(document.querySelectorAll('[data-t]'), function (b) { b.setAttribute('aria-pressed', b.dataset.t === t ? 'true' : 'false'); });
+    [].forEach.call(document.querySelectorAll('iframe'), function (f) { try { f.contentWindow.postMessage({ theme: t }, '*'); } catch (e) { /* ignore */ } });
+  }
+
+  /* ------------------------------------------------------------- boot */
+  var q = new URLSearchParams(location.search);
+  var themeAsked = q.get('theme');
+  var theme = (themeAsked === 'light' || themeAsked === 'dark' || themeAsked === 'balanced') ? themeAsked : 'balanced';
+  document.documentElement.setAttribute('data-theme', theme);
+
+  if (q.get('frame') === 'phone') {
+    document.body.classList.add('in-phone');
+    document.getElementById('ps').innerHTML = phoneScreen(q.get('screen') || 'group');
+    window.addEventListener('message', function (e) { if (e.data && e.data.theme) document.documentElement.setAttribute('data-theme', e.data.theme); });
+    return;
+  }
+
+  if (q.get('v') && LAYOUTS[q.get('v')]) state.layout = q.get('v');
+  if (q.get('product') && DATA[q.get('product')]) state.product = q.get('product');
+  [].forEach.call(document.querySelectorAll('#seg-layout button'), function (b) { b.addEventListener('click', function () { state.layout = b.dataset.l; renderLayout(); }); });
+  [].forEach.call(document.querySelectorAll('#seg-prod button'), function (b) { b.addEventListener('click', function () { state.product = b.dataset.p; renderLayout(); }); });
+  [].forEach.call(document.querySelectorAll('[data-t]'), function (b) { b.addEventListener('click', function () { setTheme(b.dataset.t); }); });
+  renderLayout(); renderAttach(); renderNoGit(); renderStates();
+  setTheme(theme);
+  [].forEach.call(document.querySelectorAll('iframe'), function (f) { f.addEventListener('load', function () { f.contentWindow.postMessage({ theme: document.documentElement.getAttribute('data-theme') }, '*'); }); });
+  var iframeSrc = function (id, screen) { document.getElementById(id).setAttribute('src', '?frame=phone&screen=' + screen + '&theme=' + theme); };
+  iframeSrc('ph1', 'group'); iframeSrc('ph2', 'blocked');
+})();
+</script>
+</body>
+</html>
