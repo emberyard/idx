@@ -1,0 +1,3 @@
+grok 1.0.70
+grok usage prints persisted token and cost usage for one SESSION_ID. It does not print a plan window.
+Measured 2026-11-01. No billing URL was called.

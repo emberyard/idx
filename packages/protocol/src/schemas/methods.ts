@@ -243,6 +243,11 @@ export const methods = {
   'host.info': { params: Empty, result: HostInfo },
   'profile.list': { params: Empty, result: z.array(Profile) },
   /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
+  /** Ticket 770: copy GEMINI_API_KEY from the login shell into this account. The value is never returned. */
+  'gemini.adoptShellKey': {
+    params: z.object({ id: Id }),
+    result: z.object({ saved: z.boolean() }),
+  },
   'profile.setEnv': {
     params: z.object({ id: Id, name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), value: z.string().trim().min(1).nullable() }),
     result: Profile,

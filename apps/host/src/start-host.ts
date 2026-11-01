@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -18,6 +18,7 @@ import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { AccountMetaStore } from './accounts/account-meta.js';
+import { read as readAgyUsage } from './usage-readers/agy.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
@@ -510,7 +511,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
     accountSignals: {
       usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
-      answered: (profileId, at) => { const u = accounts.recordAnswered(profileId, at); if (u) deps.broadcast('account.usage', u); },
+      answered: (profileId, at) => {
+        const u = accounts.recordAnswered(profileId, at);
+        if (u) deps.broadcast('account.usage', u);
+        void onAccountAnswered(profileId);
+      },
       account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
@@ -560,15 +565,35 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-520: Sync check (Labs, Limited). Constructing it reads and runs nothing; a run starts only when Diagnostics asks.
   const syncCheck = new SyncCheckService({ db, now, log, labs, projects, recap: new ChatRecapReader(db), jira: links });
   // IDX-747: Re-check and the 5-minute poll (Labs: Keep usage up to date). One reading at a time, only while the host runs.
+  let onAccountAnswered: (id: string) => void = () => {};
   const usageMonitor = new UsageMonitor({
     now, log,
     readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
+    readCli: async (id) => {
+      const agent = ACCOUNT_KIND_INFO[profiles.kind(id)]?.agent;
+      if (agent === 'antigravity') {
+        const got = await readAgyUsage();
+        if (!Array.isArray(got)) return { error: got.error };
+        const unifiedWindows: Record<string, { utilization: number; resetsAt: number }> = {};
+        for (const w of got[0]?.windows ?? []) {
+          const key = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60);
+          if (!key || w.usedPct === undefined || w.resetsAt === undefined) continue;
+          unifiedWindows[key] = { utilization: w.usedPct / 100, resetsAt: w.resetsAt / 1000 };
+        }
+        return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'Antigravity reported no usage windows.' };
+      }
+      if (agent === 'grok') return { error: USAGE_READERS.grok.reason };
+      if (agent === 'cursor') return { error: USAGE_READERS.cursor.reason };
+      if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
+      return { error: USAGE_READERS.codex.reason };
+    },
     pollOn: () => false,
     accounts, broadcast: (u) => deps.broadcast('account.usage', u),
     prune: () => { usageSamples.prune(); },
   });
   usageMonitor.start();
+  onAccountAnswered = (id) => { void usageMonitor.recheck(id); };
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
