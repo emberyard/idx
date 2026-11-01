@@ -173,12 +173,19 @@ export async function launch(dir, ports, extraEnv = {}) {
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
     ...extraEnv,
   };
+  // IDX-774: V8 coverage of the main process and the host it spawns (the host inherits this env). The renderer is CDP, below.
+  let stopCoverage = null;
+  if (process.env.IDX_COVERAGE_DIR) {
+    mkdirSync(process.env.IDX_COVERAGE_DIR, { recursive: true });
+    env.NODE_V8_COVERAGE = process.env.IDX_COVERAGE_DIR;
+  }
   // IDX-435: the app carries this run's marker and is reaped by exact pid, and its marked children by the exit sweep, even when the harness throws. Not `detached` (IDX-569): a setsid'd app could not spawn its terminals (posix_spawnp failed in live:terminals).
   const guard = runGuard(dir);
   env[MARKER_ENV] = guard.runId;
   if (process.env[TAG_ENV]) env[TAG_ENV] = process.env[TAG_ENV]; // IDX-491: the lock's tag follows the app (the env above is built, not inherited)
   const t0 = Date.now();
   const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] }), { detached: false });
+  if (process.env.IDX_COVERAGE_DIR) stopCoverage = trackRendererCoverage(ports, process.env.IDX_COVERAGE_DIR);
   let out = '';
   app.stdout.on('data', (b) => { out += b; });
   app.stderr.on('data', (b) => { out += b; });
@@ -188,6 +195,7 @@ export async function launch(dir, ports, extraEnv = {}) {
     .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
   const main = await Cdp.open(target.webSocketDebuggerUrl);
   await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'), LAUNCH_MS);
+
   /**
    * ticket 222: nothing of a scratch run may reach the user's screen. Native dialogs are stubbed (stealth.cjs) and recorded;
    * `screenGuard()` returns what leaked: any native dialog not listed in `allow` (a substring of its message), and any window
@@ -215,6 +223,8 @@ export async function launch(dir, ports, extraEnv = {}) {
       console.error('FAIL screen guard: a scratch run tried to show something on the real screen', JSON.stringify({ dialogs: leaked.dialogs, visible: leaked.visible }));
       process.exitCode = 1;
     } else if (quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
+    if (stopCoverage) { const stop = await stopCoverage; await stop().catch(() => {}); stopCoverage = null; }
+    try { await main.eval(`(() => { const v8 = process.getBuiltinModule('v8'); v8.takeCoverage(); return true; })()`); } catch { /* coverage not on */ }
     try { await main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }); } catch { /* quitting */ }
     main.close();
     for (let i = 0; i < 40 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
@@ -226,8 +236,46 @@ export async function launch(dir, ports, extraEnv = {}) {
     server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
-  const dropAfterCrash = () => { main.close(); server.close(); }; // IDX-567: the group is reaped at harness exit; a surviving host is what the relaunch adopts
+  const dropAfterCrash = () => { if (stopCoverage) void Promise.resolve(stopCoverage).then((stop) => stop()).catch(() => {}); main.close(); server.close(); }; // IDX-567: the group is reaped at harness exit; a surviving host is what the relaunch adopts
   return { app, main, t0, output: () => out, close, ports, screenGuard, dropAfterCrash };
+}
+
+/**
+ * IDX-774: CDP Profiler precise coverage for every renderer page. Started when IDX_COVERAGE_DIR is set.
+ * Returns a function that writes one JSON file per page and stops the poller.
+ */
+async function trackRendererCoverage(ports, dir) {
+  mkdirSync(dir, { recursive: true });
+  const clients = [];
+  const seen = new Set();
+  const attach = async () => {
+    let targets = [];
+    try { targets = await json(`http://127.0.0.1:${ports.cdp}/json/list`); } catch { return; }
+    for (const t of targets) {
+      if (t.type !== 'page' || String(t.url ?? '').startsWith('devtools') || seen.has(t.id)) continue;
+      seen.add(t.id);
+      try {
+        const c = await Cdp.open(t.webSocketDebuggerUrl);
+        await c.send('Profiler.enable');
+        await c.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+        clients.push({ c, id: t.id });
+      } catch { /* page went away */ }
+    }
+  };
+  await attach();
+  const timer = setInterval(() => { attach().catch(() => {}); }, 200);
+  return async () => {
+    clearInterval(timer);
+    await attach();
+    for (const { c, id } of clients) {
+      try {
+        const result = await c.send('Profiler.takePreciseCoverage');
+        writeFileSync(join(dir, `renderer-${id}-${Date.now()}.json`), JSON.stringify(result));
+      } catch { /* page already closed */ }
+      c.close();
+    }
+    clients.length = 0;
+  };
 }
 
 /** The renderer page of IDX window `windowId` (its `window.idx.windowId`). */

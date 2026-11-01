@@ -20,6 +20,7 @@ export default defineConfig({
     resolve: { conditions },
     ssr: { resolve: { conditions } },
     build: {
+      sourcemap: true, // IDX-774: file-level coverage maps the built main bundle back to source
       externalizeDeps: false,
       rolldownOptions: {
         input: { index: resolve(here, 'src/main/index.ts') },
@@ -31,6 +32,7 @@ export default defineConfig({
     resolve: { conditions },
     ssr: { resolve: { conditions } },
     build: {
+      sourcemap: true, // IDX-774: same map for the preload bundle
       // Sandboxed preload can only require('electron'); bundle everything else.
       externalizeDeps: false,
       rolldownOptions: {

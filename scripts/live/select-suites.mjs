@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// IDX-538: print (and with --run, run) the live:* suites a change can affect. The mapping lives in suite-map.mjs.
-//   node scripts/live/select-suites.mjs [--base origin/main] [--files a b ...] [--no-worktree] [--explain] [--full]   prints the selection
+// IDX-538: print (and with --run, run) the live:* suites a change can affect.
+// IDX-774: when scripts/live/coverage-map.json is under 30 days old, a changed file selects the suites whose recorded
+// source set contains it. A file in no set (docs, tests, tools) selects nothing. A source file the map has never seen,
+// or a stale map, falls back to suite-map.mjs. --full is the whole release set either way.
+//   node scripts/live/select-suites.mjs [--base origin/main] [--files a b ...] [--no-worktree] [--explain] [--full] [--no-coverage]
 //   pnpm live:affected            = select-suites.mjs --run: runs the selected suites, each behind scripts/live/live-lock.sh
 //   pnpm live:affected --list     only print the selection
 //   pnpm live:affected --full     the full release set
@@ -117,11 +120,67 @@ export function consumersOf(names, selfFile, root) {
   return sourceFiles(root).filter((f) => f.rel !== selfFile && re.test(f.text)).map((f) => f.rel);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SOURCE_FILE = /^(apps|packages)\/.+\.(tsx?|jsx?|mjs|cjs|css)$/;
+
+/** True when the checked-in map is present and not older than 30 days. */
+export function mapFresh(map, now = Date.now()) {
+  const t = Date.parse(map?.date ?? '');
+  return Number.isFinite(t) && now - t <= 30 * DAY_MS;
+}
+
+export function loadCoverageMap(root = ROOT) {
+  try { return JSON.parse(readFileSync(join(root, 'scripts/live/coverage-map.json'), 'utf8')); } catch { return null; }
+}
+
 /**
  * files: repo-relative posix paths. Returns { suites: string[] (ordered), full: boolean, why: Map<file, string> }.
- * Unknown path => full. Any runtime renderer file => SMOKE added.
+ * With `coverageMap`, selection follows the recorded files (IDX-774). Without it, suite-map rows decide.
+ * Unknown path => full. Any runtime renderer file => SMOKE added (suite-map path only).
  */
-export function select(files, { root = ROOT, readSides = null, coreAsSmoke = false } = {}) {
+export function select(files, opts = {}) {
+  if (!opts.coverageMap) return selectByRows(files, opts);
+  const { root = ROOT, coverageMap: map, now = Date.now() } = opts;
+  const fresh = mapFresh(map, now);
+  const all = loadSuites(root);
+  const names = all.map((s) => s.name);
+  const fullSet = names.filter((n) => !MEASUREMENT.includes(n));
+  const known = new Set(map.sources ?? []);
+  const byFile = new Map();
+  for (const [suite, list] of Object.entries(map.suites ?? {})) {
+    for (const f of list ?? []) {
+      if (!byFile.has(f)) byFile.set(f, []);
+      byFile.get(f).push(suite);
+    }
+  }
+  const picked = new Set();
+  const why = new Map();
+  let full = false;
+  const take = (f, sub, prefix) => {
+    if (sub.full) full = true;
+    sub.suites.forEach((n) => picked.add(n));
+    why.set(f, `${prefix}${sub.why.get(f) ?? ''}`);
+  };
+  for (const f of files) {
+    if (!fresh) { take(f, selectByRows([f], opts), 'coverage map older than 30 days => '); continue; }
+    const hits = (byFile.get(f) ?? []).filter((n) => names.includes(n));
+    if (hits.length) {
+      hits.forEach((n) => picked.add(n));
+      why.set(f, `coverage: ${[...new Set(hits)].sort().join(',')}`);
+      continue;
+    }
+    const unseenSource = SOURCE_FILE.test(f) && !/\.test\.tsx?$/.test(f) && !f.includes('/test/') && !known.has(f);
+    if (unseenSource) { take(f, selectByRows([f], opts), 'coverage: new source file => '); continue; }
+    why.set(f, 'coverage: not in any suite => none');
+  }
+  const suites = full ? fullSet : names.filter((n) => picked.has(n));
+  return { suites, full, why };
+}
+
+/**
+ * Suite-map rows only (the pre-IDX-774 rules, and the fallback for a new source file or a stale map).
+ */
+export function selectByRows(files, { root = ROOT, readSides = null, coreAsSmoke = false } = {}) {
   const all = loadSuites(root);
   const names = all.map((s) => s.name);
   const fullSet = names.filter((n) => !MEASUREMENT.includes(n));
@@ -190,7 +249,7 @@ function changedFiles(base, worktree) {
 }
 
 async function main(argv) {
-  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, serial: false, files: null, smoke: false, except: [], gate: false };
+  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, serial: false, files: null, smoke: false, except: [], gate: false, coverage: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
@@ -198,6 +257,7 @@ async function main(argv) {
     else if (a === '--no-worktree') opt.worktree = false;
     else if (a === '--explain') opt.explain = true;
     else if (a === '--full') opt.full = true;
+    else if (a === '--no-coverage') opt.coverage = false;
     else if (a === '--with-smoke') opt.smoke = true;
     else if (a === '--release-gate') { opt.gate = true; opt.smoke = true; }
     else if (a === '--except') opt.except = (argv[++i] ?? '').split(',').filter(Boolean);
@@ -213,10 +273,16 @@ async function main(argv) {
     console.error(`[live:affected] full set: ${suites.length} suites`);
   } else {
     const files = opt.files ?? changedFiles(opt.base, opt.worktree);
-    const r = select(files, { coreAsSmoke: opt.gate, readSides: (f) => [gitShow(`${mergeBase(opt.base)}:${f}`), readText(join(ROOT, f))] });
+    const coverageMap = opt.coverage ? loadCoverageMap() : null;
+    if (coverageMap) console.error(`[live:affected] coverage map ${coverageMap.date ?? '?'} ${String(coverageMap.commit ?? '').slice(0, 9)} ${mapFresh(coverageMap) ? 'fresh' : 'stale (>30 days): suite-map fallback'}`);
+    else if (opt.coverage) console.error('[live:affected] no coverage map: suite-map fallback');
+    const r = select(files, { coverageMap, coreAsSmoke: opt.gate, readSides: (f) => [gitShow(`${mergeBase(opt.base)}:${f}`), readText(join(ROOT, f))] });
     suites = r.suites;
-    if (opt.explain) for (const [f, w] of r.why) console.error(`  ${f}  ->  ${w}`);
-    console.error(`[live:affected] ${files.length} changed file(s) => ${r.full ? 'FULL set' : 'selection'}: ${suites.length} suite(s)${suites.length ? '' : ' (nothing live to run)'}`);
+    console.error(`[live:affected] files changed (${files.length}):`);
+    for (const f of files) console.error(`  ${f}`);
+    if (opt.explain) for (const [f, w] of r.why) console.error(`  why ${f}  ->  ${w}`);
+    console.error(`[live:affected] suites selected (${suites.length})${r.full ? ' FULL' : ''}${suites.length ? '' : ' (nothing live to run)'}:`);
+    for (const s of suites) console.error(`  ${s}`);
   }
   if (opt.smoke) {
     const known = loadSuites().map((x) => x.name);

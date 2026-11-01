@@ -20,7 +20,7 @@ export default defineConfig({
   // Workspace packages resolve to their TS sources via the `@idx/source` condition.
   resolve: { conditions: ['@idx/source', ...defaultClientConditions] },
   server: { port, strictPort: true },
-  build: { outDir: 'dist', target: 'chrome140' },
+  build: { outDir: 'dist', target: 'chrome140', sourcemap: true }, // IDX-774: CDP coverage maps the built renderer back to source
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
