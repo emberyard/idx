@@ -311,6 +311,8 @@ export const methods = {
   /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
   'account.sharing': { params: ById, result: AccountSharing },
   'account.setSharing': { params: z.object({ id: Id, mode: z.enum(['share', 'clean', 'selected']), selected: z.array(z.string()).optional() }), result: AccountSharing },
+  /** IDX-289: one Repair from a Diagnose finding (`make-folder`, `relink:<item>`). Refused unless the fresh diagnosis still offers it; returns the new diagnosis. */
+  'account.repair': { params: z.object({ id: Id, repair: z.string().max(80) }), result: AccountDiagnosis },
   'account.relinkShare': { params: z.object({ id: Id, item: z.string(), replace: z.boolean().optional() }), result: AccountSharing },
   /** IDX-277: Reveal in Finder for the folder tied to an account. */
   'account.revealFolder': { params: ById, result: Ok },
