@@ -59,8 +59,10 @@ jobs:
 
       - name: Install dependencies
         run: |
-          echo "pnpm store path: $(pnpm store path)"
-          pnpm install --frozen-lockfile
+          # pnpm/action-setup points the store at its own directory, which the next job does not keep.
+          # --store-dir wins over that. The env from the previous step is the same path.
+          echo "pnpm store path: $(pnpm store path --store-dir "$npm_config_store_dir")"
+          pnpm install --frozen-lockfile --store-dir "$npm_config_store_dir"
 
       # A dispatch that is not a dry run stops here. It must not fall through into signing or the feed.
       - name: Dispatch must be a dry run

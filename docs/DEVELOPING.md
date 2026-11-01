@@ -149,9 +149,9 @@ What was cold each time, from the v0.1.61 log (the other two match the install a
 
 A pull request's CI (ubuntu, run 41297726710, success) is a different runner. Checkout is already shallow (3 to 4 s). Install is 5 to 8 s because `setup-node` restores the pnpm store from the actions cache. The long pole there is tests (check job 349 s, renderer shards 224 to 292 s), not packaging.
 
-**After.** The release job pins `~/Library/Caches/idx-release/pnpm-store`, `~/Library/Caches/electron` and `~/Library/Caches/electron-builder`, and checks out one commit. The first release after this merges still fills an empty store (same ~45 s install). The next one should log `pnpm store: hot` and spend the install on linking, not on the 125 MB download.
+**After, dry run** [41298734990](https://github.com/emberyard/idx/actions/runs/41298734990) on this branch (131 s, success). It did not sign, notarize, upload or call promote (those steps are skipped). Electron cache and electron-builder cache both logged hot. The pnpm store logged cold, and `pnpm store path` was still the setup-pnpm directory: the env var lost to the setup action, so that run did not pin the store. Install was 40 s (still `Packages: +1180`). Checkout at depth 1 was 14 s (the full-history checkouts were 9–13 s, so history was not the cost). Unsigned `package:dir` was 34 s, against 452–489 s for package, sign and notarize. The install command now passes `--store-dir` so the next run uses `~/Library/Caches/idx-release/pnpm-store`.
 
-`workflow_dispatch` input `dry_run` (must be true) runs install, the changelog check, typecheck, build and the unsigned `package:dir`, then prints each step's seconds. It does not sign, notarize, open a draft, upload, or call promote. GitHub only shows a dispatch input that exists on `main`. This branch cannot start that run until this workflow is on `main`, so there is no after-number from a dry run yet.
+`workflow_dispatch` input `dry_run` (must be true) runs install, the changelog check, typecheck, build and the unsigned `package:dir`, then prints each step's seconds. It does not sign, notarize, open a draft, upload, or call promote.
 
 ## The gate
 

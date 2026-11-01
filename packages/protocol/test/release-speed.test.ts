@@ -32,6 +32,7 @@ describe('release step timings (IDX-545)', () => {
   it('the release workflow pins the store outside the workspace and does not publish on a dry run', () => {
     const workflow = readFileSync(new URL('../../../.github/workflows/release.yml', import.meta.url), 'utf8');
     expect(workflow).toContain('Library/Caches/idx-release/pnpm-store');
+    expect(workflow).toContain('--store-dir "$npm_config_store_dir"');
     expect(workflow).toContain('fetch-depth: 1');
     const upload = workflow.indexOf('- name: Upload assets');
     expect(workflow.slice(upload, upload + 220)).toContain("github.event_name != 'workflow_dispatch'");
