@@ -58,6 +58,13 @@ pnpm dev                     # electron-vite dev for apps/desktop
 - `IDX_HOST_NODE=/path/to/node` runs the host under that Node instead of Electron-as-Node.
 - Logs: `<data>/logs/main.log` (desktop) and `<data>/logs/host.log` (host stdout/stderr).
 
+`pnpm dev:latest` checks out `origin/main` in `~/idx-dev-latest` (created once with `git worktree add --detach`; other checkouts are left alone; a dirty worktree is refused) and runs `pnpm dev` there on the `IDX-dev` data dir.
+It runs `pnpm install --frozen-lockfile` only when `pnpm-lock.yaml` changed since the last run (the hash is `~/idx-dev-latest.state.json`), then builds `@idx/protocol` and `@idx/host`, and prints the commit.
+`--with-my-data` copies the newest file in `~/Library/Application Support/IDX/backups` onto `IDX-dev/idx.db` (copy only; the installed folder is not opened, written or locked) and refuses when the dev app is already running. It prints that backup's name and age.
+`--print-plan` prints the same lines and does not fetch, install, copy or open a window.
+A dev-flavor build prefixes the window title with DEV and shows `<short> · main <age>` in the sidebar footer (`DEV_MARKER` in config). A prod build shows neither.
+Words and the short-commit length live in `DEV_MARKER`.
+
 The desktop starts the host itself (`@idx/host/dist/main.js` under Electron-as-Node), so build it first:
 `pnpm build`, or at least `pnpm --filter @idx/protocol --filter @idx/host build`.
 
