@@ -6585,6 +6585,69 @@ export const MCP = {
 } as const;
 
 /**
+ * Ticket 203: Settings > Connections overview. Read-only. It shows what is already known and one next step.
+ * It never signs in, installs, pairs, or edits. The Accounts, Usage, Phone, and tool-server pages stay where they are.
+ */
+export const CONNECTIONS = {
+  maxAccounts: 40,
+  maxProjects: 40,
+  maxServers: 30,
+  maxPhones: 12,
+  textMax: 200,
+  /** `YYYY-MM-DD HH:mm` from an ISO string. */
+  clockChars: 16,
+  /** A last check older than this is called old. The page does not run a new check. */
+  staleAfterMs: 14 * 24 * 60 * 60 * 1000,
+  /** `--version` only. Never an auth or sign-in argument. */
+  versionTimeoutMs: 4000,
+  /** Below this dotted version the CLI row says to update. Cursor uses its own build floor. */
+  minVersions: { claude: '1.0.0', gemini: '0.1.0', grok: '0.1.0', agy: '0.1.0' } as Readonly<Record<string, string>>,
+  copy: {
+    accounts: 'Accounts',
+    projects: 'Tool servers by project',
+    phone: 'Phone access',
+    clis: 'Installed CLIs',
+    next: 'Next step',
+    reading: 'Reading connections…',
+    unread: 'Connections could not be read.',
+    noAccounts: 'No accounts yet.',
+    noProjects: 'No projects yet.',
+    noServers: 'No tool servers saved in this project.',
+    notReported: 'Not reported',
+    notChecked: 'Not checked yet',
+    oldCheck: 'Last check is old',
+    listed: 'Saved in the project',
+    notInstalled: 'Not installed',
+    noVersion: 'No version',
+    paired: (n: number) => (n === 1 ? '1 phone paired' : `${n} phones paired`),
+    nonePaired: 'No phone paired',
+    reachable: 'This Mac is reachable',
+    notReachable: 'This Mac is not reachable',
+    noAddress: 'No address',
+    missing: (name: string) => `Install ${name}. This page does not install it.`,
+    stale: (name: string) => `Update ${name}. This page does not update it.`,
+    versionUnreadable: (name: string) => `${name} did not print a version. Reinstall it.`,
+    stepMissing: (name: string) => `Install ${name}. This page does not install it.`,
+    stepStale: (name: string) => `Update ${name}. This page does not update it.`,
+    stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
+    stepSignIn: 'An account is not signed in. Sign in from Settings, Accounts. This page does not sign in.',
+    stepCheck: 'An account has not been checked lately. Check it on Settings, Accounts. This page does not check it.',
+    stepMcp: 'A tool server is not connected. Read it in the list below.',
+    stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
+    stepOk: 'Nothing needs a fix.',
+    signIn: {
+      'signed-in': 'Signed in',
+      'not-signed-in': 'Not signed in',
+      expired: 'Sign-in expired',
+      configured: 'Configured',
+      incomplete: 'Incomplete',
+      unknown: 'Unknown',
+      'not-checked': 'Not checked yet',
+    } as Readonly<Record<string, string>>,
+  },
+} as const;
+
+/**
  * Full-text session search (IDX-35, audit Later): ⌘K matches message text across every listed session, not only titles.
  * The host matches user and assistant text parts (case-insensitive substring), newest first, one hit per message.
  */

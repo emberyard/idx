@@ -82,6 +82,7 @@ export const ROWS = [
   { id: 'context-review', suites: ['context-review', 'layout'], note: 'ticket 757 review a compaction or a hand-off before Send',
     globs: ['packages/protocol/src/context-review.ts', 'packages/protocol/src/schemas/context-review.ts', 'apps/host/src/context/context-review.ts', 'apps/renderer/src/chat/ContextReviewCard.tsx', 'scripts/live/context-review-check.mjs'] },
   { id: 'protocol', suites: 'full', note: 'wire types, RPC and config are read by every suite', globs: ['packages/protocol/**'] },
+  { id: 'connections', suites: ['connections', 'layout'], note: 'ticket 203 Settings > Connections overview: accounts, project tool servers, phone, CLI versions', globs: ['apps/host/src/connections/**', 'apps/renderer/src/settings/Connections.tsx', 'apps/renderer/src/settings/ConnectionsOverview.tsx', 'scripts/live/connections.mjs'] },
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
   { id: 'renderer-core', suites: 'full', globs: ['apps/renderer/index.html', 'apps/renderer/vite.config.ts', 'apps/renderer/src/main.tsx', 'apps/renderer/src/host/**'] },

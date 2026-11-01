@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -27,6 +27,7 @@ import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
 import { PhoneService } from './phone/phone-service.js';
+import { assembleOverview, liveServers, mcpNames, probeClis } from './connections/overview.js';
 import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
@@ -703,6 +704,32 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
   macPresence.start();
   server.handle('phone.status', () => phone.status(true));
+  // Ticket 203: one read-only page. `--version` only. It never calls a sign-in, a pairing, or a server change.
+  server.handle('connections.overview', async () => {
+    const [phoneStatus, probed, saved] = await Promise.all([
+      phone.status(false),
+      probeClis(async (id) => {
+        if (id === 'claude') { const r = await claudeCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
+        if (id === 'gemini') { const r = await geminiCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
+        if (id === 'grok') { const r = await grokCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
+        if (id === 'cursor') { const path = await cursorCli.usablePath(); return path ? { found: true, path, version: cursorCli.version() } : { found: false }; }
+        const found = await geminiCli.agyFound();
+        if (!found) return { found: false };
+        try { return { found: true, path: await geminiCli.agyPath() }; } catch { return { found: false }; }
+      }, realRun),
+      Promise.all(projects.list().slice(0, CONNECTIONS.maxProjects).map(async (p) => ({ id: p.id, name: p.name, servers: await mcpNames(p.path) }))),
+    ]);
+    const live = await liveServers(sessions.list(), (id) => sessions.mcpStatus(id));
+    return assembleOverview({
+      now: Date.now(),
+      accounts: profiles.list().map((p) => ({ id: p.id, label: p.label, kind: profiles.kind(p.id) })),
+      last: accounts.lastStatus(),
+      projects: saved,
+      live,
+      phone: phoneStatus,
+      clis: probed,
+    });
+  });
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
