@@ -40,7 +40,8 @@ function windowState(w: PhoneUsageAccount['windows'][number], percent: number | 
  * One line for the inbox and Activity: the fullest reported window, or null when nothing was reported (never 0% invented).
  * Words are `PHONE_REMOTE.v2.usage.glance`.
  */
-export function usageGlance(u: PhoneUsage | null): string | null {
+/** The fullest reported window, for the inbox meter (words plus the used share). Null when nothing was reported. */
+export function usageGlanceMeter(u: PhoneUsage | null): { text: string; percent: number } | null {
   let best: { name: string; window: string; percent: number } | null = null;
   for (const a of usageView(u)) {
     for (const w of a.windows) {
@@ -48,7 +49,11 @@ export function usageGlance(u: PhoneUsage | null): string | null {
       if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent };
     }
   }
-  return best ? PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, best.percent) : null;
+  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, best.percent), percent: best.percent } : null;
+}
+
+export function usageGlance(u: PhoneUsage | null): string | null {
+  return usageGlanceMeter(u)?.text ?? null;
 }
 
 /** The Usage screen's rows: windows fullest first (unknown last), accounts with the one closest to its limit first. Nothing invented. */

@@ -32,8 +32,9 @@ describe('Usage screen', () => {
     await render(wrap(<UsageScreen />));
     expect(screen.getByTestId('usage-state-0')).toHaveTextContent(PHONE_USAGE.copy.state.limited);
     expect(screen.getByTestId('usage-state-1')).toHaveTextContent(PHONE_USAGE.copy.state.ok);
-    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/100% used/);
-    expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/12% used/);
+    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/0% left/);
+    expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/88% left/);
+    expect(screen.getByTestId('usage-meter-1-five_hour')).toBeTruthy();
   });
 
   it('explains the Lab when it is off', async () => {

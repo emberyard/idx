@@ -48,6 +48,7 @@ describe('result card', () => {
   it('drops the card when it only repeats the reply, and drops the sentence when the card still has files', () => {
     const same = 'permission allow';
     expect(resultRepeats(same, same)).toBe(true);
+    expect(resultRepeats(same, `${same}.`)).toBe(true);
     expect(resultRepeats(same, 'other')).toBe(false);
     const bare = result('a', { spokenSummary: same, files: { count: 0, add: 0, del: 0, list: [], diff: false }, workedMs: null, steps: null });
     const { rerender } = render(<ResultCard result={bare} repeats />);

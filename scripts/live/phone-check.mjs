@@ -440,6 +440,12 @@ try {
   await P.eval(`location.hash = '#/'; location.reload()`);
   await until('p7 v2 home', () => has('[data-testid=v2-usage]'), 20000);
   check('P7: Home shows New chat, Usage and Settings because the finished phone Labs are on', (await has('[data-testid=v2-new-chat]')) && (await has('[data-testid=v2-usage]')) && (await has('[data-testid=v2-settings]')));
+  await P.eval(`document.querySelector('[data-testid=v2-usage]')?.click()`);
+  check('Usage opens from Home (the review captures that stayed on Home were from before this)', await until('usage screen', () => has('[data-testid=usage-screen]'), 8000).catch(() => false));
+  await P.eval(`history.back()`);
+  await P.eval(`document.querySelector('[data-testid=v2-settings]')?.click()`);
+  check('Settings opens from Home', await until('settings screen', () => has('[data-testid=settings-screen]'), 8000).catch(() => false));
+  await P.eval(`location.hash = '#/'`);
   await shot('p7-v2-home');
 
   const C = await rendererFor(PORTS, first.id);

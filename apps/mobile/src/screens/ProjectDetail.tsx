@@ -66,7 +66,7 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
           <Group>
             {results.map((x, i) => (
               <Row key={x.sessionId} testID={`result-${x.sessionId}`} first={i === 0} age={ago(x.finishedAt)} title={sessions[x.sessionId]?.title || GLOSSARY.newChat}
-                detailLines={4} detail={x.spokenSummary ?? undefined} detailTone={x.outcome === 'failed' ? 'error' : undefined} onPress={() => go({ name: 'chat', id: x.sessionId })} />
+                detailLines={4} detail={x.spokenSummary ?? undefined} detailTone={x.outcome === 'failed' ? 'error' : undefined} onPress={() => go({ name: 'result', id: x.sessionId })} />
             ))}
           </Group>
         )}

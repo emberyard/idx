@@ -10,7 +10,7 @@ import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago } from '../ui';
 
 const C = PHONE_USAGE.copy;
 const N = PHONE_REMOTE.native.copy;
-const BAR_HEIGHT = SPACE.xs + HAIRLINE * 2;
+const BAR_HEIGHT = SPACE.sm;
 
 /**
  * IDX-747 P6 (lab D): what each account last reported, as one calm glance. A window with no figure says "Unknown" and draws no bar
@@ -27,7 +27,8 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     await loadUsage(conn);
     setRefreshing(false);
   };
-  const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c['muted-foreground']);
+  const fill = (s: UsageState): string => (s === 'limited' ? c.error : s === 'near' ? c['attn-needs'] : c.accent);
+  const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c.foreground);
   return (
     <Screen testID="screen-usage">
       <Bar title={C.title} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
@@ -47,14 +48,14 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                         <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{a.reportedAt === null ? C.unknown : C.reported(ago(a.reportedAt))}</T>
                       </View>
                       {a.windows.length === 0 ? <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]} testID={`usage-unknown-${i}`}>{a.provider === 'claude' ? C.unknownHint : C.notReported}</T> : a.windows.map((w) => (
-                        <View key={w.id} style={st.win} testID={`usage-window-${i}-${w.id}`}>
+                        <View key={w.id} style={[st.win, { borderTopWidth: HAIRLINE, borderTopColor: c.separator }]} testID={`usage-window-${i}-${w.id}`}>
                           <View style={st.line}>
                             <T style={[TYPE.body, st.grow, { color: c.foreground }]}>{w.label}</T>
-                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.used(w.percent)}</T>
+                            <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}</T>
                           </View>
                           {w.percent !== null ? (
-                            <View style={[st.track, { backgroundColor: c.muted }]}>
-                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: tone(w.state === 'ok' ? 'unknown' : w.state) }]} />
+                            <View style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>
+                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: fill(w.state) }]} />
                             </View>
                           ) : null}
                           {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}

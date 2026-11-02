@@ -31,6 +31,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const pid = projectId ?? choices[0]?.id ?? null;
   const agent = kind ?? agents[0] ?? null;
   const startMode = mode ?? (pid ? phoneStartMode(safety, pid, NATIVE_START_MODES) : PHONE_REMOTE.defaultMode);
@@ -65,12 +66,8 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
       <Bar title={GLOSSARY.newChat} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          <SectionTitle title={N.project} inset={false} />
-          <View style={st.chips}>
-            {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T> : choices.map((p) => (
-              <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
-            ))}
-          </View>
+          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline autoFocus value={text} onChangeText={setText}
+            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           <SectionTitle title={A.agent} inset={false} />
           <View style={st.chips}>
             {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
@@ -95,13 +92,27 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
             ))}
           </View>
           <SectionTitle title={V.templates} inset={false} />
-          <View style={st.chips}>
+          <View style={st.starters}>
             {V.templatesList.map((t) => (
               <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
             ))}
           </View>
-          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
-            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
+          <SectionTitle title={N.project} inset={false} />
+          {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
+            : choices.length > N.projectChipMax ? (
+              <View style={st.starters}>
+                <Chip on label={(choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name) ?? N.project} onPress={() => setProjectsOpen((v) => !v)} testID="project-picker" />
+                {projectsOpen ? choices.map((p) => (
+                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => { setProjectId(p.id); setProjectsOpen(false); }} testID={`project-${p.id}`} />
+                )) : null}
+              </View>
+            ) : (
+              <View style={st.chips}>
+                {choices.map((p) => (
+                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
+                ))}
+              </View>
+            )}
           {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="new-chat-error">{error}</T> : null}
         </ScrollView>
         <View style={[st.bottom, { borderTopColor: c.separator, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
@@ -115,6 +126,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 const st = StyleSheet.create({
   page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl, gap: SPACE.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  field: { minHeight: TYPE.body.lineHeight! * 5, marginTop: SPACE.xl, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
+  field: { minHeight: TYPE.body.lineHeight! * 5, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
+  starters: { gap: SPACE.sm },
   bottom: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, borderTopWidth: HAIRLINE },
 });
