@@ -8,7 +8,10 @@ import { lastSignal } from '../store/liveSignal';
 import { useAskStop } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph } from '../ui';
-import { useDetailLevelInForce } from './detailLevel';
+import { useDetailLevelInForce, useFoldDefault } from './detailLevel';
+import { followWorkDefault, useFollow } from './follow';
+import { useFoldMemory } from '../store/foldMemory';
+import { useFoldScope } from '../ui/Fold';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
 
@@ -56,6 +59,13 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, approval, sending, sessionId, now]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
-  if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
+  // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.
+  const liveWork = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live && i.entries.length > 0);
+  const scope = useFoldScope();
+  const follow = useFollow();
+  const workDefault = useFoldDefault('work');
+  const stored = useFoldMemory(liveWork ? scope : null, liveWork?.id ?? '');
+  const foldOpen = liveWork !== undefined && (stored ?? followWorkDefault(follow, liveWork.id, workDefault));
+  if (!s || s.kind === 'background' || s.kind === 'waiting-you' || foldOpen) return null;
   return <Line sessionId={sessionId} input={input} />;
 }
