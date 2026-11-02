@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { CHAT_SETTINGS, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
@@ -27,7 +27,7 @@ import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { LabelChips } from './LabelChips';
 import { LinkChips, useChatLinks } from './LinkChips';
-import { BranchBadge, useBranchBadge } from './branchBadge';
+import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -300,6 +300,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
         {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" className="ml-0.5" />}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
+        {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       </div>
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}

@@ -494,6 +494,9 @@ export function registerCoreHandlers(
   server.handle('worktree.preview', (p) => copyCall(() => copies().preview(p.id)));
   server.handle('worktree.remove', (p) => copyCall(() => copies().remove(p.id)));
   server.handle('worktree.undo', (p) => copyCall(() => copies().undo(p.undoId)));
+  server.handle('worktree.conflicts', (p) => copyCall(() => copies().conflicts(p.id)));
+  server.handle('worktree.copies', () => copyCall(() => copies().copies()));
+  server.handle('worktree.reclaim', (p) => copyCall(() => copies().reclaim(p.id, p.paths)));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {

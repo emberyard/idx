@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WORKTREE_TASK, branchBadgeText, setupCommand } from '@idx/protocol/config-worktree';
+import { WORKTREE_TASK, branchBadgeText, byteText, copyIsIdle, resolvePrompt, setupCommand } from '@idx/protocol/config-worktree';
 import { migrate } from '../src/db/database.js';
 import { WorktreeService, assertGitAllowed, type Git } from '../src/worktree/worktree-service.js';
 import type { Session } from '@idx/protocol/schemas';
@@ -30,8 +30,10 @@ function service(project: string, opts: { allows?: boolean; status?: Session['st
     calls.push([...args]);
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
   };
+  const used = new Map<string, number>();
   const svc = new WorktreeService({
     db, now: () => Date.now(), log: () => undefined, root,
+    lastUsed: (id) => used.get(id) ?? 0,
     allows: () => opts.allows !== false,
     projects: { get: () => ({ id: 'p', path: project }) },
     chats: () => chats,
@@ -43,7 +45,7 @@ function service(project: string, opts: { allows?: boolean; status?: Session['st
     chats = [...chats, { id, projectId: 'p', status }];
   };
   const setStatus = (id: string, status: Session['status']) => { chats = chats.map((c) => c.id === id ? { ...c, status } : c); };
-  return { svc, root, notes, calls, add, setStatus, db };
+  return { svc, root, notes, calls, add, setStatus, db, used };
 }
 
 const dirs: string[] = [];
@@ -180,5 +182,70 @@ describe('copies, badge, setup and safe delete', { timeout: 30_000 }, () => {
     await svc.badges(['c']);
     await svc.badges(['c']);
     expect(n).toBe(1);
+  });
+});
+
+describe('ticket 804 conflicts and reclaim', () => {
+  it('builds a prompt that names the files and asks to keep both intents', () => {
+    const text = resolvePrompt([{ path: 'src/a.ts', markers: 2 }]);
+    expect(text).toContain('src/a.ts');
+    expect(text).toContain('2 conflict markers');
+    expect(text).toContain('Resolve, keep both intents, run tests.');
+    expect(byteText(1536)).toBe('1.5 KB');
+    expect(copyIsIdle(0, 10)).toBe(true);
+    expect(copyIsIdle(Date.now(), Date.now())).toBe(false);
+  });
+
+  it('a merge conflict lists the file and the marker count', async () => {
+    const project = repo();
+    writeFileSync(join(project, 'a.txt'), 'base\n');
+    git(project, [...ident, 'add', 'a.txt']);
+    git(project, [...ident, 'commit', '-m', 'file']);
+    const { svc, add } = service(project);
+    add('c');
+    await svc.prepare({ id: 'c', projectId: 'p', kind: 'claude' });
+    const copy = svc.pathFor('c')!;
+    writeFileSync(join(copy, 'a.txt'), 'copy\n');
+    git(copy, [...ident, 'add', 'a.txt']);
+    git(copy, [...ident, 'commit', '-m', 'copy']);
+    writeFileSync(join(project, 'a.txt'), 'main\n');
+    git(project, [...ident, 'add', 'a.txt']);
+    git(project, [...ident, 'commit', '-m', 'main']);
+    let failed = false;
+    try { git(copy, ['merge', 'main']); } catch { failed = true; }
+    expect(failed).toBe(true);
+    const found = await svc.conflicts('c');
+    expect(found.files).toEqual([{ path: 'a.txt', markers: 1 }]);
+    expect(found.prompt).toContain('Resolve, keep both intents, run tests.');
+  });
+
+  it('reclaim deletes only install and build folders, and only when the confirm lists them', async () => {
+    const project = repo();
+    const { svc, add, used } = service(project);
+    add('c');
+    await svc.prepare({ id: 'c', projectId: 'p', kind: 'claude' });
+    const copy = svc.pathFor('c')!;
+    mkdirSync(join(copy, 'node_modules', 'pkg'), { recursive: true });
+    writeFileSync(join(copy, 'node_modules', 'pkg', 'index.js'), 'x'.repeat(20));
+    mkdirSync(join(copy, 'dist'), { recursive: true });
+    writeFileSync(join(copy, 'dist', 'out.js'), 'yyyy');
+    writeFileSync(join(copy, 'src-note.txt'), 'keep me');
+    used.set('c', Date.now());
+    expect(svc.copies().copies[0]?.idle).toBe(false);
+    expect(() => svc.reclaim('c', ['node_modules', 'dist'])).toThrow(/recently/);
+    expect(existsSync(join(copy, 'node_modules'))).toBe(true);
+    used.set('c', Date.now() - (WORKTREE_TASK.idleDays + 1) * 24 * 60 * 60 * 1000);
+    const row = svc.copies().copies[0]!;
+    expect(row.idle).toBe(true);
+    expect(row.bytes).toBe(24);
+    expect(row.paths.sort()).toEqual(['dist', 'node_modules']);
+    expect(() => svc.reclaim('c', ['node_modules'])).toThrow(/changed/);
+    expect(existsSync(join(copy, 'node_modules'))).toBe(true);
+    const done = svc.reclaim('c', row.paths);
+    expect(done.freed).toBe(24);
+    expect(existsSync(join(copy, 'node_modules'))).toBe(false);
+    expect(existsSync(join(copy, 'dist'))).toBe(false);
+    expect(readFileSync(join(copy, 'src-note.txt'), 'utf8')).toBe('keep me');
+    expect(existsSync(join(copy, '.git'))).toBe(true);
   });
 });
