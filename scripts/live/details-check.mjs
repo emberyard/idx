@@ -45,6 +45,19 @@ const mouseClick = async (sel) => {
   return true;
 };
 const clickChip = (id) => mouseClick(chipSel(id));
+// ticket 755: a running job is the Background work row, not a second chip. Its progress line is that row's muted line.
+const openBg = async () => {
+  await M.eval(`document.querySelector('[data-testid=background-work]')?.scrollIntoView({ block: 'center' })`);
+  if ((await M.eval(`document.querySelector('[data-bg-toggle]')?.getAttribute('aria-expanded')`)) !== 'true') {
+    if (!await mouseClick('[data-bg-toggle]')) return false;
+    await sleep(200);
+  }
+  return true;
+};
+const jobLine = () => M.eval(`document.querySelector('[data-bg-job="ag2"] [data-bg-line]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
+const openRunning = async () => { if (!await openBg()) return false; return mouseClick('[data-bg-job="ag2"] button'); };
+/** While the job runs it lives on the Background work row; once the host reads it as stopped, the chip is back. Open whichever is on screen. */
+const openAg2 = async () => ((await M.eval(`!!document.querySelector('[data-bg-job="ag2"]')`)) ? openRunning() : clickChip('ag2'));
 const PROBE = `(() => {
   const aside = document.querySelector('aside[aria-label=Panel]');
   const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), t: Math.round(b.top), b: Math.round(b.bottom) }; };
@@ -160,16 +173,18 @@ try {
   // 1. chips, nothing open by itself
   step('chips');
   const chips = await M.eval(`[...document.querySelectorAll('[data-detail-chip]')].map((c) => ({ id: c.getAttribute('data-detail-chip'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
-  check('1 the thread holds one calm chip per sub-agent (name, status, steps, one-line result); the built-in type id reads Agent, tokens are in the tooltip (ticket 632)', chips.length === 2 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && /Agent.*Working.*Reading sync\.test\.ts/.test(chips[1].text), chips);
-  check('1 the chip carries no token count; it is in the tooltip', !chips.some((c) => /tokens/.test(c.text)) && await M.eval(`/21\\.3k tokens/.test(document.querySelector('[data-detail-chip="agent:ag2"]')?.title ?? '')`), chips);
+  // ticket 755: the finished run stays a chip. The running job is listed once, on the Background work row, and its progress line stays there.
+  const bgOpen = await openBg();
+  const job = await M.eval(`(() => { const r = document.querySelector('[data-bg-job="ag2"]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), title: r.querySelector('[data-bg-name]')?.title ?? '', line: r.querySelector('[data-bg-line]')?.innerText ?? '' } : null; })()`);
+  check('1 the thread holds one calm chip per finished sub-agent (name, status, steps, one-line result); a running job is the Background work row, not a second chip (ticket 755)', chips.length === 1 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && bgOpen && job && /Review retry and backoff tests/.test(job.text) && /Running/.test(job.text) && /Reading sync\.test\.ts/.test(job.line), { chips, job });
+  check('1 the row carries no token count; it is in the tooltip', !chips.some((c) => /tokens/.test(c.text)) && !!job && !/tokens/.test(job.text) && /21\.3k tokens/.test(job.title), { chips, job });
   // IDX-342: the model-written line follows the next progress event in place, and a task without one shows the step it is on.
   const setSummary = (v) => M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => { const { summary, ...rest } = p; return ${'${v}'} === null ? rest : { ...rest, summary: ${'${v}'} }; }) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs } }); })()`.replaceAll('${v}', JSON.stringify(v)));
-  const chip2 = () => M.eval(`document.querySelector('${chipSel('ag2')}')?.innerText.replace(/\\s+/g, ' ').trim()`);
   await setSummary('Checking the retry backoff tests');
-  await until('progress line follows', async () => /Checking the retry backoff tests/.test(await chip2()));
+  await until('progress line follows', async () => /Checking the retry backoff tests/.test(await jobLine()));
   await setSummary(null);
-  await until('fallback to the step', async () => /Using Read/.test(await chip2()) && !/Checking the retry/.test(await chip2()));
-  check('1 IDX-342 a running chip shows the model-written progress line, follows the next one in place, and falls back to the step when there is none', true);
+  await until('fallback to the step', async () => /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()));
+  check('1 IDX-342 a running job shows the model-written progress line on its Background work row, follows the next one in place, and falls back to the step when there is none', true);
   await setSummary('Reading sync.test.ts');
   check('1 no inline steps in the thread (the card is a chip)', await M.eval(`!document.querySelector('[role=log] [data-subagent] [data-tool-step]')`));
   const closedState = await M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]'), tabs: Object.keys(localStorage).filter((k) => k.startsWith('idx.details.')).length })`);
@@ -198,7 +213,7 @@ try {
 
   // 3. live updates on the running agent
   step('live');
-  await clickChip('ag2');
+  await openRunning();
   await until('ag2 view', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
   const stepsBefore = await M.eval(`document.querySelectorAll('[data-testid=agent-steps] [data-tool-step]').length`);
   const working = await M.eval(`document.querySelector('[data-testid=agent-view]').innerText.includes('Working')`);
@@ -380,7 +395,7 @@ try {
   await setBounds(1440, 960);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await clickChip('ag1'); await until('ag1 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Explore'`));
-  await clickChip('ag2'); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
+  await openAg2(); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
   const nav = () => M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, back: !document.querySelector('button[aria-label="Previous item opened"]')?.disabled, fwd: !document.querySelector('button[aria-label="Next item opened"]')?.disabled })`);
   const h1 = await nav();
   await M.eval(`document.querySelector('button[aria-label="Previous item opened"]')?.click()`); await sleep(300);
@@ -420,7 +435,7 @@ try {
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   await openChat();
-  await clickChip('ag1'); await clickChip('ag2'); await until('agent header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
+  await clickChip('ag1'); await openAg2(); await until('agent header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
   const withAg = await hdr();
   await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-with-subagents-1440x900.png'));
   check('IDX-528 with sub-agents Follow is a text toggle and the previous / next item opened controls are named', withAg.follow && withAg.buttons.some((b) => b.text === 'Follow') && withAg.buttons.some((b) => b.name === 'Previous item opened') && !withAg.badge, withAg);

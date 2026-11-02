@@ -1,7 +1,7 @@
 {
   "headline": "A background job is listed once, and Return to chat keeps the mode the terminal showed",
   "fixed": [
-    "A job already in Background work is not also a card in the thread.",
+    "A job already in Background work is not also a card in the thread. Its progress line stays on that row: the model-written line, or the step it is on when there is none.",
     "The line that says you are nearing a usage limit no longer repeats the percent from the usage bar.",
     "Return to chat reads Gemini's approval mode, and a bypass question still on screen asks you instead of changing the mode."
   ]

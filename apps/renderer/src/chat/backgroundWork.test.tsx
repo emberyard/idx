@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
@@ -137,6 +137,23 @@ describe('ticket 393: Background work', () => {
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
     await openJobs(user);
     expect(within(strip.querySelector('[data-bg-job="c"]') as HTMLElement).getByRole('button', { name: 'Open in Details' })).toBeInTheDocument();
+  });
+  it('ticket 755: a running sub-agent shows its progress line on the row, then the step it is on when the model line is gone', async () => {
+    const agent = task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff', summary: 'Checking the login tests', lastTool: 'Read', tokens: 21300 });
+    const s = state([agent], [], 'working');
+    const { user, store } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const strip = await openJobs(user);
+    const row = () => strip.querySelector('[data-bg-job="c"]') as HTMLElement;
+    expect(row().querySelector('[data-bg-line]')).toHaveTextContent('Checking the login tests');
+    expect(row().textContent).not.toMatch(/tokens/);
+    expect(row().querySelector('[data-bg-name]')?.getAttribute('title')).toContain('21.3k tokens');
+    act(() => {
+      store.setState((st) => ({
+        messages: { ...st.messages, s1: st.messages.s1!.map((m) => m.id === 'task:c' ? { ...m, parts: m.parts.map((p) => (p.type === 'task' ? { ...p, summary: undefined } : p)) } : m) },
+      }));
+    });
+    expect(row().querySelector('[data-bg-line]')).toHaveTextContent('Using Read');
+    expect(row().querySelector('[data-bg-line]')).not.toHaveTextContent('Checking the login tests');
   });
   it('is not there when nothing runs', () => {
     renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'completed' })]) });

@@ -10,7 +10,9 @@ import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, StopConfirm, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
+import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
+import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
 import { failedJobs, jobTitle, parseProgress, runningWork, stuckVerdict } from './jobs';
 import { setFootInView } from './footInView';
@@ -66,7 +68,11 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const capPref = usePrefs((p) => p.stuckJobMinutes);
   const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref), cpu);
   // The job's own output when the host can read it; else the SDK's one reported line.
-  const shownLines = tail.length > 0 ? tail : task.summary ? [task.summary] : [];
+  // ticket 755: this row is the job's one place. A running sub-agent keeps its progress line here (the model-written line, else the step it is on).
+  const agentLine = agent && tail.length === 0
+    ? (task.summary && !isLaunchAck(task.summary) ? task.summary : task.lastTool ? `Using ${task.lastTool}` : undefined)
+    : undefined;
+  const shownLines = tail.length > 0 ? tail : agentLine ? [agentLine] : task.summary ? [task.summary] : [];
   const progress = parseProgress(shownLines);
   const percent = progress.percent;
   const stop = useStopConfirm();
@@ -76,7 +82,8 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   // ticket 756: every Stop asks. Past confirmAfterMin the question is mandatory (there is no other way to stop).
   const longJob = elapsed >= BACKGROUND_WORK.confirmAfterMin * UNITS.minuteMs;
   const stateWord = task.taskType.includes('monitor') ? BACKGROUND_WORK.waiting : BACKGROUND_WORK.running;
-  const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}`;
+  const tokens = agent && task.tokens !== undefined ? `${formatTokens(task.tokens)} tokens` : '';
+  const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   return (
     <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
