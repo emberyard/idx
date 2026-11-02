@@ -184,6 +184,15 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.66', date: '2026-11-02',
+    headlines: [
+      'Project tiles can move to the other screen, swap when one is dragged onto another, and resize by dragging an edge between one cell, a wide cell, a tall cell, or both. Double-click a tile header, or use its menu, to maximise it. Escape puts it back. Each screen remembers which tile is maximised. The menu bar and the command palette do the same. A moved project keeps its chats.',
+    ],
+    fixed: [
+      'Return to chat reads Gemini\'s mode from the words the terminal shows, and an Always allow question still on screen asks you instead of changing the mode.',
+    ],
+  },
+  {
     version: '0.1.65', date: '2026-11-02',
     headlines: [
       'A background job is listed once, and Return to chat keeps the mode the terminal showed',

@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "Return to chat reads Gemini's mode from the words the terminal shows, and an Always allow question still on screen asks you instead of changing the mode."
-  ]
-}
