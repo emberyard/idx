@@ -1,0 +1,266 @@
+{
+  "error": "Error: timeout waiting for 3: false\n    at until (file:///Users/rahulsoni/idx-wt/W9-781/scripts/live/lib.mjs:64:9)\n    at async file:///private/tmp/idx-tiles-audit.mjs:132:3",
+  "notes": [
+    {
+      "step": "two projects before tiles",
+      "view": "chat",
+      "active": "33d6e731-4a92-4f4d-9656-23d64329b044",
+      "side": true,
+      "sideText": "New chat Home Projects 2 This project llm-rating-on-videos No chats yet. New chat Chats Other projects 1 Universal tool now Use more than one window Archive (0) 12fb3e7 · main 15m Shortcuts",
+      "rows": [
+        {
+          "id": "61c2b471-1bac-49ca-8012-f4e6e08cbad0",
+          "text": "Universal tool now"
+        }
+      ],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [],
+      "projectsNav": true
+    },
+    {
+      "step": "two tiles default",
+      "view": "tiles",
+      "active": "33d6e731-4a92-4f4d-9656-23d64329b044",
+      "side": false,
+      "sideText": "",
+      "rows": [],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [
+        {
+          "name": "Universal tool",
+          "density": "compact",
+          "stream": "readonly",
+          "focused": "",
+          "glance": "",
+          "compact": "No chats yet",
+          "paused": "",
+          "live": false,
+          "liveText": ""
+        },
+        {
+          "name": "llm-rating-on-videos",
+          "density": "compact",
+          "stream": "readonly",
+          "focused": "true",
+          "glance": "",
+          "compact": "No chats yet",
+          "paused": "",
+          "live": false,
+          "liveText": ""
+        }
+      ],
+      "projectsNav": false
+    },
+    {
+      "step": "both glance, empty preview, messages only on left",
+      "view": "tiles",
+      "active": "33d6e731-4a92-4f4d-9656-23d64329b044",
+      "side": false,
+      "sideText": "",
+      "rows": [],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [
+        {
+          "name": "Universal tool",
+          "density": "glance",
+          "stream": "off",
+          "focused": "",
+          "glance": "Universal notes",
+          "compact": "",
+          "paused": "",
+          "live": false,
+          "liveText": ""
+        },
+        {
+          "name": "llm-rating-on-videos",
+          "density": "glance",
+          "stream": "off",
+          "focused": "true",
+          "glance": "Rating notes",
+          "compact": "",
+          "paused": "",
+          "live": false,
+          "liveText": ""
+        }
+      ],
+      "projectsNav": false
+    },
+    {
+      "step": "both compact",
+      "view": "tiles",
+      "active": "33d6e731-4a92-4f4d-9656-23d64329b044",
+      "side": false,
+      "sideText": "",
+      "rows": [],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [
+        {
+          "name": "Universal tool",
+          "density": "compact",
+          "stream": "readonly",
+          "focused": "",
+          "glance": "",
+          "compact": "left project answer line",
+          "paused": "",
+          "live": false,
+          "liveText": ""
+        },
+        {
+          "name": "llm-rating-on-videos",
+          "density": "compact",
+          "stream": "readonly",
+          "focused": "true",
+          "glance": "",
+          "compact": "No chats yet",
+          "paused": "",
+          "live": false,
+          "liveText": ""
+        }
+      ],
+      "projectsNav": false
+    },
+    {
+      "step": "both full (second click focuses right)",
+      "view": "tiles",
+      "active": "33d6e731-4a92-4f4d-9656-23d64329b044",
+      "side": false,
+      "sideText": "",
+      "rows": [],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [
+        {
+          "name": "Universal tool",
+          "density": "full",
+          "stream": "paused",
+          "focused": "",
+          "glance": "",
+          "compact": "",
+          "paused": "This tile's live chat is paused until you focus it.",
+          "live": false,
+          "liveText": ""
+        },
+        {
+          "name": "llm-rating-on-videos",
+          "density": "full",
+          "stream": "live",
+          "focused": "true",
+          "glance": "",
+          "compact": "",
+          "paused": "",
+          "live": true,
+          "liveText": ""
+        }
+      ],
+      "projectsNav": false
+    },
+    {
+      "step": "pointerdown left header",
+      "view": "tiles",
+      "active": "61c2b471-1bac-49ca-8012-f4e6e08cbad0",
+      "side": false,
+      "sideText": "",
+      "rows": [],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [
+        {
+          "name": "Universal tool",
+          "density": "full",
+          "stream": "live",
+          "focused": "true",
+          "glance": "",
+          "compact": "",
+          "paused": "",
+          "live": true,
+          "liveText": ""
+        },
+        {
+          "name": "llm-rating-on-videos",
+          "density": "full",
+          "stream": "paused",
+          "focused": "",
+          "glance": "",
+          "compact": "",
+          "paused": "This tile's live chat is paused until you focus it.",
+          "live": false,
+          "liveText": ""
+        }
+      ],
+      "projectsNav": false
+    },
+    {
+      "step": "sidebar project click",
+      "beforeView": "tiles",
+      "view": "tiles",
+      "active": "61c2b471-1bac-49ca-8012-f4e6e08cbad0",
+      "side": false,
+      "sideText": "",
+      "rows": [],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [
+        {
+          "name": "Universal tool",
+          "density": "full",
+          "stream": "live",
+          "focused": "true",
+          "glance": "",
+          "compact": "",
+          "paused": "",
+          "live": true,
+          "liveText": ""
+        },
+        {
+          "name": "llm-rating-on-videos",
+          "density": "full",
+          "stream": "paused",
+          "focused": "",
+          "glance": "",
+          "compact": "",
+          "paused": "This tile's live chat is paused until you focus it.",
+          "live": false,
+          "liveText": ""
+        }
+      ],
+      "projectsNav": false
+    },
+    {
+      "step": "projects nav",
+      "view": "projects",
+      "active": null,
+      "side": true,
+      "sideText": "New chat Home Projects 2 This project Universal tool Universal notes 56y New chat Chats Other projects 1 llm-rating-on-videos now Use more than one window Archive (0) 12fb3e7 · main 15m Shortcuts",
+      "rows": [
+        {
+          "id": "33d6e731-4a92-4f4d-9656-23d64329b044",
+          "text": "llm-rating-on-videos now"
+        }
+      ],
+      "tabs": [
+        "Universal tool",
+        "llm-rating-on-videos"
+      ],
+      "tiles": [],
+      "projectsNav": true
+    }
+  ]
+}
