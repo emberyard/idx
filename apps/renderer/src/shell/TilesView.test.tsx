@@ -56,6 +56,25 @@ describe('TilesView (IDX-519)', () => {
     expect(document.querySelector('[data-tile="p1"]')).toHaveAttribute('data-stream', 'readonly');
   });
 
+  it('Glance and Compact use the loaded chat when the preview is empty, and a titled chat is not "no chats"', () => {
+    renderWithIdx(<TilesView />, { state: state({
+      sessions: { a: makeSession({ id: 'a', projectId: 'p2', title: 'Rating notes', preview: '' }) },
+      activeSessionByProject: { p2: 'a' },
+      messages: { a: [{ id: 'm1', sessionId: 'a', role: 'assistant' as const, parts: [{ type: 'text' as const, text: 'scored the clip' }], ts: 2 }] },
+    }) });
+    act(() => tileActions.density('p2', 'glance'));
+    const tile = document.querySelector<HTMLElement>('[data-tile="p2"]')!;
+    expect(tile.querySelector('[data-glance-line]')?.textContent).toContain('scored the clip');
+    act(() => tileActions.density('p2', 'compact'));
+    expect(within(tile).getByText('scored the clip')).toBeInTheDocument();
+    act(() => tileActions.density('p3', 'compact'));
+    const empty = document.querySelector('[data-tile="p3"]')!;
+    expect(empty.textContent).toContain(TILES.copy.noChats);
+    act(() => tileActions.density('p2', 'full'));
+    expect(tile).toHaveAttribute('data-stream', 'paused');
+    expect(within(tile).getByText('scored the clip')).toBeInTheDocument();
+  });
+
   it('remembers the arrangement per display and the density per project', () => {
     setTileDisplay({ id: '1', width: 3840, height: 2160 });
     renderWithIdx(<TilesView />, { state: state() });

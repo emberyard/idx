@@ -88,6 +88,7 @@ try {
 
   await toggle(C);
   await waitBoard(C);
+  check('the sidebar stays over the tiles and lists the open projects', await C.eval(`!!document.querySelector('[data-testid=sidebar-column] nav[aria-label=Sidebar]') && document.querySelectorAll('[data-project-row]').length >= 2`));
   let b = await layoutAt(C, 1440, 900);
   b = await layoutAt(C, 3840, 2160);
 
@@ -100,6 +101,11 @@ try {
   await sleep(300);
   const glanced = await C.eval(`(() => { const t = document.querySelector('[data-tile="${second}"]'); return { density: t?.dataset.density, stream: t?.dataset.stream, dot: t?.querySelector('[data-status-dot]')?.getAttribute('data-status-dot'), line: t?.querySelector('[data-glance-line]')?.textContent, box: !!t?.querySelector('textarea, [contenteditable=true]') }; })()`);
   check('Glance is that tile only: a status dot, one line, and no stream', glanced.density === 'glance' && glanced.stream === 'off' && glanced.dot === 'working' && /alpha line/.test(glanced.line ?? '') && glanced.box === false, glanced);
+  await C.eval(`window.__idxTest.setState((s) => ({ sessions: { ...s.sessions, 'tile-s': { ...s.sessions['tile-s'], preview: '' } }, messages: { ...s.messages, 'tile-s': [{ id: 'tm', sessionId: 'tile-s', role: 'assistant', parts: [{ type: 'text', text: 'scored the clip' }], ts: 5 }] } }))`);
+  await sleep(200);
+  const fromChat = await C.eval(`document.querySelector('[data-tile="${second}"] [data-glance-line]')?.textContent`);
+  check('Glance uses the loaded chat when the preview is empty', /scored the clip/.test(fromChat ?? ''), fromChat);
+  await C.eval(`window.__idxTest.setState((s) => { const { ['tile-s']: _drop, ...rest } = s.messages; return { sessions: { ...s.sessions, 'tile-s': { ...s.sessions['tile-s'], preview: 'alpha line\\nbeta line\\ngamma line' } }, messages: rest }; })`);
   await C.eval(`document.querySelector('[data-tile="${second}"] [data-density-option=compact]').click()`);
   await sleep(200);
   const compact = await C.eval(`(() => { const t = document.querySelector('[data-tile="${second}"]'); const box = t?.querySelector('[data-compact-lines]'); return { stream: t?.dataset.stream, ro: box?.getAttribute('aria-readonly'), text: box?.textContent, live: !!t?.querySelector('textarea, [contenteditable=true]') }; })()`);

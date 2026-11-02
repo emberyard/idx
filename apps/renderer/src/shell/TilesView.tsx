@@ -4,7 +4,7 @@ import { MoreHorizontal, Plus, X } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Session } from '../host/rpc';
-import { ChatView } from '../app/ChatView';
+import { ChatColumns } from '../app/ChatColumns';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -147,9 +147,13 @@ function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight 
       {focused ? <span aria-hidden data-focus-bar className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-ring" /> : null}
       <div className="flex min-h-0 flex-1 flex-col">
         {density === 'full' && focused ? <LiveTile projectId={id} />
-          : density === 'full' ? <p data-tile-paused className="m-auto px-3 text-center text-xs text-muted-foreground">{TILES.copy.fullNotFocused}</p>
-            : density === 'glance' ? <GlanceBody id={id} />
-              : <CompactBody id={id} />}
+          : density === 'full' ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <p data-tile-paused className="shrink-0 px-3 py-2 text-center text-xs text-muted-foreground">{TILES.copy.fullNotFocused}</p>
+              <CompactBody id={id} />
+            </div>
+          ) : density === 'glance' ? <GlanceBody id={id} />
+            : <CompactBody id={id} />}
       </div>
     </article>
   );
@@ -205,13 +209,35 @@ function StatusDot({ id }: { id: string }) {
   return <span data-status-dot={status} role="img" aria-label={label} className={cn('size-2 shrink-0 rounded-full', tone)} />;
 }
 
-/** The focused Full tile. Mounting it is the resume: the host's latest page is loaded at once, and deltas paint again. */
+/** The focused Full tile. The same chat columns as the single-project view, so every chat of this project is reachable. */
 function LiveTile({ projectId }: { projectId: string }) {
   const client = useClient();
   const store = useIdxStore();
   const sessionId = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
   useEffect(() => { if (sessionId) void loadMessages(client, store, sessionId); }, [client, store, sessionId]);
-  return <ErrorBoundary label="This chat"><ChatView /></ErrorBoundary>;
+  return <ErrorBoundary label="This chat"><ChatColumns /></ErrorBoundary>;
+}
+
+/** The chat in front of a tile: its loaded text, else its preview, and its title. Messages load once so Glance and Compact are not blank. */
+function useTileChat(id: string): { text: string; title: string } {
+  const client = useClient();
+  const store = useIdxStore();
+  const sessionId = useIdx((s) => frontSession(s.sessions, s.activeSessionByProject[id], id)?.id ?? null);
+  useEffect(() => {
+    if (!sessionId) return;
+    const st = store.getState();
+    if (st.messages[sessionId] || st.messagesLoad[sessionId]) return;
+    void loadMessages(client, store, sessionId);
+  }, [client, store, sessionId]);
+  const text = useIdx((s) => {
+    const session = frontSession(s.sessions, s.activeSessionByProject[id], id);
+    return chatText(s.sessions, s.activeSessionByProject[id], id, session ? s.messages[session.id] : undefined);
+  });
+  const title = useIdx((s) => {
+    const session = frontSession(s.sessions, s.activeSessionByProject[id], id);
+    return session ? sessionLabel(session) : '';
+  });
+  return { text, title };
 }
 
 function frontSession(sessions: Record<string, Session>, activeId: string | null | undefined, projectId: string): Session | undefined {
@@ -252,24 +278,19 @@ function DensityControl({ id, name, density }: { id: string; name: string; densi
 
 /** Glance: one line of the last activity. No stream. */
 function GlanceBody({ id }: { id: string }) {
-  const line = useIdx((s) => {
-    const session = frontSession(s.sessions, s.activeSessionByProject[id], id);
-    const text = session ? (session.preview || sessionLabel(session)) : '';
-    return text ? glanceLine(text, TILES.glanceChars) : '';
-  });
+  const { text, title } = useTileChat(id);
+  const line = glanceLine(text || title, TILES.glanceChars);
   return <p data-glance-line className="px-2 py-2 text-sm text-muted-foreground">{line || TILES.copy.glanceEmpty}</p>;
 }
 
 /** Compact: the last few lines of the chat in front, read only, and live because its deltas still apply. */
 function CompactBody({ id }: { id: string }) {
-  const text = useIdx((s) => {
-    const session = frontSession(s.sessions, s.activeSessionByProject[id], id);
-    return chatText(s.sessions, s.activeSessionByProject[id], id, session ? s.messages[session.id] : undefined);
-  });
+  const { text, title } = useTileChat(id);
   const lines = tailLines(text, TILES.compactLines);
+  const shown = lines.length > 0 ? lines : title ? [title] : [];
   return (
     <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 font-mono text-xs">
-      {lines.length === 0 ? <p className="text-muted-foreground">{TILES.copy.noChats}</p> : lines.map((l, i) => <p key={i} className="truncate">{l}</p>)}
+      {shown.length === 0 ? <p className="text-muted-foreground">{TILES.copy.noChats}</p> : shown.map((l, i) => <p key={i} className="truncate">{l}</p>)}
     </div>
   );
 }
