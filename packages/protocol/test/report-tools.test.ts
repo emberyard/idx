@@ -18,6 +18,7 @@ type Gate = {
   isNotReady: (data: Record<string, unknown> | null) => boolean;
   parseDump: (dom: string) => Record<string, unknown>;
   takeMeasurement: (read: () => Record<string, unknown>) => Record<string, unknown>;
+  verdict: (rows: Row[]) => string;
 };
 type Cat = {
   CATALOGUE: Record<string, unknown>;
@@ -80,8 +81,13 @@ describe('IDX-508: delivery gate (no browser)', () => {
     const vp = { name: '390', width: 390, height: 844 };
     const ok = { width: 390, scrollWidth: 390, overflowPage: false, overflowEls: [], clipped: [], firstScreenChars: 600, titleOnScreen: true };
     expect(gate.judge(vp, ok).every((r) => r.ok)).toBe(true);
-    const bad = gate.judge(vp, { ...ok, overflowPage: true, scrollWidth: 700, clipped: [{ sel: 'p.x' }], firstScreenChars: 5 });
-    expect(bad.map((r) => r.ok)).toEqual([false, false, false]);
+    const bad = gate.judge(vp, { ...ok, overflowPage: true, scrollWidth: 700, clipped: [{ sel: 'p.x' }], firstScreenChars: 5, emptyMain: true, consoleErrors: ['boom'] });
+    expect(bad.map((r) => r.ok)).toEqual([false, false, false, false, false]);
+    expect(bad[3]?.detail).toContain('empty');
+    expect(bad[4]?.detail).toContain('boom');
+    expect(gate.verdict(gate.judge(vp, ok))).toMatch(/^VERDICT PASS /);
+    expect(gate.verdict(bad).split('\n')).toHaveLength(1);
+    expect(gate.verdict(bad)).toContain('390 no sideways scroll');
     expect(gate.judge(vp, { ...ok, titleOnScreen: false })[2]?.ok).toBe(false);
     expect(gate.judge(vp, { ...ok, overflowEls: [{ sel: 'div.wide' }] })[0]?.detail).toContain('div.wide');
   });
@@ -100,6 +106,8 @@ describe('IDX-508: delivery gate (no browser)', () => {
     expect(drive).toContain('requestAnimationFrame');
     expect(drive).toContain('about:srcdoc');
     expect(drive).toContain('ready:false');
+    expect(drive).toContain('__gateErrs');
+    expect(drive).toContain('console.error');
   });
   it('retries a measurement once only when the page reports not-ready', () => {
     const notReady = '<pre id="result">{"ready":false}</pre>';
