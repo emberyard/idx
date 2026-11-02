@@ -61,14 +61,6 @@ try {
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await ready(M);
   check('startup: first window interactive', true, { ms: Date.now() - run.t0 });
-  const probe = process.env.IDX_PROBE_DIAG === '1';
-  let firstRowMs = null;
-  if (probe) {
-    await M.eval(`(() => { window.__probeLog = []; const push = (m) => { window.__probeLog.push(String(m).slice(0, 240)); if (window.__probeLog.length > 40) window.__probeLog.shift(); }; for (const k of ['error', 'warn']) { const f = console[k].bind(console); console[k] = (...a) => { push(k + ': ' + a.map((x) => { try { return typeof x === 'string' ? x : JSON.stringify(x); } catch { return String(x); } }).join(' ')); f(...a); }; } window.addEventListener('error', (e) => push('onerror: ' + e.message)); window.addEventListener('unhandledrejection', (e) => push('reject: ' + (e.reason?.message ?? e.reason))); return true; })()`);
-    void until('first project row', () => M.eval(`document.querySelector('[data-project-row]') ? 1 : null`), 60000)
-      .then(() => { firstRowMs = Date.now() - run.t0; console.log('PROBE first-project-row-ms', firstRowMs); })
-      .catch(() => console.log('PROBE first-project-row-ms', 'none'));
-  }
   const host = await hostRpc(DIR);
   // IDX-419: the sidebar lists open projects only (IDX-415), so a project made over RPC is opened as a tab in this window unless `open` is false.
   const mkProject = async (name, open = true) => {
@@ -100,13 +92,6 @@ try {
   for (const [name, s, title] of [['alpha', s1, 'Alpha chat one'], ['beta', s2, 'Beta chat two'], ['alpha', s1, 'Alpha chat one']]) {
     const clicked = await openChat(name, s.id);
     const st = await until(`main shows ${title}`, async () => { const v = await M.eval(STATE); return !v.home && v.composer && (v.main ?? v.text).includes(title) ? v : null; }, 8000).catch((e) => String(e));
-    if (probe && typeof st !== 'object') {
-      const info = await M.eval(`({ home: !!document.querySelector('[data-home-page], [data-new-chat-page], [data-projects-page]'), rows: [...document.querySelectorAll('[data-project-row]')].map((r) => ({ id: r.getAttribute('data-project-row'), expanded: r.getAttribute('data-expanded'), text: (r.innerText || '').slice(0, 100) })), chats: [...document.querySelectorAll('[data-chat-row]')].map((r) => r.getAttribute('data-chat-row')), log: window.__probeLog || [] })`).catch((e) => String(e));
-      console.log('PROBE fail', JSON.stringify({ title, clicked, firstRowMs, info }));
-      const shot = join(OUT, 'probe-fail.png');
-      await M.shot(shot).catch((e) => console.log('PROBE screenshot-error', String(e)));
-      console.log('PROBE screenshot', shot);
-    }
     check(`switch: sidebar → ${title}`, clicked && typeof st === 'object', st);
   }
   const openQuick = async () => {
