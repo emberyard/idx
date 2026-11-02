@@ -216,6 +216,30 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.68', date: '2026-11-02',
+    headlines: [
+      'The message box can use a small set of vim keys, off until you turn it on',
+      'The phone opens on the newer inbox, chat, screens and usage.',
+    ],
+    new: [
+      'Settings, Chats: Vim keys in the message box. Esc is normal mode, i a A I and o type, and Enter sends only while you are typing.',
+      'A Needs you row has Later. It snoozes that chat on the Mac until the chat replies. A Mac that cannot snooze yet leaves the row as it was.',
+      'What\'s new says what you will see, and what stayed behind the scenes.',
+      'Each version in What\'s new has two groups: You will see this, and Behind the scenes.',
+    ],
+    improved: [
+      'Background agents: Peek shows the last lines of a session without opening it. Sending a message from that view is not available, because the Claude CLI has no reply command.',
+      'Sign-in, Plan, Usage, Folder, Route and Share my setup are the only names for those account ideas.',
+      'A finished report is checked for console errors and an empty main area, and the check prints one pass or fail line.',
+      'The newer phone screens are on when the Mac no longer lists those Labs rows. An older Mac that still says Off, or that cannot answer, keeps the older screens.',
+      'Behind the scenes, a script can build a work ledger page from pull requests, releases, tickets and Actions spend. It is not a screen in the app.',
+      'Behind the scenes, pull request checks skip the long test jobs when the change is only docs, design notes, changelog fragments, or scripts those checks do not run. The required checks still report success.',
+    ],
+    fixed: [
+      'The usage page and the bottom bar say Not reported, with the command to run, for a tool that cannot report a plan window. That is no longer shown as a failed check. When a report has no 5-hour window, the page and the bar say No 5-hour window reported.',
+    ],
+  },
+  {
     version: '0.1.67', date: '2026-11-02',
     headlines: [
       'The usage bar leads with your weekly limit, and the cloud credit is named and kept out of the headline.',
