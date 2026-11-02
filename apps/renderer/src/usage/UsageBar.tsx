@@ -6,7 +6,7 @@ import { meterTone } from '../accounts/parts';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
@@ -51,7 +51,12 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
       );
     }
     if (!failed) return null;
-    return <span data-bar-account={a.id} title={`${a.label}: ${failed.message}`} className="flex shrink-0 items-center gap-1 text-warning-foreground"><span className="max-w-24 truncate">{a.label}</span><span>{C.checkFailed}</span></span>;
+    return (
+      <span data-bar-account={a.id} data-testid="usage-bar-unavailable" className="flex shrink-0 items-center gap-1 text-muted-foreground">
+        <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+        <span>{C.unavailable(a.label)}</span>
+      </span>
+    );
   }
   const reset = resetText(w.resetsAt, now);
   return (
@@ -96,6 +101,8 @@ export function UsageBar() {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const { busy, run } = useRecheck();
+  const actions = useActions();
+  const openAccounts = (): void => actions.openSettings('profiles');
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
   const onBar = (a: StripAccount): boolean => a.reported || a.check?.ok === false || !a.planWindows;
@@ -103,6 +110,8 @@ export function UsageBar() {
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
+  const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
+  const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
   const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {
     const absent = absentCommand(a);
     if (absent !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
@@ -113,11 +122,11 @@ export function UsageBar() {
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setOpen(!open)}
         className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <span className="shrink-0">{C.used}</span>
+        {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
         {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
-      <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>
+      {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <button type="button" aria-label={C.recheckAll} title={C.recheckAll} disabled={busy !== null} onClick={() => void run()}
         className="inline-flex size-control-xs shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
         <RefreshCw aria-hidden className={cn('size-icon-sm', busy === 'all' && 'animate-spin')} />
@@ -131,7 +140,7 @@ export function UsageBar() {
             </button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
-          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={() => void run(a.id)} />)}
+          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={() => void run(a.id)} onOpenAccounts={openAccounts} />)}
           <p className="text-2xs text-muted-foreground">{C.autoNote}</p>
         </div>
       </Popover>
@@ -139,7 +148,7 @@ export function UsageBar() {
   );
 }
 
-function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck: () => void }) {
+function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck: () => void; onOpenAccounts: () => void }) {
   const absent = absentCommand(a);
   const failed = absent === undefined && a.check?.ok === false ? a.check.failure : undefined;
   const at = checkedAt(a);
@@ -158,7 +167,7 @@ function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: 
           ) : null}
         </span>
       </p>
-      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-warning-foreground">{C.couldNotCheck(failed.message)}</p> : null}
+      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-muted-foreground">{C.unavailable(a.label)} <button type="button" className="underline" onClick={onOpenAccounts}>{C.openAccounts}</button></p> : null}
       {absent !== undefined ? (
         <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
           {USAGE_ABSENT.notReported}
@@ -180,7 +189,7 @@ function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: 
           ))}
         </ul>
       )}
-      {a.planWindows ? (
+      {a.planWindows && !failed ? (
         <p data-testid="usage-bar-checked-row" className="text-2xs text-muted-foreground">
           {checkedText(at, now)}
           {a.check ? ` · ${a.check.basis === 'estimated' ? C.estimated : C.measured}` : ''}
