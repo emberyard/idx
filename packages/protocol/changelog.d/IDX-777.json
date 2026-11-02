@@ -1,6 +1,0 @@
-{
-  "headline": "A message that did not send is tried again, in order, when you send the next one.",
-  "fixed": [
-    "If a message fails to send, the next one retries it first. If that fails again, both stay visible and one Retry sends them in order."
-  ]
-}

@@ -184,6 +184,19 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.65', date: '2026-11-02',
+    headlines: [
+      'A background job is listed once, and Return to chat keeps the mode the terminal showed',
+      'A message that did not send is tried again, in order, when you send the next one.',
+    ],
+    fixed: [
+      'A job already in Background work is not also a card in the thread. Its progress line stays on that row: the model-written line, or the step it is on when there is none.',
+      'The line that says you are nearing a usage limit no longer repeats the percent from the usage bar.',
+      'Return to chat reads Gemini\'s approval mode, and a bypass question still on screen asks you instead of changing the mode.',
+      'If a message fails to send, the next one retries it first. If that fails again, both stay visible and one Retry sends them in order.',
+    ],
+  },
+  {
     version: '0.1.64', date: '2026-11-01',
     headlines: [
       'Background jobs a chat starts are remembered and found again after IDX restarts.',
