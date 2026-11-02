@@ -105,12 +105,13 @@ try {
     // a genuine rejection
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
-    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Action needed from you: Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /Limit reached\. You can still send/.test(await placeholder()) && (await chip())?.tone === 'reached', [s1, await chip()]);
+    const hint = await placeholder();
+    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Action needed from you: Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /^Waits until /.test(hint) && !/You can still send/.test(hint) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
     const last = (await diag())[0]?.last;
     check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
     // sending stays possible and a newer allowed event clears the strip at once
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
-    check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached/.test(await placeholder()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
+    check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached|Waits until/.test(await placeholder()) && (await chip())?.tone !== 'reached', [await strip(), await placeholder(), await chip()]);
     // IDX-632 (C2): healthy windows earn no chip in the toolbar; approaching and reached do.
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     check('632: every window healthy -> the toolbar has no plan-usage chip', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`), await chip());
