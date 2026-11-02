@@ -1,5 +1,6 @@
 import { ACCOUNTS, UNITS, usageLimitLabel, type AccountKindId } from '#config';
-import { Cloud, KeyRound, Orbit, Server, Sparkles, SquareTerminal, UserRound, Users, Zap, type LucideIcon } from 'lucide-react';
+import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
+import { BrandIcon } from '../ui/BrandIcon';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { asOfText, resetText, windowInfo } from './meta';
@@ -7,24 +8,17 @@ import { cn } from '../lib/cn';
 import { Badge, Button, Dialog } from '../ui';
 import { kindInfo } from '../store/profiles';
 
-/** One icon per account type (ticket 68): your setup, another sign-in, a key, a cloud. */
-const ICONS: Record<AccountKindId, LucideIcon> = {
-  'claude-default': UserRound, 'gemini-default': Sparkles,
-  'claude-subscription': Users, 'gemini-google': Users,
-  'claude-api-key': KeyRound, 'gemini-api-key': KeyRound,
-  'claude-bedrock': Cloud, 'claude-vertex': Cloud, 'gemini-vertex': Cloud,
-  'claude-custom': Server,
-  // ticket 275: Antigravity (a terminal agent): its own mark, so it is never mistaken for the Gemini CLI sparkle.
-  'antigravity-default': Orbit, 'antigravity-google': Orbit,
-  // ticket 458: Grok, the user's own `grok` sign-in.
-  'grok-default': Zap,
-  // Cursor's own mark (a terminal-prompt glyph), never the Gemini sparkle.
-  'cursor-default': SquareTerminal,
+/** Company mark for the account (ticket 813). A kind with no company keeps a generic mark. */
+const GENERIC: Partial<Record<AccountKindId, BrandIconId>> = {
+  'claude-api-key': 'api-key',
+  'gemini-api-key': 'api-key',
+  'claude-subscription': 'subscription',
 };
 export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : 'claude-default');
 export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider'>; className?: string }) => {
-  const Icon = ICONS[accountKind(account)];
-  return <Icon aria-hidden className={cn('size-icon shrink-0 text-muted-foreground', className)} />;
+  const kind = accountKind(account);
+  const id = GENERIC[kind] ?? brandIconForAccountKind(kind) ?? 'claude';
+  return <BrandIcon id={id} size="icon" className={cn('text-muted-foreground', className)} />;
 };
 
 export const MeteredBadge = () => <Badge tone="warning">{ACCOUNTS.copy.meteredBadge}</Badge>;

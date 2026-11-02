@@ -23,10 +23,10 @@ describe('phone CLI mark (IDX-712)', () => {
     expect(agentOf(session({ kind: 'grok', profileId: 'x' }), profiles)).toBe('grok');
     expect(agentOf(session({ kind: 'shell' }), profiles)).toBeNull();
   });
-  it('two letters in words for VoiceOver', () => {
+  it('the company mark, named in words for VoiceOver', () => {
     usePhone.setState({ profiles });
     render(<CliMark session={session({ kind: 'gemini', profileId: 'agy' })} />);
     const mark = screen.getByRole('img', { name: `Runs on ${CLI_MARK.products.antigravity}` });
-    expect(mark).toHaveTextContent(CLI_MARK.marks.antigravity);
+    expect(mark.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'antigravity');
   });
 });

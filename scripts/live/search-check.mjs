@@ -106,6 +106,7 @@ try {
   check('⌘K: a row carries the CLI mark, the chat name and the age', !!grokRow && /Grok/.test(grokRow.text) && /4h ago/.test(grokRow.text), grokRow);
   check('⌘K: the archived chat is tagged Archived', rows.some((r) => /Archive/.test(r.text) && /Old notes/.test(r.text)), rows.map((r) => r.text));
   check('⌘K: the existing groups are still there (Projects/Chats/Commands)', await C.eval(`['Chats'].every((g) => !!document.querySelector('[role=group][aria-label="' + g + '"]'))`));
+  check('⌘K: a fast search names the project on the row and does not say it is searching', rows.some((r) => /alpha/.test(r.text)) && !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)), rows.map((r) => r.text));
   await C.shot(join(OUT, 'palette-results-1440.png'));
   await type('certificate cli:grok');
   await sleep(700);

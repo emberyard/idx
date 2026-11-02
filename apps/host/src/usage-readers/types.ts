@@ -4,6 +4,8 @@
  */
 export interface UsageWindow {
   readonly name: string;
+  /** Stable id stored on the account. Falls back to a slug of `name`. */
+  readonly id?: string;
   readonly usedPct?: number;
   readonly used?: number;
   readonly limit?: number;

@@ -1,0 +1,94 @@
+/**
+ * Ticket 813: one registry of CLI and company marks, shared by the desktop, the phone site and the native phone.
+ * Paths are bundled. Nothing is loaded from the network.
+ *
+ * Licence (checked 2 Nov 2026):
+ * - simple-icons 16.36.0 is CC0-1.0. CC0 does not waive trademarks. Used for Claude, Anthropic, Google Gemini,
+ *   Google and Cursor (slugs claude, anthropic, googlegemini, google, cursor). Kimi is listed there too; the path
+ *   bundled here is the LobeHub mono mark. OpenAI, Grok, xAI and Antigravity are not in that simple-icons release
+ *   (OpenAI was removed at the owner's request).
+ * - @lobehub/icons (MIT, copyright 2023 LobeHub; notice kept below) supplies Grok, xAI, OpenAI, Kimi and Antigravity.
+ *   The MIT grant covers the drawing. The names and marks stay the owners' trademarks and are used here only to
+ *   identify the CLI or account a person already uses. No endorsement is stated.
+ * - API key, subscription, MCP server, terminal and browser are original geometric marks (no third-party mark).
+ *
+ * MIT notice for the four LobeHub paths: Copyright (c) 2023 LobeHub. Permission is granted to use, copy, modify,
+ * merge, publish, distribute, sublicense and sell copies, provided this notice is kept. The software is provided
+ * as is, without warranty.
+ *
+ * Every brand path is a single-colour mark, so the UI paints it with currentColor (light and dark follow the text).
+ */
+export const BRAND_ICON_SIZES = [12, 14, 16, 20] as const;
+export type BrandIconSize = (typeof BRAND_ICON_SIZES)[number];
+
+/** Token name in @idx/tokens `size` for each pixel size. */
+export const BRAND_ICON_SIZE_TOKEN: Record<BrandIconSize, 'icon-status' | 'icon-sm' | 'icon' | 'icon-lg'> = {
+  12: 'icon-status',
+  14: 'icon-sm',
+  16: 'icon',
+  20: 'icon-lg',
+};
+
+/** The size names components pass. Pixel numbers stay in this file. */
+export const BRAND_ICON_TOKENS = ['icon-status', 'icon-sm', 'icon', 'icon-lg'] as const;
+export type BrandIconToken = (typeof BRAND_ICON_TOKENS)[number];
+
+export const BRAND_ICON_IDS = [
+  'claude', 'anthropic', 'gemini', 'google', 'grok', 'xai', 'cursor', 'antigravity', 'kimi', 'openai',
+  'api-key', 'subscription', 'mcp', 'terminal', 'browser',
+] as const;
+export type BrandIconId = (typeof BRAND_ICON_IDS)[number];
+
+export interface BrandIconDef {
+  readonly id: BrandIconId;
+  /** Spoken name when the icon is the only label. */
+  readonly label: string;
+  readonly viewBox: '0 0 24 24';
+  readonly paths: readonly string[];
+  /** True: fill with currentColor. False would mean fixed brand colours (none of these marks need that). */
+  readonly mono: true;
+  readonly source: 'simple-icons' | 'lobehub' | 'idx';
+}
+
+const box = '0 0 24 24' as const;
+
+export const BRAND_ICONS: Record<BrandIconId, BrandIconDef> = {
+  claude: { id: 'claude', label: 'Claude', viewBox: box, mono: true, source: 'simple-icons', paths: ['m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z'] },
+  anthropic: { id: 'anthropic', label: 'Anthropic', viewBox: box, mono: true, source: 'simple-icons', paths: ['M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z'] },
+  gemini: { id: 'gemini', label: 'Gemini', viewBox: box, mono: true, source: 'simple-icons', paths: ['M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'] },
+  google: { id: 'google', label: 'Google', viewBox: box, mono: true, source: 'simple-icons', paths: ['M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z'] },
+  grok: { id: 'grok', label: 'Grok', viewBox: box, mono: true, source: 'lobehub', paths: ['M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815'] },
+  xai: { id: 'xai', label: 'xAI', viewBox: box, mono: true, source: 'lobehub', paths: ['M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z'] },
+  cursor: { id: 'cursor', label: 'Cursor', viewBox: box, mono: true, source: 'simple-icons', paths: ['M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23'] },
+  antigravity: { id: 'antigravity', label: 'Antigravity', viewBox: box, mono: true, source: 'lobehub', paths: ['M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z'] },
+  kimi: { id: 'kimi', label: 'Kimi', viewBox: box, mono: true, source: 'lobehub', paths: ['M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z', 'M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z'] },
+  openai: { id: 'openai', label: 'OpenAI', viewBox: box, mono: true, source: 'lobehub', paths: ['M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z'] },
+  'api-key': { id: 'api-key', label: 'API key', viewBox: box, mono: true, source: 'idx', paths: ['M14.5 9.5a3 3 0 1 0-2.83 3l-.67.67V15h-2v2h-2v2h3.5v-2.5l2.17-2.17A3 3 0 0 0 14.5 9.5zm0-1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'] },
+  subscription: { id: 'subscription', label: 'Subscription', viewBox: box, mono: true, source: 'idx', paths: ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7zm2 .5h12V9H6V7.5z'] },
+  mcp: { id: 'mcp', label: 'MCP server', viewBox: box, mono: true, source: 'idx', paths: ['M8 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm8 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9.2 8.1l6.2 7.1-1.3 1.1-6.2-7.1z'] },
+  terminal: { id: 'terminal', label: 'Terminal', viewBox: box, mono: true, source: 'idx', paths: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm2.2 3.2 3.3 2.3-3.3 2.3 1.1 1.5 5-3.5-5-3.5-1.1 1.4zM12 15h5.5v1.6H12V15z'] },
+  browser: { id: 'browser', label: 'Browser', viewBox: box, mono: true, source: 'idx', paths: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 3.2V7h16v1.2H4zM6.2 6.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6zm2.4 0a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z'] },
+};
+
+const AGENTS = new Set<string>(['claude', 'gemini', 'antigravity', 'grok', 'cursor']);
+
+/** The company mark for a CLI id. Null when the id is not one of the five CLIs. */
+export function brandIconForAgent(agent: string | null | undefined): BrandIconId | null {
+  if (!agent || !AGENTS.has(agent)) return null;
+  return agent as BrandIconId;
+}
+
+/** Company mark for an account kind (`claude-api-key` → Claude). Generic marks stay for things that are not a CLI. */
+export function brandIconForAccountKind(kind: string | undefined): BrandIconId | null {
+  if (!kind) return null;
+  if (kind.startsWith('antigravity')) return 'antigravity';
+  if (kind.startsWith('claude')) return 'claude';
+  if (kind.startsWith('gemini')) return 'gemini';
+  if (kind.startsWith('grok')) return 'grok';
+  if (kind.startsWith('cursor')) return 'cursor';
+  return null;
+}
+
+export function brandIcon(id: BrandIconId): BrandIconDef {
+  return BRAND_ICONS[id];
+}

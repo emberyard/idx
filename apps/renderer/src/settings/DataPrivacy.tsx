@@ -8,6 +8,7 @@ import { useActions, useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 import { BackupsCard } from './BackupsCard';
+import { CopiesCard } from './CopiesCard';
 import { SearchIndexCard } from './SearchIndexCard';
 import { YantraDataCard } from '../yantra-import/YantraDataCard';
 
@@ -32,6 +33,7 @@ export function DataPrivacy() {
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
       <SearchIndexCard />
+      <CopiesCard />
       <BackupsCard />
       <YantraDataCard />
       <Card>

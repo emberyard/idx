@@ -1,4 +1,6 @@
 import { AGENT_CHOICE_LABEL, FIRST_RUN, NEW_CHAT_CLI, type StartCliId } from '#config';
+import { brandIconForAgent } from '@idx/protocol/brand-icons';
+import { BrandIcon } from '../ui/BrandIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useLab } from '../store/labs';
@@ -53,7 +55,7 @@ export function FirstRunSetup() {
             <ul className="flex flex-col gap-1">
               {list.map((c) => (
                 <li key={c.id} data-cli={c.id} data-state={c.state} className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span>{AGENT_CHOICE_LABEL[c.id]}{c.version ? <span className="ml-1 text-xs text-muted-foreground">{c.version}</span> : null}</span>
+                  <span className="inline-flex items-center gap-1.5">{brandIconForAgent(c.id) ? <BrandIcon id={brandIconForAgent(c.id)!} size="icon-sm" /> : null}{AGENT_CHOICE_LABEL[c.id]}{c.version ? <span className="ml-1 text-xs text-muted-foreground">{c.version}</span> : null}</span>
                   <span className="text-xs text-muted-foreground" title={c.state === 'ok' ? undefined : C.nextStep[c.state]}>{C.state[c.state]}</span>
                 </li>
               ))}
@@ -69,7 +71,7 @@ export function FirstRunSetup() {
             <div role="radiogroup" aria-label={C.defaultHeading} className="flex flex-wrap gap-2">
               {[NEW_CHAT_CLI.default, ...ready].map((id) => (
                 <Button key={id} size="sm" variant={choice === id ? 'primary' : 'outline'} role="radio" aria-checked={choice === id} onClick={() => pick(id as StartCliId)}>
-                  {id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL]}
+                  {id !== NEW_CHAT_CLI.default && brandIconForAgent(id) ? <BrandIcon id={brandIconForAgent(id)!} size="icon-sm" /> : null}{id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL]}
                 </Button>
               ))}
             </div>

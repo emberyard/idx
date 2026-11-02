@@ -47,6 +47,14 @@ interface PackageJson {
 const WORKSPACE_SCOPE = '@idx/';
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i;
 
+/**
+ * Packages whose own licence file is present but whose package.json leaves `license` empty.
+ * The SPDX id is the one that file states. Do not guess from the text for anything else.
+ */
+const LICENSE_OVERRIDES: Record<string, string> = {
+  khroma: 'MIT',
+};
+
 const readJson = (file: string): PackageJson => JSON.parse(readFileSync(file, 'utf8')) as PackageJson;
 
 /** Node resolution from a package's real directory: the nearest `node_modules/<name>` walking up. */
@@ -69,6 +77,8 @@ export function normaliseRepository(pkg: PackageJson): string {
 export function licenseOf(pkg: PackageJson, text: string): string {
   const field = typeof pkg.license === 'string' ? pkg.license : pkg.license?.type ?? pkg.licenses?.map((l) => l.type).filter(Boolean).join(' OR ') ?? '';
   if (/^SEE LICEN[CS]E IN /i.test(field)) return /all rights reserved/i.test(text) ? 'Proprietary' : 'Custom';
+  const known = pkg.name ? LICENSE_OVERRIDES[pkg.name] : undefined;
+  if (!field.trim() && known) return known;
   return field;
 }
 

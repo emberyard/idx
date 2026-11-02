@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
 import { useAccountMeta, planOf } from '../accounts/meta';
 import { Popover } from '../chat/ChatStatus';
+import { modeIcon } from './modeIcons';
 import { chatCli, featureState } from '../chat/cliFeatures';
 import { latestContext } from '../chat/timeline';
 import { cn } from '../lib/cn';
@@ -111,7 +112,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   {
     const info = permissionModeInfo(mode);
     rows.push({
-      id: 'mode', label: R.mode, icon: info.dangerous ? ShieldOff : ShieldCheck, tone: info.dangerous ? 'error' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
+      id: 'mode', label: R.mode, icon: modeIcon(info.icon), tone: info.dangerous ? 'warning' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
       ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent), checked: m.id === mode,

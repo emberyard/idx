@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { WORKTREE_TASK, setupCommand } from '@idx/protocol/config-worktree';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { WORKTREE_TASK, copyIsIdle, resolvePrompt, setupCommand } from '@idx/protocol/config-worktree';
 import type { Session } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 
@@ -75,6 +75,8 @@ export interface WorktreeDeps {
   note: (sessionId: string, command: string, output: string, failed: boolean, durationMs: number) => void;
   git?: Git;
   shell?: (cwd: string, command: string) => Promise<{ code: number | null; output: string; ms: number }>;
+  /** Last real activity (ms). Tests pass this; the service reads the sessions table when it is absent. */
+  lastUsed?: (sessionId: string) => number;
 }
 
 /** Ticket 625: copies, the branch badge, the setup command, and safe delete. */
@@ -184,6 +186,63 @@ export class WorktreeService {
     return { undoId, branch: copy.branch };
   }
 
+  /** Unmerged files in this chat's copy, and the prompt that fills the message box. Empty when there is no conflict. */
+  async conflicts(sessionId: string): Promise<{ files: { path: string; markers: number }[]; prompt: string }> {
+    const copy = this.copyOf(sessionId);
+    if (!copy) return { files: [], prompt: '' };
+    let status = '';
+    try { status = await this.git(copy.path, ['status', '--porcelain']); } catch { return { files: [], prompt: '' }; }
+    const files: { path: string; markers: number }[] = [];
+    for (const raw of status.split('\n')) {
+      const line = raw.replace(/\r$/, '');
+      // Porcelain v1: two columns, one space. A content conflict is `UU`. `AA`/`DD` and a single `U` are unmerged too.
+      if (!/^([AUD]U|U[AUD ]|AA|DD) /.test(line)) continue;
+      const rel = line.slice(3).replace(/^"|"$/g, '').replace(/\\"/g, '"');
+      if (rel === '' || rel.includes('..') || rel.startsWith('/') || rel.split('/').includes('.git')) continue;
+      files.push({ path: rel, markers: this.markerCount(join(copy.path, rel)) });
+      if (files.length >= W.maxConflictFiles) break;
+    }
+    return { files, prompt: files.length > 0 ? resolvePrompt(files) : '' };
+  }
+
+  /** Every live chat copy, with the install and build folders it could drop and whether it has sat unused. */
+  copies(): { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } {
+    const rows = this.d.db.prepare('SELECT session_id, path, branch FROM chat_copies WHERE removed_at IS NULL').all() as { session_id: string; path: string; branch: string }[];
+    const copies = rows.map((row) => {
+      const found = reclaimable(row.path);
+      return {
+        sessionId: row.session_id,
+        title: this.titleOf(row.session_id) || row.branch,
+        branch: row.branch,
+        idle: copyIsIdle(this.usedAt(row.session_id), this.d.now()),
+        bytes: found.reduce((n, f) => n + f.bytes, 0),
+        paths: found.map((f) => f.rel),
+      };
+    });
+    return { copies };
+  }
+
+  /**
+   * Deletes the install and build folders the confirm listed, and only those. A mismatch or a recent copy deletes nothing.
+   * `paths` are relative to the copy. Source and git are not in the reclaim list.
+   */
+  reclaim(sessionId: string, paths: readonly string[]): { freed: number } {
+    const copy = this.copyOf(sessionId);
+    if (!copy || copy.lane) throw new Error(W.copy.notACopy);
+    if (!copyIsIdle(this.usedAt(sessionId), this.d.now())) throw new Error(W.copy.reclaimBusy);
+    if (this.working(copy.path)) throw new Error(W.copy.working);
+    const found = reclaimable(copy.path);
+    const wanted = [...paths].map((p) => p.trim()).filter(Boolean).sort();
+    const have = found.map((f) => f.rel).sort();
+    if (wanted.length === 0 || wanted.join('\n') !== have.join('\n')) throw new Error(W.copy.reclaimMismatch);
+    let freed = 0;
+    for (const item of found) {
+      rmSync(item.abs, { recursive: true, force: false });
+      freed += item.bytes;
+    }
+    return { freed };
+  }
+
   async undo(undoId: string): Promise<{ restored: boolean }> {
     const row = this.undos.get(undoId);
     if (!row || this.d.now() - row.at > W.undoMs) return { restored: false };
@@ -235,6 +294,28 @@ export class WorktreeService {
     if (own) return { ...own, lane: false };
     const lane = this.lane(sessionId);
     return lane?.branch ? { path: lane.path, branch: lane.branch, lane: true } : null;
+  }
+
+  private usedAt(sessionId: string): number {
+    if (this.d.lastUsed) return this.d.lastUsed(sessionId);
+    try {
+      const r = this.d.db.prepare('SELECT COALESCE(last_activity_at, created_at) AS a FROM sessions WHERE id = ?').get(sessionId) as { a: number | null } | undefined;
+      return r?.a ?? 0;
+    } catch { return 0; }
+  }
+
+  private titleOf(sessionId: string): string {
+    try {
+      const r = this.d.db.prepare('SELECT title FROM sessions WHERE id = ?').get(sessionId) as { title: string } | undefined;
+      return r?.title ?? '';
+    } catch { return ''; }
+  }
+
+  private markerCount(file: string): number {
+    try {
+      const text = readFileSync(file).subarray(0, W.conflictReadBytes).toString('utf8');
+      return text.split('\n').filter((line) => line.startsWith('<<<<<<< ')).length;
+    } catch { return 0; }
   }
 
   private working(path: string): boolean {
@@ -300,6 +381,53 @@ export class WorktreeService {
     }
     return { dirtyLines, unpushed, unpushedNote };
   }
+}
+
+interface ReclaimHit { rel: string; abs: string; bytes: number }
+
+/** Install and build folders under `root`. Symlinks are skipped. `.git` is never entered or returned. */
+function reclaimable(root: string): ReclaimHit[] {
+  let rootReal: string;
+  try { rootReal = realpathSync(root); } catch { return []; }
+  const names = new Set<string>(W.reclaimNames);
+  const out: ReclaimHit[] = [];
+  const walk = (dir: string, depth: number): void => {
+    if (depth > W.reclaimDepth) return;
+    let entries: string[];
+    try { entries = readdirSync(dir); } catch { return; }
+    for (const name of entries) {
+      if (name === '.git') continue;
+      const abs = join(dir, name);
+      let st;
+      try { st = lstatSync(abs); } catch { continue; }
+      if (!st.isDirectory() || st.isSymbolicLink()) continue;
+      if (names.has(name)) {
+        let real = abs;
+        try { real = realpathSync(abs); } catch { continue; }
+        const rel = relative(rootReal, real);
+        if (rel === '' || rel.startsWith('..') || rel.split(sep).includes('.git')) continue;
+        if (!real.startsWith(rootReal + sep)) continue;
+        out.push({ rel, abs: real, bytes: treeBytes(real) });
+      } else walk(abs, depth + 1);
+    }
+  };
+  walk(rootReal, 0);
+  return out;
+}
+
+function treeBytes(dir: string): number {
+  let n = 0;
+  let entries: string[];
+  try { entries = readdirSync(dir); } catch { return 0; }
+  for (const name of entries) {
+    const abs = join(dir, name);
+    let st;
+    try { st = lstatSync(abs); } catch { continue; }
+    if (st.isSymbolicLink()) continue;
+    if (st.isDirectory()) n += treeBytes(abs);
+    else n += st.size;
+  }
+  return n;
 }
 
 function defaultShell(cwd: string, command: string): Promise<{ code: number | null; output: string; ms: number }> {

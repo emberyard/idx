@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/schemas'
-import { TERMINAL } from '@idx/protocol/config'
+import { TERMINAL, TERMINAL_RESET } from '@idx/protocol/config'
 import { TerminalRegistry, type FitLike, type XtermLike } from './terminal-registry.js'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 
@@ -58,6 +58,14 @@ beforeEach(() => {
 })
 
 describe('TerminalRegistry', () => {
+  it('ticket 804: reset writes the mode sequences to the pty and does not clear the screen', async () => {
+    await reg.attach(box(), params)
+    terms[0]!.written = []
+    expect(reg.resetModes('t1')).toBe(true)
+    expect(transport.writes).toEqual([['t1', TERMINAL_RESET.sequences.join('')]])
+    expect(terms[0]!.written).toEqual([])
+    expect(reg.resetModes('missing')).toBe(false)
+  })
   it('ticket 69: surfaces a restored tab (replay written once) and reruns only on request', async () => {
     transport.result = { replay: 'old\r\n── Restored ──\r\n', replayEnd: 20, restored: { savedAt: 5, launch: { type: 'command', file: 'npm', args: ['test'] } } }
     const r = await reg.attach(box(), params)

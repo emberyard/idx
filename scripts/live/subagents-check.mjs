@@ -57,7 +57,7 @@ try {
   const section = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); } };
   const panel = () => M.eval(`JSON.parse(JSON.stringify(__idxTest.getState().rightPanel))`);
   const tree = (id) => M.eval(`(() => { const t = document.querySelector('[data-sub-tree="${id}"]'); if (!t) return null; return { count: t.querySelector('[data-sub-count]')?.textContent ?? null, open: t.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'), at: t.getAttribute('data-updated-at'),
-    rows: [...t.querySelectorAll('[data-sub-row]')].map((r) => ({ key: r.getAttribute('data-sub-row'), state: r.getAttribute('data-sub-state-id'), name: r.querySelector('[data-sub-name]')?.textContent ?? null, role: r.querySelector('[data-sub-role]')?.textContent ?? null, stateText: r.querySelector('[data-sub-state]')?.textContent ?? null, last: r.querySelector('[data-sub-last]')?.textContent ?? null, mark: r.querySelector('[data-cli-mark]')?.textContent ?? null })) }; })()`);
+    rows: [...t.querySelectorAll('[data-sub-row]')].map((r) => ({ key: r.getAttribute('data-sub-row'), state: r.getAttribute('data-sub-state-id'), name: r.querySelector('[data-sub-name]')?.textContent ?? null, role: r.querySelector('[data-sub-role]')?.textContent ?? null, stateText: r.querySelector('[data-sub-state]')?.textContent ?? null, last: r.querySelector('[data-sub-last]')?.textContent ?? null, mark: r.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null })) }; })()`);
   const openChat = async (id) => {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
     await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
@@ -83,7 +83,7 @@ try {
     await M.eval(`document.querySelector('[data-sub-tree="${a.id}"] button[aria-expanded]').click()`);
     const o = await until('children', async () => { const x = await tree(a.id); return x && x.rows.length === 3 && x.rows.filter((r) => r.key.startsWith('agent:')).every((r) => /step \d+ of/.test(r.last ?? '')) ? x : null; }, 20000).catch(async () => tree(a.id));
     const ex = o.rows.find((r) => r.name === 'explorer');
-    check('A: a child has its name, role, Cc mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'Cc' && /^Running · \d+s$/.test(ex.stateText ?? ''), ex);
+    check('A: a child has its name, role, Claude mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'claude' && /^Running · \d+s$/.test(ex.stateText ?? ''), ex);
     check('A: a child shows its last line', /^explorer: step \d+ of 25$/.test(ex?.last ?? ''), ex);
     const job = o.rows.find((r) => r.key.startsWith('job:'));
     check('A: the background job is a child too', job?.state === 'running' && /pull2/.test(job.name ?? ''), job);

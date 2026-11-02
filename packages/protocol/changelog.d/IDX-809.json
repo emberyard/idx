@@ -1,0 +1,11 @@
+{
+  "headline": "On the phone, lists show skeleton rows, empty screens offer one action, search keeps filters tucked away, and a finished answer reads as a short summary.",
+  "new": [
+    "Needs you stays a plain card with an amber heading and one dot. A risk word sits on the title line.",
+    "Search is one 44-point field. Filters open from one button, and a match is marked in the snippet.",
+    "Usage shows how much is left on a bar you can see, and the inbox glance is a meter you can tap."
+  ],
+  "behind": [
+    "A result on a project opens the same summary as the Results list. Web phone Usage and Settings already open once the Mac omits the finished Labs row. A result card treats a trailing stop as the same sentence as the reply."
+  ]
+}

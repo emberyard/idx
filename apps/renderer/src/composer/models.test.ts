@@ -57,7 +57,8 @@ describe('buildModelMenu', () => {
     const menu = buildModelMenu(list, 'gemini', [], []);
     expect(menu.providerLabel).toBe(MODELS.providerLabel.gemini);
     expect(menu.auto).toEqual({ value: MODELS.autoAlias, label: MODELS.autoLabel, description: MODELS.autoHint.gemini() });
-    expect(menu.rows).toEqual([{ value: 'g-2.5-pro', label: 'g-2.5-pro' }, { value: 'g-3.8-flash', label: 'g-3.8-flash' }]);
+    const none = { description: MODELS.noCliDescription(MODELS.providerLabel.gemini), unsourced: true };
+    expect(menu.rows).toEqual([{ value: 'g-2.5-pro', label: 'g-2.5-pro', ...none }, { value: 'g-3.8-flash', label: 'g-3.8-flash', ...none }]);
     expect(isAutoChoice(MODELS.autoAlias, menu)).toBe(true);
     expect(isAutoChoice(MODELS.defaultAlias, menu)).toBe(true);
     expect(isAutoChoice('g-2.5-pro', menu)).toBe(false);
@@ -65,7 +66,7 @@ describe('buildModelMenu', () => {
     expect(modelLabel(MODELS.defaultAlias, list)).toBe('Auto');
     expect(modelLabel(MODELS.autoAlias, list)).toBe('Auto');
   });
-  it('IDX-92: Gemini rows get friendly names, tier order (Pro, Flash, Flash-Lite), newest first; "Most capable" only on the top Pro', () => {
+  it('IDX-92: Gemini rows get friendly names, tier order (Pro, Flash, Flash-Lite), newest first; no invented tier line', () => {
     // Rahul's v0.1.12 list, in the order the CLI reported it (raw names, no descriptions).
     const list = [
       m(MODELS.autoAlias, 'Auto', { description: 'Let the CLI decide' }),
@@ -75,18 +76,18 @@ describe('buildModelMenu', () => {
     expect(menu.rows.map((r) => r.label)).toEqual([
       'Gemini 3.1 Pro · Preview', 'Gemini 2.5 Pro', 'Gemini 3.8 Flash', 'Gemini 3 Flash · Preview', 'Gemini 3.5 Flash-Lite',
     ]);
+    const none = MODELS.noCliDescription(MODELS.providerLabel.gemini);
     expect(menu.rows.map((r) => r.description)).toEqual([
-      `Most capable · \`${B}-3.1-pro-preview\``, `\`${B}-2.5-pro\``, `Fast · \`${B}-3.8-flash\``, `Fast · \`${B}-3-flash-preview\``,
-      `Fastest, lightest · \`${B}-3.5-flash-lite\``,
-    ]);
-    expect(menu.rows.filter((r) => r.description?.includes(MODELS.gemini.topHint))).toHaveLength(1);
+      `${B}-3.1-pro-preview`, `${B}-2.5-pro`, `${B}-3.8-flash`, `${B}-3-flash-preview`, `${B}-3.5-flash-lite`,
+    ].map((id) => `\`${id}\` · ${none}`));
+    expect(menu.rows.every((r) => r.unsourced === true)).toBe(true);
     // The chip shows the friendly name too.
     expect(modelLabel(`${B}-2.5-pro`, list)).toBe('Gemini 2.5 Pro');
   });
   it('IDX-92: with only an older Pro listed, that one is the top Pro; a CLI description wins over the hint', () => {
     const menu = buildModelMenu([m(`${B}-2.5-pro`, `${B}-2.5-pro`), m(`${B}-3.8-flash`, 'Nice name', { description: 'From the CLI' })], 'gemini', [], []);
     expect(menu.rows).toEqual([
-      { value: `${B}-2.5-pro`, label: 'Gemini 2.5 Pro', description: `Most capable · \`${B}-2.5-pro\`` },
+      { value: `${B}-2.5-pro`, label: 'Gemini 2.5 Pro', description: `\`${B}-2.5-pro\` · ${MODELS.noCliDescription(MODELS.providerLabel.gemini)}`, unsourced: true },
       { value: `${B}-3.8-flash`, label: 'Nice name', description: `From the CLI · \`${B}-3.8-flash\`` },
     ]);
   });
@@ -94,7 +95,7 @@ describe('buildModelMenu', () => {
     const ids = ['other-model', `${B}-9-argon`, `${B}-3-pro-preview`, `${B}-10-flash`, `${B}-3-pro`, `${B}-9.10-flash`, `${B}-9.9-flash`];
     const menu = buildModelMenu(ids.map((id) => m(id, id)), 'gemini', [], []);
     expect(menu.rows.map((r) => r.value)).toEqual([`${B}-3-pro`, `${B}-3-pro-preview`, `${B}-10-flash`, `${B}-9.10-flash`, `${B}-9.9-flash`, `${B}-9-argon`, 'other-model']);
-    expect(menu.rows.at(-1)).toEqual({ value: 'other-model', label: 'other-model' });
+    expect(menu.rows.at(-1)).toEqual({ value: 'other-model', label: 'other-model', description: MODELS.noCliDescription(MODELS.providerLabel.gemini), unsourced: true });
   });
   it('truncates a long CLI description', () => {
     const long = 'word '.repeat(MODELS.descriptionMaxChars);
@@ -206,6 +207,6 @@ describe('Cursor model menu', () => {
     expect(menu.auto.label).toBe(MODELS.cursorAutoLabel); // IDX-470: "Auto · included", only because an included model is listed
     expect(menu.auto.description).toBe(MODELS.autoHint.cursor('Composer X'));
     expect(menu.rows.map((r) => r.value)).toEqual(['composer-x', 'gpt-x']);
-    expect(menu.rows[1]).toMatchObject({ billing: 'billed', description: '`gpt-x`' });
+    expect(menu.rows[1]).toMatchObject({ billing: 'billed', description: `\`gpt-x\` · ${MODELS.noCliDescription(MODELS.providerLabel.cursor)}`, unsourced: true });
   });
 });

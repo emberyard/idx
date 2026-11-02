@@ -7,6 +7,15 @@ vi.mock('shiki', () => ({
   createCssVariablesTheme: () => ({ name: 'idx' }),
   codeToHtml: vi.fn(async (code: string) => `<pre class="shiki"><code><span class="line">${code}</span></code></pre>`),
 }));
+vi.mock('mermaid', () => ({
+  default: {
+    initialize: vi.fn(),
+    render: vi.fn(async (id: string, code: string) => {
+      if (String(code).includes('nope')) throw new Error('bad');
+      return { svg: `<svg id="${id}" viewBox="0 0 120 40"><text>ok</text></svg>` };
+    }),
+  },
+}));
 const { Markdown } = await import('./Markdown');
 
 it('renders prose, inline code and highlighted blocks', async () => {
@@ -16,6 +25,28 @@ it('renders prose, inline code and highlighted blocks', async () => {
   const block = screen.getByTestId('code-block');
   expect(block).toHaveTextContent('js');
   await waitFor(() => expect(block.querySelector('.shiki')).not.toBeNull());
+});
+
+it('draws a mermaid fence in a sandboxed frame and keeps a bad diagram as code', async () => {
+  const { rerender } = render(<Markdown text={'```mermaid\nflowchart LR\n  A-->B\n```'} />);
+  const frame = await screen.findByTitle('Diagram');
+  expect(frame.tagName).toBe('IFRAME');
+  expect(frame).toHaveAttribute('sandbox', '');
+  expect(frame.getAttribute('srcdoc') ?? '').toContain('<svg');
+  rerender(<Markdown text={'```mermaid\nnope\n```'} />);
+  await waitFor(() => expect(screen.getByTestId('code-block')).toHaveTextContent('mermaid'));
+  expect(screen.queryByTitle('Diagram')).toBeNull();
+});
+
+it('tables, task lists, quotes and inline code keep their structure', () => {
+  render(<Markdown text={['| Name | Note |', '| --- | --- |', '| `one` | two |', '', '- parent', '  - child', '- [x] done', '- [ ] open', '', '> quoted'].join('\n')} />);
+  const table = document.querySelector('[data-table]');
+  expect(table).not.toBeNull();
+  expect(table?.getAttribute('aria-label')).toBe('Table');
+  expect(table?.querySelector('td code')?.textContent).toBe('one');
+  expect(document.querySelector('blockquote')).toHaveTextContent('quoted');
+  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+  expect(document.querySelector('ul ul')).not.toBeNull();
 });
 
 it('opens links externally', async () => {

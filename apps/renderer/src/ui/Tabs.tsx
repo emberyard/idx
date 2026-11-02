@@ -57,9 +57,9 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
                 ? cn('h-control-xs rounded-md px-2.5 text-xs',
-                  // ticket 638 (audit F9): a risky option is red only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
+                  // A risky option is amber only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
                   t.danger && selected
-                    ? 'bg-error text-error-contrast'
+                    ? 'bg-warning-surface text-warning-foreground'
                     : selected ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}

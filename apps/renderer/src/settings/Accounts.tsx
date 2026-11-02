@@ -1,4 +1,6 @@
 import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
@@ -551,7 +553,7 @@ function ProviderAccounts({ provider, accounts, row }: { provider: AgentChoice; 
   const name = AGENT_CHOICE_LABEL[provider];
   return (
     <section data-agent={provider} className="flex flex-col gap-2">
-      <h2 className="section-title">{name}</h2>
+      <h2 className="section-title flex items-center gap-1.5"><BrandIcon id={provider} size="icon" />{name}</h2>
       {provider === 'antigravity' ? <AntigravityNote /> : null}
       {list.filterable ? <ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /> : null}
       <Card><NoMatches list={list} noun={`${name} accounts`} />{list.shown.map(row)}</Card>
@@ -637,6 +639,7 @@ export function Accounts() {
  */
 function DiagnoseDialog({ target, onClose }: { target: { id: string; label: string } | null; onClose(): void }) {
   const client = useClient();
+  const profiles = useIdx((s) => s.profiles);
   const C = ACCOUNT_DIAGNOSE.copy;
   const [report, setReport] = useState<{ d?: AccountDiagnosis; error?: string; busy: boolean; note?: string }>({ busy: false });
   const [asking, setAsking] = useState<string | null>(null);
@@ -677,6 +680,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
         {report.note ? <p role="status" className="text-xs text-muted-foreground">{report.note}</p> : null}
         {d ? (
           <>
+            {(() => { const mark = brandIconForAccountKind(profiles.find((p) => p.id === d.id)?.kind ?? profiles.find((p) => p.id === d.id)?.provider); return mark ? <p className="flex items-center gap-1.5 text-sm font-medium"><BrandIcon id={mark} size="icon" />{target?.label}</p> : null; })()}
             <dl data-testid="diagnose-summary" className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs">
               {rows.map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-words">{v}</dd></div>))}
             </dl>

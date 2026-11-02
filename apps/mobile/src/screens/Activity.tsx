@@ -1,22 +1,21 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
-import { activityOf, usageGlance } from '@idx/phone-core';
+import { ScrollView } from 'react-native';
+import { activityOf, usageGlanceMeter } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { go, useApp } from '../store';
-import { SPACE, TYPE, useTheme } from '../theme';
-import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago } from '../ui';
+import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, UsageGlance, ago, useCompactHeader } from '../ui';
 
 const V = PHONE_V2.copy;
 
 /** IDX-746 (lab screen 4): Activity, a feed of what each chat did last, newest first. Rules only, from what the phone already holds. */
 export function ActivityScreen() {
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
   const usage = useApp((x) => x.usage);
-  const glance = useMemo(() => usageGlance(usage), [usage]);
-  const { c } = useTheme();
+  const glance = useMemo(() => usageGlanceMeter(usage), [usage]);
   const events = useMemo(() => activityOf({ sessions, attention }), [sessions, attention]);
   const startOfDay = new Date().setHours(0, 0, 0, 0);
   const today = events.filter((e) => e.at >= startOfDay);
@@ -35,13 +34,9 @@ export function ActivityScreen() {
   );
   return (
     <Screen testID="screen-activity" edges={['top', 'left', 'right']}>
-      <LargeHeader title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
-      <ScrollView testID="activity-list">
-        {glance ? (
-          <Pressable accessibilityRole="button" onPress={() => go({ name: 'usage' })} testID="usage-glance" style={st.glance}>
-            <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{glance}</T>
-          </Pressable>
-        ) : null}
+      <LargeHeader compact={compact.compact} title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
+      <ScrollView testID="activity-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
+        {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
         {events.length === 0 ? <EmptyState title={V.activityEmpty} testID="activity-empty" /> : (
           <>
             {today.length > 0 ? <><SectionTitle title={V.activityToday} />{list(today)}</> : null}
@@ -53,4 +48,4 @@ export function ActivityScreen() {
   );
 }
 
-const st = StyleSheet.create({ glance: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm } });
+

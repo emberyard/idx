@@ -49,6 +49,15 @@ try {
   await until('renderer', () => M.eval(`!!window.__idxTest`), 30000);
   await openProject(M, project.id);
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)})`);
+  const ringTitle = await until('context ring', () => M.eval(`document.querySelector('[data-testid=context-ring]')?.getAttribute('title') || ''`), 15000);
+  check('810: the composer ring says how much of the window is used', /^Context .+ of .+$/.test(ringTitle), ringTitle);
+  await M.eval(`document.querySelector('[data-testid=context-ring]').click()`);
+  const ringText = await until('ring breakdown', async () => {
+    const t = await M.eval(`document.querySelector('[data-testid=context-ring-rows]')?.innerText ?? ''`);
+    return t.includes('Messages') && t.includes('Skills') ? t : null;
+  }, 8000);
+  check('810: the ring popover lists the categories the CLI sent, as shares', /Messages/.test(ringText) && /Skills/.test(ringText) && /%/.test(ringText), ringText);
+  await M.eval(`document.querySelector('[data-testid=context-ring]').click()`);
   await until('meter', () => M.eval(`!!document.querySelector('[data-testid=context-meter]')`), 15000);
   await M.eval(`document.querySelector('[data-testid=context-meter]').click()`);
   await sleep(200);

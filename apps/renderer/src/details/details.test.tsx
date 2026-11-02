@@ -1,5 +1,5 @@
 import { DETAILS, shortcutCollisions } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
@@ -95,9 +95,15 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+/** ticket 802: two finished sub-agents share one row until it is opened. */
+const openFinished = () => { const b = document.querySelector('[data-finished-agents] button'); if (b) fireEvent.click(b); };
+
 describe('ticket 258: the sub-agent chip and the Details view', () => {
-  it('nothing opens by itself: chips are in the thread, the panel stays shut and focus is where it was', () => {
+  it('nothing opens by itself: finished sub-agents share one closed row, the panel stays shut and focus is where it was', () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
+    expect(document.querySelector('[data-finished-agents]')).toHaveTextContent('2 sub-agents finished');
+    expect(document.querySelectorAll('[data-detail-chip]')).toHaveLength(0);
+    openFinished();
     expect(document.querySelectorAll('[data-detail-chip]')).toHaveLength(2);
     expect(store.getState().rightPanel.open).toBe(false);
     expect(detailsMemory.tabs('s1')).toEqual([]);
@@ -105,6 +111,7 @@ describe('ticket 258: the sub-agent chip and the Details view', () => {
   });
   it('a chip says name, status, steps and its one-line result; a click opens it in Details and a second click closes it (and the empty panel)', async () => {
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
+    openFinished();
     const chip = document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
     expect(chip).toHaveTextContent('Explore');
     expect(chip).toHaveTextContent('Map callers');
@@ -120,6 +127,7 @@ describe('ticket 258: the sub-agent chip and the Details view', () => {
   });
   it('O opens (a keyboard open moves focus to the item header)', async () => {
     const { user, store } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(turn()) });
+    openFinished();
     const chip = document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
     chip.focus();
     await user.keyboard('o');
@@ -186,6 +194,7 @@ describe('ticket 259: keys and focus in Details', () => {
   });
   it('Esc closes Details and returns focus to the chip that opened it; Esc on the chip goes to the message box', async () => {
     const { user, store } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(turn()) });
+    openFinished();
     const chip = document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
     await user.click(chip);
     expect(store.getState().rightPanel.open).toBe(true);

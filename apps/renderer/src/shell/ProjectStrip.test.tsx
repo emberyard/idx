@@ -337,6 +337,19 @@ it('IDX-611: every tab has the same box: the same end slot and body padding acti
   expect(screen.queryByRole('button', { name: 'sandbox-7: project actions' })).toBeNull();
   expect(front.contains(menu)).toBe(false);
 });
+
+it('ticket 803: resting on a tab reads that project and its neighbour; leaving before the wait does not', async () => {
+  const { client } = renderWithIdx(<ProjectStrip />, { state });
+  const item = document.querySelector('[data-strip-item="p2"]')!;
+  fireEvent.mouseEnter(item);
+  fireEvent.mouseLeave(item);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(client.calls.filter((c) => c.method === 'session.list' || c.method === 'session.messages')).toEqual([]);
+  fireEvent.mouseEnter(item);
+  await waitFor(() => expect(client.calls.some((c) => c.method === 'session.list' && (c.params as { projectId?: string }).projectId === 'p2')).toBe(true));
+  expect(client.calls.some((c) => c.method === 'session.list' && (c.params as { projectId?: string }).projectId === 'p1')).toBe(true);
+  expect(client.calls.some((c) => c.method === 'project.open' || c.method === 'session.create')).toBe(false);
+});
 it('IDX-611: bringing another tab to the front changes no tab box (same classes and padding on each item before and after)', async () => {
   const { store } = renderWithIdx(<ProjectStrip />, { state });
   const snap = () => [...document.querySelectorAll<HTMLElement>('[data-strip-item]')].map((it) => [it.dataset.stripItem, it.style.paddingRight, it.querySelector<HTMLElement>('[role=tab]')!.className.replace(/text-\S+|hover:\S+/g, '').replace(/\s+/g, ' ').trim()]);

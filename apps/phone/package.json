@@ -10,8 +10,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@idx/phone-core": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/tokens": "workspace:*",
+    "mermaid": "11.12.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zustand": "^5.0.15"

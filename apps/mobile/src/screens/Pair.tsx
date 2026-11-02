@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -26,6 +26,8 @@ export function PairScreen() {
   const { c } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [torch, setTorch] = useState(false);
   const [typing, setTyping] = useState(false);
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
@@ -69,8 +71,9 @@ export function PairScreen() {
   const startScan = async () => {
     setError(null);
     const p = permission?.granted ? permission : await requestPermission();
-    if (!p.granted) { setError(problem('camera', N.cameraDenied)); setTyping(true); return; }
+    if (!p.granted) { setDenied(true); setScanning(false); return; }
     handled.current = false;
+    setDenied(false);
     setScanning(true);
   };
 
@@ -92,12 +95,32 @@ export function PairScreen() {
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
           </View>
 
-          {scanning ? (
+          {denied ? (
+            <View style={[st.problem, { backgroundColor: c['error-surface'] }]} accessibilityRole="alert" testID="pair-camera-denied">
+              <View style={s.grow}>
+                <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
+                <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.cameraDenied}</T>
+                <View style={st.updateActions}>
+                  <Btn kind="plain" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
+                  <Btn kind="plain" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
+                </View>
+              </View>
+            </View>
+          ) : scanning ? (
             <View style={st.block}>
               <View style={[st.camera, { borderColor: c.separator }]}>
-                <CameraView style={s.fill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={(r) => onScan(r.data)} testID="pair-camera" />
+                <CameraView style={s.fill} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={(r) => onScan(r.data)} testID="pair-camera" />
+                <View style={st.reticle} pointerEvents="none" testID="pair-reticle">
+                  <View style={[st.corner, st.cornerTL, { borderColor: c.background }]} />
+                  <View style={[st.corner, st.cornerTR, { borderColor: c.background }]} />
+                  <View style={[st.corner, st.cornerBL, { borderColor: c.background }]} />
+                  <View style={[st.corner, st.cornerBR, { borderColor: c.background }]} />
+                  <T style={[TYPE.subhead, SEMIBOLD, st.looking, { color: c.background }]} testID="pair-looking">{N.lookingForCode}</T>
+                </View>
               </View>
-              <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{N.scanHelp}</T>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
+                <T style={[TYPE.subhead, { color: c.accent }]}>{torch ? N.torchOn : N.torch}</T>
+              </Pressable>
             </View>
           ) : (
             <Group>
@@ -152,7 +175,7 @@ export function PairScreen() {
 
           <View style={s.grow} />
           <View style={st.actions}>
-            {scanning ? <Btn big label={N.cancel} onPress={() => setScanning(false)} testID="pair-scan-cancel" />
+            {scanning || denied ? <Btn big label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
               : typing ? (
                 <>
                   <Btn big kind="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !address.trim() || !code.trim()} testID="pair-submit" />
@@ -200,6 +223,14 @@ const st = StyleSheet.create({
   phoneDot: { width: SPACE.sm, height: STROKE * 1.5, borderRadius: STROKE },
   block: { gap: SPACE.sm },
   camera: { aspectRatio: 1, borderRadius: RADIUS.card, overflow: 'hidden', borderWidth: HAIRLINE },
+  reticle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  corner: { position: 'absolute', width: SPACE.xl, height: SPACE.xl, borderWidth: STROKE },
+  cornerTL: { top: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderBottomWidth: 0 },
+  cornerTR: { top: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderBottomWidth: 0 },
+  cornerBL: { bottom: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderTopWidth: 0 },
+  cornerBR: { bottom: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderTopWidth: 0 },
+  looking: { marginTop: SPACE.xxl },
+  torch: { alignSelf: 'center', minHeight: SPACE.xxl + SPACE.md, justifyContent: 'center', paddingHorizontal: SPACE.lg },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
   stepLine: { position: 'absolute', top: 0, right: 0, left: SPACE.lg + SPACE.xl + SPACE.xs + SPACE.md, height: HAIRLINE },
   num: { width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, borderRadius: SPACE.md + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center' },

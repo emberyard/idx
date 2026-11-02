@@ -1,22 +1,22 @@
 /** The renderer's single config entry point (subpath import `#config`); everything comes from @idx/protocol. */
 export {
   PRODUCT_NAME, APP_ID, RENDERER, PROJECT_ACCENT, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_NAME_PREFIX, QUICK_CHAT_ID_LENGTH, SANDBOX_CLEANUP_MAX_DAYS, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, MODELS, URGENT_ATTENTION_KINDS,
-  REWIND, SNAPSHOTS, LINE_WHY, STATUS_HINTS, MODE_ROW_PREFIX, MODE_MENU, PERMISSION_MODES, PERMISSION_CYCLE, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, permissionModeDescription, PERMISSION_ANSWER, LAYOUT, PERF, HISTORY, LIFECYCLE, AGENT_ACTIVITY, CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, shortcutCollisions, shortcutsInGuideGroup, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, CHAT_LINKS, COMPOSER, ABOUT, UPDATE_PILL, UPDATE_UI, UPDATE_NOTES_URL, UNITS, DAY_MS, SEARCH, parseSearchQuery, MCP, SECRETS, TERMINAL_CHATS, PHONE_ACCESS, PHONE_REMOTE, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, CHAT_TERMINAL, CLI_READINESS, CLI_IDS, cursorBuildIsOld, cursorVersionFromHint, GEMINI_AUTH_LABELS, AGY_CHAT, CHAT_SYNC,
+  REWIND, SNAPSHOTS, LINE_WHY, STATUS_HINTS, MODE_ROW_PREFIX, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, PERMISSION_CYCLE, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, permissionModeDescription, PERMISSION_ANSWER, LAYOUT, PERF, HISTORY, LIFECYCLE, AGENT_ACTIVITY, CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, shortcutCollisions, shortcutsInGuideGroup, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, CHAT_LINKS, COMPOSER, ABOUT, UPDATE_PILL, UPDATE_UI, UPDATE_NOTES_URL, UNITS, DAY_MS, SEARCH, parseSearchQuery, MCP, SECRETS, TERMINAL_CHATS, PHONE_ACCESS, PHONE_REMOTE, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, CHAT_TERMINAL, CLI_READINESS, CLI_IDS, cursorBuildIsOld, cursorVersionFromHint, GEMINI_AUTH_LABELS, AGY_CHAT, CHAT_SYNC,
   ACCOUNTS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, CONNECTIONS, ACCOUNT_CAPABILITIES, CAPABILITY_IDS, CAPABILITY_LABELS, CAPABILITY_COPY, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, AGENT_CHOICE_LABEL, ANTIGRAVITY, GEMINI,
   BROWSER, BROWSER_ATTACH, ANNOTATE, annotationPageKey, formatAnnotation, formatPageContext, resolveAttachErrors, BROWSER_DEVICES, BROWSER_LOAD, BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl, isSignInPage, isLocalHostName, recentUrl, searchQueryOf, BROWSER_THROTTLE, LISTS, LIST_CAPS, ARCHIVE_PAGE, PROJECTS_PAGE, GLOSSARY,
   APPROVALS, APPROVAL_RISK, approvalRiskLine, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
   INTERRUPT, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
-export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW } from '@idx/protocol/config';
+export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW, CONTEXT_RING } from '@idx/protocol/config';
 export { CLI_LOADED, SUBAGENT_BOARD } from '@idx/protocol/config';
 export type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
-export type { PermissionModeId, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';
+export type { PermissionModeId, PermissionModeInfo, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';
 export { CURSOR_CLI, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
-export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS } from '@idx/protocol/config';
+export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS } from '@idx/protocol/config';
 export { HEADLESS } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
@@ -37,14 +37,14 @@ export { PROJECT_ROLLUP } from '@idx/protocol/config';
 export { DEV_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle } from '@idx/protocol/config';
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
-export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
+export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
 export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
-export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
+export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, TERMINAL_RESET, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, ANSWER_MARKUP, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
@@ -55,7 +55,7 @@ export const TERMINAL_PARITY_UI = {
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
-export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK, SCHEDULED_WORK, WORKFLOW_ROWS } from '@idx/protocol/config';
+export { OPEN_LINKS, PASTE_CHIP, LIVE_STATUS, BACKGROUND_WORK, LONG_CHAT, SCHEDULED_WORK, WORKFLOW_ROWS } from '@idx/protocol/config';
 export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';
 export { HOOK_BLOCK } from '@idx/protocol/config';
 export { LIMIT_REACHED, LIMIT_CARD, NEXT_STEPS, STOPPED_ASK, START_OVER, TERMINAL_DRAFT, NEW_CHAT_TERMINAL_LINK } from '@idx/protocol/config';

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { latestResult, unreadIds, type Connection, type ResultCard } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
-import { go, useApp } from '../store';
+import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
 import { Bar, EmptyState, Group, Row, Screen, ago } from '../ui';
 
@@ -40,9 +40,9 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   const projectOf = (pid: string) => projects.find((p) => p.id === pid);
   return (
     <Screen testID="screen-results">
-      <Bar title={N.results} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <Bar title={N.results} onBack={back} />
       <ScrollView testID="results-list" contentContainerStyle={st.list}>
-        {shown.length === 0 ? <EmptyState title={N.noResults} testID="results-empty" /> : (
+        {shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
           <Group>
             {shown.map((x, i) => {
               const card = cards[x.id]!;

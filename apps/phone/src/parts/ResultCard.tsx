@@ -15,9 +15,14 @@ export function filesLine(r: Pick<ChatResult, 'files'>): string | null {
  * a way into the changes. Quiet on purpose: Needs you is the only loud thing.
  */
 /** The result says the same sentence the reply already shows. */
+/** Trailing stops do not make a second sentence. "permission allow" and "permission allow." are the same line. */
+function sameSentence(s: string): string {
+  return s.trim().replace(/[.!?…]+$/u, '').trim();
+}
+
 export function resultRepeats(summary: string | null | undefined, reply: string | null | undefined): boolean {
-  const a = (summary ?? '').trim();
-  const b = (reply ?? '').trim();
+  const a = sameSentence(summary ?? '');
+  const b = sameSentence(reply ?? '');
   return a !== '' && a === b;
 }
 

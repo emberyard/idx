@@ -111,6 +111,7 @@ describe('Search', () => {
     fireEvent.changeText(screen.getByTestId('search-input'), 'pairing');
     expect(await screen.findByTestId('found-chat-a')).toBeTruthy();
     expect(screen.getByTestId('found-chat-g')).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByTestId('search-filters')); });
     await act(async () => { fireEvent.press(screen.getByTestId('filter-cli-gemini')); });
     await waitFor(() => expect(screen.queryByTestId('found-chat-a')).toBeNull());
     expect(screen.getByTestId('found-chat-g')).toBeTruthy();

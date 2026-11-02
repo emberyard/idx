@@ -40,6 +40,7 @@ import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { ResumeAtReset } from './sessions/resume-at-reset.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
 import type { LessonsService } from './lessons/lessons-service.js';
@@ -100,6 +101,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** Ticket 800: one Continue at a limit reset. In memory only. */
+  resumeAt?: ResumeAtReset | undefined;
   /** IDX-516: comments on Browser pages. */
   annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
@@ -216,6 +219,10 @@ export function registerCoreHandlers(
   server.handle('lesson.setStatus', (p) => lessons().setStatus(p));
   server.handle('lesson.check', (p) => lessons().check(p));
   server.handle('lesson.context', (p) => lessons().context(p));
+  const resumeAt = (): ResumeAtReset => { if (!s.resumeAt) throw new RpcError(RpcErrorCode.Conflict, 'Continue at reset is not available'); return s.resumeAt; };
+  server.handle('limitResume.list', () => resumeAt().list());
+  server.handle('limitResume.arm', (p) => resumeAt().arm(p.sessionId, p.at));
+  server.handle('limitResume.clear', (p) => { resumeAt().clear(p.sessionId); return ok; });
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).
@@ -494,6 +501,9 @@ export function registerCoreHandlers(
   server.handle('worktree.preview', (p) => copyCall(() => copies().preview(p.id)));
   server.handle('worktree.remove', (p) => copyCall(() => copies().remove(p.id)));
   server.handle('worktree.undo', (p) => copyCall(() => copies().undo(p.undoId)));
+  server.handle('worktree.conflicts', (p) => copyCall(() => copies().conflicts(p.id)));
+  server.handle('worktree.copies', () => copyCall(() => copies().copies()));
+  server.handle('worktree.reclaim', (p) => copyCall(() => copies().reclaim(p.id, p.paths)));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {

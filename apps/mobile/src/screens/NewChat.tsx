@@ -3,8 +3,9 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
-import { go, upsertSession, useApp } from '../store';
+import { back, go, upsertSession, useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { RpcNote } from '../chat/RpcNote';
 import { Bar, Btn, Chip, Screen, SectionTitle, T, s, useKeyboardUp } from '../ui';
 
 const A = PHONE_REMOTE.app;
@@ -31,6 +32,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const pid = projectId ?? choices[0]?.id ?? null;
   const agent = kind ?? agents[0] ?? null;
   const startMode = mode ?? (pid ? phoneStartMode(safety, pid, NATIVE_START_MODES) : PHONE_REMOTE.defaultMode);
@@ -62,19 +64,15 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <Bar title={GLOSSARY.newChat} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          <SectionTitle title={N.project} inset={false} />
-          <View style={st.chips}>
-            {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T> : choices.map((p) => (
-              <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
-            ))}
-          </View>
+          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline autoFocus value={text} onChangeText={setText}
+            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           <SectionTitle title={A.agent} inset={false} />
           <View style={st.chips}>
             {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
-              <Chip key={k} on={agent === k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
+              <Chip key={k} on={agent === k} mark={k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
             ))}
           </View>
           {models.length > 0 ? (
@@ -95,14 +93,28 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
             ))}
           </View>
           <SectionTitle title={V.templates} inset={false} />
-          <View style={st.chips}>
+          <View style={st.starters}>
             {V.templatesList.map((t) => (
               <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
             ))}
           </View>
-          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
-            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="new-chat-error">{error}</T> : null}
+          <SectionTitle title={N.project} inset={false} />
+          {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
+            : choices.length > N.projectChipMax ? (
+              <View style={st.starters}>
+                <Chip on label={(choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name) ?? N.project} onPress={() => setProjectsOpen((v) => !v)} testID="project-picker" />
+                {projectsOpen ? choices.map((p) => (
+                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => { setProjectId(p.id); setProjectsOpen(false); }} testID={`project-${p.id}`} />
+                )) : null}
+              </View>
+            ) : (
+              <View style={st.chips}>
+                {choices.map((p) => (
+                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
+                ))}
+              </View>
+            )}
+          {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
         <View style={[st.bottom, { borderTopColor: c.separator, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
@@ -115,6 +127,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 const st = StyleSheet.create({
   page: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl, gap: SPACE.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  field: { minHeight: TYPE.body.lineHeight! * 5, marginTop: SPACE.xl, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
+  field: { minHeight: TYPE.body.lineHeight! * 5, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.lg, paddingTop: SPACE.md, textAlignVertical: 'top' },
+  starters: { gap: SPACE.sm },
   bottom: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, borderTopWidth: HAIRLINE },
 });

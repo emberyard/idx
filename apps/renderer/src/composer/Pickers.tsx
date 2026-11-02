@@ -1,9 +1,11 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, PERMISSION_MODES, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
-import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, SquareTerminal, UserRound } from 'lucide-react';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { brandIconForAgent } from '@idx/protocol/brand-icons';
+import { BrandIcon } from '../ui/BrandIcon';
+import { ChevronDown, Cpu, Plus, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
-import { AccountIcon, MeteredConfirm } from '../accounts/parts';
+import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
 import { consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
@@ -22,7 +24,10 @@ import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
+import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPickers';
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
+import { modeIcon } from './modeIcons';
+
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -72,15 +77,17 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   // ticket 97: typing an id the CLI does not list is offered on Gemini accounts only.
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
+  const { cli, model: effortModel, options, loaded } = useChatOptionsState();
+  const effort = effortControl(cli, effortModel, loaded);
 
   const entries: MenuEntry[] = [
-    { kind: 'label', id: 'provider', label: menu.providerLabel },
+    { kind: 'label', id: 'provider', label: menu.providerLabel, ...(brandIconForAgent(provider) ? { glyph: <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> } : {}) },
     {
       kind: 'item', id: `auto:${menu.auto.value}`, label: menu.auto.label, checked: isAutoChoice(current, menu),
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
       onSelect: () => pick(menu.auto.value),
     },
-    ...(latestFirst ? latestFirstEntries(menu, current, pick) : modelRowEntries(menu, current, pick)),
+    ...orderedModelEntries(menu, current, pick, latestFirst),
   ];
   if (models.length === 0) {
     // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
@@ -106,9 +113,22 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     entries.push({ kind: 'item', id: 'custom:add', label: MODELS.custom.menuItem, icon: Plus, onSelect: () => setCustomOpen(true) });
   }
   entries.push(...usedEntries);
+  if (effort.kind === 'menu') {
+    const shown = effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
+    const C = MODEL_MENU.copy;
+    entries.push({
+      kind: 'item', id: 'effort', pin: 'end', label: C.effort(effortLabel(shown)),
+      submenu: [
+        { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
+        ...effort.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
+      ],
+      onSelect: () => undefined,
+    });
+  }
+  const search = { label: MODEL_MENU.copy.searchLabel, placeholder: MODEL_MENU.copy.searchPlaceholder, empty: MODEL_MENU.copy.searchEmpty };
   return (
     <>
-    <DropdownMenu label="Model" side="top" entries={entries}
+    <DropdownMenu label="Model" side="top" entries={entries} search={search}
       // ticket 97: the host drops a typed id Gemini rejected; opening the menu picks that up.
       onOpenChange={(o) => { if (o && customAccount) void actions.refreshProfile(customAccount.id); }}
       trigger={(p) => {
@@ -119,7 +139,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const title = said ? `${name}. ${said}` : name;
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            <Cpu />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+            {brandIconForAgent(provider) ? <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> : <Cpu />}{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
           </Button>
         );
       }} />
@@ -139,53 +159,47 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
 }
 
 /**
- * ticket 710: the rows under Auto when "Latest models first" is on: a Latest group (each featured family's newest row, from the CLI's own
- * list), the chat's own model when it is an older one (checked, tagged Older, so a chat on a legacy model reads right), then one
- * "More models (N)" row that opens every other row in place (← goes back). Nothing the CLI lists is left out. With nothing to put
- * under More the menu is the flat list, as before.
+ * Ticket 812: one scrolling list. With "Latest models first" the newest of each family come first and the rest follow
+ * in the same list (search finds them; nothing is one level down). The chat's older model stays tagged Older.
  */
-function latestFirstEntries(menu: ModelMenu, current: string, pick: (value: string) => void): MenuEntry[] {
+function orderedModelEntries(menu: ModelMenu, current: string, pick: (value: string) => void, latestFirst: boolean): MenuEntry[] {
+  if (!latestFirst) return modelRowEntries(menu, current, pick);
   const { latest, more } = splitLatest(menu);
   if (more.length === 0) return modelRowEntries(menu, current, pick);
-  const C = MODEL_MENU.copy;
   const auto = isAutoChoice(current, menu);
   const older = auto ? undefined : more.find((r) => r.value === current);
-  const tagged = (r: ModelRow, extra?: string): Partial<MenuEntry> => {
-    const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extra ?? null].filter(Boolean);
-    return (tags.length > 0 ? { tag: tags.join(' · ') } : {}) as Partial<MenuEntry>;
-  };
-  const item = (r: ModelRow, idPrefix = '', extra?: string): MenuEntry => ({
-    kind: 'item', id: `${idPrefix}${r.value}`, label: r.label, checked: r.value === current && !auto,
-    ...(r.description ? { description: r.description } : {}), ...tagged(r, extra), onSelect: () => pick(r.value),
-  } as MenuEntry);
-  const sub = modelRowEntries({ ...menu, rows: more }, current, pick);
+  const rest = older ? [older, ...more.filter((r) => r !== older)] : more;
   return [
-    { kind: 'label', id: 'group-latest', label: C.latest },
-    ...latest.map((r) => item(r)),
-    ...(older ? [item(older, 'current:', C.olderTag)] : []),
-    { kind: 'item', id: 'more-models', label: C.more(more.length), description: C.moreHint, submenu: sub, onSelect: () => undefined },
+    { kind: 'label', id: 'group-latest', label: MODEL_MENU.copy.latest },
+    ...latest.map((r) => modelItem(menu, r, current, pick)),
+    ...modelRowEntries({ ...menu, rows: rest }, current, pick, older ? { [older.value]: MODEL_MENU.copy.olderTag } : {}),
   ];
+}
+
+function modelItem(menu: ModelMenu, r: ModelRow, current: string, pick: (value: string) => void, extraTag?: string): MenuEntry {
+  const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extraTag ?? null].filter(Boolean);
+  return {
+    kind: 'item', id: r.value, label: r.label, checked: r.value === current && !isAutoChoice(current, menu),
+    ...(r.description ? { description: r.description, ...(r.unsourced ? { quietDescription: true } : {}) } : {}),
+    ...(tags.length > 0 ? { tag: tags.join(' · ') } : {}),
+    onSelect: () => pick(r.value),
+  };
 }
 
 /**
  * ticket 470: the rows under Auto. Cursor splits into two groups (included in the plan, then billed per token with a tag);
  * every other CLI stays one flat list. Custom rows are added by the caller.
  */
-function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: string, pick: (value: string) => void): MenuEntry[] {
-  const item = (r: ReturnType<typeof buildModelMenu>['rows'][number], extra: Partial<MenuEntry> = {}): MenuEntry => ({
-    kind: 'item', id: r.value, label: r.label, checked: r.value === current && !isAutoChoice(current, menu),
-    ...(r.description ? { description: r.description } : {}),
-    ...(r.early ? { tag: MODELS.early.tag } : {}),
-    onSelect: () => pick(r.value), ...extra,
-  } as MenuEntry);
+function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: string, pick: (value: string) => void, extraTags: Readonly<Record<string, string>> = {}): MenuEntry[] {
   const rows = menu.rows.filter((r) => !r.custom);
-  if (menu.provider !== 'cursor') return rows.map((r) => item(r));
+  const item = (r: ModelRow) => modelItem(menu, r, current, pick, extraTags[r.value]);
+  if (menu.provider !== 'cursor') return rows.map(item);
   const G = MODELS.cursorGroups;
   const included = rows.filter((r) => r.billing === 'included');
   const billed = rows.filter((r) => r.billing !== 'included');
   return [
-    ...(included.length > 0 ? [{ kind: 'label', id: 'group-included', label: G.included } as MenuEntry, ...included.map((r) => item(r))] : []),
-    ...(billed.length > 0 ? [{ kind: 'label', id: 'group-billed', label: G.billed } as MenuEntry, ...billed.map((r) => item(r, { tag: G.billedTag } as Partial<MenuEntry>))] : []),
+    ...(included.length > 0 ? [{ kind: 'label', id: 'group-included', label: G.included } as MenuEntry, ...included.map(item)] : []),
+    ...(billed.length > 0 ? [{ kind: 'label', id: 'group-billed', label: G.billed } as MenuEntry, ...billed.map(item)] : []),
   ];
 }
 
@@ -225,6 +239,7 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = { ...permissionModeInfo(mode), description: permissionModeDescription(mode, chatAgent) };
+  const ModeIcon = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
@@ -233,9 +248,10 @@ export function ModePicker() {
     void actions.setMode(next);
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
-    kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
+    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
+    description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
-    checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
+    checked: m.id === mode, caution: m.dangerous, onSelect: () => choose(m.id),
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
@@ -245,6 +261,8 @@ export function ModePicker() {
         entries={[
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
+          { kind: 'separator', id: 'judge-sep' },
+          { kind: 'item', id: MODE_JUDGE.id, label: MODE_JUDGE.label, icon: modeIcon(MODE_JUDGE.icon), description: MODE_JUDGE.description, onSelect: () => actions.openSettings('permissions') },
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
@@ -253,8 +271,8 @@ export function ModePicker() {
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>
-            {info.dangerous ? <ShieldOff /> : <ShieldCheck />}<ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
+          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
+            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
@@ -312,7 +330,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
       const name = AGENT_CHOICE_LABEL[provider];
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
-      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name });
+      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
       for (const p of list) {
         const rest = [
           p.label !== name && list.length === 1 ? p.label : null,
@@ -321,7 +339,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
         ].filter(Boolean).join(' · ');
         entries.push({
-          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, checked: p.id === profileId,
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === profileId,
           ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
         });
@@ -352,8 +370,8 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            {/* ticket 793: the default CLI uses a terminal glyph, not a person. A compact slab drops the name; a started chat keeps it. */}
-            {current && kindInfo(current).agent === 'claude' ? <SquareTerminal aria-hidden className={cn('size-icon shrink-0 text-muted-foreground', metered && 'text-warning-foreground')} /> : current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
+            {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
+            {current ? <BrandIcon id={cli} size="icon-sm" className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
           </Button>
         )} />

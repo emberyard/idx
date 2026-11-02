@@ -58,12 +58,12 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(within(card).getByTestId('usage-failed')).toHaveTextContent('last figures are kept');
     expect(card.querySelector('[data-testid=usage-no-five-hour]')).toBeNull();
   });
-  it('a weekly report with no 5-hour window says so, and a Grok check is Not reported with the command', async () => {
+  it('a weekly report with no 5-hour window says so, Gemini names the command, and a Grok plan percent is the line', async () => {
     const grok = makeProfile({ id: 'grok', label: 'Grok work', provider: 'grok', kind: 'grok-default' });
     useAccountMeta.setState({
       usage: {
         personal: { ...usage, windows: [{ id: 'seven_day', percent: 40, resetsAt: NOW + 3 * 24 * H }] },
-        grok: { accountId: 'grok', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'no_reader', message: 'Grok check failed' } } },
+        grok: { accountId: 'grok', updatedAt: NOW, windows: [{ id: 'weekly', percent: 79, resetsAt: NOW + 3 * 24 * H }], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } },
       },
       loaded: true,
     });
@@ -73,10 +73,12 @@ describe('Usage page (IDX-747 P4)', () => {
     const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
     expect(within(card).getByTestId('usage-no-five-hour')).toHaveTextContent('No 5-hour window reported');
     const g = await waitFor(() => document.querySelector('[data-usage-card="grok"]') as HTMLElement);
-    expect(g).toHaveTextContent('Not reported');
-    expect(g).toHaveTextContent('Run: grok usage <session id>');
-    expect(g).not.toHaveTextContent('check failed');
-    expect(g).not.toHaveTextContent('Could not check');
+    expect(g).toHaveTextContent('79%');
+    expect(g).not.toHaveTextContent('usage-no-five-hour');
+    const gemini = await waitFor(() => document.querySelector('[data-usage-card="gemini"]') as HTMLElement);
+    expect(gemini).toHaveTextContent('Not reported');
+    expect(gemini).toHaveTextContent('Run: gemini');
+    expect(document.querySelector('[data-testid=usage-readers-note]')).toBeTruthy();
   });
   it('an account added after the window started shows on this page', async () => {
     const added = makeProfile({ id: 'added', label: 'Added key', kind: 'claude-api-key', metered: true });
@@ -121,7 +123,7 @@ describe('Usage page (IDX-747 P4)', () => {
     renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: [anti] }, client });
     const card = await waitFor(() => document.querySelector('[data-usage-card="agy"]') as HTMLElement);
     expect(card.querySelector('[data-usage-cli]')).toBeNull();
-    expect(card).toHaveTextContent(C.notReportedBy('Antigravity'));
+    expect(card).toHaveTextContent(C.neverRead);
     expect(card).not.toHaveTextContent(/^does not report/);
   });
   it('a card that has never been read says that once', async () => {

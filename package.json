@@ -87,6 +87,7 @@
     "live:time": "node --no-warnings scripts/live/time-check.mjs",
     "live:labsrollback": "node --no-warnings scripts/live/labs-rollback-check.mjs",
     "live:openprojects": "node --no-warnings scripts/live/openprojects-check.mjs",
+    "live:tabwarm": "node --no-warnings scripts/live/tab-warm-check.mjs",
     "live:termcopy": "node --no-warnings scripts/live/terminal-copy-check.mjs",
     "live:termmem": "node --no-warnings scripts/live/terminal-mem-measure.mjs",
     "live:termperf": "node --no-warnings scripts/live/terminal-perf-measure.mjs",
