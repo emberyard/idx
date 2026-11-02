@@ -216,6 +216,56 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.69', date: '2026-11-02',
+    headlines: [
+      'Six finished features left Labs and stay on. A Labs direction opens the real settings page.',
+      'Trust has one way to start a new chat, and one Answer for me choice.',
+    ],
+    new: [
+      'Usage cards name the CLI, Diagnose speaks plainly, and a dark selected choice is easy to see',
+      'On the phone, Alerts says whether alerts are on, and the message box looks ready to type.',
+      'Settings, Phone: Pair a phone turns access on when no phone is paired.',
+      'The chat is calmer: one Bypass warning, the model chip no longer says Auto, the cost line above the box is gone, a failed usage check no longer contradicts itself, a limit is said once, and a failed or limited chat shows on its row.',
+      'Home shows one next step when nothing is open, and the extra terminal link, hash, and repeated buttons are gone.',
+    ],
+    fixed: [
+      'Labs no longer points at Settings > Diagnostics > Supervisor or Settings > Trust & permissions. Those words are now Settings > About > Diagnostics and Settings > Trust, and each one opens that page.',
+      'Settings > Trust: New chats start in is one control (Last used, Ask first, Accept edits, Bypass). The old second switch and the Default permission mode menu are gone.',
+      'Answer for me is the wait on Trust, including Wait for me. The Labs switch for the same thing is gone.',
+      'The Start new chats in Bypass card shows on the home page only.',
+      'A usage card no longer repeats its own name, and a failed check with no figures says it could not read usage instead of claiming the last figures are kept.',
+      'Diagnose says who is signed in in plain words, dates the check in UTC, mentions Repair only when a Repair button is there, and tucks the raw report under Details.',
+      'A missing CLI tells you to set its path on Accounts, in the box above the account list.',
+      'The selected choice in a dark segmented control is a light pill on a dark track.',
+      'Diagnostics and Shortcuts are their own settings sections. Connections lists tool servers and links to Accounts and Phone.',
+      'The Alerts page hides the category list until this phone is subscribed, then says Alerts are on.',
+      'The message box and Start chat box use the card colour, and a chosen mode fills the row.',
+      'The home title lines up with the list when there is no Back button.',
+      'A finished answer does not repeat the same sentence under Result.',
+      'Bypass is described once.',
+      'The model chip says Default model, or the model it resolves to. Auto stays the permission mode.',
+      'A usage check that failed no longer says Used with no number and Checked just now.',
+      'A limit is one card. The transcript says Stopped at limit. Send sets a reminder instead of sending.',
+      'A chat that failed to send shows an error mark. A chat at its limit shows an amber dot. A working chat\'s mark is the working colour.',
+      'An empty Home is Open a folder or New chat, and zero cards stay hidden. Open projects are listed when nothing else is waiting.',
+      'The command list is taller and its footer wraps. A project that is open but not on the tiles says how many are left off.',
+      'The awake note is an icon. The sidebar no longer prints the build hash or a New chat row under a project that already has chats.',
+    ],
+    removed: [
+      'Supervisor, Next-step chips, Spend alerts, Try it N ways, Background agents and Found folders are no longer Labs switches. They stay on. Spend amounts stay in Settings > Usage. Where Found folders looks is on the Found folders tab.',
+      'Reset no longer sits on a setting that is already at its default.',
+      'The cost line above the message box. The same figures stay on the Usage page.',
+    ],
+    behind: [
+      'Those six ids are finished: a stored Off or Limited does nothing, and there is no second way to turn them off.',
+      'The time page has one way back to Diagnostics. Third-party notices keeps a single back link.',
+      'Usage and Settings were already reachable after the finished phone screens shipped on. The review captures were from before that.',
+      'The inbox already has New chat, Usage and Settings. Mode names already come from the same list as the Mac. Project chat counts already use the Mac\'s chat list.',
+      'Sidebar order on open was already frozen to latest activity. A highlighted row already follows the open chat.',
+      'Details no longer shows the Layers or Sub-agents tabs. Usage keeps one Re-check all.',
+    ],
+  },
+  {
     version: '0.1.68', date: '2026-11-02',
     headlines: [
       'The message box can use a small set of vim keys, off until you turn it on',
