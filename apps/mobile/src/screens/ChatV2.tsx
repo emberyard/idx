@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { needsHold, toolCardsOf, type Connection, type ToolCardData } from '@idx/phone-core';
+import { toolCardsOf, type Connection, type ToolCardData } from '@idx/phone-core';
 import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import type { Message } from '@idx/protocol/schemas';
-import { Approval, PinnedHigh } from '../chat/Approval';
+import { Approval } from '../chat/Approval';
 import { SettingsSheet } from '../chat/SettingsSheet';
-import { Sheet } from '../chat/Sheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { go, upsertSession, useApp } from '../store';
@@ -20,7 +19,7 @@ const C = PHONE_CHAT_V2.copy;
 
 /**
  * IDX-746 P6 (Settings ▸ Labs ▸ Phone chat v2): the chat with tool cards and read-only diffs, the approval pinned above the
- * message box (a high-risk one opens a sheet with press-and-hold), model and mode chips that open one sheet, Stop in place of
+ * message box (capped, scrolls inside, stays above the keyboard), model and mode chips that open one sheet, Stop in place of
  * Send while it works, and a voice placeholder. Same calls and test ids as the current screen.
  */
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
@@ -38,7 +37,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [review, setReview] = useState<string | null>(null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
@@ -54,7 +52,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const pending = chat?.pending ?? [];
   // The oldest request waits first; the rest are counted, not stacked.
   const first = pending[0];
-  const highNow = first && needsHold(first) ? first : undefined;
   const canSend = online && !sending && !!text.trim();
 
   const submit = async (t: string) => {
@@ -105,10 +102,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           ) : null}
         </ScrollView>
         {first ? (
-          <ScrollView style={st.pinned} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false}>
-            {highNow
-              ? <PinnedHigh p={highNow} onReview={() => setReview(highNow.id)} more={pending.length - 1} />
-              : <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />}
+          <ScrollView style={[st.pinned, { maxHeight: PHONE_CHAT_V2.pinnedMaxPt }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
+            <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />
           </ScrollView>
         ) : null}
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
@@ -147,9 +142,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           </View>
         </View>
       </KeyboardAvoidingView>
-      <Sheet visible={!!highNow && review === highNow.id} onClose={() => setReview(null)} testID="approval-sheet">
-        {highNow ? <Approval p={highNow} sessionId={id} conn={conn} sheet more={pending.length - 1} /> : null}
-      </Sheet>
       <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
         onMode={(m, ok) => void setMode(m, ok)} onStop={() => { stop(); setSettings(false); }} onContinue={() => { setSettings(false); void submit(C.continueText); }} error={sheetError} />
     </Screen>
@@ -185,7 +177,7 @@ const st = StyleSheet.create({
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  pinned: { flexGrow: 0, maxHeight: '55%' },
+  pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
   composerError: { paddingHorizontal: SPACE.xs },

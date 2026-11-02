@@ -1,0 +1,6 @@
+{
+  "headline": "On the phone, a swipe can no longer allow a request. Allow waits five seconds so you can undo it, and a riskier request shows the exact command before it sends.",
+  "behind": [
+    "Needs you, Running and Done use the same words as the Mac. Allow and Deny stay in that order. The sheet behind a confirmation dims with black, including in dark mode."
+  ]
+}

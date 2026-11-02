@@ -3,27 +3,29 @@ import { PHONE_CHAT_V2, PHONE_CHAT_LAB_ID, PHONE_REMOTE } from '@idx/protocol/co
 import type { Message, Permission } from '@idx/protocol/schemas';
 import { finishedLab } from '@idx/protocol/config';
 import { PHONE_LABS_SHIPPED, phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
-import { chatV2On, diffOf, needsHold, riskOf, tail, toolCardsOf } from '../src/index.ts';
+import { allowPath, chatV2On, diffOf, needsHold, riskOf, tail, toolCardsOf } from '../src/index.ts';
 
 const perm = (level?: 'safe' | 'caution' | 'serious'): Permission => ({ id: 'p', tool: 'Bash', input: {}, ...(level ? { risk: { level, reason: 'r' } } : {}) } as unknown as Permission);
 const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
 
 describe('IDX-746 P6: risk on the phone', () => {
-  it('maps the judge to low / medium / high and only high needs a hold', () => {
+  it('maps the judge to low / medium / high; only low waits on Undo, the rest confirm', () => {
     expect(riskOf(perm('safe'))).toBe('low');
     expect(riskOf(perm('caution'))).toBe('medium');
     expect(riskOf(perm('serious'))).toBe('high');
+    expect([perm('safe'), perm('caution'), perm('serious')].map(allowPath)).toEqual(['undo', 'confirm', 'confirm']);
     expect([perm('safe'), perm('caution'), perm('serious')].map(needsHold)).toEqual([false, false, true]);
   });
-  it('a request the judge did not rate is one tap but never called low', () => {
+  it('a request the judge did not rate confirms and is never called low', () => {
     expect(riskOf(perm())).toBe('medium');
+    expect(allowPath(perm())).toBe('confirm');
     expect(needsHold(perm())).toBe(false);
   });
-  it('no phone copy offers "always allow" and the hold is a real wait', () => {
+  it('no phone copy offers "always allow" and Undo waits five seconds', () => {
     const words = (Object.values(PHONE_CHAT_V2.copy) as unknown[]).filter((v): v is string => typeof v === 'string');
-    // The only mention is the sentence that says it is never offered.
     expect(words.filter((w) => /always allow/i.test(w))).toEqual([PHONE_CHAT_V2.copy.highNote]);
-    expect(PHONE_CHAT_V2.holdMs).toBeGreaterThanOrEqual(1000);
+    expect(PHONE_CHAT_V2.undoMs).toBe(5000);
+    expect(PHONE_CHAT_V2.copy.allow).toBe(PHONE_CHAT_V2.copy.deny.replace('Deny', 'Allow'));
   });
   it('reads only the read-only Labs call, never labs.set', () => {
     const m = PHONE_REMOTE.methods as readonly string[];
