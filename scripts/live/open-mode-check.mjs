@@ -17,7 +17,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DANGER_DIALOGS } from '../../packages/protocol/src/config.ts';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-openmode-'));
 mkdirSync(OUT, { recursive: true });
@@ -61,7 +61,8 @@ const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(
 const prefs = () => M.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}')`);
 const has = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
 const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
-const newChatIn = (id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const newChatIn = (id) => clickProjectNewChat(M, id);
+const listed = (name, id) => async () => (await clickButton(M, `^Expand ${name}$`)) || M.eval(`!!(document.querySelector(${JSON.stringify(`[data-this-project="${id}"]`)}) || document.querySelector(${JSON.stringify(`[data-project-row="${id}"]`)}) || document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)}))`);
 const surface = async () => ((await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'chat' : 'none');
 const segment = (label) => M.eval(`(() => { const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => r.innerText.trim() === ${JSON.stringify(label)}); if (b) b.click(); return !!b; })()`);
 const openMenuText = async () => {
@@ -93,7 +94,7 @@ try {
   const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); const p = await host.call('project.create', { path }); await openProject(M, p.id); return p; };
   const alpha = await mk('alpha');
   const beta = await mk('beta');
-  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  await until('alpha in sidebar', listed('alpha', alpha.id), 10000);
   await sleep(400);
 
   // 1. no history
@@ -102,7 +103,7 @@ try {
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
 
   // 2. start one in the terminal
-  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', async () => (await clickButton(M, '^Empty chat actions$')) && clickButton(M, '^Start in the Claude terminal instead$'), 8000).catch(() => false));
+  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
   await until('terminal chat', async () => (await surface()) === 'terminal', 15000);
   const p2 = await prefs();
   check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);
@@ -157,7 +158,7 @@ try {
   await quit();
   await open();
   check('after a restart the memory is still there', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'terminal', await prefs());
-  await until('alpha in sidebar again', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  await until('alpha in sidebar again', listed('alpha', alpha.id), 10000);
   // IDX-330 (b): each open chat comes back the way it was left: a chat held by a terminal shows the terminal, the others the chat view.
   const chatsBefore = (await claudeChats()).filter((c) => c.projectId === alpha.id);
   check('after a restart the host still knows which chats were left as a terminal', chatsBefore.some((c) => c.handoff) && chatsBefore.some((c) => !c.handoff), chatsBefore.map((c) => ({ id: c.id, handoff: !!c.handoff })));
@@ -171,7 +172,7 @@ try {
   check('after a restart a fresh chat in alpha opens as a terminal (Start card, then Start)', (await newChatIn(alpha.id)) && (await until('terminal draft after restart', () => has('[data-testid=terminal-draft]'), 8000).catch(() => false)) === true && (await claudeChats()).length === n4 && (await clickButton(M, '^Start$')) && (await until('terminal after restart', async () => (await claudeChats()).length === n4 + 1 && (await surface()) === 'terminal', 15000).catch(() => false)) === true);
 
   // 5. another project keeps its own memory
-  await until('beta in sidebar', async () => (await clickButton(M, '^Expand beta$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${beta.id}"]')`), 10000);
+  await until('beta in sidebar', listed('beta', beta.id), 10000);
   const n5 = (await claudeChats()).length;
   check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n5);
 
@@ -179,7 +180,7 @@ try {
   const gamma = await mk('gamma');
   const delta = await mk('delta');
   const modeChip = () => M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return b ? { label: b.getAttribute('aria-label'), title: b.getAttribute('title') || '' } : null; })()`);
-  await until('gamma in sidebar', async () => (await clickButton(M, '^Expand gamma$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${gamma.id}"]')`), 10000);
+  await until('gamma in sidebar', listed('gamma', gamma.id), 10000);
   check('gamma: a new chat opens a draft', (await newChatIn(gamma.id)) && (await until('gamma draft', async () => (await surface()) === 'chat' && (await modeChip()) !== null, 8000).catch(() => false)) === true);
   const firstLabel = (await modeChip())?.label;
   check("gamma: nothing remembered yet, the mode chip is not Bypass", firstLabel !== "Mode: Bypass", firstLabel);
@@ -203,10 +204,10 @@ try {
   check('gamma: the draft chip is red (danger styling)', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && /text-error-foreground/.test(b.className); })()`));
   await quit();
   await open();
-  await until('gamma in sidebar again', async () => (await clickButton(M, '^Expand gamma$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${gamma.id}"]')`), 10000);
+  await until('gamma in sidebar again', listed('gamma', gamma.id), 10000);
   check('after a restart the mode is still remembered', (await prefs()).modeByProject?.[gamma.id] === 'bypass');
   check('after a restart a new chat in gamma starts in Bypass', (await newChatIn(gamma.id)) && (await until('gamma draft after restart', async () => (await modeChip())?.label === 'Mode: Bypass', 8000).catch(() => false)) === true, await modeChip());
-  await until('delta in sidebar', async () => (await clickButton(M, '^Expand delta$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${delta.id}"]')`), 10000);
+  await until('delta in sidebar', listed('delta', delta.id), 10000);
   check('delta (never confirmed Bypass) does not inherit gamma\'s Bypass', (await newChatIn(delta.id)) && (await until('delta draft', async () => (await modeChip()) !== null, 8000).catch(() => false)) === true && (await modeChip())?.label !== 'Mode: Bypass', await modeChip());
 
   await M.shot(join(OUT, 'open-mode-final.png'));
