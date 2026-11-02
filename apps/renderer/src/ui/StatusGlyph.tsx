@@ -2,7 +2,7 @@ import { NEEDS_YOU, STATUS_HINTS } from '#config';
 import { Badge } from './Badge';
 import { Check, X } from 'lucide-react';
 import { Loader } from './Loader';
-export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer';
+export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer' | 'limit';
 
 /**
  * ticket 382 visual language: status is told by SHAPE (and motion), colour only backs it up, so two glyphs never differ by hue alone.
@@ -30,13 +30,14 @@ const shape: Record<GlyphKind, string> = {
   running: '',
   unread: 'size-2 rounded-full bg-foreground-strong',
   answer: 'size-2 rounded-xs bg-status-approval',
+  limit: 'size-2 rounded-full bg-status-approval',
 };
 /**
  * ticket 588: the shape name a forced-colors rule (styles.css) redraws in system colours, since fills and shadows are dropped there.
  * Check mark and cross are strokes (`currentColor`), they need none.
  */
 export const GLYPH_SHAPE: Partial<Record<GlyphKind, 'dot' | 'loader' | 'diamond' | 'square'>> = {
-  idle: 'dot', working: 'loader', input: 'square', plan: 'diamond', running: 'loader', unread: 'dot', answer: 'square', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
+  idle: 'dot', working: 'loader', input: 'square', plan: 'diamond', running: 'loader', unread: 'dot', answer: 'square', limit: 'dot', // the approval kinds are SVG (strokes/fills in currentColor), which forced colors keeps
 };
 
 /** ticket 585: the three approval shapes are SVG so they differ in outline, not just colour. */
@@ -63,7 +64,7 @@ export function StatusGlyph({ kind, label, hollow = false, title }: { kind: Glyp
     : kind === 'done' ? <Check aria-hidden strokeWidth={3} className="size-icon-status text-status-done" />
       : kind === 'error' ? <X aria-hidden strokeWidth={3} className="size-icon-status text-status-error" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
-          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} /></span>
+          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} className={kind === 'running' ? 'text-status-working' : undefined} /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})}
