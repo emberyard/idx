@@ -45,6 +45,7 @@ import { searchPrompts } from './historySearch';
 import { EffortPicker } from './ChatOptionsPickers';
 import { ChatSettingsChip } from './ChatSettings';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
+import { ContextRing } from './ContextRing';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
@@ -910,6 +911,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
+          {sessionId ? <ContextRing sessionId={sessionId} /> : null}
           {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>

@@ -7170,8 +7170,8 @@ export const CONTEXT_MAP = {
   /** Slice keys in drawing order, with their labels. */
   order: ['system', 'tools', 'mcp', 'skills', 'agents', 'rules', 'messages', 'other', 'buffer', 'free'] as const,
   labels: {
-    system: 'System prompt', tools: 'Built-in tools', mcp: 'MCP tools', skills: 'Skills', agents: 'Custom agents',
-    rules: 'Rule and memory files', messages: 'Messages', other: 'Other', buffer: 'Kept for compaction', free: 'Free space',
+    system: 'System prompt', tools: 'System tools', mcp: 'MCP tools', skills: 'Skills', agents: 'Custom agents',
+    rules: 'Memory files', messages: 'Messages', other: 'Other', buffer: 'Autocompact buffer', free: 'Free space',
   } as Readonly<Record<'system' | 'tools' | 'mcp' | 'skills' | 'agents' | 'rules' | 'messages' | 'other' | 'buffer' | 'free', string>>,
   /** Claude Code `/context` category names (lower-case) to a slice. Anything else is `other`. */
   claudeNames: {
@@ -7198,6 +7198,24 @@ export const CONTEXT_MAP = {
   model: (model: string): string => `Model: ${model}`,
   /** The accessible name of the stacked bar. */
   barLabel: 'Share of the context window by kind',
+  /** One decimal when it is not a whole number (89.5%), otherwise a whole number. */
+  share: (tokens: number, total: number): string => {
+    if (total <= 0) return '0%';
+    const n = Math.round((tokens / total) * 1000) / 10;
+    return `${Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1)}%`;
+  },
+} as const;
+
+/**
+ * Ticket 810: the context ring beside Send. The number is the used/limit the CLI already reported after a turn.
+ * A category list is shown only when that CLI sends one (Claude Code `getContextUsage({ detail: 'full' })`, the same
+ * categories as `/context`, captured against Claude Code 2.1.295). A CLI that reports no categories gets used and limit only.
+ * The open header usage meter (weekly and 5-hour) is a different fact. This ring is the only place for the context figure.
+ */
+export const CONTEXT_RING = {
+  tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
+  title: (used: string, max: string): string => `Context ${used}/${max}`,
+  bar: 'How full the window is',
 } as const;
 
 /**
