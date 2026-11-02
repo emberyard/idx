@@ -94,9 +94,8 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
     expect(chip).toBeDisabled();
     expect(chip).toHaveAttribute('data-locked', 'true');
     expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Cursor'));
-    // IDX-632 (C1): once started it is icon only; the name lives in the title and the accessible name.
-    expect(chip.querySelector('[data-picker-label]')).toBeNull();
-    expect(chip).toHaveTextContent('');
+    // IDX-793: a started chat still shows the CLI name. A compact slab is what drops it.
+    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Cursor');
   });
   it('with a second account of the same CLI the chip opens a menu of only that CLI, after the warning', async () => {
     const { user } = started('personal', 'claude', [personal, work, gem]);

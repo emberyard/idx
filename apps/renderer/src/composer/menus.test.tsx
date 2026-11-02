@@ -97,8 +97,8 @@ describe('composer menus', () => {
     const profile = screen.getByRole('button', { name: /CLI: Claude/ });
     // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
     // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
-    // IDX-632: icon only (no word to truncate); the account is still in the accessible name.
-    expect(profile).toHaveTextContent('');
+    // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
+    expect(profile).toHaveTextContent('Claude');
     expect(profile).toHaveAccessibleName(/Personal/);
     expect(profile).toHaveAttribute('data-locked', 'true');
     expect(profile).toBeEnabled();
