@@ -184,6 +184,16 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.67', date: '2026-11-02',
+    headlines: [
+      'The usage bar leads with your weekly limit, and the cloud credit is named and kept out of the headline.',
+    ],
+    fixed: [
+      'Project tiles keep the sidebar and the project list over the board.',
+      'Glance and Compact show the chat\'s last lines, and a paused Full tile shows them too.',
+    ],
+  },
+  {
     version: '0.1.66', date: '2026-11-02',
     headlines: [
       'Project tiles can move to the other screen, swap when one is dragged onto another, and resize by dragging an edge between one cell, a wide cell, a tall cell, or both. Double-click a tile header, or use its menu, to maximise it. Escape puts it back. Each screen remembers which tile is maximised. The menu bar and the command palette do the same. A moved project keeps its chats.',

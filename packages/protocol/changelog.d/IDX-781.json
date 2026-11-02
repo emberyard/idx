@@ -1,6 +1,0 @@
-{
-  "fixed": [
-    "Project tiles keep the sidebar and the project list over the board.",
-    "Glance and Compact show the chat's last lines, and a paused Full tile shows them too."
-  ]
-}
