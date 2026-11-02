@@ -2076,10 +2076,10 @@ export const LAYOUT = {
   /**
    * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * Measured: four labels plus the pop-out, maximize and close buttons need about 470px at the default text size; IDX-257 adds a fifth tab (Details), so 560.
+   * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
    */
-  panelTabLabelsMinWidth: 560,
-  panelActiveLabelMinWidth: 380,
+  panelTabLabelsMinWidth: 360,
+  panelActiveLabelMinWidth: 280,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -2687,6 +2687,8 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
+    /** Home, when this window has no project in front. "Other" would name a project that is not there. */
+    noneOpen: 'No project is open. Open one from Projects, \u2318P, or drop a folder here.',
     openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
@@ -3257,7 +3259,7 @@ export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
   { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
-  { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
+  { id: 'chats', kind: 'section', label: 'No project', help: 'Chats that are not in a project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
@@ -4163,6 +4165,7 @@ export const FILES_PANEL = {
   copy: {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
+    emptyFolder: 'Folder is empty',
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,

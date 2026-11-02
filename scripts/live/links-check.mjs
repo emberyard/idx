@@ -175,9 +175,11 @@ try {
   await sleep(300);
 
   // 2. the Browser panel's own button
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open in my browser' && !b.closest('[data-web-link]') && !b.hasAttribute('data-other-way'))?.click()`);
+  await M.eval(`document.querySelector('button[aria-label="More browser actions"]')?.click()`);
+  await sleep(200);
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((b) => (b.innerText || '').trim().startsWith('Open in my browser'))?.click()`);
   await until('panel button', async () => (await ext()).length === 1, 5000).catch(() => null);
-  check('2 the Browser panel has a visible "Open in my browser" button that hands the page to the default browser', (await ext())[0]?.startsWith(`${FIX}/page`), await ext());
+  check('2 More in the Browser panel offers Open in my browser, and it hands the page to the default browser', (await ext())[0]?.startsWith(`${FIX}/page`), await ext());
 
   // 3. ⌘-click = the other way; hover button = the other way
   await click(PAGE, true);

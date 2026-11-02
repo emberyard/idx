@@ -20,6 +20,8 @@ import { usePrefs, tuned } from '../theme/prefs';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { agentOfSession } from '../ui/CliMark';
+import { StatusGlyph } from '../ui';
+import { glyphFor } from '../sidebar/status';
 import { useElementWidth } from '../lib/useElementWidth';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
@@ -381,7 +383,11 @@ export function CommandPalette() {
       </div>
       <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
-          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(r.sessionId && sessions[r.sessionId] ? { trail: <CliMark session={sessions[r.sessionId]} surface="panel" /> } : {}) }))} />
+          options={results.map((r) => {
+            const chat = r.sessionId ? sessions[r.sessionId] : undefined;
+            const mark = chat ? glyphFor(chat.status, false) : null;
+            return { id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(mark ? { icon: <StatusGlyph kind={mark.kind} label={mark.label} /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" /> } : {}) };
+          })} />
       </div>
       <footer ref={footer} className="flex min-h-control shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>

@@ -189,7 +189,6 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts }: { a: Str
           {checkedText(at, now)}
           {a.check ? ` · ${a.check.basis === 'estimated' ? C.estimated : C.measured}` : ''}
           {a.asOf !== undefined && a.asOf !== at ? ` · ${C.reported(asOfText(a.asOf, now))}` : ''}
-          {a.check?.nextAt !== undefined && a.check.nextAt > now ? ` · ${C.nextCheck(whenText(a.check.nextAt, now))}` : ''}
         </p>
       ) : null}
     </section>

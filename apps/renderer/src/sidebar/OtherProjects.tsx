@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, StatusGlyph, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -67,7 +67,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
             {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
           </ul>
         ) : null}
-        {ordered.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.emptyOthers}</p> : null}
+        {ordered.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{currentId ? PROJECT_CLOSE.copy.emptyOthers : PROJECT_CLOSE.copy.noneOpen}</p> : null}
         <ClosedRunning openIds={here} currentId={currentId} />
       </Fold>
     </section>
@@ -135,6 +135,8 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
     ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },
+    { kind: 'item', id: 'new-sandbox', label: ACTION_COPY.newSandbox, icon: FlaskConical, keys: keysFor('sandbox.new'), onSelect: () => void actions.newSandbox() },
+    { kind: 'item', id: 'add-folder', label: ACTION_COPY.addFolderAsProject, icon: FolderPlus, keys: keysFor('project.open'), onSelect: () => void actions.addFolder() },
     // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).
     { kind: 'item', id: 'park-old', label: simpler ? PUT_AWAY.copy.bulk : CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
@@ -146,12 +148,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
       {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
       <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
         trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
-      <Tooltip label="New sandbox" keys={keysFor('sandbox.new')}>
-        <IconButton label="New sandbox" size="xs" variant="ghost-muted" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
-      </Tooltip>
-      <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-        <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
-      </Tooltip>
     </div>
   );
 }
