@@ -40,6 +40,8 @@ export const PHONE_COMPAT = {
     { id: 'alerts.webpush', since: '0.1.52', methods: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test'] },
     { id: 'bypass.phone', since: '0.1.53', methods: ['session.setMode', 'safety.get'] },
     { id: 'snooze.wake', since: '0.1.56', methods: ['snooze.list', 'snooze.wake'] },
+    // Later on the phone calls snooze.set. A Mac from before this build does not list it; the phone keeps the row and says so.
+    { id: 'snooze.set', since: '0.1.67', methods: ['snooze.set'] },
     { id: 'results.v1', since: '0.1.58', methods: ['session.result', 'session.results', 'session.diff'] },
     { id: 'pair.native', since: '0.1.58', methods: [] },
     { id: 'hello.v1', since: '0.1.60', methods: ['host.hello'] },

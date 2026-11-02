@@ -3,7 +3,7 @@ import { PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View }
 import { inboxV2Of, riskKind, swipeApprovable, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { allowFromInbox, loadHome, loadWaiting } from '../net';
+import { allowFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, s, statusWord } from '../ui';
@@ -13,14 +13,19 @@ const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
 const SWIPE_PX = SPACE.xxl * 2;
 
-/** A swipe to the left past `SWIPE_PX` calls `onSwipe` (the same action as the visible Allow button, which stays for VoiceOver and switch users). */
-function Swipe({ onSwipe, enabled, children }: { onSwipe: () => void; enabled: boolean; children: React.ReactNode }) {
-  const cb = useRef(onSwipe);
-  cb.current = onSwipe;
+/** A swipe left past `SWIPE_PX` allows (when that is safe). A swipe right snoozes. The buttons stay for VoiceOver. */
+function Swipe({ onAllow, onLater, allowEnabled, children }: { onAllow: () => void; onLater: () => void; allowEnabled: boolean; children: React.ReactNode }) {
+  const allow = useRef(onAllow);
+  const later = useRef(onLater);
+  allow.current = onAllow;
+  later.current = onLater;
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => enabled && Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2,
-    onPanResponderRelease: (_e, g) => { if (g.dx < -SWIPE_PX) cb.current(); },
-  }), [enabled]);
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderRelease: (_e, g) => {
+      if (g.dx < -SWIPE_PX && allowEnabled) allow.current();
+      else if (g.dx > SWIPE_PX) later.current();
+    },
+  }), [allowEnabled]);
   return <View {...pan.panHandlers} testID="swipe-row">{children}</View>;
 }
 
@@ -52,6 +57,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     const ok = await allowFromInbox(conn, id);
     if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
   };
+  const later = async (id: string) => {
+    if (!conn) return;
+    useApp.setState({ inboxNote: null });
+    const ok = await laterFromInbox(conn, id);
+    if (!ok) useApp.setState({ inboxNote: V.approveFailed });
+  };
   const refresh = async () => {
     if (!conn) return;
     setRefreshing(true);
@@ -82,13 +93,18 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 const risk = error ? null : riskKind(p);
                 const can = !error && swipeApprovable(p);
                 return (
-                  <Swipe key={r.session.id} enabled={can} onSwipe={() => void allow(r.session.id)}>
+                  <Swipe key={r.session.id} allowEnabled={can} onAllow={() => void allow(r.session.id)} onLater={() => void later(r.session.id)}>
                     <Row testID={`needs-${r.session.id}`} first={i === 0} strong kind={r.session.kind}
                       eyebrow={projectName(r.project)} age={ago(r.item.since)} title={r.session.title || GLOSSARY.newChat}
                       detail={r.item.summary ?? (error ? A.failed : A.waiting)} detailTone={error ? 'error' : 'needs'}
                       {...(risk ? { flag: V.risk[risk] } : {})}
                       onPress={() => go({ name: 'chat', id: r.session.id })}
-                      {...(can ? { accessory: <Btn kind="tinted" label={V.approve} accessibilityLabel={`${V.approve}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void allow(r.session.id)} testID={`allow-${r.session.id}`} /> } : {})} />
+                      accessory={(
+                        <>
+                          <Btn kind="plain" label={V.later} accessibilityLabel={`${V.later}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void later(r.session.id)} testID={`later-${r.session.id}`} />
+                          {can ? <Btn kind="tinted" label={V.approve} accessibilityLabel={`${V.approve}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void allow(r.session.id)} testID={`allow-${r.session.id}`} /> : null}
+                        </>
+                      )} />
                   </Swipe>
                 );
               })}
