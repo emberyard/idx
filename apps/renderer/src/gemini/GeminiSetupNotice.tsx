@@ -60,7 +60,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         {kind === 'missing' ? (
           <>
             <Button size="xs" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('general')}>Set path in Settings</Button>
+            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : (
           <>

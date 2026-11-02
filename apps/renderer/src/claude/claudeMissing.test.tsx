@@ -42,7 +42,7 @@ describe('IDX-46: a missing Claude Code never loses the prompt', () => {
     await user.click(within(notice).getByRole('button', { name: 'Install Claude Code' }));
     expect(pm().openExternal).toHaveBeenCalledWith(CLAUDE_CLI.installDocsUrl);
     await user.click(within(notice).getByRole('button', { name: 'Set path in Settings' }));
-    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
     act(() => { store.setState({ view: 'chat' }); });
     // Installed meanwhile: Check again → calm line; Enter sends the kept prompt.
     found = true;

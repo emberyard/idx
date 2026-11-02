@@ -1,0 +1,13 @@
+{
+  "headline": "Usage cards name the CLI, Diagnose speaks plainly, and a dark selected choice is easy to see",
+  "fixed": [
+    "A usage card no longer repeats its own name, and a failed check with no figures says it could not read usage instead of claiming the last figures are kept.",
+    "Diagnose says who is signed in in plain words, dates the check in UTC, mentions Repair only when a Repair button is there, and tucks the raw report under Details.",
+    "A missing CLI tells you to set its path on Accounts, in the box above the account list.",
+    "The selected choice in a dark segmented control is a light pill on a dark track.",
+    "Diagnostics and Shortcuts are their own settings sections. Connections lists tool servers and links to Accounts and Phone."
+  ],
+  "behind": [
+    "The time page has one way back to Diagnostics. Third-party notices keeps a single back link."
+  ]
+}

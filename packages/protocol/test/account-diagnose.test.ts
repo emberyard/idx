@@ -26,6 +26,8 @@ describe('diagnoseFindings', () => {
   });
   it('a CLI that is missing, timed out or errored is never reported as signed out', () => {
     expect(ids({ cli: { found: false } })).toEqual(['cli-missing']);
+    expect(diagnoseFindings({ ...base, cli: { found: false } })[0]!.next).toContain('box above the account list');
+    expect(diagnoseFindings({ ...base, cli: { found: false } })[0]!.next).not.toContain('Connections');
     expect(ids({ cli: { found: true, timedOut: true, signedIn: false } })).toEqual(['timed-out']);
     expect(ids({ cli: { found: true, errored: true } })).toEqual(['status-error']);
   });

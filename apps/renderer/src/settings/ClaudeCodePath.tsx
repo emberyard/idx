@@ -1,5 +1,5 @@
 import { cn } from '../lib/cn';
-import { CLAUDE_CLI } from '#config';
+import { CLAUDE_CLI, CLI_PATH } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
 import type { ClaudeCheck, ShellEnvStatus } from '../host/rpc';
@@ -16,7 +16,7 @@ const SOURCE: Record<NonNullable<ClaudeCheck['source']>, string> = {
 
 /** One line under the field: what will run, or why it can't. */
 export function claudeStatusLine(c: ClaudeCheck): string {
-  if (!c.found) return checkProblem(c) ?? `${CLAUDE_CLI.notFoundMessage}.`;
+  if (!c.found) return checkProblem(c) ?? CLI_PATH.onTheField(c.error, CLAUDE_CLI.notFoundMessage);
   const who = `Claude Code ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'})`;
   const auth = c.signedIn === true ? ' · signed in' : c.signedIn === false ? ' · not signed in' : '';
   const ignored = c.ignoredPath ? ` — ${c.ignoredPath} is not an executable, so it was skipped.` : '';

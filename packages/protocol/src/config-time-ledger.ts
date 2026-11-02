@@ -81,6 +81,7 @@ export const TIME_LEDGER = {
     open: 'Where did my time go',
     // The view
     viewTitle: 'Where did my time go',
+    backToDiagnostics: 'Back to Diagnostics',
     nav: 'Time',
     paletteCommand: 'Where did my time go',
     sidebarButton: 'Where did my time go',

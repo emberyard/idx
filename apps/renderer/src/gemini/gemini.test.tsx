@@ -94,7 +94,7 @@ describe('Gemini parity: Home pre-flight', () => {
     await user.click(within(notice).getByRole('button', { name: 'Install Gemini CLI' }));
     expect(pm().openExternal).toHaveBeenCalledWith(GEMINI_CLI.installDocsUrl);
     await user.click(within(notice).getByRole('button', { name: 'Set path in Settings' }));
-    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
     check = base;
     await user.click(within(notice).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(screen.queryByTestId('gemini-setup-notice')).toBeNull());

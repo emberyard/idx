@@ -89,7 +89,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     fireEvent.click(screen.getByTestId('start-failure-copy-install'));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('cursor.com/install'));
     fireEvent.click(screen.getByRole('button', { name: C.setPath }));
-    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
   });
 
   it('not signed in: the steps in words, a button to Accounts, never a login run', () => {

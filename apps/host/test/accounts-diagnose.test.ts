@@ -143,6 +143,8 @@ describe('IDX-289 subscription account', () => {
     const d = await accounts.diagnose(a.id);
     expect(ids(d)).toEqual(['cli-missing']);
     expect(d.findings![0]!.next).toMatch(/Install Claude/);
+    expect(d.findings![0]!.next).not.toMatch(/Connections/);
+    expect(d.identity).toBe(ACCOUNT_DIAGNOSE.copy.unknownCli);
   });
 
   it('signed out: the one step is Sign in on the row; Diagnose runs only the status command, never a login', async () => {

@@ -73,7 +73,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
       </>
     );
   } else if (info.fix === 'install') {
-    fix = { label: C.setPath, onClick: () => actions.openSettings('general') };
+    fix = { label: C.setPath, onClick: () => actions.openSettings('profiles') };
     fixBody = (
       <>
         <span>{info.fixHint}</span>

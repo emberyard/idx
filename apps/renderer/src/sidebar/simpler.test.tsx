@@ -181,7 +181,8 @@ describe('Settings sections', () => {
     expect(labels).toEqual(SIMPLER.sections.map((g) => g.label));
     const data = labels.indexOf('Data');
     expect(labels[data + 1]).toBe('Labs');
-    expect(labels[data + 2]).toBe('About');
+    expect(labels[data + 2]).toBe('Diagnostics');
+    expect(labels[data + 3]).toBe('About');
   });
   it(`General and Chats show at most ${SIMPLER.maxVisibleRows} rows together before Advanced is opened; Advanced opens the rest`, async () => {
     let total = 0;
@@ -204,11 +205,17 @@ describe('Settings sections', () => {
     expect(screen.queryByRole('switch', { name: 'Chat header' })).toBeNull();
     expect(screen.queryByText('Watch')).toBeNull();
   });
-  it('a section that holds old pages shows them as tabs; the time view opens from Diagnostics', () => {
+  it('Diagnostics is its own section; the time view opens from it; a page tab does not repeat the sidebar name', () => {
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'about' } });
-    expect(screen.getByRole('tab', { name: 'Diagnostics' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Labs' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Diagnostics' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'About' })).toBeNull();
     expect(SIMPLER_SECTIONS.every((g) => g.holds.every((h) => h !== 'time'))).toBe(true);
+    const { unmount } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'diagnostics' } });
+    expect(screen.getByTestId('time-open')).toBeInTheDocument();
+    unmount();
+    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'profiles' } });
+    expect(screen.getByRole('tab', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Accounts & CLIs' })).toBeNull();
   });
   it('General has no way back to an old layout', () => {
     usePrefs.getState().update({ simplerSeenAt: now });

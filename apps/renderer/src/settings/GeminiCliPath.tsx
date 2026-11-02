@@ -1,4 +1,4 @@
-import { GEMINI_AUTH_LABELS, GEMINI_CLI } from '#config';
+import { CLI_PATH, GEMINI_AUTH_LABELS, GEMINI_CLI } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
 import type { GeminiCheck } from '../host/rpc';
@@ -15,7 +15,7 @@ const SOURCE: Record<NonNullable<GeminiCheck['source']>, string> = {
 
 /** One line under the field: what will run, or why it can't. */
 export function geminiStatusLine(c: GeminiCheck): string {
-  if (!c.found) return [geminiCheckProblem(c) ?? `${GEMINI_CLI.notFoundMessage}.`, c.agyFound ? GEMINI_AGY_NOTE : ''].filter(Boolean).join(' ');
+  if (!c.found) return [geminiCheckProblem(c) ?? CLI_PATH.onTheField(c.error, GEMINI_CLI.notFoundMessage), c.agyFound ? GEMINI_AGY_NOTE : ''].filter(Boolean).join(' ');
   const who = `Gemini CLI ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'})`;
   const ignored = c.ignoredPath ? ` — ${c.ignoredPath} is not an executable, so it was skipped.` : '';
   return `${who} · ${GEMINI_AUTH_LABELS[c.auth]}${ignored}`;
