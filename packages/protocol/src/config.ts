@@ -5553,6 +5553,11 @@ export interface ShortcutInfo {
   readonly id: string;
   /** `mod+shift+k` form (`mod` = ⌘). The first combo is the native menu accelerator. */
   readonly keys: readonly string[];
+  /**
+   * Chords that are also in `keys`, but only fire while the message box is empty.
+   * Used by the prompt jump (ticket 802): ⌘↑ / ⌘↓ stay with the box when it has text.
+   */
+  readonly boxEmptyKeys?: readonly string[];
   /** Sentence-case label: Settings ▸ Shortcuts and ⌘K. */
   readonly label: string;
   readonly scope: ShortcutScope;

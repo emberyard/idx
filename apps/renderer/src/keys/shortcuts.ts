@@ -18,7 +18,7 @@ export function shortcutForMenuCommand(c: MenuCommand): { id: ShortcutId; index?
 const isChord = (keys: string): boolean => /(^|\+)(mod|ctrl)\+/.test(keys);
 
 /** ticket 802: some chords of a shortcut (boxEmptyKeys) jump prompts only while the message box is empty. */
-function promptJumpBlocked(s: { boxEmptyKeys?: readonly string[] }, matched: string): boolean {
+function promptJumpBlocked(s: { id: string; boxEmptyKeys?: readonly string[] }, matched: string): boolean {
   if (!s.boxEmptyKeys?.includes(matched)) return false;
   const active = document.activeElement;
   const focused = active instanceof HTMLTextAreaElement && active.getAttribute('aria-label') === 'Message' ? active : null;
@@ -98,7 +98,7 @@ export function useShortcuts(handlers: Handlers, enabled = true): void {
         const fn = h[s.id];
         if (!fn || s.scope !== 'app' || s.id === 'project.switch') continue;
         const hit = s.keys.find((k) => isChord(k) && matchShortcut(e, k));
-        if (hit && !promptJumpBlocked(s as { boxEmptyKeys?: readonly string[] }, hit)) {
+        if (hit && !promptJumpBlocked(s, hit)) {
           e.preventDefault();
           recordKeyUse(s.id);
           fn();
