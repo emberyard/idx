@@ -53,7 +53,8 @@ describe('IDX-331: the card and the list', () => {
     expect(screen.getAllByText('Fixed').length).toBeGreaterThan(1);
     expect(screen.getAllByText(WHATS_NEW.see).length).toBe(versions.length);
     expect(screen.getAllByText(WHATS_NEW.behind).length).toBe(versions.length);
-    expect(changelogEntry('0.1.67')?.behind).toContain('A changelog fragment can mark a line as behind the scenes, and the check accepts that mark.');
+    // Not tied to one version number: the line ships in whichever release the fragment was built into.
+    expect(CHANGELOG.some((e) => e.behind?.includes('A changelog fragment can mark a line as behind the scenes, and the check accepts that mark.'))).toBe(true);
     expect(versions).not.toContain(CHANGELOG[0]!.version); // a build never lists changes it does not have
     expect(changelogEntry('0.1.20')?.headlines[0]).toBeTruthy();
   });
