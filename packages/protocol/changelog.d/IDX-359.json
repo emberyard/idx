@@ -1,6 +1,0 @@
-{
-  "headline": "The message box can use a small set of vim keys, off until you turn it on",
-  "new": [
-    "Settings, Chats: Vim keys in the message box. Esc is normal mode, i a A I and o type, and Enter sends only while you are typing."
-  ]
-}
