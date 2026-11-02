@@ -17,6 +17,19 @@ export const TILES = {
   displayPrefix: 'idx.tiles.display.',
   /** Density per project, shared by every display. */
   densityKey: 'idx.tiles.density',
+  spans: ['1x1', '2x1', '1x2', '2x2'] as const,
+  defaultSpan: '1x1' as const,
+  /** Menu bar and command palette. The renderer runs the focused tile. */
+  commands: {
+    moveScreen: 'tiles-move-screen',
+    swapNext: 'tiles-swap-next',
+    maximise: 'tiles-maximise',
+    restore: 'tiles-restore',
+    wider: 'tiles-wider',
+    narrower: 'tiles-narrower',
+    taller: 'tiles-taller',
+    shorter: 'tiles-shorter',
+  },
   copy: {
     title: 'Project tiles',
     toggle: 'Show projects as tiles',
@@ -38,6 +51,20 @@ export const TILES = {
     paused: 'Paused',
     status: { working: 'Working', error: 'Stopped', idle: 'Not running' },
     boardLabel: 'Project tiles',
+    moveScreen: 'Move to the other screen',
+    onlyOneScreen: 'This Mac has one screen',
+    moveFailed: 'Could not move that project',
+    maximise: 'Maximise',
+    restore: 'Restore',
+    swapNext: 'Swap with the next tile',
+    wider: 'Make the tile wider',
+    narrower: 'Make the tile narrower',
+    taller: 'Make the tile taller',
+    shorter: 'Make the tile shorter',
+    tileMenu: (name: string) => `Tile actions for ${name}`,
+    resizeEdge: (name: string, edge: 'right' | 'bottom') => `Resize ${name} from the ${edge}`,
+    notInTiles: 'Show projects as tiles first',
+    noTile: 'Focus a tile first',
   },
 } as const;
 

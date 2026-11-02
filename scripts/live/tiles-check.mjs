@@ -164,10 +164,83 @@ try {
   const after = (await board(C)).tiles.map((t) => `${t.id}:${t.density}${t.focused ? '*' : ''}`).join();
   check('a relaunch restores the order, the densities and the focus of this window', before === after, { before, after });
 
-  // taking a tile off keeps the project open
+  // Swap, resize, maximise. Then a real move onto a second fake screen, with the chat still on the host.
+  const swapFrom = (await board(C)).tiles[0].id;
+  const swapTo = (await board(C)).tiles[2].id;
+  await C.eval(`(() => {
+    const from = ${JSON.stringify(swapFrom)};
+    const onto = document.querySelector('[data-tile="${swapTo}"]');
+    const header = document.querySelector('[data-tile="' + from + '"] [data-tile-header]');
+    const dt = new DataTransfer();
+    try { dt.setData('application/x-project-tile', from); } catch { /* a scripted drag may refuse the payload */ }
+    header.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    onto.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    onto.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await sleep(300);
+  const swapped = (await board(C)).tiles.map((t) => t.id);
+  check('dragging a tile onto another swaps them', swapped[0] === swapTo && swapped[2] === swapFrom, swapped);
+  const widenedId = await C.eval(`(() => {
+    const edge = document.querySelector('[data-tile] [data-tile-resize="e"]');
+    const id = edge.closest('[data-tile]').dataset.tile;
+    const r = edge.getBoundingClientRect();
+    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.top + 4, pointerId: 1, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: r.left + 900, clientY: r.top + 4, pointerId: 1, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: r.left + 900, clientY: r.top + 4, pointerId: 1 }));
+    return id;
+  })()`);
+  await sleep(300);
+  const widened = { id: widenedId, span: await C.eval(`document.querySelector('[data-tile=${JSON.stringify(widenedId)}]')?.dataset.span`) };
+  check('dragging the right edge snaps the tile one cell wider', widened.span === '2x1', widened);
+  const maxId = (await board(C)).tiles[0].id;
+  await C.eval(`document.querySelector('[data-tile="${maxId}"] [data-tile-header]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await sleep(200);
+  check('a double-click maximises that tile', await C.eval(`document.querySelector('[data-tiles-board]')?.dataset.maximized === ${JSON.stringify(maxId)} && document.querySelectorAll('[data-tile]').length === 1`));
+  await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(200);
+  check('Escape restores the grid and keeps the wider tile', await C.eval(`!document.querySelector('[data-tiles-board]')?.dataset.maximized && document.querySelector('[data-tile="${widened.id}"]')?.dataset.span === '2x1' && document.querySelectorAll('[data-tile]').length === 3`));
+  await run.main.eval(`__idxWindows.menu(${JSON.stringify(first.id)}, 'tiles-maximise')`);
+  await sleep(250);
+  check('the menu bar command maximises the focused tile', await C.eval(`!!document.querySelector('[data-tiles-board]')?.dataset.maximized`));
+  await run.main.eval(`__idxWindows.menu(${JSON.stringify(first.id)}, 'tiles-restore')`);
+  await sleep(200);
+  await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 4, windowsVirtualKeyCode: 75 });
+  await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 4, windowsVirtualKeyCode: 75 });
+  await sleep(400);
+  await C.eval(`document.querySelector('[role=dialog] input')?.focus()`);
+  await C.send('Input.insertText', { text: 'other screen' });
+  await sleep(300);
+  const paletteRow = await C.eval(`[...document.querySelectorAll('[role=option]')].some((n) => /other screen/i.test(n.textContent || ''))`);
+  check('the command palette lists Move to the other screen', paletteRow === true, paletteRow);
+  await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(200);
+
+  const host2 = await hostRpc(DIR);
+  const moving = (await board(C)).tiles[0].id;
+  const chat = await host2.call('session.create', { projectId: moving, kind: 'claude', profileId: 'personal', permissionMode: 'ask', deferStart: true });
+  await run.main.eval(`__idxWindows.setDisplays([{id:1,x:0,y:0,width:3840,height:2160},{id:2,x:3840,y:0,width:3840,height:2160}])`);
+  await sleep(300);
+  await C.eval(`document.querySelector('[data-tile="${moving}"] [data-tile-menu]')?.click()`);
+  await sleep(200);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((b) => /other screen/i.test(b.textContent || ''))?.click()`);
+  await sleep(800);
+  const placement = await run.main.eval('__idxWindows.placement()');
+  const home = placement.find((w) => w.projectIds.includes(moving));
+  const listed = await host2.call('session.list', { projectId: moving });
+  check('Move to the other screen opens that project on the second screen', !!home && home.id !== first.id, { home, placement });
+  const homeWin = (await run.main.eval('__idxWindows.list()')).find((w) => w.id === home?.id);
+  check('that window sits on the second screen', !!homeWin && homeWin.bounds.x >= 3840, homeWin);
+  check('the chat is still there after the move', Array.isArray(listed) ? listed.some((s) => s.id === chat.id) : listed?.sessions?.some((s) => s.id === chat.id) || listed?.id === chat.id, { chat: chat.id, listed });
+  const left = placement.find((w) => w.id === first.id);
+  check('the first screen keeps the projects that stayed', !!left && !left.projectIds.includes(moving) && left.projectIds.length === 2, left);
+
+  // taking a tile off keeps the project open (two remain on this screen)
   await C.eval(`document.querySelector('[data-tile] button[aria-label^="Take "]').click()`);
   await sleep(300);
-  check('taking a tile off leaves two tiles and the project still open as a tab', (await board(C)).tiles.length === 2 && (await C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length`)) >= 3);
+  check('taking a tile off leaves one tile and the project still open as a tab', (await board(C)).tiles.length === 1 && (await C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length`)) >= 2);
+  host2.close();
   await size(C, 0, 0).catch(() => undefined);
   log(`pictures in ${OUT}`);
 } catch (err) {

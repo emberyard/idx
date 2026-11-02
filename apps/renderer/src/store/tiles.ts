@@ -1,6 +1,7 @@
-import { TILES } from '@idx/protocol/config-tiles';
-import { addTile, displaySlot, EMPTY_TILES, focusTile, initialTiles, moveTile, parseTiles, reconcileTiles, removeTile, setDensity, stepFocus, type TileDisplay, type TileLayout } from '@idx/protocol/tiles';
-import type { TileDensity } from '@idx/protocol/config-tiles';
+import { TILES, type TileDensity } from '@idx/protocol/config-tiles';
+import { addTile, clearMaximized, displaySlot, EMPTY_TILES, focusTile, initialTiles, moveTile, parseTiles, reconcileTiles, removeTile, resizeSpan, setDensity, setSpan, spanOf, stepFocus, swapTiles, swapWithNext, toggleMaximized, type TileDisplay, type TileLayout, type TileSpan } from '@idx/protocol/tiles';
+import { preload } from '../host/preload';
+import { toast } from '../ui';
 import { create } from 'zustand';
 
 /**
@@ -98,6 +99,36 @@ export const tileActions = {
   add: (id: string) => act((l) => addTile(l, id)),
   remove: (id: string) => act((l) => removeTile(l, id)),
   move: (id: string, to: number) => act((l) => moveTile(l, id, to)),
+  swap: (a: string, b: string) => act((l) => swapTiles(l, a, b)),
+  swapNext: () => act(swapWithNext),
+  span: (id: string, span: TileSpan) => act((l) => setSpan(l, id, span)),
+  resize: (id: string, axis: 'x' | 'y', dir: -1 | 1) => act((l) => setSpan(l, id, resizeSpan(spanOf(l, id), axis, dir))),
+  maximise: (id: string) => act((l) => toggleMaximized(l, id)),
+  restore: () => act(clearMaximized),
 };
+
+/** Menu bar and command palette: the focused tile. False when tiles are not on screen. */
+export async function runTileCommand(cmd: string, view: string): Promise<boolean> {
+  if (view !== 'tiles') { toast({ title: TILES.copy.notInTiles }); return false; }
+  const id = useTilesStore.getState().layout.focus;
+  if (!id) { toast({ title: TILES.copy.noTile }); return false; }
+  switch (cmd) {
+    case TILES.commands.swapNext: tileActions.swapNext(); return true;
+    case TILES.commands.maximise: tileActions.maximise(id); return true;
+    case TILES.commands.restore: tileActions.restore(); return true;
+    case TILES.commands.wider: tileActions.resize(id, 'x', 1); return true;
+    case TILES.commands.narrower: tileActions.resize(id, 'x', -1); return true;
+    case TILES.commands.taller: tileActions.resize(id, 'y', 1); return true;
+    case TILES.commands.shorter: tileActions.resize(id, 'y', -1); return true;
+    case TILES.commands.moveScreen: {
+      const run = preload().moveToOtherDisplay;
+      if (!run) { toast({ title: TILES.copy.moveFailed }); return false; }
+      const out = await run(id);
+      if (!out.ok) toast({ title: out.reason === 'only one screen' ? TILES.copy.onlyOneScreen : TILES.copy.moveFailed });
+      return out.ok;
+    }
+    default: return false;
+  }
+}
 /** The mime type a dragged tile header carries (the project id). */
 export const TILE_DRAG_MIME = 'application/x-project-tile';

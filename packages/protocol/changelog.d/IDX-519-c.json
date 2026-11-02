@@ -1,0 +1,5 @@
+{
+  "improved": [
+    "Project tiles can move to the other screen, swap when one is dragged onto another, and resize by dragging an edge between one cell, a wide cell, a tall cell, or both. Double-click a tile header, or use its menu, to maximise it. Escape puts it back. Each screen remembers which tile is maximised. The menu bar and the command palette do the same. A moved project keeps its chats."
+  ]
+}

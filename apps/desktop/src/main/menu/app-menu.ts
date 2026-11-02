@@ -2,6 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, WINDOW_PLACE, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import { GUIDE } from '@idx/protocol/config-guide';
+import { TILES } from '@idx/protocol/config-tiles';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -215,6 +216,14 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         { label: 'Reopen Closed Window', click: () => d.reopenClosedWindow() },
         { label: menuBarLabel(WINDOW_PLACE.reattach), click: () => d.reattach() },
+        { label: menuBarLabel(TILES.copy.moveScreen), click: () => d.send(TILES.commands.moveScreen) },
+        { label: menuBarLabel(TILES.copy.swapNext), click: () => d.send(TILES.commands.swapNext) },
+        { label: menuBarLabel(TILES.copy.maximise), click: () => d.send(TILES.commands.maximise) },
+        { label: menuBarLabel(TILES.copy.restore), click: () => d.send(TILES.commands.restore) },
+        { label: menuBarLabel(TILES.copy.wider), click: () => d.send(TILES.commands.wider) },
+        { label: menuBarLabel(TILES.copy.narrower), click: () => d.send(TILES.commands.narrower) },
+        { label: menuBarLabel(TILES.copy.taller), click: () => d.send(TILES.commands.taller) },
+        { label: menuBarLabel(TILES.copy.shorter), click: () => d.send(TILES.commands.shorter) },
         { label: 'Lock Window to Its Project', click: () => d.toggleWindowLock() },
         sep,
         { role: 'front' },

@@ -73,6 +73,8 @@ export interface IdxPreload {
   /** Ticket 773: false when window titles stay unprefixed. Absent means on. */
   devMarker?: boolean;
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
+  /** Ticket 519: open or focus this project's window on the other screen. */
+  moveToOtherDisplay(projectId: string): Promise<{ ok: boolean; reason?: string; windowId?: string }>;
   /** Ticket 719: move a detached window's project back into the main window. */
   reattach(projectId: string): Promise<void>;
   /** ticket 165: lock this window to its one project (opt-in) or unlock it. */
@@ -296,6 +298,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async moveProject(projectId, target) {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId, ...(target.kind === 'window' && target.unlock ? [{ unlock: true }] : []));
     },
+    moveToOtherDisplay: (projectId) => (b.window.moveToDisplay ? b.window.moveToDisplay(projectId) : Promise.resolve({ ok: false, reason: 'unavailable' })),
     async reattach(projectId) { if (b.window.reattach) await b.window.reattach(projectId); },
     async newWindow() { await b.window.openNew(); },
     setDisplayZoom: (factor) => (b.display ? b.display.setZoom(factor).catch(() => 1) : Promise.resolve(1)),

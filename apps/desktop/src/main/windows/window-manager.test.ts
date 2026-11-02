@@ -129,6 +129,28 @@ describe('WindowManager moves', () => {
     expect(events).toEqual(['project-moved']);
   });
 
+  it('puts a project on the other screen and keeps its siblings where they are', async () => {
+    const { wm, created } = await restored();
+    const screens = [
+      { id: 1, area: { x: 0, y: 0, width: 1920, height: 1080 } },
+      { id: 2, area: { x: 1920, y: 0, width: 1920, height: 1080 } },
+    ];
+    wm.setTestDisplays(screens);
+    const split = wm.moveToOtherDisplay('p1', 'w1');
+    expect(split.ok).toBe(true);
+    if (!split.ok) return;
+    expect(split.windowId).not.toBe('w1');
+    expect(wm.getState('w1')!.projectIds).toEqual(['p2']);
+    expect(wm.getState(split.windowId)!.projectIds).toEqual(['p1']);
+    expect(created.find((h) => h.windowId === split.windowId)!.bounds.x).toBeGreaterThanOrEqual(1920);
+    const whole = wm.moveToOtherDisplay('p3', 'w3');
+    expect(whole).toMatchObject({ ok: true, windowId: 'w3' });
+    expect(created.find((h) => h.windowId === 'w3')!.bounds.x).toBeGreaterThanOrEqual(1920);
+    expect(wm.getState('w3')!.projectIds).toEqual(['p3']);
+    wm.setTestDisplays([{ id: 1, area: { x: 0, y: 0, width: 800, height: 600 } }]);
+    expect(wm.moveToOtherDisplay('p2', 'w1')).toEqual({ ok: false, reason: 'only one screen' });
+  });
+
   it('tears a project off into a new window at the drop point', async () => {
     const { wm, calls, created } = await restored();
     expect(wm.moveProject('p1', 'new', { at: { x: 500, y: 300 } })).toEqual({ ok: true, windowId: 'new-1' });

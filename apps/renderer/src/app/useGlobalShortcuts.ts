@@ -26,6 +26,8 @@ import type { IdxState } from '../store/store';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { toast } from '../ui';
+import { TILES } from '@idx/protocol/config-tiles';
+import { runTileCommand } from '../store/tiles';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
 
@@ -142,6 +144,10 @@ export function useGlobalShortcuts() {
       if (!action) toast({ title: 'Open a chat first' });
       else if (action.disabled) toast({ title: `${action.label}: ${action.reason ?? 'not available'}` });
       else action.run();
+      return;
+    }
+    if ((Object.values(TILES.commands) as string[]).includes(c)) {
+      void runTileCommand(c, store.getState().view);
       return;
     }
     // ticket 639: menu bar ▸ Project runs a row of the project menu (placeMenu) for the project in front.

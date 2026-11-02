@@ -11210,6 +11210,12 @@ export const TILE_LIMITS = {
   compactLines: 6,
   /** Glance keeps one line, cut at this many characters. */
   glanceChars: 120,
+  /** A tile covers this many grid cells on each axis. Dragging an edge snaps at half a cell. */
+  spanMax: 2,
+  spanSnap: 0.5,
+  /** A window moved onto another screen sits this far in from that screen's work area, and stays this much shorter than the area. */
+  screenInset: 40,
+  screenPad: 80,
 } as const;
 
 export const LAB_STATES = ['off', 'limited', 'on'] as const;

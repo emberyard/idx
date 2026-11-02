@@ -44,6 +44,8 @@ import { distinctChatLabel } from '../store/chatTitles';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
 import { CliMark } from '../ui/CliMark';
+import { TILES } from '@idx/protocol/config-tiles';
+import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
@@ -240,6 +242,7 @@ export function CommandPalette() {
       cmd('closing-help', CHAT_STOP.closing.palette, () => closingHelp.show()),
       // ticket 304: the session as Markdown (from the CLI's own transcript), also for a chat shown as a terminal; more choices in the chat's ⋯ menu.
       ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
+      ...(st.view === 'tiles' ? (Object.keys(TILES.commands) as Array<keyof typeof TILES.commands>).map((key) => cmd(`tile-${key}`, TILES.copy[key], () => { void runTileCommand(TILES.commands[key], 'tiles'); })) : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),

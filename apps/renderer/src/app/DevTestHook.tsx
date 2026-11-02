@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useBgAgentsView } from '../bgagents/state';
 import { productName } from '../lib/productName';
 import { useActions, useIdxStore } from '../store/context';
-import { setTileDisplay, useTilesStore } from '../store/tiles';
+import { setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
 import { acceptTileDelta, resetTileStreamStats, tileStreamStats } from '../store/tileStream';
 import { useTerminalRegistry } from '../terminal';
 import { usePrefs } from '../theme/prefs';
@@ -22,6 +22,7 @@ export function DevTestHook() {
       getState: store.getState, setState: store.setState, actions, prefs: usePrefs,
       bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
       setTileDisplay,
+      tileActions,
       tileStream: {
         reset: resetTileStreamStats,
         stats: () => ({ dropped: tileStreamStats.dropped, kept: tileStreamStats.kept }),

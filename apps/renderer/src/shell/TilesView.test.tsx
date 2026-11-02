@@ -4,7 +4,7 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { installResizeObserver } from '../test/resizeObserver';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { loadTiles, setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
+import { TILE_DRAG_MIME as TILE_DRAG, loadTiles, setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
 import { EMPTY_TILES } from '@idx/protocol/tiles';
 import { TilesView } from './TilesView';
 
@@ -95,6 +95,29 @@ describe('TilesView (IDX-519)', () => {
     fireEvent.click(screen.getByRole('button', { name: TILES.copy.remove('beta') }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(screen.getByRole('button', { name: TILES.copy.add })).toBeInTheDocument();
+  });
+
+  it('a drop swaps the two tiles, an edge snap widens, and Escape restores a maximised tile', () => {
+    renderWithIdx(<TilesView />, { state: state() });
+    const header = document.querySelector('[data-tile="p1"] [data-tile-header]')!;
+    const target = document.querySelector('[data-tile="p3"]')!;
+    const data = { setData: () => {}, getData: () => 'p1', types: [TILE_DRAG], effectAllowed: 'move', dropEffect: 'move' };
+    fireEvent.dragStart(header, { dataTransfer: data });
+    fireEvent.drop(target, { dataTransfer: data });
+    const order = [...document.querySelectorAll('[data-tile]')].map((t) => t.getAttribute('data-tile'));
+    expect(order).toEqual(['p3', 'p2', 'p1']);
+    const edge = document.querySelector('[data-tile="p3"] [data-tile-resize="e"]')!;
+    fireEvent.pointerDown(edge, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 800 });
+    fireEvent.pointerUp(window);
+    expect(document.querySelector('[data-tile="p3"]')).toHaveAttribute('data-span', '2x1');
+    fireEvent.doubleClick(document.querySelector('[data-tile="p3"] [data-tile-header]')!);
+    expect(document.querySelector('[data-tiles-board]')).toHaveAttribute('data-maximized', 'p3');
+    expect(document.querySelectorAll('[data-tile]')).toHaveLength(1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('[data-tiles-board]')).not.toHaveAttribute('data-maximized');
+    expect(document.querySelectorAll('[data-tile]')).toHaveLength(3);
+    expect(document.querySelector('[data-tile="p3"]')).toHaveAttribute('data-span', '2x1');
   });
 
   it('seven open projects tile only six', () => {

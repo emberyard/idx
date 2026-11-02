@@ -363,6 +363,12 @@ async function main(): Promise<void> {
       quit: () => { app.quit(); },
       // IDX-117 scale check: displays (window placement) and process memory (Electron's own processes).
       displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor })),
+      // Ticket 519 live checks: two screens without a second monitor. Each window is told which one it sits on.
+      setDisplays: (rows: Array<{ id: number; x: number; y: number; width: number; height: number }>) => {
+        windows.setTestDisplays(rows.map((r) => ({ id: r.id, area: { x: r.x, y: r.y, width: r.width, height: r.height } })));
+        return true;
+      },
+      menu: (id: string, cmd: string) => { windows.send(id, IPC.menuCommand, cmd); return true; },
       metrics: () => app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, workingSetKb: m.memory.workingSetSize, privateKb: m.memory.privateBytes ?? null })),
       hostPid: () => supervisor.currentPid,
     };

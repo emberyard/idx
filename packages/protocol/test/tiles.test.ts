@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LABS, finishedLab } from '../src/config.js';
 import { TILES } from '../src/config-tiles.js';
-import { addTile, densityOf, displaySlot, EMPTY_TILES, focusTile, glanceLine, initialTiles, moveTile, paintsStream, parseTiles, planGrid, reconcileTiles, removeTile, setDensity, stepFocus, tailLines } from '../src/tiles.js';
+import { addTile, clearMaximized, densityOf, displaySlot, EMPTY_TILES, focusTile, glanceLine, initialTiles, moveTile, packTiles, paintsStream, parseTiles, planGrid, reconcileTiles, removeTile, resizeSpan, setDensity, setSpan, spanOf, stepFocus, swapTiles, swapWithNext, tailLines, toggleMaximized } from '../src/tiles.js';
 
 const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
@@ -23,7 +23,7 @@ describe('tile layout (IDX-519)', () => {
   });
 
   it('reconcile drops closed projects, repeats and the overflow, and moves focus off a gone tile', () => {
-    const l = { projects: ['a', 'b', 'x', 'b', 'c'], density: { a: 'full' as const, x: 'glance' as const }, focus: 'x' };
+    const l = { projects: ['a', 'b', 'x', 'b', 'c'], density: { a: 'full' as const, x: 'glance' as const }, focus: 'x', spans: { x: '2x2' as const }, maximized: 'x' };
     const r = reconcileTiles(l, ['a', 'b', 'c']);
     expect(r.projects).toEqual(['a', 'b', 'c']);
     expect(r.density).toEqual({ a: 'full' });
@@ -85,7 +85,34 @@ describe('tile layout (IDX-519)', () => {
   it('parseTiles reads garbage as nothing and keeps only valid densities', () => {
     expect(parseTiles(null)).toBeNull();
     expect(parseTiles({ projects: [1] })).toBeNull();
-    expect(parseTiles({ projects: ['a'], density: { a: 'full', b: 'nope' }, focus: 3 })).toEqual({ projects: ['a'], density: { a: 'full' }, focus: null });
+    expect(parseTiles({ projects: ['a'], density: { a: 'full', b: 'nope' }, focus: 3 })).toEqual({ projects: ['a'], density: { a: 'full' }, spans: {}, focus: null, maximized: null });
+    expect(parseTiles({ projects: ['a', 'b'], density: {}, spans: { a: '2x1', b: '9x9' }, maximized: 'b', focus: 'a' })).toMatchObject({ spans: { a: '2x1' }, maximized: 'b' });
+  });
+
+  it('swap exchanges places, resize snaps inside 1..2, maximise is one tile and restores', () => {
+    const l = initialTiles(['a', 'b', 'c'], 'a');
+    expect(swapTiles(l, 'a', 'c').projects).toEqual(['c', 'b', 'a']);
+    expect(swapTiles(l, 'a', 'a')).toBe(l);
+    expect(swapWithNext(l).projects).toEqual(['b', 'a', 'c']);
+    expect(swapWithNext(l).focus).toBe('a');
+    const wide = setSpan(l, 'a', '2x1');
+    expect(spanOf(wide, 'a')).toBe('2x1');
+    expect(spanOf(wide, 'b')).toBe('1x1');
+    expect(resizeSpan('1x1', 'x', 1)).toBe('2x1');
+    expect(resizeSpan('2x1', 'x', 1)).toBe('2x1');
+    expect(resizeSpan('2x1', 'y', 1)).toBe('2x2');
+    expect(resizeSpan('1x2', 'y', -1)).toBe('1x1');
+    const max = toggleMaximized(l, 'b');
+    expect(max.maximized).toBe('b');
+    expect(toggleMaximized(max, 'b').maximized).toBeNull();
+    expect(clearMaximized(max).maximized).toBeNull();
+    expect(removeTile(max, 'b').maximized).toBeNull();
+    const packed = packTiles(['a', 'b', 'c'], (id) => (id === 'a' ? '2x1' : '1x1'), 3);
+    expect(packed.cells.map((c) => [c.id, c.col, c.row, c.colSpan])).toEqual([['a', 1, 1, 2], ['b', 3, 1, 1], ['c', 1, 2, 1]]);
+    expect(packTiles(['a', 'b', 'c'], () => '1x1', 3).rows).toBe(1);
+    const gone = reconcileTiles(max, ['a', 'c']);
+    expect(gone.maximized).toBeNull();
+    expect(gone.projects).toEqual(['a', 'c']);
   });
 
   it('two screens of the same size get different slots; Glance and an unfocused Full tile do not paint a stream', () => {
