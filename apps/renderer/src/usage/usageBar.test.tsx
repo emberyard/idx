@@ -11,7 +11,7 @@ import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { UsageBar } from './UsageBar';
 import { UsageStrip } from './UsageStrip';
-import { bestNow, checkedText } from './barModel';
+import { bestNow, checkedText, headlineWindow, headroomOf } from './barModel';
 import { stripAccounts } from './stripModel';
 
 const HOUR = 3_600_000;
@@ -33,6 +33,27 @@ const labRow = (state: LabRow['state']): LabRow => ({ id: USAGE_BAR.labId, name:
 const setLab = (state: LabRow['state']) => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' });
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+
+describe('IDX-780: cloud credit stays off the headline', () => {
+  it('weekly 6% is the headline; the dated 98% credit is named Cloud session credit and ignored for headroom', () => {
+    const thu = NOW + 2 * 24 * HOUR;
+    const u: AccountUsage = {
+      accountId: 'personal', updatedAt: NOW - 458 * 60_000,
+      windows: [
+        { id: 'iguana_necktie', percent: 98, resetsAt: thu },
+        { id: 'seven_day', percent: 6, resetsAt: NOW + 5 * 24 * HOUR },
+        { id: 'usage_credits', percent: 0 },
+      ],
+    };
+    const [row] = stripAccounts(profiles, { personal: u }, {}, NOW);
+    expect(row!.windows.map((w) => w.label)).toEqual(['This week', 'Cloud session credit', 'Usage credits']);
+    expect(row!.windows[1]).toMatchObject({ role: 'cloud', short: 'Cloud session credit', applies: 'Applies to: cloud sessions only', tooltip: 'iguana necktie' });
+    expect(row!.windows[2]).toMatchObject({ role: 'usage', applies: 'Applies to: any chat past the plan limit' });
+    expect(headlineWindow(row!)!.percent).toBe(6);
+    expect(headlineWindow(row!)!.short).toBe('Weekly');
+    expect(headroomOf(row!)).toMatchObject({ free: 94, window: { role: 'weekly', percent: 6 } });
+  });
+});
 
 describe('IDX-747: Best now', () => {
   const accts = (a: AccountUsage[]) => stripAccounts(profiles, Object.fromEntries(a.map((u) => [u.accountId, u])), {}, NOW);
@@ -66,14 +87,14 @@ describe('IDX-747: the usage bar', () => {
     expect(screen.getByTestId('thin-usage-bar')).toBeTruthy();
     expect(screen.queryByTestId('usage-strip')).toBeNull();
   });
-  it('one line: each reported account with its fullest window, percent, reset, the even-pace mark, "Checked N min ago" and Re-check all', () => {
+  it('one line: each reported account with its weekly limit, percent, reset, the even-pace mark, "Checked N min ago" and Re-check all', () => {
     seed(); setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });
     const bar = screen.getByTestId('thin-usage-bar');
     const personal = within(bar).getByText('Personal').closest('[data-bar-account]') as HTMLElement;
-    expect(personal).toHaveTextContent('5-hour');
-    expect(personal).toHaveTextContent('93%');
-    expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '60');
+    expect(personal).toHaveTextContent('Weekly');
+    expect(personal).toHaveTextContent('61%');
+    expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
     expect(bar).not.toHaveTextContent('Gemini'); // it reports no windows: panel only
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
     expect(within(bar).getByRole('button', { name: 'Re-check all' })).toBeTruthy();
@@ -105,7 +126,7 @@ describe('IDX-747: the usage bar', () => {
     const h = createFakeHost({
       'usage.recheck': (p: { accountId?: string }) => {
         calls.push(p);
-        return [{ accountId: 'work', ok: true, check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true }, usage: usage('work', 33, 10, { check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true } }) }];
+        return [{ accountId: 'work', ok: true, check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true }, usage: usage('work', 18, 33, { check: { at: Date.now(), source: 'sdk-usage', basis: 'measured', ok: true } }) }];
       },
     } as never);
     const { user } = renderWithIdx(<UsageBar />, { state: { profiles }, client: h });

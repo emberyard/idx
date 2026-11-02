@@ -9,6 +9,7 @@ import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
+import { headlineWindow } from './barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
 
 const C = USAGE_STRIP.copy;
@@ -28,9 +29,9 @@ export function Bar({ w, className }: { w: StripWindow; className?: string }) {
 const paceText = (w: StripWindow): string =>
   w.pace === 'ahead' ? C.ahead(Math.abs(w.paceGap ?? 0)) : w.pace === 'under' ? C.behind(Math.abs(w.paceGap ?? 0)) : w.pace === 'on' ? C.onPace : C.noPace;
 
-/** One line of the strip: account, the fullest window as a bar with its tick, the percentage and when it resets. */
+/** One line of the strip: account, the weekly limit (or the 5-hour window) as a bar with its tick, the percentage and when it resets. */
 function Line({ a, now, bar }: { a: StripAccount; now: number; bar: boolean }) {
-  const w = a.windows[0];
+  const w = headlineWindow(a);
   if (!w) return null;
   const reset = resetText(w.resetsAt, now);
   return (
@@ -46,7 +47,7 @@ function Line({ a, now, bar }: { a: StripAccount; now: number; bar: boolean }) {
 }
 
 /**
- * ticket 626: the always-visible usage strip: each account the CLIs have reported on, its current window (the fullest), when it resets
+ * ticket 626: the always-visible usage strip: each account the CLIs have reported on, its weekly limit (or the 5-hour window), when it resets
  * and an "even pace" tick. One button; the popover lists every window of every account, and says "Not reported by <CLI>" for a CLI that
  * gives no usage (never 0). Where it sits is Settings ▸ General ▸ Usage strip (sidebar footer, top bar, off).
  */
@@ -63,10 +64,10 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   if (barOn || where !== place || accounts.length === 0) return null;
   const shown = accounts.filter((a) => a.reported).slice(0, USAGE_STRIP.stripAccounts);
   const more = accounts.length - shown.length;
-  const top = shown[0]?.windows[0];
+  const top = shown[0] ? headlineWindow(shown[0]) : undefined;
   const topbar = place === 'topbar';
   const summary = shown.length === 0 ? C.nothingYet
-    : shown.map((a) => `${a.label} ${a.windows[0]!.short} ${a.windows[0]!.percent !== undefined ? `${a.windows[0]!.percent}%` : C.notReported}`).join(', ');
+    : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : C.notReported}`; }).join(', ');
   return (
     <div data-testid="usage-strip" data-place={place} className={cn(topbar ? 'app-no-drag flex min-w-0 shrink items-center' : 'px-2 pb-1')}>
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.stripAria(C.title, summary)} title={C.stripAria(C.title, summary)}

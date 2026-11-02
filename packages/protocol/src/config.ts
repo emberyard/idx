@@ -8892,6 +8892,10 @@ export const USAGE_SAMPLES = {
   basis: ['measured', 'estimated'] as const,
   /** Re-check pressed twice within this reads once. */
   recheckGapMs: 10 * 1000,
+  /** A chat reply refreshes that account at most this often. */
+  replyRefreshGapMs: 60 * 1000,
+  /** A window coming to the front refreshes a reading older than this. */
+  focusRefreshAfterMs: 10 * 60 * 1000,
   /** One reading may take this long (the CLI starts, answers, and is closed). */
   readTimeoutMs: 30 * 1000,
   /** An identical figure for the same window is stored once per this long. */

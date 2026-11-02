@@ -50,6 +50,29 @@ export class UsageMonitor {
     return rows;
   }
 
+  /**
+   * A Claude turn ended. Read that account, at most once per `replyRefreshGapMs`.
+   * Other CLIs are skipped: this monitor does not start a new command for them.
+   */
+  async afterReply(accountId: string): Promise<void> {
+    if (!this.d.readable().includes(accountId)) return;
+    const now = this.d.now();
+    const last = this.#lastAt.get(accountId) ?? this.d.accounts.usageOf(accountId)?.check?.at;
+    if (last !== undefined && now - last < USAGE_SAMPLES.replyRefreshGapMs) return;
+    await this.#readOne(accountId, false);
+  }
+
+  /** The app window came forward. Refresh each Claude account whose last check is older than `focusRefreshAfterMs`. */
+  async onWindowFocus(): Promise<void> {
+    const now = this.d.now();
+    for (const id of this.d.readable()) {
+      const u = this.d.accounts.usageOf(id);
+      const at = u?.check?.at ?? u?.updatedAt;
+      if (at !== undefined && now - at < USAGE_SAMPLES.focusRefreshAfterMs) continue;
+      await this.#readOne(id, false);
+    }
+  }
+
   #readOne(id: string, manual = false): Promise<UsageRecheckRow> {
     const running = this.#inflight.get(id);
     if (running) return running;
