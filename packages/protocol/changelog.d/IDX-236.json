@@ -1,5 +1,0 @@
-{
-  "improved": [
-    "Background agents: Peek shows the last lines of a session without opening it. Sending a message from that view is not available, because the Claude CLI has no reply command."
-  ]
-}
