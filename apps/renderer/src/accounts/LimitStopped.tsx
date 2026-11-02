@@ -40,9 +40,7 @@ export function LimitStoppedRow({ part, sessionId }: { part: NoticePart; session
     <div data-notice="limit" data-limit-stopped className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <CircleStop aria-hidden className="size-icon-sm shrink-0" />
       <span className="font-medium text-foreground/90">{C.stopped(nameFromText(part.title))}</span>
-      {part.resetsAt !== undefined ? <span>· {stillOn ? 'resets' : 'reset'} {whenText(part.resetsAt, now)}</span> : null}
-      <span className="hidden sm:inline">· {C.stoppedDetail}</span>
-      {newest && sessionId ? <LimitResume sessionId={sessionId} /> : null}
+      {newest && sessionId && !stillOn ? <LimitResume sessionId={sessionId} /> : null}
     </div>
   );
 }

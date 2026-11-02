@@ -118,7 +118,7 @@ describe('ticket 314: the strip above the composer', () => {
     setUsage(weekly(at));
     renderWithIdx(<Composer />, { state: base() });
     const box = screen.getByRole('textbox', { name: 'Message' });
-    expect(box).toHaveAttribute('placeholder', C.hint);
+    expect(box).toHaveAttribute('placeholder', C.hint(whenText(at)));
     expect(box).not.toBeDisabled();
     function Tip() { return <span data-testid="tip">{useLimitTip('personal') ?? 'none'}</span>; }
     renderWithIdx(<Tip />);
@@ -131,8 +131,9 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const soon = Date.now() + HOUR;
     const part = { type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error', resetsAt: soon } as never;
     renderWithIdx(<NoticeRow id="l1" part={part} sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', soon)]) });
-    expect(screen.getByText('Stopped: weekly limit')).toBeInTheDocument();
-    expect(screen.getByTestId('limit-resume-after')).toHaveTextContent(C.resumeAfter(whenText(soon)));
+    expect(screen.getByText('Stopped at limit')).toBeInTheDocument();
+    expect(screen.queryByText(/resets/)).toBeNull();
+    expect(screen.queryByTestId('limit-resume-after')).toBeNull();
     expect(screen.queryByRole('button', { name: C.resume })).toBeNull();
   });
   it('after the reset the chat\'s newest stop offers Resume, and it only sends when pressed', async () => {
@@ -149,7 +150,7 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const { container } = renderWithIdx(<SubagentCard sessionId="s1" item={{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never} />, { state: base() });
     expect(container.querySelector('[data-subagent]')).toHaveTextContent('Stopped');
     expect(container.textContent).not.toContain('Failed');
-    expect(screen.getByTestId('subagent-limit')).toHaveTextContent('Stopped: weekly limit');
+    expect(screen.getByTestId('subagent-limit')).toHaveTextContent('Stopped at limit');
     expect(container.querySelector('[data-testid="subagent-error"]')).toBeNull();
   });
 });
