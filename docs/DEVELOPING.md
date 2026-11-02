@@ -241,7 +241,7 @@ vitest shards) behind one required wrapper check named `gate` (about 3 min wall-
 
 CI minutes (IDX-784), 148 runs before this change: about 26 billed minutes per pull request (each job rounded up).
 Cancelled plus failed runs were 906 minutes; `concurrency` group `ci-${{ github.ref }}` already cancels a superseded run on that PR or branch.
-A pull request whose files are only `docs/*.md`, `docs/design/**`, `packages/protocol/changelog.d/**`, or scripts CI does not execute skips `check` and the four renderer shards; `ticket-key` and `gate` still run and `gate` is green.
+A pull request whose files are only `docs/*.md`, `docs/design/**`, `packages/protocol/changelog.d/**`, or nothing else (scripts keep the full run because unit tests cover them) skips `check` and the four renderer shards; `ticket-key` and `gate` still run and `gate` is green.
 The pnpm store is already restored by `actions/setup-node` (`cache: pnpm`); the four renderer shards all bill similar time, so the shard count stays 4.
 Pushes to `main` stay a full run: none of those 148 runs shared a commit between push and pull_request (squash merges are new commits), and Release skips its own tests when `gate` is green on that commit.
 
