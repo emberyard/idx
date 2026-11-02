@@ -42,7 +42,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
     <Screen testID="screen-results">
       <Bar title={N.results} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
       <ScrollView testID="results-list" contentContainerStyle={st.list}>
-        {shown.length === 0 ? <EmptyState title={N.noResults} testID="results-empty" /> : (
+        {shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
           <Group>
             {shown.map((x, i) => {
               const card = cards[x.id]!;

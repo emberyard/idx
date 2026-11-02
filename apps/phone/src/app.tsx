@@ -162,7 +162,8 @@ export function App({ conn }: { conn: Connection }) {
   const badge = usePhone((s) => badgeCount(s));
   useEffect(() => { setBadge(badge); }, [badge]);
 
-  // IDX-746 P7: the saved appearance applies at once; the new screens exist only while Labs ▸ Phone: new screens is On.
+  // Usage and Settings open on a current Mac: the finished phone-screens row is omitted, which means On.
+  // A capture that landed on Home was taken before that, or before labs.get answered. An older Mac that still says Off keeps Home.
   const v2On = useV2((s) => s.on);
   useEffect(() => { applyTheme(useV2.getState().theme); }, []);
 

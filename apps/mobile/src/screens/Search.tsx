@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { dateDays, filterHits, noFilters, searchLocal, SEARCH_MIN_CHARS, type Connection, type SearchChatState, type SearchFilters } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
-import { MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chip, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago } from '../ui';
+import { SPACE, TYPE, useTheme } from '../theme';
+import { Btn, Chip, EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, T, ago } from '../ui';
 
 const S = PHONE_V2.copy.search;
 const CFG = PHONE_V2.search;
@@ -22,6 +22,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
   const projects = useApp((x) => x.projects);
   const [q, setQ] = useState('');
   const [f, setF] = useState<SearchFilters>({});
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [msg, setMsg] = useState<MessageSearch | null>(null);
   const query = q.trim();
   const ready = query.length >= SEARCH_MIN_CHARS;
@@ -55,15 +56,27 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
     <Screen testID="screen-search" edges={['top', 'left', 'right']}>
       <LargeHeader title={S.title} />
       <View style={st.box}>
-        <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false}
-          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={S.placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={S.placeholder} testID="search-input" />
+        <SearchField value={q} onChange={setQ} placeholder={S.placeholder} testID="search-input" onCancel={() => setQ('')} />
       </View>
       <ScrollView style={st.scroll} testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list}>
-        {chips(S.cli, CFG.clis.map((k) => [`filter-cli-${k}`, AGENT_CHOICE_LABEL[k], f.cli === k, () => set('cli', k)]))}
-        {chips(S.state, CFG.states.map((k) => [`filter-state-${k}`, S.stateLabel[k], f.state === k, () => set('state', k as SearchChatState)]))}
-        {chips(S.date, CFG.dates.map((d) => [`filter-date-${d.id}`, S.dateLabel[d.id], f.days === d.days, () => set('days', dateDays(d.id))]))}
-        {chips(S.project, recentProjects.map((p) => [`filter-project-${p.id}`, p.name, f.projectId === p.id, () => set('projectId', p.id)]))}
-        {!noFilters(f) ? <View style={st.pad}><Btn kind="plain" label={S.clear} onPress={() => setF({})} testID="filter-clear" /></View> : null}
+        <View style={st.pad}><Btn kind="plain" label={S.filters} onPress={() => setFiltersOpen((v) => !v)} testID="search-filters" /></View>
+        {filtersOpen ? (
+          <>
+            {chips(S.cli, CFG.clis.map((k) => [`filter-cli-${k}`, AGENT_CHOICE_LABEL[k], f.cli === k, () => set('cli', k)]))}
+            {chips(S.state, CFG.states.map((k) => [`filter-state-${k}`, S.stateLabel[k], f.state === k, () => set('state', k as SearchChatState)]))}
+            {chips(S.date, CFG.dates.map((d) => [`filter-date-${d.id}`, S.dateLabel[d.id], f.days === d.days, () => set('days', dateDays(d.id))]))}
+            {chips(S.project, recentProjects.map((p) => [`filter-project-${p.id}`, p.name, f.projectId === p.id, () => set('projectId', p.id)]))}
+          </>
+        ) : null}
+        {!noFilters(f) ? (
+          <View style={st.active}>
+            {f.cli ? <Chip on label={(AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[f.cli] ?? f.cli} onPress={() => set('cli', f.cli)} testID="active-cli" /> : null}
+            {f.state ? <Chip on label={S.stateLabel[f.state]} onPress={() => set('state', f.state)} testID="active-state" /> : null}
+            {f.days ? <Chip on label={String(f.days)} onPress={() => set('days', f.days)} testID="active-date" /> : null}
+            {f.projectId ? <Chip on label={projectName(f.projectId)} onPress={() => set('projectId', f.projectId)} testID="active-project" /> : null}
+            <Btn kind="plain" label={S.clear} onPress={() => setF({})} testID="filter-clear" />
+          </View>
+        ) : null}
         <T style={[TYPE.footnote, st.scope, { color: c['subtle-foreground'] }]} testID="search-scope">{S.scope}</T>
         {note ? <T style={[TYPE.subhead, st.scope, { color: c['muted-foreground'] }]} testID="search-note">{note}</T> : null}
 
@@ -77,7 +90,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
             {hits.length > 0 ? (<><SectionTitle title={S.messagesCount(hits.length)} /><Group>
               {hits.map((h, i) => (
                 <Row key={h.messageId} testID={`hit-${h.messageId}`} first={i === 0} kind={h.cli} eyebrow={projectName(h.projectId)} age={ago(h.ts)} title={sessions[h.sessionId]?.title || GLOSSARY.newChat}
-                  detailLines={3} detail={h.snippet} onPress={() => go({ name: 'chat', id: h.sessionId })} />
+                  detailLines={3} detail={h.snippet} detailMark={query} onPress={() => go({ name: 'chat', id: h.sessionId })} />
               ))}
             </Group></>) : null}
             {local.projects.length > 0 ? (<><SectionTitle title={S.projectsCount(local.projects.length)} /><Group>
@@ -94,7 +107,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
 
 const st = StyleSheet.create({
   box: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
-  field: { borderWidth: 1, borderRadius: SPACE.sm, paddingHorizontal: SPACE.md, minHeight: SPACE.xxl + SPACE.sm },
+  active: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   scroll: { flex: 1 },
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
   chipRow: { paddingLeft: SPACE.lg, gap: SPACE.xs, paddingBottom: SPACE.sm },

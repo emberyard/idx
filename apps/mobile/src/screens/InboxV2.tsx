@@ -9,7 +9,7 @@ import { allowFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, s, statusWord } from '../ui';
+import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, ago, s, statusWord } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -90,9 +90,9 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   let body;
   if (!loaded && total === 0) {
-    body = state === 'offline' ? <EmptyState title={N.offlineTitle} hint={N.offlineHint} testID="inbox-offline" /> : <EmptyState title={N.loading} busy testID="inbox-loading" />;
+    body = state === 'offline' ? <EmptyState title={N.offlineTitle} hint={N.offlineHint} actionLabel={N.retry} onAction={() => void refresh()} testID="inbox-offline" /> : <SkeletonRows testID="inbox-loading" />;
   } else if (total === 0) {
-    body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} testID="inbox-empty" />;
+    body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
     body = (
       <>

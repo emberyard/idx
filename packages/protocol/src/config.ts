@@ -852,6 +852,8 @@ export const PHONE_USAGE = {
     resets: (when: string): string => `Resets ${when}`,
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
+    /** Share still available (the bar is how much is used; the words say what is left). */
+    left: (pct: number): string => `${pct}% left`,
     state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,
     window: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', overage: 'Extra usage' } as Readonly<Record<string, string>>,
     back: 'Back',
@@ -932,6 +934,7 @@ export const PHONE_REMOTE = {
       putAway: (n: number): string => `${n} put away`,
       project: 'Project',
       noResults: 'No finished answers yet.',
+      resultsEmpty: 'Finished chats appear here.',
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
       /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
@@ -947,6 +950,9 @@ export const PHONE_REMOTE = {
       emptyHint: 'Start one here or on your Mac.',
       offlineTitle: 'Can\'t reach your Mac',
       offlineHint: 'Your chats show here when it is back. Pull down to try now.',
+      retry: 'Retry',
+      /** How many project chips stay on New chat before they fold into one picker. */
+      projectChipMax: 4,
       /** The chat back button names where it goes (iOS convention). */
       backToInbox: 'Inbox',
     },
@@ -1326,6 +1332,9 @@ export const PHONE_REMOTE = {
       checkPassed: 'Passed',
       checkFailed: 'Failed',
       files: 'Files',
+      /** Paths shown before the rest fold behind one line. */
+      filesShown: 5,
+      moreFiles: (n: number): string => `${n} more`,
       detailsLoading: 'Reading the full summary…',
       detailsMissing: 'The full summary is not available from this Mac.',
       /** The one action at the bottom: reply when it asked something, else review the changes, else mark it read. */

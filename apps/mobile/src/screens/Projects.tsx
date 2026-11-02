@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { projectRows, matches, type Connection, type ProjectRow } from '@idx/phone-core';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { loadCards } from '../net';
 import { go, useApp } from '../store';
-import { SPACE, TYPE, MAX_SCALE, useTheme } from '../theme';
-import { EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, ago } from '../ui';
+import { SPACE, TYPE, useTheme } from '../theme';
+import { EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, ago } from '../ui';
 
 const P = PHONE_V2.copy.projects;
 
@@ -42,8 +42,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
     <Screen testID="screen-projects" edges={['top', 'left', 'right']}>
       <LargeHeader title={P.title} />
       <View style={st.filter}>
-        <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false}
-          maxFontSizeMultiplier={MAX_SCALE} placeholder={P.filterPlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={P.filterPlaceholder} testID="projects-filter" />
+        <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>
       <ScrollView testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled">
         {pin.length + all.length === 0 ? <EmptyState title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
@@ -59,6 +58,5 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
 
 const st = StyleSheet.create({
   filter: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
-  field: { borderWidth: 1, borderRadius: SPACE.sm, paddingHorizontal: SPACE.md, minHeight: SPACE.xxl + SPACE.sm },
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
 });

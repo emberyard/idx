@@ -1,7 +1,8 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { AGENT_CHOICE_LABEL, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Session } from '@idx/protocol/schemas';
 import { useApp } from './store';
 import { BIG, HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
@@ -123,21 +124,23 @@ export function SectionTitle({ title, count, inset = true, tone }: { title: stri
   );
 }
 
-/** An inset grouped list (iOS Settings / Mail): one rounded card, rows split by inset hairlines. */
+/**
+ * An inset grouped list. Needs you stays a neutral card: the amber is the section title and one dot per row.
+ * A risk word is a pill on the title line, not a second amber wash on the card.
+ */
 export function Group({ children, tone, testID }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string }) {
   const { c } = useTheme();
-  const look = tone === 'needs' ? { backgroundColor: c['warning-surface'], borderColor: c['warning-border'], borderWidth: HAIRLINE }
-    : tone === 'error' ? { backgroundColor: c['error-surface'], borderColor: c.error, borderWidth: HAIRLINE } : { backgroundColor: c.card };
-  return <View style={[s.group, look]} testID={testID}>{children}</View>;
+  const look = tone === 'error' ? { backgroundColor: c['error-surface'], borderColor: c.error, borderWidth: HAIRLINE } : { backgroundColor: c.card };
+  return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
 /**
  * A list row: a top line (CLI mark, project, age), the chat title, and what happened. Tapping opens it (chevron). `first` hides
  * the hairline above; `strong` bolds the title (an unread reply). The row is at least 44 pt tall.
  */
-export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines = 2, flag, strong, first, onPress, testID, accessory }: {
+export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory }: {
   title: string; eyebrow?: string | undefined; kind?: string | undefined; age?: string | undefined; detail?: string | undefined;
-  detailTone?: 'needs' | 'error' | 'new' | undefined; detailLines?: number; flag?: string | undefined; strong?: boolean; first?: boolean; onPress: () => void; testID: string; accessory?: ReactNode;
+  detailTone?: 'needs' | 'error' | 'new' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean; first?: boolean; onPress: () => void; testID: string; accessory?: ReactNode;
 }) {
   const { c } = useTheme();
   const detailColor = detailTone === 'needs' ? c['attn-needs-foreground'] : detailTone === 'error' ? c['error-foreground'] : detailTone === 'new' ? c.foreground : c['muted-foreground'];
@@ -152,12 +155,14 @@ export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines
             {age ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{age}</T> : null}
           </View>
         ) : null}
-        <T style={[strong ? TYPE.headline : TYPE.body, { color: c['foreground-strong'] }]} numberOfLines={1}>{title}</T>
-        {flag ? <Tag text={flag} tone="new" /> : null}
+        <View style={s.rowTitle}>
+          <T style={[strong ? TYPE.headline : TYPE.body, s.shrink, { color: c['foreground-strong'] }]} numberOfLines={1}>{title}</T>
+          {flag ? <Tag text={flag} tone={detailTone === 'error' ? 'error' : 'needs'} /> : null}
+        </View>
         {detail ? (
           <View style={s.rowDetail}>
             {detailTone ? <View style={[s.dot, s.dotLine, { backgroundColor: detailTone === 'new' ? c.accent : detailColor }]} /> : null}
-            <T style={[TYPE.subhead, s.grow, detailTone && detailTone !== 'new' ? SEMIBOLD : null, { color: detailColor }]} numberOfLines={detailLines}>{detail}</T>
+            <T style={[TYPE.subhead, s.grow, { color: detailTone === 'needs' ? c['muted-foreground'] : detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c.accent)}</T>
           </View>
         ) : null}
       </View>
@@ -178,27 +183,95 @@ export function CliMark({ kind }: { kind: string }) {
   );
 }
 
-/** A state in words (never colour alone). */
+/** A small inline pill (risk word, New reply). It sits on the title line and does not take a row of its own. */
 export function Tag({ text, tone = 'quiet' }: { text: string; tone?: 'quiet' | 'needs' | 'error' | 'new' }) {
   const { c } = useTheme();
   const fg = tone === 'needs' ? c['attn-needs-foreground'] : tone === 'error' ? c['error-foreground'] : tone === 'new' ? c.foreground : c['muted-foreground'];
+  const bg = tone === 'needs' ? c['warning-surface'] : tone === 'error' ? c['error-surface'] : tone === 'new' ? c['accent-tint'] : 'transparent';
   return (
-    <View style={s.tag}>
-      {tone !== 'quiet' ? <View style={[s.dot, { backgroundColor: tone === 'new' ? c.accent : fg }]} /> : null}
-      <T style={[TYPE.footnote, { color: fg }]}>{text}</T>
+    <View style={[s.tag, tone !== 'quiet' ? { backgroundColor: bg, borderColor: fg } : null]}>
+      <T style={[TYPE.caption, { color: fg }]}>{text}</T>
     </View>
   );
 }
 
-/** A calm centred state (loading, empty, offline): a title, one line of help, an optional spinner. */
-export function EmptyState({ title, hint, busy, testID }: { title: string; hint?: string; busy?: boolean; testID?: string }) {
+/** Bold the matched words inside a snippet. The rest stays plain. */
+export function markText(text: string, mark: string | undefined, color: string): ReactNode {
+  const q = mark?.trim();
+  if (!q) return text;
+  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'));
+  return parts.map((part, i) => part.toLowerCase() === q.toLowerCase()
+    ? <T key={i} style={[TYPE.subhead, SEMIBOLD, { color }]}>{part}</T>
+    : part);
+}
+
+/** A calm centred state: an icon, a title, one line, and at most one action. */
+export function EmptyState({ title, hint, busy, testID, actionLabel, onAction }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void }) {
   const { c } = useTheme();
   return (
     <View style={s.emptyState} testID={testID}>
+      <View style={[s.emptyIcon, { borderColor: c.separator, backgroundColor: c.card }]} accessibilityElementsHidden>
+        <View style={[s.dot, { backgroundColor: c['muted-foreground'] }]} />
+      </View>
       {busy ? <ActivityIndicator color={c['muted-foreground']} /> : null}
       <T style={[TYPE.title3, s.center, { color: c['foreground-strong'] }]}>{title}</T>
       {hint ? <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{hint}</T> : null}
+      {actionLabel && onAction ? <Btn kind="tinted" label={actionLabel} onPress={onAction} testID={`${testID}-action`} /> : null}
     </View>
+  );
+}
+
+/** List-shaped placeholders so the inbox does not jump from a spinner to rows. */
+export function SkeletonRows({ testID, rows = 4 }: { testID: string; rows?: number }) {
+  const { c } = useTheme();
+  return (
+    <Group testID={testID}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={s.row} accessibilityElementsHidden>
+          {!i ? null : <View style={[s.rowLine, { backgroundColor: c.separator }]} />}
+          <View style={s.rowMain}>
+            <View style={[s.bone, { width: '46%', backgroundColor: c.muted }]} />
+            <View style={[s.bone, s.boneShort, { backgroundColor: c.muted }]} />
+          </View>
+        </View>
+      ))}
+    </Group>
+  );
+}
+
+/** One search box: 44 pt, the hairline and control radius every other field uses, a clear, and Cancel while it is focused. */
+export function SearchField({ value, onChange, placeholder, testID, onCancel }: { value: string; onChange: (v: string) => void; placeholder: string; testID: string; onCancel?: () => void }) {
+  const { c } = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={s.searchRow}>
+      <View style={[s.searchBox, { backgroundColor: c.card, borderColor: c.separator }]}>
+        <View style={[s.dot, { backgroundColor: c['muted-foreground'] }]} accessibilityElementsHidden />
+        <TextInput style={[TYPE.body, s.grow, { color: c.foreground, padding: 0 }]} value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false}
+          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={placeholder}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} testID={testID} />
+        {value.length > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.cancel} onPress={() => onChange('')} testID={`${testID}-clear`} hitSlop={SPACE.sm}>
+            <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>×</T>
+          </Pressable>
+        ) : null}
+      </View>
+      {focused && onCancel ? <Btn kind="plain" label={PHONE_V2.copy.search.cancel} onPress={onCancel} testID={`${testID}-cancel`} /> : null}
+    </View>
+  );
+}
+
+/** Inbox / Activity usage: a short meter, the words, and a chevron. At least 44 pt. */
+export function UsageGlance({ text, percent, onPress }: { text: string; percent: number; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} testID="usage-glance" style={({ pressed }) => [s.glance, pressed ? { backgroundColor: c.hover } : null]}>
+      <View style={[s.glanceTrack, { backgroundColor: c.muted }]}>
+        <View style={[s.glanceFill, { width: `${Math.min(100, Math.max(0, percent))}%`, backgroundColor: c.accent }]} />
+      </View>
+      <T style={[TYPE.subhead, s.shrink, { color: c.foreground }]} numberOfLines={1}>{text}</T>
+      <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
+    </Pressable>
   );
 }
 
@@ -273,15 +346,24 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
   rowLine: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
   rowMain: { flex: 1, gap: SPACE.xs / 2 },
+  rowTitle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   rowDetail: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, marginTop: SPACE.xs / 2 },
   mark: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.sm + SPACE.xs / 2, borderWidth: HAIRLINE * 1.5, alignItems: 'center', justifyContent: 'center' },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  tag: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: SPACE.xs, borderWidth: HAIRLINE, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   /** Centres a dot on the first line of subhead text. */
   dotLine: { marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },
   conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
   emptyState: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xxl, paddingVertical: SPACE.xxl },
+  emptyIcon: { width: HIT, height: HIT, borderRadius: HIT / 2, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center' },
+  bone: { height: SPACE.sm, borderRadius: RADIUS.control },
+  boneShort: { width: '72%', marginTop: SPACE.sm },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md },
+  glance: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginHorizontal: SPACE.lg, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  glanceTrack: { width: SPACE.xxl, height: SPACE.sm, borderRadius: RADIUS.pill, overflow: 'hidden' },
+  glanceFill: { height: SPACE.sm },
   pad: { padding: SPACE.lg, gap: SPACE.md },
 });
