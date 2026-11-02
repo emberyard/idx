@@ -1894,6 +1894,7 @@ export const STATUS_HINTS = {
   running: 'Working: the agent is busy on a reply',
   unread: 'New reply: a turn finished while you were not looking',
   answer: 'Needs you: waiting for your answer',
+  limit: 'At the limit: this account cannot take more work until it resets',
 } as const;
 
 /**
@@ -2032,7 +2033,7 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
   { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
   { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Runs everything; still asks before publishing, spending, force-pushing main or deleting outside the project', dangerous: true },
+  { id: 'bypass', label: 'Bypass', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
 ];
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
@@ -2160,7 +2161,7 @@ export const MODELS = {
   /** A probe that has not answered by then is abandoned; the picker falls back to the cache or "default". */
   probeTimeoutMs: 20_000,
   /** ticket 76, model picker: one flat list per chat agent. Copy only; model ids always come from the CLI. */
-  autoLabel: 'Auto',
+  autoLabel: 'Default model',
   /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
   autoHint: {
     claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
@@ -2171,7 +2172,7 @@ export const MODELS = {
     cursor: (now: string | null) => (now ? `IDX picks an included model (now ${now}), never a billed one` : 'IDX picks an included model, never a billed one'),
   },
   /** IDX-470: Cursor's Auto row when it really resolves to an included model (else the plain `autoLabel` and a hint to pick one). */
-  cursorAutoLabel: 'Auto · included',
+  cursorAutoLabel: 'Default model',
   cursorNoIncludedHint: 'No included model is listed: pick one below',
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
@@ -7464,9 +7465,9 @@ export const LIMIT_REACHED = {
     lead: 'Action needed from you:',
     title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-589: what happens next, in words, under the title. */
-    next: (resets: string | null) => `Sending still works, but Claude answers with its own limit message${resets ? ' until the limit resets' : ' until you switch account or the limit resets'}.`,
-    /** Placeholder of the message box while the limit is reached. */
-    hint: 'Limit reached. You can still send: Claude will answer with its own limit message.',
+    next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
+    /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
+    hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
     switchAccount: 'Switch account for this chat',
     wait: 'Wait: notify me when it resets',
     waiting: (when: string) => `We will notify you at ${when}`,
@@ -7474,7 +7475,7 @@ export const LIMIT_REACHED = {
     cancelWait: 'Cancel reminder',
     openUsage: 'Open usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
-    stopped: (window: string) => `Stopped: ${window.toLowerCase()} limit`,
+    stopped: (_window: string) => 'Stopped at limit',
     stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
     resume: 'Resume',
     resumeAfter: (when: string) => `You can resume after ${when}`,
@@ -7504,7 +7505,7 @@ export const LIMIT_CARD = {
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
   copy: {
-    next: (cli: string, resets: string | null) => `Sending still works, but ${cli} may refuse until ${resets ? 'the limit resets' : 'you switch account or the limit resets'}.${resets ? '' : ` ${cli} did not say when.`}`,
+    next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Continue in another CLI…',
     continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
   },
@@ -8914,6 +8915,9 @@ export const USAGE_BAR = {
     frees: (name: string, when: string) => `${name} frees ${when}`,
     checkFailed: 'check failed',
     couldNotCheck: (why: string) => `Could not check: ${why}`,
+    /** A failed check with no figure: one line and the place that fixes it. No "Used", no "Checked just now". */
+    unavailable: (name: string) => `Usage unavailable for ${name}`,
+    openAccounts: 'Open Accounts',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',
     measured: 'Reported by Claude',
