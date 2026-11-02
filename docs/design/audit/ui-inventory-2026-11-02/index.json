@@ -1,0 +1,1157 @@
+[
+  {
+    "file": "01-home-empty-light-1440x900.png",
+    "area": "home",
+    "state": "empty",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Home before any project exists"
+  },
+  {
+    "file": "02-home-empty-dark-1440x900.png",
+    "area": "home",
+    "state": "empty",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Home before any project exists"
+  },
+  {
+    "file": "03-home-empty-light-3840x2160.png",
+    "area": "home",
+    "state": "empty",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Home before any project exists"
+  },
+  {
+    "file": "04-home-empty-dark-3840x2160.png",
+    "area": "home",
+    "state": "empty",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Home before any project exists"
+  },
+  {
+    "file": "05-home-tiles-2-light-1440x900.png",
+    "area": "home",
+    "state": "tiles-2",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Home or project list with two projects"
+  },
+  {
+    "file": "06-home-tiles-2-dark-1440x900.png",
+    "area": "home",
+    "state": "tiles-2",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Home or project list with two projects"
+  },
+  {
+    "file": "07-home-tiles-3-light-1440x900.png",
+    "area": "home",
+    "state": "tiles-3",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Home or project list with three projects"
+  },
+  {
+    "file": "08-home-tiles-3-dark-1440x900.png",
+    "area": "home",
+    "state": "tiles-3",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Home or project list with three projects"
+  },
+  {
+    "file": "09-home-tiles-3-light-3840x2160.png",
+    "area": "home",
+    "state": "tiles-3",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Home or project list with three projects"
+  },
+  {
+    "file": "10-home-tiles-3-dark-3840x2160.png",
+    "area": "home",
+    "state": "tiles-3",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Home or project list with three projects"
+  },
+  {
+    "file": "11-project-sidebar-light-1440x900.png",
+    "area": "project",
+    "state": "sidebar",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "One project open, sidebar listing its chats"
+  },
+  {
+    "file": "12-project-sidebar-dark-1440x900.png",
+    "area": "project",
+    "state": "sidebar",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "One project open, sidebar listing its chats"
+  },
+  {
+    "file": "13-project-sidebar-light-3840x2160.png",
+    "area": "project",
+    "state": "sidebar",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "One project open, sidebar listing its chats"
+  },
+  {
+    "file": "14-project-sidebar-dark-3840x2160.png",
+    "area": "project",
+    "state": "sidebar",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "One project open, sidebar listing its chats"
+  },
+  {
+    "file": "15-chat-idle-light-1440x900.png",
+    "area": "chat",
+    "state": "idle",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Chat open with no turn running and the composer idle"
+  },
+  {
+    "file": "16-chat-idle-dark-1440x900.png",
+    "area": "chat",
+    "state": "idle",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Chat open with no turn running and the composer idle"
+  },
+  {
+    "file": "17-chat-idle-light-3840x2160.png",
+    "area": "chat",
+    "state": "idle",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Chat open with no turn running and the composer idle"
+  },
+  {
+    "file": "18-chat-idle-dark-3840x2160.png",
+    "area": "chat",
+    "state": "idle",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Chat open with no turn running and the composer idle"
+  },
+  {
+    "file": "19-chat-running-light-1440x900.png",
+    "area": "chat",
+    "state": "running",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Chat while a turn is working (!hold on the fake driver)"
+  },
+  {
+    "file": "20-chat-running-dark-1440x900.png",
+    "area": "chat",
+    "state": "running",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Chat while a turn is working (!hold on the fake driver)"
+  },
+  {
+    "file": "21-chat-running-light-3840x2160.png",
+    "area": "chat",
+    "state": "running",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Chat while a turn is working (!hold on the fake driver)"
+  },
+  {
+    "file": "22-chat-running-dark-3840x2160.png",
+    "area": "chat",
+    "state": "running",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Chat while a turn is working (!hold on the fake driver)"
+  },
+  {
+    "file": "23-background-panel-light-1440x900.png",
+    "area": "background",
+    "state": "panel",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Background work list at the foot of a working chat"
+  },
+  {
+    "file": "24-background-panel-dark-1440x900.png",
+    "area": "background",
+    "state": "panel",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Background work list at the foot of a working chat"
+  },
+  {
+    "file": "25-chat-approval-light-1440x900.png",
+    "area": "chat",
+    "state": "approval",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Chat waiting on a tool approval"
+  },
+  {
+    "file": "26-chat-approval-dark-1440x900.png",
+    "area": "chat",
+    "state": "approval",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Chat waiting on a tool approval"
+  },
+  {
+    "file": "27-chat-approval-light-3840x2160.png",
+    "area": "chat",
+    "state": "approval",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Chat waiting on a tool approval"
+  },
+  {
+    "file": "28-chat-approval-dark-3840x2160.png",
+    "area": "chat",
+    "state": "approval",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Chat waiting on a tool approval"
+  },
+  {
+    "file": "29-attention-approval-light-1440x900.png",
+    "area": "attention",
+    "state": "approval",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Needs-you attention while an approval is waiting (sidebar and chat)"
+  },
+  {
+    "file": "30-attention-approval-dark-1440x900.png",
+    "area": "attention",
+    "state": "approval",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Needs-you attention while an approval is waiting (sidebar and chat)"
+  },
+  {
+    "file": "31-chat-limit-light-1440x900.png",
+    "area": "chat",
+    "state": "limit",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Chat stopped on a usage-limit notice"
+  },
+  {
+    "file": "32-chat-limit-dark-1440x900.png",
+    "area": "chat",
+    "state": "limit",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Chat stopped on a usage-limit notice"
+  },
+  {
+    "file": "33-chat-limit-light-3840x2160.png",
+    "area": "chat",
+    "state": "limit",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Chat stopped on a usage-limit notice"
+  },
+  {
+    "file": "34-chat-limit-dark-3840x2160.png",
+    "area": "chat",
+    "state": "limit",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Chat stopped on a usage-limit notice"
+  },
+  {
+    "file": "35-chat-failed-retry-light-1440x900.png",
+    "area": "chat",
+    "state": "failed-retry",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "A message that was not sent, with Retry"
+  },
+  {
+    "file": "36-chat-failed-retry-dark-1440x900.png",
+    "area": "chat",
+    "state": "failed-retry",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "A message that was not sent, with Retry"
+  },
+  {
+    "file": "37-chat-failed-retry-light-3840x2160.png",
+    "area": "chat",
+    "state": "failed-retry",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "A message that was not sent, with Retry"
+  },
+  {
+    "file": "38-chat-failed-retry-dark-3840x2160.png",
+    "area": "chat",
+    "state": "failed-retry",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "A message that was not sent, with Retry"
+  },
+  {
+    "file": "39-composer-model-menu-light-1440x900.png",
+    "area": "composer",
+    "state": "model-menu",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Composer model menu open"
+  },
+  {
+    "file": "40-composer-model-menu-dark-1440x900.png",
+    "area": "composer",
+    "state": "model-menu",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Composer model menu open"
+  },
+  {
+    "file": "41-composer-mode-menu-light-1440x900.png",
+    "area": "composer",
+    "state": "mode-menu",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Composer mode menu open"
+  },
+  {
+    "file": "42-composer-mode-menu-dark-1440x900.png",
+    "area": "composer",
+    "state": "mode-menu",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Composer mode menu open"
+  },
+  {
+    "file": null,
+    "area": "composer",
+    "state": "bypass-menu",
+    "shows": "Bypass is the last row of the mode menu (composer-mode-menu). A separate confirm dialog did not open: the row click missed the menu item.",
+    "captured": false
+  },
+  {
+    "file": "43-panel-files-light-1440x900.png",
+    "area": "panel",
+    "state": "files",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Right panel on the files tab"
+  },
+  {
+    "file": "44-panel-files-dark-1440x900.png",
+    "area": "panel",
+    "state": "files",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Right panel on the files tab"
+  },
+  {
+    "file": "45-panel-details-light-1440x900.png",
+    "area": "panel",
+    "state": "details",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Right panel on the details tab"
+  },
+  {
+    "file": "46-panel-details-dark-1440x900.png",
+    "area": "panel",
+    "state": "details",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Right panel on the details tab"
+  },
+  {
+    "file": "47-panel-browser-light-1440x900.png",
+    "area": "panel",
+    "state": "browser",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Right panel on the browser tab"
+  },
+  {
+    "file": "48-panel-browser-dark-1440x900.png",
+    "area": "panel",
+    "state": "browser",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Right panel on the browser tab"
+  },
+  {
+    "file": "49-panel-terminal-light-1440x900.png",
+    "area": "panel",
+    "state": "terminal",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Right panel on the terminal tab"
+  },
+  {
+    "file": "50-panel-terminal-dark-1440x900.png",
+    "area": "panel",
+    "state": "terminal",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Right panel on the terminal tab"
+  },
+  {
+    "file": "51-usage-bar-light-1440x900.png",
+    "area": "usage",
+    "state": "bar",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Usage bar along the bottom (Labs usage.bar)"
+  },
+  {
+    "file": "52-usage-bar-dark-1440x900.png",
+    "area": "usage",
+    "state": "bar",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Usage bar along the bottom (Labs usage.bar)"
+  },
+  {
+    "file": "53-usage-panel-light-1440x900.png",
+    "area": "usage",
+    "state": "panel",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Usage panel opened from the bar"
+  },
+  {
+    "file": "54-usage-panel-dark-1440x900.png",
+    "area": "usage",
+    "state": "panel",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Usage panel opened from the bar"
+  },
+  {
+    "file": "55-settings-general-light-1440x900.png",
+    "area": "settings",
+    "state": "general",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page general"
+  },
+  {
+    "file": "56-settings-general-dark-1440x900.png",
+    "area": "settings",
+    "state": "general",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page general"
+  },
+  {
+    "file": "57-settings-general-light-3840x2160.png",
+    "area": "settings",
+    "state": "general",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Settings page general"
+  },
+  {
+    "file": "58-settings-general-dark-3840x2160.png",
+    "area": "settings",
+    "state": "general",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Settings page general"
+  },
+  {
+    "file": "59-settings-chats-light-1440x900.png",
+    "area": "settings",
+    "state": "chats",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page chats"
+  },
+  {
+    "file": "60-settings-chats-dark-1440x900.png",
+    "area": "settings",
+    "state": "chats",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page chats"
+  },
+  {
+    "file": "61-settings-appearance-light-1440x900.png",
+    "area": "settings",
+    "state": "appearance",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page appearance"
+  },
+  {
+    "file": "62-settings-appearance-dark-1440x900.png",
+    "area": "settings",
+    "state": "appearance",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page appearance"
+  },
+  {
+    "file": "63-settings-shortcuts-light-1440x900.png",
+    "area": "settings",
+    "state": "shortcuts",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page shortcuts"
+  },
+  {
+    "file": "64-settings-shortcuts-dark-1440x900.png",
+    "area": "settings",
+    "state": "shortcuts",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page shortcuts"
+  },
+  {
+    "file": "65-settings-profiles-light-1440x900.png",
+    "area": "settings",
+    "state": "profiles",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page profiles"
+  },
+  {
+    "file": "66-settings-profiles-dark-1440x900.png",
+    "area": "settings",
+    "state": "profiles",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page profiles"
+  },
+  {
+    "file": "67-settings-connections-light-1440x900.png",
+    "area": "settings",
+    "state": "connections",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page connections"
+  },
+  {
+    "file": "68-settings-connections-dark-1440x900.png",
+    "area": "settings",
+    "state": "connections",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page connections"
+  },
+  {
+    "file": "69-settings-usage-light-1440x900.png",
+    "area": "settings",
+    "state": "usage",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page usage"
+  },
+  {
+    "file": "70-settings-usage-dark-1440x900.png",
+    "area": "settings",
+    "state": "usage",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page usage"
+  },
+  {
+    "file": "71-settings-usage-light-3840x2160.png",
+    "area": "settings",
+    "state": "usage",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Settings page usage"
+  },
+  {
+    "file": "72-settings-usage-dark-3840x2160.png",
+    "area": "settings",
+    "state": "usage",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Settings page usage"
+  },
+  {
+    "file": "73-settings-phone-light-1440x900.png",
+    "area": "settings",
+    "state": "phone",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page phone"
+  },
+  {
+    "file": "74-settings-phone-dark-1440x900.png",
+    "area": "settings",
+    "state": "phone",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page phone"
+  },
+  {
+    "file": "75-settings-rules-light-1440x900.png",
+    "area": "settings",
+    "state": "rules",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page rules"
+  },
+  {
+    "file": "76-settings-rules-dark-1440x900.png",
+    "area": "settings",
+    "state": "rules",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page rules"
+  },
+  {
+    "file": "77-settings-instructions-light-1440x900.png",
+    "area": "settings",
+    "state": "instructions",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page instructions"
+  },
+  {
+    "file": "78-settings-instructions-dark-1440x900.png",
+    "area": "settings",
+    "state": "instructions",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page instructions"
+  },
+  {
+    "file": "79-settings-context-light-1440x900.png",
+    "area": "settings",
+    "state": "context",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page context"
+  },
+  {
+    "file": "80-settings-context-dark-1440x900.png",
+    "area": "settings",
+    "state": "context",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page context"
+  },
+  {
+    "file": "81-settings-permissions-light-1440x900.png",
+    "area": "settings",
+    "state": "permissions",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page permissions"
+  },
+  {
+    "file": "82-settings-permissions-dark-1440x900.png",
+    "area": "settings",
+    "state": "permissions",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page permissions"
+  },
+  {
+    "file": "83-settings-data-light-1440x900.png",
+    "area": "settings",
+    "state": "data",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page data"
+  },
+  {
+    "file": "84-settings-data-dark-1440x900.png",
+    "area": "settings",
+    "state": "data",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page data"
+  },
+  {
+    "file": "85-settings-archive-light-1440x900.png",
+    "area": "settings",
+    "state": "archive",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page archive"
+  },
+  {
+    "file": "86-settings-archive-dark-1440x900.png",
+    "area": "settings",
+    "state": "archive",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page archive"
+  },
+  {
+    "file": "87-settings-labs-light-1440x900.png",
+    "area": "settings",
+    "state": "labs",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page labs"
+  },
+  {
+    "file": "88-settings-labs-dark-1440x900.png",
+    "area": "settings",
+    "state": "labs",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page labs"
+  },
+  {
+    "file": "89-settings-labs-light-3840x2160.png",
+    "area": "settings",
+    "state": "labs",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Settings page labs"
+  },
+  {
+    "file": "90-settings-labs-dark-3840x2160.png",
+    "area": "settings",
+    "state": "labs",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Settings page labs"
+  },
+  {
+    "file": "91-settings-about-light-1440x900.png",
+    "area": "settings",
+    "state": "about",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page about"
+  },
+  {
+    "file": "92-settings-about-dark-1440x900.png",
+    "area": "settings",
+    "state": "about",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page about"
+  },
+  {
+    "file": "93-settings-diagnostics-light-1440x900.png",
+    "area": "settings",
+    "state": "diagnostics",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page diagnostics"
+  },
+  {
+    "file": "94-settings-diagnostics-dark-1440x900.png",
+    "area": "settings",
+    "state": "diagnostics",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page diagnostics"
+  },
+  {
+    "file": "95-settings-time-light-1440x900.png",
+    "area": "settings",
+    "state": "time",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page time"
+  },
+  {
+    "file": "96-settings-time-dark-1440x900.png",
+    "area": "settings",
+    "state": "time",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page time"
+  },
+  {
+    "file": "97-settings-notices-light-1440x900.png",
+    "area": "settings",
+    "state": "notices",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Settings page notices"
+  },
+  {
+    "file": "98-settings-notices-dark-1440x900.png",
+    "area": "settings",
+    "state": "notices",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Settings page notices"
+  },
+  {
+    "file": "99-accounts-diagnose-light-1440x900.png",
+    "area": "accounts",
+    "state": "diagnose",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Accounts Diagnose dialog"
+  },
+  {
+    "file": "100-accounts-diagnose-dark-1440x900.png",
+    "area": "accounts",
+    "state": "diagnose",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Accounts Diagnose dialog"
+  },
+  {
+    "file": "101-palette-open-light-1440x900.png",
+    "area": "palette",
+    "state": "open",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "Command palette (same surface as Cmd K)"
+  },
+  {
+    "file": "102-palette-open-dark-1440x900.png",
+    "area": "palette",
+    "state": "open",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "Command palette (same surface as Cmd K)"
+  },
+  {
+    "file": "103-palette-open-light-3840x2160.png",
+    "area": "palette",
+    "state": "open",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "Command palette (same surface as Cmd K)"
+  },
+  {
+    "file": "104-palette-open-dark-3840x2160.png",
+    "area": "palette",
+    "state": "open",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "Command palette (same surface as Cmd K)"
+  },
+  {
+    "file": "105-guide-open-light-1440x900.png",
+    "area": "guide",
+    "state": "open",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "In-app guide or what's-new opened from About (Guide)"
+  },
+  {
+    "file": "106-guide-open-dark-1440x900.png",
+    "area": "guide",
+    "state": "open",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "In-app guide or what's-new opened from About (Guide)"
+  },
+  {
+    "file": "107-tiles-2-glance-light-1440x900.png",
+    "area": "tiles",
+    "state": "2-glance",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "2 project tiles at glance density"
+  },
+  {
+    "file": "108-tiles-2-glance-dark-1440x900.png",
+    "area": "tiles",
+    "state": "2-glance",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "2 project tiles at glance density"
+  },
+  {
+    "file": "109-tiles-2-compact-light-1440x900.png",
+    "area": "tiles",
+    "state": "2-compact",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "2 project tiles at compact density"
+  },
+  {
+    "file": "110-tiles-2-compact-dark-1440x900.png",
+    "area": "tiles",
+    "state": "2-compact",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "2 project tiles at compact density"
+  },
+  {
+    "file": "111-tiles-2-full-light-1440x900.png",
+    "area": "tiles",
+    "state": "2-full",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "2 project tiles at full density"
+  },
+  {
+    "file": "112-tiles-2-full-dark-1440x900.png",
+    "area": "tiles",
+    "state": "2-full",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "2 project tiles at full density"
+  },
+  {
+    "file": "113-tiles-3-glance-light-1440x900.png",
+    "area": "tiles",
+    "state": "3-glance",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "3 project tiles at glance density"
+  },
+  {
+    "file": "114-tiles-3-glance-dark-1440x900.png",
+    "area": "tiles",
+    "state": "3-glance",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "3 project tiles at glance density"
+  },
+  {
+    "file": "115-tiles-3-glance-light-3840x2160.png",
+    "area": "tiles",
+    "state": "3-glance",
+    "theme": "light",
+    "size": "3840x2160",
+    "shows": "3 project tiles at glance density"
+  },
+  {
+    "file": "116-tiles-3-glance-dark-3840x2160.png",
+    "area": "tiles",
+    "state": "3-glance",
+    "theme": "dark",
+    "size": "3840x2160",
+    "shows": "3 project tiles at glance density"
+  },
+  {
+    "file": "117-tiles-3-compact-light-1440x900.png",
+    "area": "tiles",
+    "state": "3-compact",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "3 project tiles at compact density"
+  },
+  {
+    "file": "118-tiles-3-compact-dark-1440x900.png",
+    "area": "tiles",
+    "state": "3-compact",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "3 project tiles at compact density"
+  },
+  {
+    "file": "119-tiles-3-full-light-1440x900.png",
+    "area": "tiles",
+    "state": "3-full",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "3 project tiles at full density"
+  },
+  {
+    "file": "120-tiles-3-full-dark-1440x900.png",
+    "area": "tiles",
+    "state": "3-full",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "3 project tiles at full density"
+  },
+  {
+    "file": "121-empty-project-light-1440x900.png",
+    "area": "empty",
+    "state": "project",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "A project with no chats"
+  },
+  {
+    "file": "122-empty-project-dark-1440x900.png",
+    "area": "empty",
+    "state": "project",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "A project with no chats"
+  },
+  {
+    "file": "123-error-toast-light-1440x900.png",
+    "area": "error",
+    "state": "toast",
+    "theme": "light",
+    "size": "1440x900",
+    "shows": "An error or status toast on screen"
+  },
+  {
+    "file": "124-error-toast-dark-1440x900.png",
+    "area": "error",
+    "state": "toast",
+    "theme": "dark",
+    "size": "1440x900",
+    "shows": "An error or status toast on screen"
+  },
+  {
+    "file": null,
+    "area": "notifications",
+    "state": "os",
+    "shows": "macOS notification banners are outside the hidden window. The in-app Needs-you row is in the approval captures.",
+    "captured": false
+  },
+  {
+    "file": null,
+    "area": "mobile",
+    "state": "native",
+    "shows": "Native screens with no phone-web route, so they were not captured: Pair, ComingSoon, UpdateNeeded, Search, Activity, Results, ResultDetail, InboxV2, ChatV2, ChatParts. Inbox/Projects/Chat/New chat/Usage exist on the web app and were captured there when pairing worked.",
+    "captured": false
+  },
+  {
+    "file": "125-phone-inbox-light-390x844.png",
+    "area": "phone",
+    "state": "inbox",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone home, which is the inbox"
+  },
+  {
+    "file": "126-phone-inbox-dark-390x844.png",
+    "area": "phone",
+    "state": "inbox",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone home, which is the inbox"
+  },
+  {
+    "file": "127-phone-projects-light-390x844.png",
+    "area": "phone",
+    "state": "projects",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone has no separate Projects route; the home list is the project list"
+  },
+  {
+    "file": "128-phone-projects-dark-390x844.png",
+    "area": "phone",
+    "state": "projects",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone has no separate Projects route; the home list is the project list"
+  },
+  {
+    "file": "129-phone-chat-light-390x844.png",
+    "area": "phone",
+    "state": "chat",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone chat"
+  },
+  {
+    "file": "130-phone-chat-dark-390x844.png",
+    "area": "phone",
+    "state": "chat",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone chat"
+  },
+  {
+    "file": "131-phone-approval-light-390x844.png",
+    "area": "phone",
+    "state": "approval",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone chat for the approval session. The fake driver had already answered the permission, so the screen shows the result \"permission allow\", not a waiting Allow/Deny card."
+  },
+  {
+    "file": "132-phone-approval-dark-390x844.png",
+    "area": "phone",
+    "state": "approval",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone chat for the approval session. The fake driver had already answered the permission, so the screen shows the result \"permission allow\", not a waiting Allow/Deny card."
+  },
+  {
+    "file": "133-phone-new-chat-light-390x844.png",
+    "area": "phone",
+    "state": "new-chat",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone new chat"
+  },
+  {
+    "file": "134-phone-new-chat-dark-390x844.png",
+    "area": "phone",
+    "state": "new-chat",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone new chat"
+  },
+  {
+    "file": "135-phone-usage-light-390x844.png",
+    "area": "phone",
+    "state": "usage",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone usage"
+  },
+  {
+    "file": "136-phone-usage-dark-390x844.png",
+    "area": "phone",
+    "state": "usage",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone usage"
+  },
+  {
+    "file": "137-phone-settings-light-390x844.png",
+    "area": "phone",
+    "state": "settings",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone settings"
+  },
+  {
+    "file": "138-phone-settings-dark-390x844.png",
+    "area": "phone",
+    "state": "settings",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone settings"
+  },
+  {
+    "file": "139-phone-alerts-light-390x844.png",
+    "area": "phone",
+    "state": "alerts",
+    "theme": "light",
+    "size": "390x844",
+    "shows": "Phone alerts (the attention list)"
+  },
+  {
+    "file": "140-phone-alerts-dark-390x844.png",
+    "area": "phone",
+    "state": "alerts",
+    "theme": "dark",
+    "size": "390x844",
+    "shows": "Phone alerts (the attention list)"
+  },
+  {
+    "file": null,
+    "area": "phone",
+    "state": "search",
+    "captured": false,
+    "shows": "No Search screen in apps/phone. Search is only apps/mobile/src/screens/Search.tsx."
+  },
+  {
+    "file": null,
+    "area": "phone",
+    "state": "result",
+    "captured": false,
+    "shows": "No Results list or Result detail route in apps/phone. Closest web screen is Changes (#/c/:id/changes/:summaryId), which needs a change summary this fake chat did not produce. Native: Results.tsx and ResultDetail.tsx."
+  }
+]
