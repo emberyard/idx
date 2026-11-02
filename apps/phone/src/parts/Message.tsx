@@ -2,20 +2,11 @@ import { memo, type ReactNode } from 'react';
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
+import { RichText } from './rich';
 
 const A = PHONE_REMOTE.app;
 
-/** Plain text with ``` fenced blocks as code; nothing is rendered as HTML. */
-export function RichText({ text }: { text: string }) {
-  const chunks = text.split(/```[^\n]*\n?/);
-  return (
-    <div className="rich">
-      {chunks.map((c, i) => (i % 2 === 1
-        ? <pre key={i}><code>{c.replace(/\n$/, '')}</code></pre>
-        : c.trim() ? <p key={i}>{c.trim()}</p> : null))}
-    </div>
-  );
-}
+export { RichText };
 
 function partView(p: Part, results: Map<string, { isError: boolean }>, key: number): ReactNode {
   switch (p.type) {
