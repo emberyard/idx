@@ -5,6 +5,7 @@ import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
 import { go, upsertSession, useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { RpcNote } from '../chat/RpcNote';
 import { Bar, Btn, Chip, Screen, SectionTitle, T, s, useKeyboardUp } from '../ui';
 
 const A = PHONE_REMOTE.app;
@@ -102,7 +103,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
           </View>
           <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
             maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="new-chat-error">{error}</T> : null}
+          {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
         <View style={[st.bottom, { borderTopColor: c.separator, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />

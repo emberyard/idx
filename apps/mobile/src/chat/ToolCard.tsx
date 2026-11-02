@@ -4,7 +4,7 @@ import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-co
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
-import { T, s } from '../ui';
+import { Chevron, T, s } from '../ui';
 
 const C = PHONE_CHAT_V2.copy;
 
@@ -30,7 +30,7 @@ export function ToolCard({ card }: { card: ToolCardData }) {
             <T style={{ color: c.success }}>+{card.diff.added}</T>{' '}<T style={{ color: c.error }}>−{card.diff.removed}</T>
           </T>
         ) : null}
-        <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{open ? '▴' : '▾'}</T>
+        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Pressable>
       {open ? <ToolBody card={card} /> : null}
     </View>

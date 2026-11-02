@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import type { Message } from '@idx/protocol/schemas';
+import { foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
+
+const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
+
+describe('IDX-807 phone chat behaviour', () => {
+  it('follows only when the reader is already near the end', () => {
+    expect(sticksToEnd(pxFromEnd(2000, 800, 1100))).toBe(true);
+    expect(sticksToEnd(pxFromEnd(5000, 800, 0))).toBe(false);
+    expect(PHONE_CHAT_V2.followPx).toBeGreaterThan(400);
+  });
+
+  it('folds finished steps, and keeps a running or failed step outside', () => {
+    const messages = [
+      msg('a', [
+        { type: 'tool_use', id: '1', name: 'Bash', input: { command: 'a' } },
+        { type: 'tool_use', id: '2', name: 'Bash', input: { command: 'b' } },
+        { type: 'tool_use', id: '3', name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'a', new_string: 'b' } },
+        { type: 'tool_use', id: '4', name: 'Read', input: { file_path: '/p/a.ts' } },
+        { type: 'text', text: 'Done.' },
+      ]),
+      msg('t', [{ type: 'tool_result', id: '1', output: 'ok', isError: false }, { type: 'tool_result', id: '2', output: 'ok', isError: false }, { type: 'tool_result', id: '3', output: 'no', isError: true }]),
+    ];
+    const cards = toolCardsOf(messages);
+    const pieces = piecesOf('a', messages[0]!.parts, cards);
+    const fold = pieces.find((p) => p.kind === 'fold');
+    expect(fold && fold.kind === 'fold' ? fold.cards.map((c) => c.id) : []).toEqual(['1', '2']);
+    expect(fold && fold.kind === 'fold' ? fold.label : '').toBe(foldLabel([{ name: 'Bash' }, { name: 'Bash' }]));
+    expect(foldLabel([{ name: 'Bash' }, { name: 'Bash' }, { name: 'Edit' }])).toBe('Ran 2 commands, edited 1 file · Done');
+    expect(pieces.filter((p) => p.kind === 'card').map((p) => p.kind === 'card' ? p.card.id : '')).toEqual(['3', '4']);
+    expect(pieces.some((p) => p.kind === 'prose')).toBe(true);
+  });
+
+  it('maps a raw error and queues a send while the Mac is away', () => {
+    expect(friendlyRpc('Forbidden').text).toBe('This phone cannot do that.');
+    expect(friendlyRpc('Forbidden').detail).toBe('Forbidden');
+    expect(friendlyRpc('something odd').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
+    expect(isReachabilityError('socket hang up')).toBe(true);
+    expect(queueSend(['a'], '  b ')).toEqual(['a', 'b']);
+    expect(queueSend([], '  ')).toEqual([]);
+  });
+
+  it('uses the human model name and shortens a long one', () => {
+    expect(modelLabel('opus', { opus: 'Opus' }, 'Chosen by the CLI')).toEqual({ full: 'Opus', chip: 'Opus' });
+    const long = 'claude-opus-very-long-id';
+    const named = modelLabel(long, {}, 'x', 10);
+    expect(named.full).toBe(long);
+    expect(named.chip.endsWith('…')).toBe(true);
+    expect(named.chip.length).toBe(10);
+  });
+
+  it('builds a 300-message thread faster as folded rows than as one card per step', () => {
+    const messages = longChatFixture(300);
+    const cards = toolCardsOf(messages);
+    const before = () => {
+      let n = 0;
+      for (const m of messages) for (const p of m.parts) if (p.type === 'tool_use' || p.type === 'text') n += 1;
+      return n;
+    };
+    const t0 = performance.now();
+    for (let i = 0; i < 30; i++) before();
+    const rawMs = performance.now() - t0;
+    const t1 = performance.now();
+    let rows = 0;
+    for (let i = 0; i < 30; i++) rows = threadItems(messages, cards, [], false).length;
+    const foldedMs = performance.now() - t1;
+    expect(rows).toBe(300);
+    expect(foldedMs).toBeLessThan(rawMs * 40 + 500);
+    expect(messages).toHaveLength(300);
+  });
+});
