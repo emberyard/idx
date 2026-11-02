@@ -150,7 +150,7 @@ export function PhoneSettings() {
     <div className="flex flex-col gap-4" data-testid="phone-settings">
       <p className="text-sm text-muted-foreground">{C.intro}</p>
       <Card>
-        <Row label={C.enable} description={`${C.enableHelp} ${listeningLine}`}>
+        <Row label={C.enable} description={s.enabled ? `${C.enableHelp} ${listeningLine}` : C.enableHelp}>
           <Switch aria-label={C.enable} checked={s.enabled} disabled={busy} onChange={(e) => void configure({ enabled: e.target.checked })} />
         </Row>
         {s.enabled ? (
@@ -176,6 +176,25 @@ export function PhoneSettings() {
               </div>
             </div>
           )}
+        </Card>
+      ) : null}
+
+      {!s.enabled && s.devices.length === 0 ? (
+        <Card>
+          <Row label={C.pairTitle} description={C.pairWhenOff}>
+            <Button size="sm" data-testid="phone-pair-off" disabled={busy} onClick={() => void (async () => {
+              setBusy(true);
+              try {
+                const next = await client.call('phone.configure', { enabled: true });
+                setStatus(next);
+                const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+                if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
+              } catch (e) {
+                toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
+              }
+              setBusy(false);
+            })()}>{C.pairButton}</Button>
+          </Row>
         </Card>
       ) : null}
 

@@ -25,8 +25,23 @@ describe('Settings > Phone (ticket 624)', () => {
     renderWithIdx(ui, { ...phone, client });
     expect(screen.getByRole('button', { name: C.section })).toHaveAttribute('aria-current', 'true');
     expect(await screen.findByRole('switch', { name: C.enable })).not.toBeChecked();
+    expect(screen.queryByText(C.notListening)).toBeNull();
+    expect(screen.getByTestId('phone-pair-off')).toHaveTextContent(C.pairButton);
     expect(screen.queryByRole('switch', { name: C.lan })).toBeNull();
     expect(screen.getByText(C.noDevices)).toBeInTheDocument();
+  });
+
+  it('Pair a phone turns access on', async () => {
+    let status = base();
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.configure': (p) => { status = { ...status, enabled: true, listening: 'loopback', ...(p as object) }; return status; },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await user.click(await screen.findByTestId('phone-pair-off'));
+    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
+    expect(await screen.findByRole('switch', { name: C.enable })).toBeChecked();
+    expect(screen.queryByTestId('phone-pair-off')).toBeNull();
   });
 
   it('turning it on asks the host; home Wi-Fi is a separate, explicit switch', async () => {
