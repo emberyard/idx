@@ -5,7 +5,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Attention, ChatResult, FileDiff, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, loadHome, parseRoute } from './app';
 import type { Connection } from './connection';
-import { ResultCard, filesLine } from './parts/ResultCard';
+import { ResultCard, filesLine, resultRepeats } from './parts/ResultCard';
 import { ChangesScreen, phoneLines } from './screens/Changes';
 import { ChatScreen } from './screens/Chat';
 import { Home } from './screens/Home';
@@ -43,6 +43,19 @@ describe('result card', () => {
     expect(screen.getByTestId('result-summary').textContent).toBe(A.noSummary);
     expect(screen.queryByTestId('see-changes')).toBeNull();
     expect(filesLine(result('a', { files: { count: 0, add: 0, del: 0, list: [], diff: false } }))).toBeNull();
+  });
+
+  it('drops the card when it only repeats the reply, and drops the sentence when the card still has files', () => {
+    const same = 'permission allow';
+    expect(resultRepeats(same, same)).toBe(true);
+    expect(resultRepeats(same, 'other')).toBe(false);
+    const bare = result('a', { spokenSummary: same, files: { count: 0, add: 0, del: 0, list: [], diff: false }, workedMs: null, steps: null });
+    const { rerender } = render(<ResultCard result={bare} repeats />);
+    expect(screen.queryByTestId('result-card')).toBeNull();
+    rerender(<ResultCard result={result('a', { spokenSummary: same })} repeats />);
+    expect(screen.getByTestId('result-card')).toBeTruthy();
+    expect(screen.queryByTestId('result-summary')).toBeNull();
+    expect(screen.getByTestId('see-changes')).toBeTruthy();
   });
 
   it('the chat loads its result when a turn is over, and hides it while working', async () => {

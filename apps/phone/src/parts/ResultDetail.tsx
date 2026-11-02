@@ -21,7 +21,7 @@ function List({ title, items, testId }: { title: string; items: readonly string[
  * files, and one next action at the bottom. Every sentence is the agent's own (the Mac sorts them by rules, never a model); a section with
  * nothing in it is left out, and the short summary stays when the Mac sent no detail.
  */
-export function ResultDetail({ result, loading }: { result: ChatResult; loading: boolean }) {
+export function ResultDetail({ result, loading, repeats = false }: { result: ChatResult; loading: boolean; repeats?: boolean }) {
   const d = result.detail;
   const next = nextAction(result);
   const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
@@ -30,7 +30,7 @@ export function ResultDetail({ result, loading }: { result: ChatResult; loading:
       <h2 className="result-head">{A.result}</h2>
       {d ? (
         <>
-          {d.happened.length > 0 ? <List title={R.happened} items={d.happened} testId="result-happened" /> : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
+          {d.happened.length > 0 ? <List title={R.happened} items={d.happened} testId="result-happened" /> : repeats ? null : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
           <List title={R.why} items={d.why} testId="result-why" />
           <List title={R.notDone} items={d.notDone} testId="result-notdone" />
           <div className="result-block" data-testid="result-checks">
@@ -42,7 +42,7 @@ export function ResultDetail({ result, loading }: { result: ChatResult; loading:
         </>
       ) : (
         <>
-          <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>
+          {repeats ? null : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
           <p className="notice">{loading ? R.detailsLoading : R.detailsMissing}</p>
         </>
       )}
