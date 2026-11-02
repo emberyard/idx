@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { USAGE_PAGE, USAGE_SAMPLES } from '#config';
+import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 import type { UsageRangeId } from '@idx/protocol/config';
 import { creditOutlook } from '@idx/protocol/observability';
 import { capabilitiesOf } from '../accounts/capabilities';
@@ -12,7 +12,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
-import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
+import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { Button, Segmented } from '../ui';
 import type { Profile } from '../host/rpc';
 import type { UsageSample } from '@idx/protocol/schemas';
@@ -43,6 +43,20 @@ function WindowRow({ w, accountId, samples, now }: { w: StripWindow; accountId: 
       </span>
     </li>
   );
+}
+
+/** A CLI that cannot report a plan window: calm "Not reported" and the command. Anything else keeps the older sentence. */
+function AbsentNote({ cli, style }: { cli: string; style: string }) {
+  const command = usageAbsentCommand(cli);
+  if (command !== undefined) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="usage-absent">
+        {USAGE_ABSENT.notReported}
+        <span className="mt-1 block font-mono text-xs" data-testid="usage-absent-command">{USAGE_ABSENT.run(command)}</span>
+      </p>
+    );
+  }
+  return <p className="text-sm text-muted-foreground">{style === 'tokens-cost' ? C.countOnly(cli) : C.notReportedBy(cli)}</p>;
 }
 
 function Header({ a, p, kind, busy, onCheck }: { a?: StripAccount | undefined; p: Profile; kind: string; busy: boolean; onCheck?: (() => void) | undefined }) {
@@ -142,7 +156,10 @@ export function UsagePage() {
                 <section key={p.id} data-usage-card={p.id} data-kind="plan" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                   <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
                   {a && a.windows.length > 0 ? (
-                    <ul className="flex flex-col gap-3">{a.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}</ul>
+                    <ul className="flex flex-col gap-3">
+                      {!a.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
+                      {a.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
+                    </ul>
                   ) : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
                   {failedWhy ? <p className="text-xs text-attn-needs" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
                   <p className="text-xs text-muted-foreground">
@@ -164,7 +181,7 @@ export function UsagePage() {
                     </dl>
                     <Credit p={p} daily={spend} now={now} />
                   </>
-                ) : <p className="text-sm text-muted-foreground">{caps.usageStyle === 'tokens-cost' ? C.countOnly(a?.cli ?? '') : C.notReportedBy(a?.cli ?? '')}</p>}
+                ) : <AbsentNote cli={a?.cli ?? cliNameOf(p)} style={caps.usageStyle} />}
               </section>
             );
           })}
