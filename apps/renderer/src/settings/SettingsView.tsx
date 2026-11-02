@@ -1,10 +1,11 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, NEW_LOOK, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, MODE_MEMORY, MENU_DANGER, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, NEW_LOOK, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
 import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
 import { useLearn } from '../keys/learnStore';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { loadShellSettings, saveShellSettings, useShellSettings } from '../composer/shellMode';
+import { loadVimSettings, saveVimSettings, useVimSettings } from '../composer/vimSettings';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
@@ -122,6 +123,28 @@ function ShellModeRow() {
             if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' });
           });
         }} />
+    </Row>
+  );
+}
+
+/** Ticket 359: vim keys in the message box. Off until turned on, because it changes what typing does. */
+function VimComposerRow() {
+  const client = useClient();
+  const C = VIM_COMPOSER.copy;
+  const on = useVimSettings((s) => s.enabled);
+  const loaded = useVimSettings((s) => s.loaded);
+  useEffect(() => { void loadVimSettings(client); }, [client]);
+  const save = (composerVim: boolean) => {
+    void saveVimSettings(client, composerVim).then((saved) => {
+      if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' });
+    });
+  };
+  return (
+    <Row label={C.settingLabel} description={C.settingDescription}>
+      <div className="flex items-center gap-2">
+        <Button size="xs" variant="outline" data-action="reset-composer-vim" disabled={!loaded || !on} onClick={() => save(false)}>{C.reset}</Button>
+        <Switch aria-label={C.settingLabel} checked={on} disabled={!loaded} onChange={(e) => save(e.target.checked)} />
+      </div>
     </Row>
   );
 }
@@ -451,6 +474,7 @@ function General() {
       <ObserverSettings />
       <AgentProgressLines />
       <ShellModeRow />
+      <VimComposerRow />
       <SandboxCleanup />
       <NotifyRows />
       <KeepAwakeRow />
@@ -534,6 +558,7 @@ function SimplerChats() {
         <Switch aria-label={INTERRUPT.setting.label} checked={prefs.stopWithSingleEsc} onChange={(e) => prefs.update({ stopWithSingleEsc: e.target.checked })} />
       </Row>
       <ShellModeRow />
+      <VimComposerRow />
       <RunShellSettings />
       <Advanced id="chats">
         <ChatListSettings simpler />
