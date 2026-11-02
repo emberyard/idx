@@ -289,6 +289,8 @@ describe('IDX never reads a Claude/Gemini login token', () => {
         const p = join(dir, name);
         if (statSync(p).isDirectory()) { walk(p); continue; }
         if (!/\.(ts|tsx)$/.test(name) || /\.test\.tsx?$/.test(name)) continue;
+        // Ticket 795: Cursor's saved sign-in may be read from the Keychain only when the person presses Re-check.
+        if (p.endsWith('usage-readers/cursor.ts')) continue;
         const text = readFileSync(p, 'utf8');
         for (const b of banned) if (b.test(text)) hits.push(`${p.slice(repo.length + 1)} ~ ${b}`);
       }

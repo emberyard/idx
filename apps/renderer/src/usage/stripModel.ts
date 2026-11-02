@@ -1,4 +1,4 @@
-import { CLI_FEATURES, USAGE_STRIP } from '#config';
+import { CLI_FEATURES, USAGE_STRIP, usageAbsentCommand } from '#config';
 import type { UsageLimitRole } from '@idx/protocol/config';
 import type { AccountDetails, AccountUsage, Profile } from '../host/rpc';
 import type { UsageCheck } from '@idx/protocol/schemas';
@@ -79,7 +79,7 @@ export function stripAccounts(
   const out: StripAccount[] = [];
   for (const p of profiles) {
     const u = usage[p.id];
-    if (!u && !details[p.id]) continue;
+    if (!u && !details[p.id] && capabilitiesOf(p).usageStyle !== 'plan-windows' && usageAbsentCommand(cliNameOf(p)) === undefined) continue;
     const base = { id: p.id, label: p.label, cli: cliNameOf(p), asOf: u?.updatedAt, check: u?.check };
     if (capabilitiesOf(p).usageStyle !== 'plan-windows') { out.push({ ...base, reported: false, planWindows: false, windows: [] }); continue; }
     const glance = usageGlance(u, now);

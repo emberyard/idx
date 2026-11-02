@@ -1,0 +1,10 @@
+{
+  "billingCycleStart": "2026-10-18T06:32:13.504Z",
+  "billingCycleEnd": "2026-10-25T06:32:13.504Z",
+  "planUsage": {
+    "totalPercentUsed": 1.112013719649788,
+    "autoPercentUsed": 1.112013719649788,
+    "apiPercentUsed": 0
+  },
+  "displayMessage": "You've used 1% of your included usage"
+}

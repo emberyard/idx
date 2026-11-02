@@ -20,6 +20,30 @@ import type { UsageSample } from '@idx/protocol/schemas';
 
 const C = USAGE_PAGE.copy;
 
+/** Per-CLI reading. Absent in settings means on. */
+function ReaderSwitches() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), [client]);
+  const s = settings.data;
+  const on = (key: 'readGrokUsage' | 'readCursorUsage' | 'readAgyUsage', checked: boolean) => {
+    void client.call('settings.set', { [key]: checked }).then(() => settings.retry(), () => undefined);
+  };
+  if (!s) return null;
+  const row = (key: 'readGrokUsage' | 'readCursorUsage' | 'readAgyUsage', label: string) => (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground" data-usage-switch={key}>
+      <input type="checkbox" checked={s[key] !== false} onChange={(e) => on(key, e.target.checked)} />
+      {label}
+    </label>
+  );
+  return (
+    <div className="flex w-full flex-wrap gap-3">
+      {row('readGrokUsage', C.readSwitch.grok)}
+      {row('readCursorUsage', C.readSwitch.cursor)}
+      {row('readAgyUsage', C.readSwitch.antigravity)}
+    </div>
+  );
+}
+
 /** Small "Reported" / "Estimated" tag: every number says who worked it out. */
 const Tag = ({ estimated }: { estimated?: boolean }) => (
   <span className="rounded-sm border border-border px-1 text-2xs text-muted-foreground" data-usage-tag={estimated ? 'estimated' : 'reported'}>{estimated ? C.estimated : C.measured}</span>
@@ -145,6 +169,8 @@ export function UsagePage() {
     <div className="flex flex-col gap-5" data-usage-page>
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p>
+        <p className="w-full text-xs text-muted-foreground" data-testid="usage-readers-note">{C.readersNote}</p>
+        <ReaderSwitches />
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
       {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
@@ -163,7 +189,7 @@ export function UsagePage() {
                   <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
                   {hasFigures ? (
                     <ul className="flex flex-col gap-3">
-                      {!a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
+                      {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
                       {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                     </ul>
                   ) : failedWhy ? <p className="text-sm text-attn-needs" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}

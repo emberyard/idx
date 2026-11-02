@@ -33,7 +33,7 @@ const paceText = (w: StripWindow): string =>
 const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? undefined : usageAbsentCommand(a.cli));
 
 /** Claude answered, and the answer had no 5-hour window. */
-const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && !a.windows.some((w) => w.role === 'session');
+const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && a.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a.windows.some((w) => w.role === 'session');
 
 /** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
 function Item({ a, now }: { a: StripAccount; now: number }) {
@@ -47,6 +47,14 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
           <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
           <span>{USAGE_ABSENT.notReported}</span>
           <span className="font-mono">{USAGE_ABSENT.run(absent)}</span>
+        </span>
+      );
+    }
+    if (!failed && a.planWindows) {
+      return (
+        <span data-bar-account={a.id} data-testid="usage-bar-waiting" className="flex shrink-0 items-center gap-1 text-muted-foreground">
+          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span>{C.notChecked}</span>
         </span>
       );
     }

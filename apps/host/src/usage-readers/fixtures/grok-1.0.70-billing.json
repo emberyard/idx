@@ -1,0 +1,23 @@
+{
+  "config": {
+    "currentPeriod": {
+      "type": "USAGE_PERIOD_TYPE_WEEKLY",
+      "start": "2026-10-30T08:52:02.866+00:00",
+      "end": "2026-11-06T08:52:02.866+00:00"
+    },
+    "creditUsagePercent": 79,
+    "productUsage": [
+      {
+        "product": "[redacted]",
+        "usagePercent": 79
+      }
+    ],
+    "isUnifiedBillingUser": true,
+    "prepaidBalance": {
+      "val": 0
+    },
+    "topUpMethod": "TOP_UP_METHOD_INLINE_PAYMENT_METHOD",
+    "billingPeriodStart": "2026-10-30T08:52:02.866+00:00",
+    "billingPeriodEnd": "2026-11-06T08:52:02.866+00:00"
+  }
+}

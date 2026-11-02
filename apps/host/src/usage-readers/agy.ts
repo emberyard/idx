@@ -7,9 +7,30 @@ import type { CliRun, UsageReadResult, UsageReading, UsageWindow } from './types
  * `command.data.groups[].buckets[]` carries `remaining_fraction` (0–1) and `reset_time`.
  * Fixture: fixtures/agy-1.4.12-usage.json (account fields stripped; this capture had none).
  */
+export function agyVersionOk(stdout: string): boolean {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(stdout);
+  if (!m) return false;
+  const got = m.slice(1, 4).map((n) => Number(n));
+  const min = USAGE_READERS.agy.minVersion.split('.').map((n) => Number(n));
+  for (let i = 0; i < 3; i++) {
+    if ((got[i] ?? 0) > (min[i] ?? 0)) return true;
+    if ((got[i] ?? 0) < (min[i] ?? 0)) return false;
+  }
+  return true;
+}
+
 export async function read(opts?: { run?: CliRun; now?: number; bin?: string }): Promise<UsageReadResult> {
   const run = opts?.run ?? defaultRun;
   const bin = opts?.bin ?? USAGE_READERS.agy.bin;
+  let version;
+  try {
+    version = await run(bin, USAGE_READERS.agy.versionArgs, USAGE_READERS.timeoutMs);
+  } catch (e) {
+    return { error: `Antigravity usage could not be checked. ${redact(e instanceof Error ? e.message : 'unknown error')}` };
+  }
+  if (version.error === 'not-found') return { error: 'Antigravity CLI was not found.' };
+  if (version.timedOut) return { error: 'Antigravity did not answer within 10 seconds.' };
+  if (version.code !== 0 || !agyVersionOk(version.stdout)) return { error: USAGE_READERS.agy.tooOld };
   let result;
   try {
     result = await run(bin, USAGE_READERS.agy.args, USAGE_READERS.timeoutMs);
@@ -60,9 +81,13 @@ function bucketWindow(groupName: string, bucket: unknown): UsageWindow | null {
   if (typeof bucket.reset_time !== 'string') return null;
   const resetsAt = Date.parse(bucket.reset_time);
   if (!Number.isFinite(resetsAt)) return null;
-  const label = bucket.window === 'weekly' ? 'weekly' : bucket.window === '5h' ? '5-hour' : bucket.window;
+  const weekly = bucket.window === 'weekly';
+  const five = bucket.window === '5h';
+  const label = weekly ? 'weekly' : five ? '5-hour' : bucket.window;
+  const slug = groupName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const id = weekly ? `${slug}_weekly` : five ? `${slug}_5h` : slug;
   const usedPct = Math.round((1 - bucket.remaining_fraction) * 100 * USAGE_READERS.pctScale) / USAGE_READERS.pctScale;
-  return { name: `${groupName} · ${label}`, usedPct, resetsAt };
+  return { name: `${groupName} · ${label}`, id, usedPct, resetsAt };
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
