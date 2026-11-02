@@ -216,6 +216,15 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.70', date: '2026-11-02',
+    headlines: [
+      'On the phone, a swipe can no longer allow a request. Allow waits five seconds so you can undo it, and a riskier request shows the exact command before it sends.',
+    ],
+    behind: [
+      'Needs you, Running and Done use the same words as the Mac. Allow and Deny stay in that order. The sheet behind a confirmation dims with black, including in dark mode.',
+    ],
+  },
+  {
     version: '0.1.69', date: '2026-11-02',
     headlines: [
       'Six finished features left Labs and stay on. A Labs direction opens the real settings page.',
