@@ -8,7 +8,7 @@ import { Tooltip } from '../ui';
  * ticket 699: a quiet note in the top bar while the app is keeping the Mac awake for running chats or background jobs. Main decides and holds the
  * blocker; this only shows what it reports. Nothing to click: the setting is Settings > General. Absent when not holding.
  */
-export function KeepAwakeNote({ compact = false }: { compact?: boolean }) {
+export function KeepAwakeNote({ compact: _compact = false }: { compact?: boolean }) {
   const [note, setNote] = useState<{ holding: boolean; chats: number; jobs: number } | null>(null);
   useEffect(() => preload().onKeepAwake(setNote), []);
   if (!note?.holding) return null;
@@ -17,7 +17,7 @@ export function KeepAwakeNote({ compact = false }: { compact?: boolean }) {
     <Tooltip label={why}>
       <span data-keep-awake data-chats={note.chats} data-jobs={note.jobs} role="status" aria-label={why}
         className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <Coffee aria-hidden className="size-icon-sm" />{compact ? null : KEEP_AWAKE.copy.indicatorText}
+        <Coffee aria-hidden className="size-icon-sm" />
       </span>
     </Tooltip>
   );

@@ -18,7 +18,7 @@ describe('KeepAwakeNote (IDX-699)', () => {
     expect(screen.queryByRole('status')).toBeNull();
     push({ holding: true, chats: 2, jobs: 1 });
     const note = screen.getByRole('status', { name: KEEP_AWAKE.copy.indicatorTitle(2, 1) });
-    expect(note).toHaveTextContent(KEEP_AWAKE.copy.indicatorText);
+    expect(note).not.toHaveTextContent(KEEP_AWAKE.copy.indicatorText);
     expect(note.getAttribute('aria-label')).toMatch(/2 chats working and 1 background job running/);
     push({ holding: false, chats: 0, jobs: 0 });
     expect(screen.queryByRole('status')).toBeNull();
