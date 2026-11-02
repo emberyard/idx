@@ -100,7 +100,7 @@ describe('IDX-747: the usage bar', () => {
     expect(gemini).toHaveTextContent(USAGE_ABSENT.run('gemini'));
     expect(gemini).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
-    expect(within(bar).getByRole('button', { name: 'Re-check all' })).toBeTruthy();
+    expect(within(bar).queryByRole('button', { name: 'Re-check all' })).toBeNull();
   });
   it('the panel lists every window, Best now, "Not reported by <CLI>", and a failed check says why while the old figure stays (never 0)', async () => {
     useAccountMeta.setState({
@@ -164,10 +164,11 @@ describe('IDX-747: the usage bar', () => {
     const panel = await screen.findByTestId('usage-bar-panel');
     await user.click(within(panel).getByRole('button', { name: 'Re-check Company' }));
     expect(calls).toEqual([{ accountId: 'work' }]);
-    await act(async () => { await user.click(within(screen.getByTestId('thin-usage-bar')).getByRole('button', { name: 'Re-check all' })); });
+    await act(async () => { await user.click(within(panel).getByRole('button', { name: 'Re-check all' })); });
     expect(calls).toEqual([{ accountId: 'work' }, {}]);
     const work = (await screen.findAllByText('Company'))[0]!.closest('[data-bar-account]') as HTMLElement;
     expect(work).toHaveTextContent('33%');
+    expect(panel).not.toHaveTextContent('Refreshes when a chat sends');
   });
   it('before anything is read it says so plainly', () => {
     setLab('on');

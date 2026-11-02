@@ -118,10 +118,6 @@ export function UsageBar() {
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>
-      <button type="button" aria-label={C.recheckAll} title={C.recheckAll} disabled={busy !== null} onClick={() => void run()}
-        className="inline-flex size-control-xs shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-        <RefreshCw aria-hidden className={cn('size-icon-sm', busy === 'all' && 'animate-spin')} />
-      </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
@@ -131,15 +127,14 @@ export function UsageBar() {
             </button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
-          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={() => void run(a.id)} />)}
-          <p className="text-2xs text-muted-foreground">{C.autoNote}</p>
+          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={accounts.length >= 2 ? () => void run(a.id) : undefined} />)}
         </div>
       </Popover>
     </div>
   );
 }
 
-function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck: () => void }) {
+function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck?: () => void }) {
   const absent = absentCommand(a);
   const failed = absent === undefined && a.check?.ok === false ? a.check.failure : undefined;
   const at = checkedAt(a);
@@ -150,7 +145,7 @@ function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: 
         <span className="truncate font-medium">{a.label}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
           {a.cli}
-          {readable ? (
+          {readable && onRecheck ? (
             <button type="button" aria-label={C.recheckOne(a.label)} title={C.recheckOne(a.label)} disabled={disabled} onClick={onRecheck}
               className="inline-flex size-control-xs items-center justify-center rounded-md hover:bg-hover hover:text-foreground disabled:opacity-50">
               <RefreshCw aria-hidden className={cn('size-icon-sm', busy && 'animate-spin')} />
