@@ -8945,6 +8945,17 @@ export const USAGE_BAR = {
 } as const;
 
 /**
+ * Ticket 798: one calm line beside the chat title. Weekly first, the 5-hour window when the account reported it,
+ * then this chat's context fill. A credit is never the line. Hidden until something is reported. Click opens the usage panel.
+ */
+export const CHAT_HEADER_METER = {
+  aria: 'Plan and context for this chat',
+  context: 'Context',
+  open: 'Open usage',
+  segment: (name: string, percent: number) => `${name} ${percent}%`,
+} as const;
+
+/**
  * IDX-754: the only rounding for a plan-usage percent.
  * `fraction` is a provider utilization (0–1). `points` is a percent already in points.
  * Undefined for a missing or nonsense figure (never 0 for unknown).

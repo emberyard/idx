@@ -11,7 +11,8 @@ import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { UsageBar } from './UsageBar';
 import { UsageStrip } from './UsageStrip';
-import { bestNow, checkedText, headlineWindow, headroomOf } from './barModel';
+import { bestNow, checkedText, headlineWindow, headroomOf, headerMeterWindows } from './barModel';
+import { setUsagePanelOpen } from './usagePanel';
 import { stripAccounts } from './stripModel';
 
 const HOUR = 3_600_000;
@@ -31,8 +32,8 @@ const usage = (id: string, five: number | undefined, week: number | undefined, e
 });
 const labRow = (state: LabRow['state']): LabRow => ({ id: USAGE_BAR.labId, name: 'Usage bar', what: 'w', writes: 'Nothing.', since: '0.1.60', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null });
 const setLab = (state: LabRow['state']) => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' });
-beforeEach(() => usePrefs.setState(sanitizePrefs({})));
-afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+beforeEach(() => { usePrefs.setState(sanitizePrefs({})); setUsagePanelOpen(false); });
+afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); setUsagePanelOpen(false); });
 
 describe('IDX-780: cloud credit stays off the headline', () => {
   it('weekly 6% is the headline; the dated 98% credit is named Cloud session credit and ignored for headroom', () => {
@@ -51,6 +52,10 @@ describe('IDX-780: cloud credit stays off the headline', () => {
     expect(row!.windows[2]).toMatchObject({ role: 'usage', applies: 'Applies to: any chat past the plan limit' });
     expect(headlineWindow(row!)!.percent).toBe(6);
     expect(headlineWindow(row!)!.short).toBe('Weekly');
+    expect(headerMeterWindows(row!).map((w) => w.short)).toEqual(['Weekly']);
+    const withHour = stripAccounts(profiles, { personal: usage('personal', 40, 6, { windows: [...u.windows, { id: 'five_hour', percent: 40, resetsAt: NOW + 2 * HOUR }] }) }, {}, NOW)[0]!;
+    expect(headerMeterWindows(withHour).map((w) => w.short)).toEqual(['Weekly', '5-hour']);
+    expect(headerMeterWindows(withHour).some((w) => w.role === 'cloud' || w.role === 'usage')).toBe(false);
     expect(headroomOf(row!)).toMatchObject({ free: 94, window: { role: 'weekly', percent: 6 } });
   });
 });
