@@ -38,7 +38,7 @@ Generic ACP code is its own package, `@idx/acp` (connection with an agent label,
 
 ## Plan usage (IDX-747, 31 Oct 2026, cursor-agent 2026.10.22-27dcf5f)
 
-`cursor-agent --help` has no usage command. `status --format json` reports authentication (`status`, `isAuthenticated`, token-present flags, and account fields). `about --format json` reports `cliVersion`, `subscriptionTier` (seen: a plan name), and account fields. Neither gives a used percent, a cap, or a reset time. The reader `read()` in `apps/host/src/usage-readers/cursor.ts` returns `{ error: 'Cursor CLI does not report usage' }`. Settings ▸ **Read Cursor usage** is off until turned on. IDX does not call the Cursor dashboard with the saved sign-in. Captures were redacted; they are not stored.
+`cursor-agent` has no usage command. Ticket 795 reads `accessToken` from `~/.cursor/auth.json` and asks `https://cursor.com/api/usage-summary`. A unified plan, or a summary whose percents are all zero, then POSTs `https://cursor.com/api/dashboard/get-current-period-usage`. Pools are Plan, Cursor Models and Other Models. The macOS Keychain service `cursor-access-token` is read only when the person presses Re-check. Fixtures are the public unified-ultra shapes; this repo's tests do not call cursor.com.
 
 ## How it maps onto IDX
 

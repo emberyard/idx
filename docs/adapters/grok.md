@@ -66,7 +66,7 @@ The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code s
 
 ## Plan usage (IDX-747, 31 Oct 2026)
 
-`grok --help` lists `usage`: "Print persisted token and cost usage for a session". `grok usage --help` takes a session id and an optional turn. That is tokens and cost for one past session, not the weekly plan window. No other subcommand (`help`, `doctor`, `models`) reports a percent used or a reset time. The reader `read()` in `apps/host/src/usage-readers/grok.ts` returns `{ error: 'Grok CLI does not report usage' }`. Settings ▸ **Read Grok usage** is off until turned on. IDX does not call a billing URL with `~/.grok/auth.json`.
+`grok usage` prints tokens for one session. The plan window is the billing view the CLI itself uses: `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` with the `key` already in `~/.grok/auth.json` (ticket 795). A captured credits body (grok 1.0.70) is `apps/host/src/usage-readers/fixtures/grok-1.0.70-billing.json`. The weekly percent is `creditUsagePercent`. Settings ▸ Usage ▸ **Read Grok usage** is on until turned off. The token is not logged.
 
 ## Still unverified
 

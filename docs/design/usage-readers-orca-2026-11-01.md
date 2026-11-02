@@ -9,7 +9,7 @@ Installed here: `grok` 1.0.70, `agy` 1.4.12, `cursor-agent` 2026.10.22-27dcf5f, 
 - **From Orca code.** `src/main/rate-limits/grok-fetcher.ts` reads `~/.grok/auth.json` (via `grok-auth.ts`: `accessToken` from the `key` field, plus `user_id` / `email`). It does not run `grok login`.
 - It GETs `https://cli-chat-proxy.grok.com/v1/billing?format=credits` with `Authorization: Bearer` and `X-XAI-Token-Auth: xai-grok-cli`. If that view has no weekly percent, it GETs `https://cli-chat-proxy.grok.com/v1/billing`.
 - It shows a weekly percent from `creditUsagePercent` when the period type is weekly, else a monthly used/limit. The label includes the email and `subscriptionTier`.
-- **Measured.** `grok usage` only prints token and cost totals for one session id (`grok usage --help`). It does not print a plan window. This session did not call the billing URL.
+- **Measured.** `grok usage` only prints token and cost totals for one session id (`grok usage --help`). It does not print a plan window. Ticket 795 later captured the credits billing view once; see the last section.
 
 ## Antigravity (`agy`)
 
@@ -35,4 +35,4 @@ Installed here: `grok` 1.0.70, `agy` 1.4.12, `cursor-agent` 2026.10.22-27dcf5f, 
 
 ## What IDX does with this
 
-Antigravity already has a CLI command, so IDX runs that command when the person checks or when a chat on that account sends. Grok and Cursor have no plan-window command; the only Orca path uses the saved sign-in against billing. IDX does not call those URLs. The account card says so and names the command the person can run. Gemini's quota call refreshes and writes tokens; IDX does not do that. If `GEMINI_API_KEY` is in the login shell and not on the account, the card says so and can copy it into the account through the existing save path.
+2 Nov 2026: that choice is reversed for Grok and Cursor. IDX reads the sign-in each CLI already saved and asks that vendor for plan usage, read-only. One credits response was captured on this Mac (`fixtures/grok-1.0.70-billing.json`, grok 1.0.70): weekly `creditUsagePercent` and the period end. Cursor shapes come from Orca's public unified-ultra example; this session did not call cursor.com and did not read the Keychain (the Keychain service is used only when the person presses Re-check). Antigravity still runs `agy -p /usage` after a version check (minimum 1.1.11, same as Orca) so an old CLI cannot treat `/usage` as a billed prompt. Gemini still has no reader: its quota call would refresh and write a token.
