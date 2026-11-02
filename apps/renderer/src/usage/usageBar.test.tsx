@@ -170,6 +170,7 @@ describe('IDX-747: the usage bar', () => {
     const work = (await screen.findAllByText('Company'))[0]!.closest('[data-bar-account]') as HTMLElement;
     expect(work).toHaveTextContent('33%');
     expect(panel).not.toHaveTextContent('Refreshes when a chat sends');
+    expect(panel).not.toHaveTextContent('next check');
   });
   it('before anything is read it says so plainly', () => {
     setLab('on');
