@@ -19,7 +19,7 @@ import { SyncCheckResult } from './sync-check.js';
 import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from './shared-instructions.js';
 import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
-import { BgAgentsResult } from './bg-agents.js';
+import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
@@ -424,6 +424,8 @@ export const methods = {
    */
   'bgAgents.list': { params: z.object({}), result: BgAgentsResult },
   'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
+  /** Last lines of `claude logs <id>` for an id the CLI just listed. There is no reply method: the CLI has no send command. */
+  'bgAgents.peek': { params: z.object({ id: z.string().min(1).max(128) }), result: BgPeekResult },
   // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
   'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },

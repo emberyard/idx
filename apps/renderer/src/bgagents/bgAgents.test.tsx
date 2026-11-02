@@ -69,6 +69,24 @@ describe('ticket 236 Background agents view', () => {
     expect(screen.getByText('Agent a')).toBeTruthy();
   });
 
+  it('Peek shows the last lines from the host and does not open a terminal; a second press closes it', async () => {
+    let peeks = 0;
+    const client = createFakeHost({
+      'bgAgents.list': (() => result([agent('a')])) as never,
+      'bgAgents.peek': (() => { peeks++; return { enabled: true, state: 'ok', id: 'a', lines: ['hello from logs', 'second'], truncated: false }; }) as never,
+    });
+    const { store, user } = renderWithIdx(<BgAgentsDialog />, { client, state: state() as never });
+    await screen.findByText('Agent a');
+    expect(screen.getByText(C.replyNote)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: C.peekLabel('Agent a') }));
+    expect((await screen.findByText(/hello from logs/)).closest('[data-bg-peek]')?.getAttribute('data-bg-peek')).toBe('a');
+    expect(peeks).toBe(1);
+    expect(store.getState().terminals['p1']).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: C.peekLabel('Agent a') }));
+    await waitFor(() => expect(document.querySelector('[data-bg-peek]')).toBeNull());
+    expect(peeks).toBe(1);
+  });
+
   it('Open adds a terminal tab running the CLI\'s attach for that id; a finished agent cannot be stopped', async () => {
     const client = createFakeHost({ 'bgAgents.list': (() => result([agent('a'), agent('d', { status: 'done' })])) as never });
     const { store, user } = renderWithIdx(<BgAgentsDialog />, { client, state: state() as never });

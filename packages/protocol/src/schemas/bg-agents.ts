@@ -28,3 +28,13 @@ export const BgAgentsResult = z.object({
   stopped: z.enum(['stopped', 'failed', 'not-listed']).optional(),
 });
 export type BgAgentsResult = z.infer<typeof BgAgentsResult>;
+
+/** IDX-236 phase 2: the last lines of `claude logs <id>`. Off and a missing id run nothing. */
+export const BgPeekResult = z.object({
+  enabled: z.boolean(),
+  state: z.enum(['ok', 'off', 'no-cli', 'unreadable', 'not-listed']),
+  id: z.string(),
+  lines: z.array(z.string()),
+  truncated: z.boolean(),
+});
+export type BgPeekResult = z.infer<typeof BgPeekResult>;

@@ -62,4 +62,28 @@ describe('IDX-236 BgAgentsService', () => {
     expect((await svc.stop('x')).stopped).toBe('not-listed');
     expect(calls.some((c) => c[0] === 'stop')).toBe(false);
   });
+  it('peek runs claude logs for a listed id and keeps the last lines; Off, a bad id and a failed logs run do not pretend', async () => {
+    const calls: string[][] = [];
+    const run: Run = async (_f, args) => {
+      calls.push([...args]);
+      if (args[0] === 'logs') return { code: 0, stdout: 'one\ntwo\nthree\n', timedOut: false };
+      return list([A('x')]);
+    };
+    const svc = new BgAgentsService({ labs: { state: () => 'on', allows: () => true }, claudePath: async () => '/bin/claude', run, projects: { list: () => [P('p1', '/w/app')] }, now: () => 1 });
+    const ok = await svc.peek('x');
+    expect(ok).toMatchObject({ state: 'ok', lines: ['one', 'two', 'three'], truncated: false });
+    expect(calls.map((c) => c.join(' '))).toEqual(['agents --json', 'logs x']);
+    const off = make({ state: 'off', initial: [A('x')] });
+    expect((await off.svc.peek('x')).state).toBe('off');
+    expect(off.calls).toEqual([]);
+    const bad = make({ initial: [A('x')] });
+    expect((await bad.svc.peek('--all')).state).toBe('not-listed');
+    expect(bad.calls.some((c) => c[0] === 'logs')).toBe(false);
+    const fail = new BgAgentsService({
+      labs: { state: () => 'on', allows: () => true }, claudePath: async () => '/c',
+      run: async (_f, args) => (args[0] === 'logs' ? { code: 1, stdout: '', timedOut: false } : list([A('x')])),
+      projects: { list: () => [] }, now: () => 1,
+    });
+    expect((await fail.peek('x')).state).toBe('unreadable');
+  });
 });

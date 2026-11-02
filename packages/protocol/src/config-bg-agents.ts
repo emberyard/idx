@@ -1,6 +1,8 @@
 /**
  * IDX-236: Background agents. The Claude Code CLI keeps "agent view" sessions (`claude --bg "<task>"` starts one; they run on after the
- * terminal closes) and lists them itself. IDX shows that list, one view per project, and can stop one. Nothing here starts an agent.
+ * terminal closes) and lists them itself. IDX shows that list, one view per project, can peek at recent output (`claude logs`) and can stop one.
+ * Nothing here starts an agent. Reply is not implemented: Claude Code 2.1.295 has no command that sends one message into a running
+ * background session (docs/adapters/claude-background.md, captured 2026-11-02).
  *
  * SHAPE UNVERIFIED: no capture of `claude agents --json` exists in this repo (the only source is the agent-view docs, listed in
  * docs/design/orchestration/plan.md). The parser (`bg-agents.ts`) therefore accepts several plausible field names and drops what it cannot
@@ -16,6 +18,8 @@ export const BG_AGENTS = {
     listArgs: ['agents', '--json'] as readonly string[],
     stopArgs: (id: string): string[] => ['stop', id],
     attachArgs: (id: string): string[] => ['attach', id],
+    /** `claude logs <id>` (2.1.295). There is no line-count flag; IDX keeps the last `peekLines`. */
+    logsArgs: (id: string): string[] => ['logs', id],
     /** A listing or a stop that takes longer than this is reported as "could not read", never as an empty list. */
     timeoutMs: 15_000,
     /** Output larger than this is not parsed. */
@@ -27,6 +31,9 @@ export const BG_AGENTS = {
   maxAgents: 200,
   /** The last line is cut to this length. */
   lastLineChars: 240,
+  /** How many trailing lines of `claude logs` a Peek shows. */
+  peekLines: 40,
+  peekLineChars: 500,
   nameChars: 80,
   /** The list is read when the view opens and then this often while it stays open. */
   refreshMs: 10_000,
@@ -49,6 +56,12 @@ export const BG_AGENTS = {
     unnamed: 'Unnamed agent',
     startedAgo: (age: string) => `${age} ago`,
     open: 'Open', openLabel: (name: string) => `Open ${name} in a terminal`,
+    peek: 'Peek', peekLabel: (name: string) => `Peek at ${name}`,
+    peekEmpty: 'No recent output.',
+    peekFailed: 'The Claude CLI did not return this session\'s output.',
+    peekNotListed: 'That agent is no longer in the list, so nothing was read.',
+    peekClose: 'Close peek',
+    replyNote: 'Sending a message without opening the session is not available. This Claude CLI can list, show recent output, attach and stop, and it has no reply command.',
     stop: 'Stop', stopLabel: (name: string) => `Stop ${name}`,
     stopQuestion: (name: string) => `Stop ${name}? Work so far is kept.`,
     refresh: 'Refresh', done_: 'Done',
