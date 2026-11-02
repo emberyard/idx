@@ -30,12 +30,12 @@ const ICONS: Record<SimplerSectionId, typeof Info> = { general: SlidersHorizonta
 export const SIMPLER_SECTIONS: { id: SettingsSection; label: string; icon: typeof Info; holds: readonly SettingsSection[] }[] = SIMPLER.sections.map((g) => ({ id: g.id, label: g.label, icon: ICONS[g.id], holds: g.holds }));
 /** The nine-section group a page belongs to (Third-party notices and the time view sit under About). */
 export function simplerGroupOf(section: SettingsSection): (typeof SIMPLER_SECTIONS)[number] {
-  const page = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section;
+  const page = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section === 'archive' ? 'data' : section;
   return SIMPLER_SECTIONS.find((g) => g.holds.includes(page)) ?? SIMPLER_SECTIONS[0]!;
 }
-/** The pages of a group as tabs. A tab uses its own page name, so it does not repeat the sidebar label. */
+/** The pages of a group as tabs. A tab that repeats the sidebar label is dropped (ticket 792). */
 export const groupTabs = (g: (typeof SIMPLER_SECTIONS)[number]): { id: SettingsSection; label: string }[] =>
-  g.holds.map((id) => ({ id, label: SECTIONS.find((x) => x.id === id)?.label ?? id }));
+  g.holds.map((id) => ({ id, label: SECTIONS.find((x) => x.id === id)?.label ?? id })).filter((t) => t.label !== g.label);
 
 export function SettingsNav() {
   // Sub-pages keep their parent selected (Third-party notices lives under About).
