@@ -107,6 +107,17 @@ try {
     const s1 = await until('strip', strip, 6000).catch(() => null);
     const hint = await placeholder();
     check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Action needed from you: Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /^Waits until /.test(hint) && !/You can still send/.test(hint) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
+    const beforePrompts = clog().length;
+    const tick0 = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled } : null })()`);
+    check('800: the box starts unticked', tick0?.checked === false && tick0?.disabled === false, tick0);
+    await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.click()`);
+    const armedLine = await until('armed', () => q('[data-testid=limit-resume-armed]'), 8000).catch(() => null);
+    const armed = await host.call('limitResume.list', {});
+    check('800: a tick schedules one continue at the reset and sends nothing yet', /Will continue at /.test(armedLine ?? '') && armed.length === 1 && armed[0].sessionId === a.id && armed[0].at > Date.now() && clog().length === beforePrompts, { armedLine, armed, prompts: clog().length });
+    await M.eval(`document.querySelector('[data-testid=limit-resume-undo]')?.click()`);
+    await sleep(400);
+    const after = await host.call('limitResume.list', {});
+    check('800: Undo leaves nothing scheduled and the box unticked', after.length === 0 && (await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.checked === false`)) === true, after);
     const last = (await diag())[0]?.last;
     check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
     // sending stays possible and a newer allowed event clears the strip at once

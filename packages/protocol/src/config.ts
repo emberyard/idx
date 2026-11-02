@@ -7617,10 +7617,20 @@ export const LIMIT_CARD = {
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
+  /**
+   * Ticket 800: one Continue at the reset, only after a tick on that chat. The timer is not saved.
+   * Further out than this is refused (a weekly limit fits; a year does not).
+   */
+  resume: { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000 },
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch CLI',
     continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+    resumeTick: 'Continue this chat when the limit resets',
+    resumeArmed: (when: string) => `Will continue at ${when}`,
+    resumeUndo: 'Undo',
+    resumeClosed: `A closed ${PRODUCT_NAME} does not continue this chat.`,
+    resumeNoTime: 'This CLI did not say when the limit resets, so this chat cannot continue on its own.',
   },
 } as const;
 
