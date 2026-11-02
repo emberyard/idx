@@ -6,7 +6,7 @@ import type { TimeSummary } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
 import { AsyncBoundary, Button, IconButton, Segmented, SkeletonList } from '../ui';
 import { Card } from './parts';
 import { WorklogCards } from './WorklogCards';
@@ -32,6 +32,7 @@ const share = (n: number): string => `${n * 100}%`;
  */
 export function TimeView() {
   const client = useClient();
+  const actions = useActions();
   const [span, setSpan] = useState<Span>('day');
   const [anchor, setAnchor] = useState(() => Date.now());
   const range = useMemo(() => rangeOf(span, anchor), [span, anchor]);
@@ -53,6 +54,7 @@ export function TimeView() {
     : `${new Date(range.from).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${new Date(range.to - 1).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
   return (
     <div className="flex flex-col gap-5" data-time-view data-span={span}>
+      <div><Button size="sm" variant="ghost" data-testid="time-back" onClick={() => actions.openSettings('diagnostics')}>{C.backToDiagnostics}</Button></div>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label={C.viewTitle} value={span} onValueChange={setSpan} options={[{ value: 'day', label: C.day }, { value: 'week', label: C.week }]} />
         <div className="flex items-center gap-0.5">
