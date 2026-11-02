@@ -80,7 +80,7 @@ export function WorkingRules() {
             })}
             onReset={() => void save((rec) => { delete rec[r.id]; return rec; })} />)}
         </div>
-        <div><Button variant="outline" size="sm" onClick={() => setConfirmAll(true)}>{C.resetAll}</Button></div>
+        {rules.some((r) => r.edited || r.on !== r.defaultOn) ? <div><Button variant="outline" size="sm" onClick={() => setConfirmAll(true)}>{C.resetAll}</Button></div> : null}
       </AsyncBoundary>
       <LayeredDefaults projectId={scope === USER ? undefined : scope} />
       <Dialog open={confirmAll} onOpenChange={setConfirmAll} title={C.resetAll} description={C.resetAllConfirm}>
@@ -111,7 +111,7 @@ function RuleCard({ rule, disabled, onToggle, onText, onReset }: { rule: Working
         </div>
         <div className="flex items-center gap-2">
           <Button size="xs" variant="ghost-muted" aria-expanded={open} aria-label={`${C.editLabel}: ${rule.title}`} onClick={() => setOpen(!open)}>{C.editLabel}<ChevronDown /></Button>
-          <Button size="xs" variant="ghost-muted" aria-label={`${C.resetRule}: ${rule.title}`} disabled={pristine} onClick={onReset}>{C.resetRule}</Button>
+          {pristine ? null : <Button size="xs" variant="ghost-muted" aria-label={`${C.resetRule}: ${rule.title}`} onClick={onReset}>{C.resetRule}</Button>}
         </div>
         {open ? (
           <textarea aria-label={`${C.editLabel}: ${rule.title}`} rows={6} maxLength={C.textMaxChars} value={draft} disabled={disabled}

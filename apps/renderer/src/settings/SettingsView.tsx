@@ -173,7 +173,7 @@ function NotifyRows() {
       </Row>
       <Row label={C.finishedLabel} description={C.finishedHelp}>
         <div className="flex items-center gap-2">
-          <Button size="xs" variant="outline" data-action="reset-notify-finished" disabled={settings.status !== 'ready' || !finished} onClick={() => save({ notifyFinished: false })}>{C.finishedReset}</Button>
+          {finished ? <Button size="xs" variant="outline" data-action="reset-notify-finished" disabled={settings.status !== 'ready'} onClick={() => save({ notifyFinished: false })}>{C.finishedReset}</Button> : null}
           <Switch aria-label={C.finishedLabel} checked={finished} disabled={settings.status !== 'ready' || !on} onChange={(e) => save({ notifyFinished: e.target.checked })} />
         </div>
       </Row>
@@ -204,7 +204,7 @@ function KeepAwakeRow() {
   return (
     <Row label={C.label} description={C.help}>
       <div className="flex items-center gap-2">
-        <Button size="xs" variant="outline" data-action="reset-keep-awake" disabled={settings.status !== 'ready' || current === KEEP_AWAKE.defaultMode} onClick={() => save(KEEP_AWAKE.defaultMode)}>{C.reset}</Button>
+        {current !== KEEP_AWAKE.defaultMode ? <Button size="xs" variant="outline" data-action="reset-keep-awake" disabled={settings.status !== 'ready'} onClick={() => save(KEEP_AWAKE.defaultMode)}>{C.reset}</Button> : null}
         <DropdownMenu label={C.label} align="end"
           entries={KEEP_AWAKE.modes.map((v) => ({ kind: 'item', id: v, label: C.modeLabels[v], checked: v === current, onSelect: () => { if (v !== current) save(v); } }))}
           trigger={(p) => <Button {...p} variant="outline" size="sm" data-keep-awake-mode={current} disabled={settings.status === 'loading' && !settings.data}
