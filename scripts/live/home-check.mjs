@@ -162,7 +162,7 @@ try {
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 860 });
   const sorted = await until('resorted after leaving', async () => { const r = (await sectionRows(C)).review; return r[0] === CHAT.late ? r : null; }, 12000).catch(async () => (await sectionRows(C)).review);
   const crossAfter = await until('needs you after leaving', async () => { const r = await sectionRows(C); return r.needsYou.includes(CHAT.work) ? r : null; }, 12000).catch(async () => sectionRows(C));
-  check('3 after the pointer leaves, that chat moves to Needs you', JSON.stringify(crossAfter.needsYou) === JSON.stringify([CHAT.wait, CHAT.work]) && crossAfter.working.length === 0, { needsYou: crossAfter.needsYou, working: crossAfter.working });
+  check('3 after the pointer leaves, that chat moves to Needs you', JSON.stringify(crossAfter.needsYou) === JSON.stringify([CHAT.wait, CHAT.work]) && (crossAfter.working ?? []).length === 0, { needsYou: crossAfter.needsYou, working: crossAfter.working });
   check('3 after the pointer leaves, the newest reply takes its place at the top', JSON.stringify(sorted) === JSON.stringify([CHAT.late, CHAT.unread, CHAT.pr]), sorted);
 
   // ---------- 5. layout at 1440, 3840 and narrow ----------
