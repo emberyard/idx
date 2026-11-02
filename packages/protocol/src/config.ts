@@ -4664,7 +4664,11 @@ export const WHATS_NEW = {
   /** Help menu > What's New sends this renderer command: it opens Settings > About at the history. */
   menuCommand: 'show-whats-new',
   section: "What's new",
-  hint: 'What changed in each version, newest first.',
+  hint: 'What changed in each version, newest first. You will see this is the product. Behind the scenes is tests, runners and the release path.',
+  /** IDX-752: the two groups on every version. Same words as CHANGELOG_GROUPS. */
+  see: 'You will see this',
+  behind: 'Behind the scenes',
+  behindNone: 'Nothing in this release is only behind the scenes.',
   title: (name: string, version: string) => `What's new in ${name} ${version}`,
   seeAll: "See what's new",
   /** The card stays this long (ms) unless dismissed; it is shown once per version and never takes focus. */

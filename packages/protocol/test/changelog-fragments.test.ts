@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, changelogProblems, entryFromFragments, foldChangelog, foldNextEntry, fragmentProblems, nextPatchVersion, parseHeadlines, presentChangelog, renderReleaseNotes, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
-import { CHANGELOG_LIMITS, FINISHED_LAB_NAMES, LABS } from '../src/config.js';
+import { CHANGELOG, CHANGELOG_GROUPS, changelogProblems, entryFromFragments, foldChangelog, foldNextEntry, fragmentProblems, nextPatchVersion, parseHeadlines, presentChangelog, renderReleaseNotes, type ChangelogEntry, type NamedFragment } from '../src/changelog.js';
+import { CHANGELOG_LIMITS, FINISHED_LAB_NAMES, LABS, WHATS_NEW } from '../src/config.js';
 
 const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({
   version: '0.1.60', date: '2026-11-01', headlines: ['First', 'Second'], new: ['kept'], ...over,
@@ -181,6 +181,27 @@ describe('IDX-751 changelog fragments', () => {
     expect(shown[0]!.fixed).toContain('patched');
     expect(shown.slice(1)).toEqual(CHANGELOG.slice(1));
   });
+  it('keeps an untagged line visible and a behind mark or behind list internal (IDX-752)', () => {
+    expect(WHATS_NEW.see).toBe(CHANGELOG_GROUPS.see);
+    expect(WHATS_NEW.behind).toBe(CHANGELOG_GROUPS.behind);
+    const folded = foldNextEntry(entry({ headlines: ['Only'] }), [
+      { key: 'IDX-2', fragment: { new: ['Shown.', '[behind] The runner waits.'], behind: ['The release check reads the mark.'] } },
+    ]);
+    expect(folded.new).toEqual(['kept', 'Shown.']);
+    expect(folded.behind).toEqual(['The runner waits.', 'The release check reads the mark.']);
+    expect(fragmentProblems([{ key: 'IDX-2', fragment: { new: ['[behind] The runner waits.'] } }])).toEqual([]);
+    expect(fragmentProblems([{ key: 'IDX-2', fragment: { headline: '[behind] Hidden headline' } }]).join()).toMatch(/headline/);
+    expect(fragmentProblems([{ key: 'IDX-2', fragment: { behind: ['[behind] '] } }]).join()).toMatch(/empty/);
+    const built = entryFromFragments([
+      { key: 'IDX-4', fragment: { new: ['[behind] Only internal.', 'People see this.'] } },
+    ], NEXT, '2026-11-02');
+    expect(built.headlines).toEqual(['People see this.']);
+    expect(built.behind).toEqual(['Only internal.']);
+    expect(renderReleaseNotes(built)).toContain(`### ${CHANGELOG_GROUPS.behind}`);
+    expect(renderReleaseNotes(built)).toContain('- Only internal.');
+    expect(renderReleaseNotes(built)).not.toContain('[behind]');
+  });
+
   it('one fragment with one line still builds a well-formed entry (IDX-769)', () => {
     const built = entryFromFragments([{ key: 'IDX-9', fragment: { new: ['A single plain line.'] } }], NEXT, '2026-11-01', CHANGELOG_LIMITS.maxHeadlines);
     expect(built.headlines).toEqual(['A single plain line.']);

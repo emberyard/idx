@@ -5,7 +5,8 @@
 import { CHANGELOG as SOURCE, changelogEntry as entryOf, changelogUpTo as upToOf, foldChangelog, type ChangelogEntry, type NamedFragment } from './changelog.js';
 import { CHANGELOG_LIMITS } from './config.js';
 
-const loaded: Record<string, unknown> = import.meta.glob('../../changelog.d/*.json', { eager: true, import: 'default' });
+// One level up from this file: packages/protocol/changelog.d (src and dist are both directly under the package).
+const loaded: Record<string, unknown> = import.meta.glob('../changelog.d/*.json', { eager: true, import: 'default' });
 
 function fragmentsFromGlob(mods: Record<string, unknown>): NamedFragment[] {
   return Object.entries(mods).map(([path, fragment]) => ({

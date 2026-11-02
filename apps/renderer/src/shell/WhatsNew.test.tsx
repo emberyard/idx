@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, changelogEntry } from '#config';
+import { CHANGELOG, WHATS_NEW, changelogEntry } from '#config';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { useToasts, ToastViewport } from '../ui';
@@ -51,6 +51,9 @@ describe('IDX-331: the card and the list', () => {
     expect(versions.at(-1)).toBe('0.1.0');
     expect(screen.getAllByText('New').length).toBeGreaterThan(5);
     expect(screen.getAllByText('Fixed').length).toBeGreaterThan(1);
+    expect(screen.getAllByText(WHATS_NEW.see).length).toBe(versions.length);
+    expect(screen.getAllByText(WHATS_NEW.behind).length).toBe(versions.length);
+    expect(changelogEntry('0.1.67')?.behind).toContain('A changelog fragment can mark a line as behind the scenes, and the check accepts that mark.');
     expect(versions).not.toContain(CHANGELOG[0]!.version); // a build never lists changes it does not have
     expect(changelogEntry('0.1.20')?.headlines[0]).toBeTruthy();
   });

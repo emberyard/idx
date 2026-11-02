@@ -10,6 +10,11 @@ a separate ticket owns the licence; do not state one. What changed in each versi
 PRs add only a changelog fragment (`packages/protocol/changelog.d/<TICKET>.json`).
 Never edit `packages/protocol/src/changelog.ts`.
 
+A fragment is JSON: optional `headline` (one plain line), and optional lists `new`, `improved`, `fixed`, `removed`, `switches`, `behind`.
+A line with no mark is something the person will see. Internal work (tests, runners, the release path) goes in `behind`, or on a line in the other lists that starts with `[behind] ` (the mark is dropped when the fragment is folded).
+What's new shows every version as two groups, **You will see this** and **Behind the scenes**. An older entry with no `behind` lines still shows the second group, and says nothing in that release was only behind the scenes.
+Untagged fragments keep working. Do not put a ticket number in the prose.
+
 ## Repo layout
 
 pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). 

@@ -1,4 +1,5 @@
-import { CHANGELOG_SECTIONS, type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo } from '#config';
+import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo } from '#config';
+import { whatsNewGroups } from './updateText';
 import { useEffect } from 'react';
 import { preload } from '../host/preload';
 import { productName } from '../lib/productName';
@@ -51,27 +52,37 @@ export function openWhatsNew(openSettings: (section: 'about') => void): void {
   window.setTimeout(() => typeof document !== 'undefined' && document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
 }
 
-/** One version: its date, headlines and New / Improved / Fixed lines. */
+/** One version: date, then You will see this (headlines and New / Improved / Fixed) and Behind the scenes. */
 export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
+  const groups = whatsNewGroups(entry);
   return (
-    <section aria-label={`${productName()} ${entry.version}`} data-version={entry.version} className="flex flex-col gap-1.5 border-b border-border px-4 py-3 last:border-b-0">
+    <section aria-label={`${productName()} ${entry.version}`} data-version={entry.version} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
       <h3 className="flex items-baseline gap-2 text-sm font-medium">
         <span className="tabular-nums">{entry.version}</span>
         <span className="text-xs font-normal tabular-nums text-muted-foreground">{entry.date}</span>
       </h3>
-      {entry.headlines.map((h) => <p key={h} className="text-sm">{h}</p>)}
-      {CHANGELOG_SECTIONS.map(({ key, label }) => {
-        const lines = entry[key];
-        if (!lines || lines.length === 0) return null;
-        return (
+      <div className="flex flex-col gap-1.5" data-whats-new-group="see">
+        <h4 className="section-title">{WHATS_NEW.see}</h4>
+        {groups.seeHeadlines.map((h) => <p key={h} className="text-sm">{h}</p>)}
+        {groups.seeSections.map(({ key, label, lines }) => (
           <div key={key} className="flex flex-col gap-0.5">
-            <h4 className="section-title">{label}</h4>
+            <h5 className="text-xs font-medium text-muted-foreground">{label}</h5>
             <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted-foreground">
               {lines.map((l) => <li key={l}>{l}</li>)}
             </ul>
           </div>
-        );
-      })}
+        ))}
+      </div>
+      <div className="flex flex-col gap-0.5" data-whats-new-group="behind">
+        <h4 className="section-title">{WHATS_NEW.behind}</h4>
+        {groups.behind.length === 0
+          ? <p className="text-sm text-muted-foreground">{WHATS_NEW.behindNone}</p>
+          : (
+            <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted-foreground">
+              {groups.behind.map((l) => <li key={l}>{l}</li>)}
+            </ul>
+          )}
+      </div>
     </section>
   );
 }
