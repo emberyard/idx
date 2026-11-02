@@ -122,6 +122,7 @@ describe('IDX-470: mode copy per CLI', () => {
   it('the Grok mode menu shows Grok\'s Auto line', async () => {
     const { user } = render('grok', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More modes' }));
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
     expect(auto).not.toHaveTextContent(/classifier/i);

@@ -1,0 +1,12 @@
+{
+  "headline": "The mode menu shows Ask first, Accept edits, Plan only and Bypass. Auto and Don't ask are under More modes.",
+  "fixed": [
+    "A started chat keeps the CLI name on the composer. Effort hides when the model has no effort setting, and gives up its word first when the bar is tight.",
+    "An empty chat still has its header, and the header names the CLI.",
+    "A message that did not send is shown in red, with Retry as a button.",
+    "While a turn runs, the hint says send or queue, and interrupt. The limit card's way out reads Switch CLI."
+  ],
+  "behind": [
+    "While the work fold is open, the extra live line under the chat is hidden. Closing a composer menu puts the cursor back in the message box."
+  ]
+}
