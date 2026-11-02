@@ -125,7 +125,11 @@ describe('release.mjs pure parts (IDX-544)', () => {
     try {
       copyFileSync(src, copy);
       const { readFragments } = await import(new URL('../../../scripts/changelog-fragments.mjs', import.meta.url).href) as { readFragments: (dir: string) => { key: string; fragment: { headline?: string; new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; behind?: string[]; switches?: string[] } }[] };
-      const fragments = readFragments(`${ROOT}packages/protocol/changelog.d`);
+      const real = readFragments(`${ROOT}packages/protocol/changelog.d`);
+      // On a release PR the fragments are already folded away, so there is nothing real to fold: use a fixed set that
+      // has a visible line and a behind line in both forms. On a normal PR the real fragments are folded as well.
+      const fixture = [{ key: 'IDX-0', fragment: { headline: 'A visible headline', new: ['A visible line'], improved: ['[behind] A marked internal line'], behind: ['An internal line'] } }];
+      const fragments = real.length > 0 && real.some((f) => (f.fragment.behind?.length ?? 0) > 0 || Object.values(f.fragment).some((v) => Array.isArray(v) && v.some((l) => typeof l === 'string' && l.startsWith('[behind] ')))) ? real : [...real, ...fixture];
       const version = nextPatchVersion(CHANGELOG[0]!.version);
       const date = '2026-11-02';
       const runtime = presentChangelog(CHANGELOG, fragments, { hasNext: false, version, date, maxHeadlines: CHANGELOG_LIMITS.maxHeadlines })[0]!;
