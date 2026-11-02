@@ -44,7 +44,7 @@ export { CLI_MARK, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
 export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
-export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, ANSWER_MARKUP, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
+export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, TERMINAL_RESET, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, ANSWER_MARKUP, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';

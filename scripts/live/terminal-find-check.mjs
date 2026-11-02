@@ -224,7 +224,7 @@ try {
   await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
   await sleep(500);
   const labels = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim())`);
-  check('right-click in a terminal: Copy, Paste, Select all, Find…, Clear terminal, Copy output…', ['Copy', 'Paste', 'Select all', 'Find…', 'Clear terminal', 'Copy output…'].every((l) => labels.some((x) => x.startsWith(l))), labels);
+  check('right-click in a terminal: Copy, Paste, Select all, Find…, Clear terminal, Reset terminal, Copy output…', ['Copy', 'Paste', 'Select all', 'Find…', 'Clear terminal', 'Reset terminal', 'Copy output…'].every((l) => labels.some((x) => x.startsWith(l))), labels);
   check('Copy is off while nothing is selected', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Copy') && !m.textContent.includes('output'))?.getAttribute('aria-disabled') === 'true'`));
   await W.shot(join(OUT, 'context-menu.png'));
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Paste')).click()`);
@@ -246,6 +246,17 @@ try {
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Clear terminal')).click()`);
   await sleep(500);
   check('Clear terminal in the menu empties the screen', (await screen('menu-cat')).every((l) => !l.includes('pasted-text-42')), await screen('menu-cat'));
+
+  // Ticket 804: Reset terminal sends mode sequences to the pty. It does not clear the screen.
+  await host.call('terminal.write', { terminalId: 'menu-cat', data: 'still-here-804\r' });
+  await until('marker before reset', async () => (await screen('menu-cat')).some((l) => l.includes('still-here-804')), 8000).catch(() => null);
+  await mouse('mouseMoved', catBox);
+  await mouse('mousePressed', catBox, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', catBox, { button: 'right', clickCount: 1 });
+  await sleep(400);
+  await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim().startsWith('Reset terminal')).click()`);
+  await sleep(400);
+  check('Reset terminal leaves the screen text in place', (await screen('menu-cat')).some((l) => l.includes('still-here-804')), await screen('menu-cat'));
 
   // TEXT SIZE (IDX-320): Terminal Text Bigger / Normal (⌃⌘= / ⌃⌘0) change the terminal's own size; Display size (⌘+) still scales it with the window.
   const menuItem = (label) => run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (items) => { for (const i of items) { if (i.label === ${JSON.stringify(label)}) return i; if (i.submenu) { const r = walk(i.submenu.items); if (r) return r; } } }; const it = walk(Menu.getApplicationMenu().items); it.click(); return it.accelerator; })()`);

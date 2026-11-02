@@ -92,7 +92,35 @@ try {
   await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
   const header = await until('header badge', () => C.eval(`document.querySelector('[data-branch-badge="${copyChat.id}"]')?.innerText ?? null`), 10_000);
   check('the chat header shows the same branch', typeof header === 'string' && header.includes(badge.branch), header);
-  writeFileSync(join(OUT, 'badges.json'), JSON.stringify({ plainBadge, badge, rowText, header }, null, 2));
+
+  // Ticket 804: a conflicted copy offers Resolve with the CLI. The click fills the message box and does not send.
+  writeFileSync(join(path, 'a.txt'), 'main side\n');
+  git(path, ['add', 'a.txt']);
+  git(path, ['commit', '-m', 'main side']);
+  writeFileSync(join(preview.path, 'a.txt'), 'copy side\n');
+  git(preview.path, ['add', 'a.txt']);
+  git(preview.path, ['commit', '-m', 'copy side']);
+  let conflicted = false;
+  try { git(preview.path, ['merge', 'feature']); } catch { conflicted = true; }
+  check('the copy has a merge conflict', conflicted && existsSync(join(preview.path, 'a.txt')));
+  const conflicts = await host.call('worktree.conflicts', { id: copyChat.id });
+  check('conflicts names the file and the prompt keeps both intents', conflicts.files.some((f) => f.path === 'a.txt' && f.markers >= 1) && conflicts.prompt.includes('Resolve, keep both intents, run tests.'), conflicts);
+  await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
+  const resolveBtn = await until('resolve button', () => C.eval(`document.querySelector('[data-resolve-conflicts="${copyChat.id}"]')?.textContent ?? null`), 15_000);
+  check('the chat shows Resolve with Claude and does not send on its own', resolveBtn === 'Resolve with Claude', resolveBtn);
+  const beforeMsgs = JSON.stringify(await host.call('session.messages', { id: copyChat.id, limit: 20 }));
+  await C.eval(`document.querySelector('[data-resolve-conflicts="${copyChat.id}"]').click()`);
+  const box = await until('prompt in the box', () => C.eval(`document.querySelector('textarea')?.value ?? ''`), 8000);
+  const afterMsgs = JSON.stringify(await host.call('session.messages', { id: copyChat.id, limit: 20 }));
+  check('the prompt is in the message box and nothing was sent', typeof box === 'string' && box.includes('a.txt') && box.includes('Resolve, keep both intents, run tests.') && afterMsgs === beforeMsgs, box.slice(0, 240));
+
+  mkdirSync(join(preview.path, 'node_modules'), { recursive: true });
+  writeFileSync(join(preview.path, 'node_modules', 'kept.js'), 'nope');
+  writeFileSync(join(preview.path, 'keep-source.txt'), 'source');
+  await C.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'data' })`);
+  const copyRow = await until('copies list', () => C.eval(`document.querySelector('[data-chat-copy="${copyChat.id}"]')?.innerText ?? null`), 10_000);
+  check('a copy used today is listed and has no reclaim button', typeof copyRow === 'string' && copyRow.includes('Used recently') && !copyRow.includes('Reclaim disk space'), copyRow);
+  writeFileSync(join(OUT, 'badges.json'), JSON.stringify({ plainBadge, badge, rowText, header, conflicts, box, copyRow }, null, 2));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 800));
 } finally {

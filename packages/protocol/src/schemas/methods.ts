@@ -1038,6 +1038,33 @@ export const methods = {
   'worktree.remove': { params: ById, result: z.object({ undoId: z.string(), branch: z.string() }) },
   /** Ticket 625: put a removed copy back, within 10 minutes. */
   'worktree.undo': { params: z.object({ undoId: z.string().min(1) }), result: z.object({ restored: z.boolean() }) },
+  /** Ticket 804: unmerged files in this chat's copy, and the prompt for the message box. Nothing is sent. */
+  'worktree.conflicts': {
+    params: ById,
+    result: z.object({
+      files: z.array(z.object({ path: z.string(), markers: z.number().int().nonnegative() })).max(WORKTREE_TASK.maxConflictFiles),
+      prompt: z.string(),
+    }),
+  },
+  /** Ticket 804: chat copies, and the install or build folders an idle one could drop. */
+  'worktree.copies': {
+    params: Empty,
+    result: z.object({
+      copies: z.array(z.object({
+        sessionId: Id,
+        title: z.string(),
+        branch: z.string(),
+        idle: z.boolean(),
+        bytes: z.number().int().nonnegative(),
+        paths: z.array(z.string()).max(200),
+      })),
+    }),
+  },
+  /** Ticket 804: delete exactly the folders just listed (relative to the copy). A mismatch deletes nothing. */
+  'worktree.reclaim': {
+    params: z.object({ id: Id, paths: z.array(z.string().max(500)).max(200) }),
+    result: z.object({ freed: z.number().int().nonnegative() }),
+  },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */

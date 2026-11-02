@@ -514,6 +514,9 @@ export interface RpcMap {
   'worktree.preview': { params: { id: string }; result: { sessionId: string; branch: string; path: string; dirtyLines: string[]; unpushed: string[]; unpushedNote: string; working: boolean } };
   'worktree.remove': { params: { id: string }; result: { undoId: string; branch: string } };
   'worktree.undo': { params: { undoId: string }; result: { restored: boolean } };
+  'worktree.conflicts': { params: { id: string }; result: { files: { path: string; markers: number }[]; prompt: string } };
+  'worktree.copies': { params: Empty; result: { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } };
+  'worktree.reclaim': { params: { id: string; paths: string[] }; result: { freed: number } };
 }
 
 export type SessionEvent =

@@ -3983,6 +3983,25 @@ export const TERMINAL_MENU = {
   find: 'Find…',
   clear: 'Clear terminal',
   copyOutput: 'Copy output…',
+  reset: 'Reset terminal',
+} as const;
+
+/**
+ * Ticket 804: right-click Reset terminal. These sequences go to the pty only (mouse tracking, bracketed paste,
+ * application cursor keys, modifyOtherKeys). They do not clear the screen and they are not a shell command.
+ */
+export const TERMINAL_RESET = {
+  sequences: [
+    '\u001b[?1000l',
+    '\u001b[?1002l',
+    '\u001b[?1003l',
+    '\u001b[?1006l',
+    '\u001b[?1015l',
+    '\u001b[?2004l',
+    '\u001b[?1l',
+    '\u001b[>4;0m',
+    '\u001b[<u',
+  ],
 } as const;
 
 /**

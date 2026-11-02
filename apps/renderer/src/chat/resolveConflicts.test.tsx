@@ -1,0 +1,33 @@
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
+import { screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { ResolveConflicts } from './branchBadge';
+
+const prompt = 'These files have merge conflicts:\n\n- a.ts (1 conflict marker)\n\nResolve, keep both intents, run tests.';
+const badge = { sessionId: 's1', branch: 'idx/s1', worktree: true, dirty: true, ahead: null, behind: null, copy: true };
+
+describe('ticket 804 resolve fills the box', () => {
+  it('a copy with conflicts writes the prompt and does not send', async () => {
+    const client = createFakeHost({
+      'branch.badges': () => ({ badges: [badge] }),
+      'worktree.conflicts': () => ({ files: [{ path: 'a.ts', markers: 1 }], prompt }),
+    });
+    const { user, store } = renderWithIdx(<ResolveConflicts sessionId="s1" cli="Claude" />, { client });
+    await screen.findByRole('button', { name: WORKTREE_TASK.copy.resolveWith('Claude') });
+    await user.click(screen.getByRole('button', { name: WORKTREE_TASK.copy.resolveWith('Claude') }));
+    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: prompt });
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+  });
+
+  it('a copy with no conflicts shows no button', async () => {
+    const client = createFakeHost({
+      'branch.badges': () => ({ badges: [{ ...badge, dirty: false }] }),
+      'worktree.conflicts': () => ({ files: [], prompt: '' }),
+    });
+    renderWithIdx(<ResolveConflicts sessionId="s1" cli="Claude" />, { client });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'worktree.conflicts')).toBe(true));
+    expect(screen.queryByRole('button', { name: /Resolve with/ })).toBeNull();
+  });
+});
