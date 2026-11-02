@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, LONG_CHAT, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
 import { Bot, Eye, Layers, SquareTerminal, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -15,6 +15,7 @@ import { useDetails } from '../details/useDetails';
 import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
 import { failedJobs, jobTitle, parseProgress, runningWork, stuckVerdict } from './jobs';
+import { chatTasks } from './timeline';
 import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
 
@@ -162,6 +163,23 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
   );
 }
 
+/** ticket 802: finished sub-agents in this list, one row. Running jobs above are untouched. */
+function FinishedAgentJobs({ tasks }: { tasks: readonly TaskPart[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li data-bg-finished-agents={tasks.length} className="px-2 py-1.5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground hover:text-foreground">
+        {LONG_CHAT.finishedAgents(tasks.length)}
+      </button>
+      {open ? (
+        <ul className="mt-1 flex flex-col gap-0.5 pl-4 motion-safe:transition-opacity motion-safe:duration-150 motion-reduce:transition-none">
+          {tasks.map((t) => <li key={t.taskId} data-bg-job={t.taskId} className="truncate text-muted-foreground">{t.description || t.subagentType || BACKGROUND_WORK.untitled}</li>)}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 /**
  * ticket 393: what the agent left running, in plain sight at the foot of the chat: each job's name, how long, its last reported line (and a
  * bar when that line carries a percentage), Stop and its output. Present exactly while a job runs (SDK task events), gone when it ends.
@@ -174,6 +192,17 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   // ticket 644: failed jobs stay here (with their last lines) until dismissed, so the chat that started one keeps its trace.
   const dismissed = useDismissedJobs((s) => s.ids);
   const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)); }, [messages, dismissed]);
+  // ticket 802: finished sub-agents share one row. Running rows above stay as they are. The list still hides when nothing is running or failed.
+  const finishedAgents = useMemo(() => {
+    const seen = new Set<string>();
+    const out: TaskPart[] = [];
+    for (const t of chatTasks(messages)) {
+      if (seen.has(t.taskId) || t.taskType !== 'local_agent' || t.status === 'running' || t.status === 'failed') continue;
+      seen.add(t.taskId);
+      out.push(t);
+    }
+    return out;
+  }, [messages]);
   const now = useNow(jobs.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const ref = useRef<HTMLElement>(null);
   const shownNow = jobs.length > 0;
@@ -203,6 +232,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
         <ul>
           {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
           {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
+          {finishedAgents.length >= LONG_CHAT.foldAt ? <FinishedAgentJobs tasks={finishedAgents} /> : null}
         </ul>
       ) : null}
       {open && jobs.length > shown.length ? <p className="px-2 pb-1.5 text-muted-foreground">{BACKGROUND_WORK.more(jobs.length - shown.length)}</p> : null}
