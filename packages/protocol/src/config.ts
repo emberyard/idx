@@ -11424,7 +11424,7 @@ export const LABS = {
       // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
       // IDX-785: Spend alerts, Try it N ways, Background agents and Found folders are finished (FINISHED_LABS), not rows here.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'Moved to Settings ▸ Trust ▸ Answer for me. This switch does nothing.',
+      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > About > Diagnostics.',
       writes: 'Nothing.',
       since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
