@@ -635,7 +635,7 @@ export const SEND_LATENCY = {
     startingAntigravity: 'Starting Antigravity in a terminal…',
     failed: 'Not sent',
     retry: 'Retry',
-    retryHint: 'Send it again',
+    retryHint: 'Send the messages that did not go, in order',
     edit: 'Edit',
     editHint: 'Put it back in the message box',
   },

@@ -14,13 +14,15 @@ export function OutgoingRows({ outKey, sessionId }: { outKey: string; sessionId:
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const shown = useMemo(() => visibleOutgoing(list, messages), [list, messages]);
   if (shown.length === 0) return null;
-  return <>{shown.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} />)}</>;
+  // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.
+  const retryId = shown.find((o) => o.state === 'failed')?.id ?? null;
+  return <>{shown.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} retry={o.id === retryId} />)}</>;
 }
 
 /** True while this key has a copy on its way or one that did not go (the chat is not empty). */
 export const useHasOutgoing = (outKey: string): boolean => useIdx((s) => (s.outgoing[outKey]?.length ?? 0) > 0);
 
-function OutgoingBubble({ outKey, out }: { outKey: string; out: Outgoing }) {
+function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing; retry: boolean }) {
   const actions = useActions();
   const failed = out.state === 'failed';
   // The status line waits a moment: a quick send never flickers a "Sending…" under the bubble.
@@ -42,9 +44,9 @@ function OutgoingBubble({ outKey, out }: { outKey: string; out: Outgoing }) {
         {failed ? (
           <div role="status" className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-warning-foreground">
             <span data-outgoing-error className="min-w-0" title={out.error}>{SEND_LATENCY.copy.failed}{out.error ? ` · ${out.error}` : ''}</span>
-            <Tooltip label={SEND_LATENCY.copy.retryHint}>
+            {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
               <Button data-outgoing-retry size="xs" variant="ghost-muted" onClick={() => void actions.retryOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.retry}</Button>
-            </Tooltip>
+            </Tooltip> : null}
             <Tooltip label={SEND_LATENCY.copy.editHint}>
               <Button data-outgoing-edit size="xs" variant="ghost-muted" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
             </Tooltip>
