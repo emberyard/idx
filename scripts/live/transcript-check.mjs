@@ -135,6 +135,17 @@ try {
   for (const n of [1, 2, 3]) msg('chat-hook', `hook:blk${n}`, 'system', [hook('Blocked by PreToolUse hook', 'warning', `PreToolUse:Agent\n${HOOK_MSG}`)]);
   msg('chat-hook', 'hk-a2', 'assistant', [{ type: 'text', text: 'Your hook wants a sub-task first. Creating it now.' }]);
   msg('chat-hook', 'turn:hk', 'system', [{ type: 'worked', durationMs: 4000, toolCount: 1 }, usage(6)]);
+  // IDX-802: three finished sub-agents in a row, two of your prompts, and one later reply used as "new since you left".
+  sess('chat-calm', named.id, 'calm long chat');
+  msg('chat-calm', 'calm-u1', 'user', [{ type: 'text', text: 'first prompt in the long chat' }]);
+  msg('chat-calm', 'calm-a1', 'assistant', [
+    { type: 'tool_use', id: 'calm-t1', name: 'Agent', input: { subagent_type: 'Explore', description: 'Read the sidebar', prompt: 'a' } },
+    { type: 'tool_use', id: 'calm-t2', name: 'Agent', input: { subagent_type: 'Explore', description: 'Read the composer', prompt: 'b' } },
+    { type: 'tool_use', id: 'calm-t3', name: 'Agent', input: { subagent_type: 'Explore', description: 'Read the tray', prompt: 'c' } },
+  ]);
+  for (const n of [1, 2, 3]) msg('chat-calm', `tool:calm-t${n}`, 'tool', [{ type: 'tool_result', id: `calm-t${n}`, output: 'done', isError: false }]);
+  msg('chat-calm', 'calm-u2', 'user', [{ type: 'text', text: 'second prompt in the long chat' }]);
+  msg('chat-calm', 'calm-a2', 'assistant', [{ type: 'text', text: 'Both prompts are in.' }]);
   // A chat whose real transcript (redacted fixture) was compacted by IDX's own /compact: read back live on send.
   const projReal = realpathSync(named.path);
   const tdir = join(DIR, 'home', '.claude', 'projects', ckey(projReal));
@@ -433,6 +444,45 @@ try {
   const st2 = await M.eval(STORY_PROBE);
   check('10 story: opening one steps row opens only that row; the story around it stays', st2.open === 1 && st2.shown.every(Boolean), st2);
   await storyShots('one-open');
+
+  // 11. IDX-802: finished sub-agents share one row, a prompt rail, and a divider for what arrived while the window was away.
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /calm long chat/i.test(b.innerText))?.click()`);
+  await until('calm chat open', () => M.eval(`/first prompt in the long chat/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(500);
+  const calm = await M.eval(`(() => {
+    const log = document.querySelector('[role=log]');
+    const fold = log.querySelector('[data-finished-agents]');
+    const rail = document.querySelector('[data-testid=prompt-rail]');
+    return {
+      fold: fold?.innerText.replace(/\\s+/g, ' ') ?? '',
+      n: fold?.getAttribute('data-finished-agents') ?? null,
+      open: fold?.querySelector('button')?.getAttribute('aria-expanded') ?? null,
+      cards: log.querySelectorAll('[data-subagent]').length,
+      ticks: rail ? rail.querySelectorAll('[data-prompt-tick]').length : 0,
+    };
+  })()`);
+  check('11 calm: three finished sub-agents are one closed row', calm.n === '3' && calm.open === 'false' && /3 sub-agents finished/.test(calm.fold) && calm.cards === 0, calm);
+  await M.eval(`document.querySelector('[data-finished-agents] button')?.click()`);
+  await sleep(200);
+  const calmOpen = await M.eval(`document.querySelectorAll('[role=log] [data-subagent]').length`);
+  check('11 calm: opening the row shows the three sub-agents in place', calmOpen === 3, calmOpen);
+  check('11 calm: a tick per prompt you sent', calm.ticks === 2, calm.ticks);
+  await M.eval(`window.dispatchEvent(new Event('blur'))`);
+  await sleep(200);
+  await M.eval(`(() => {
+    const s = window.__idxTest.getState();
+    const id = Object.values(s.sessions).find((x) => x.title === 'calm long chat')?.id;
+    const msgs = s.messages[id] ?? [];
+    window.__idxTest.setState((st) => ({ messages: { ...st.messages, [id]: [...msgs, { id: 'calm-late', sessionId: id, role: 'assistant', parts: [{ type: 'text', text: 'arrived while you were away' }], ts: Date.now() }] } }));
+  })()`);
+  await sleep(300);
+  await M.eval(`window.dispatchEvent(new Event('focus'))`);
+  await sleep(400);
+  const divider = await M.eval(`(() => {
+    const el = document.querySelector('[data-new-since]');
+    return el ? el.innerText.replace(/\\s+/g, ' ') : '';
+  })()`);
+  check('11 calm: coming back marks the first unseen line once', /New since you left/.test(divider), divider);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

@@ -3571,6 +3571,26 @@ export const BACKGROUND_WORK = {
 } as const;
 
 /**
+ * IDX-802: a long chat stays quiet. Finished sub-agents share one row, a return shows where new text starts,
+ * and your own prompts are one jump apart. Copy only; the renderer decides when each line appears.
+ */
+export const LONG_CHAT = {
+  /** One row for idle or finished sub-agents. A single one stays its own chip. */
+  finishedAgents: (n: number): string => (n === 1 ? '1 sub-agent finished' : `${n} sub-agents finished`),
+  showFinished: 'Show finished sub-agents',
+  hideFinished: 'Hide finished sub-agents',
+  /** Sits above the first message that arrived while this chat was not the one in front, or the window was unfocused. */
+  newSince: 'New since you left',
+  /** The thin marks beside a long transcript, one per prompt you sent. */
+  railLabel: 'Your prompts',
+  promptTick: (n: number): string => `Jump to prompt ${n}`,
+  /** The rail appears once a chat has at least this many of your prompts. */
+  railMinPrompts: 2,
+  /** Finished sub-agents share a row once there are at least this many in a row. */
+  foldAt: 2,
+} as const;
+
+/**
  * IDX-687: a background job that is "Possibly stuck". Two signs, never an auto-kill: (1) it ran past a cap with no change in its output,
  * (2) it is a polling loop (`until`/`while` + `sleep`) that waits on `pgrep -f <pattern>` where the pattern also matches the loop's own
  * command line, so the condition can never change (28 Oct: three such loops ran about 7 h).
@@ -6166,9 +6186,9 @@ export const SHORTCUTS = [
   { id: 'shell.runLast', keys: ['mod+alt+r'], label: CHAT_ACTIONS.runShell.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.runShell.label), command: 'run-last-shell' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: CHAT_ACTIONS.copyTranscript.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyTranscript.label), command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
-  // IDX-356: walk your own prompts in a long chat (the CLI's { and } in its transcript view). ⌃⌘↑ / ⌃⌘↓ are free in the app and in macOS (checked with shortcutCollisions).
-  { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
-  { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
+  // IDX-356 / IDX-802: walk your own prompts. ⌃⌘↑ / ⌃⌘↓ always; ⌘↑ / ⌘↓ only while the message box is empty (the box keeps ⌘↑ for itself when it has text).
+  { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up', 'mod+up'], boxEmptyKeys: ['mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
+  { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down', 'mod+down'], boxEmptyKeys: ['mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.

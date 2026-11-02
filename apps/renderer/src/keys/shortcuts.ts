@@ -17,6 +17,15 @@ export function shortcutForMenuCommand(c: MenuCommand): { id: ShortcutId; index?
 /** Keys the window-level handler dispatches: app-scope chords. Bare keys (Esc, 1/2/3, ↵) belong to their surface. */
 const isChord = (keys: string): boolean => /(^|\+)(mod|ctrl)\+/.test(keys);
 
+/** ticket 802: some chords of a shortcut (boxEmptyKeys) jump prompts only while the message box is empty. */
+function promptJumpBlocked(s: { boxEmptyKeys?: readonly string[] }, matched: string): boolean {
+  if (!s.boxEmptyKeys?.includes(matched)) return false;
+  const active = document.activeElement;
+  const focused = active instanceof HTMLTextAreaElement && active.getAttribute('aria-label') === 'Message' ? active : null;
+  const box = focused ?? document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+  return box !== null && box.value.length > 0;
+}
+
 type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'> & { code?: string };
 
 /** Keys whose `key` changes under Shift (⌘⇧[ reports `{` on US layouts); matched by physical `code` too. */
@@ -88,7 +97,8 @@ export function useShortcuts(handlers: Handlers, enabled = true): void {
       for (const s of SHORTCUTS) {
         const fn = h[s.id];
         if (!fn || s.scope !== 'app' || s.id === 'project.switch') continue;
-        if (s.keys.some((k) => isChord(k) && matchShortcut(e, k))) {
+        const hit = s.keys.find((k) => isChord(k) && matchShortcut(e, k));
+        if (hit && !promptJumpBlocked(s as { boxEmptyKeys?: readonly string[] }, hit)) {
           e.preventDefault();
           recordKeyUse(s.id);
           fn();

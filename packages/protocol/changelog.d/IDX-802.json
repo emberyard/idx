@@ -1,0 +1,8 @@
+{
+  "headline": "Long chats fold finished sub-agents into one row, mark what arrived while you were away, and jump between your prompts.",
+  "new": [
+    "Idle or finished sub-agents share one row, “3 sub-agents finished”, in the transcript and in Background work. Running ones stay on their own. Open the row to see them.",
+    "Coming back to a chat that gained messages while the window was away, or while another chat was in front, shows “New since you left” above the first new line. The transcript stops there once.",
+    "A thin rail of ticks sits beside a long chat, one per prompt you sent. Click a tick, or press ⌘↑ / ⌘↓ while the message box is empty, to jump between them."
+  ]
+}

@@ -2,6 +2,7 @@ import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { jumpPrompt } from '../chat/promptJump';
+import { PromptRail } from '../chat/PromptRail';
 import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
@@ -207,6 +208,7 @@ export function ChatView() {
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
+        {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
       </div>
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
