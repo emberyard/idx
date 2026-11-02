@@ -1,4 +1,4 @@
-import { GEMINI_TERMINAL_START, ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, TERMINAL_START_CLIS } from '#config';
+import { GEMINI_TERMINAL_START, ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, MODELS, TERMINAL_START_CLIS } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AntigravityStart } from '../antigravity/AntigravityChat';
@@ -167,7 +167,7 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(store.getState().draft.model).toBe('composer-2.5'));
     await user.click(screen.getByRole('button', { name: /^Model: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Auto/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: new RegExp(`^${MODELS.autoLabel}`) }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('a billed model that comes back from memory in a project that never said yes is not used silently: back to Auto', async () => {

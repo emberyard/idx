@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { MODELS } from '@idx/protocol/config';
 import type { Message } from '@idx/protocol/schemas';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -97,7 +98,7 @@ describe('IDX-155 model and account per turn', () => {
     await env.sessions.setAccount(s.id, work.id);
     expect(notices(env, s.id)).toEqual([]);
     await env.sessions.send(s.id, { text: 'next' });
-    expect(notices(env, s.id).map((n) => n.title)).toEqual(['Switched to Auto · Work Max']);
+    expect(notices(env, s.id).map((n) => n.title)).toEqual([MODELS.switched.title(MODELS.autoLabel, 'Work Max')]);
     // The turn after the move records the new account.
     env.lastDriver().events.emit('message', turn('turn:after', s.id));
     expect(usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:after'))).toMatchObject({ profileId: work.id });

@@ -1,3 +1,4 @@
+import { MODELS } from '#config';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -85,7 +86,7 @@ describe('the pickers show the preselected choice as checked', () => {
   it('model falls back to Auto when nothing was ever picked', async () => {
     const { user } = renderWithIdx(<ModelPicker />, { state: state({ model: null, mode: 'ask', profileId: 'personal' }) });
     await user.click(screen.getByRole('button', { name: /^Model:/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(`^${MODELS.autoLabel}`) })).toHaveAttribute('aria-checked', 'true');
   });
   it('mode and profile', async () => {
     const { user } = renderWithIdx(<><ModePicker /><ProfilePicker /></>, { state: state({ model: null, mode: 'plan', profileId: 'work' }) });
