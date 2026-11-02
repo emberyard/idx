@@ -752,7 +752,55 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       starting: sessionId === null || (s0.liveKnown && !s0.live[sessionId]),
     };
     set((s) => ({ outgoing: addOutgoing(s.outgoing, key, out) }));
-    return deliver(key, sessionId, out);
+    // Ticket 777: an earlier copy that did not go goes first. It is tried on its own once; the new one waits behind it.
+    const place = (id: string): { key: string; sessionId: string | null } => {
+      for (const [k, list] of Object.entries(get().outgoing)) {
+        if (list.some((o) => o.id === id)) return { key: k, sessionId: get().sessions[k] ? k : null };
+      }
+      return { key, sessionId };
+    };
+    const aheadOf = (): Outgoing[] => {
+      const w = place(out.id);
+      const list = get().outgoing[w.key] ?? [];
+      const idx = list.findIndex((o) => o.id === out.id);
+      return idx < 0 ? [] : list.slice(0, idx).filter((o) => o.state === 'failed');
+    };
+    const holdNew = (reason: string | undefined): SendResult => {
+      const w = place(out.id);
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason || undefined }) }));
+      return notSent(true);
+    };
+    let ahead = aheadOf();
+    if (ahead.length > 0 && ahead[0]!.tried) return holdNew(ahead[0]!.error);
+    while (ahead.length > 0) {
+      const w = place(out.id);
+      const r = await resendOutgoing(w.key, ahead[0]!, true);
+      if (!r.sent) {
+        if (r.kept !== true) {
+          // The copy was taken back to the message box. Keep it here too would duplicate it, so leave that path; the new text returns with it.
+          const w2 = place(out.id);
+          set((s) => ({ outgoing: removeOutgoing(s.outgoing, w2.key, out.id) }));
+          return r;
+        }
+        return holdNew(lastFailure instanceof Error ? lastFailure.message : ahead[0]!.error);
+      }
+      ahead = aheadOf();
+    }
+    const w = place(out.id);
+    const current = get().outgoing[w.key]?.find((o) => o.id === out.id) ?? out;
+    return deliver(w.key, w.sessionId, current);
+  };
+
+  /** Ticket 777: send one failed copy again. `markTried` is the automatic attempt a later message triggers. */
+  const resendOutgoing = async (key: string, out: Outgoing, markTried: boolean): Promise<SendResult> => {
+    const isChat = get().sessions[key] !== undefined;
+    const again: Outgoing = {
+      ...out, state: 'sending', error: undefined, at: Date.now(), ...(markTried ? { tried: true } : {}),
+      starting: !isChat || (get().liveKnown && !get().live[key]),
+    };
+    set((s) => ({ outgoing: patchOutgoing(s.outgoing, key, out.id, again) }));
+    lastFailure = null;
+    return deliver(key, isChat ? key : null, again);
   };
 
   /** ticket 663: takes one bubble to the host: creates the chat first for a draft, then sends. A failure keeps the bubble (Retry, Edit). */
@@ -777,7 +825,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       const created = await pending;
       if (!created) return failed(key);
-      set((s) => ({ outgoing: moveOutgoing(s.outgoing, key, created.id, out.id) }));
+      // The draft's other copies (a failed one, a second Enter) follow the chat this send just opened.
+      set((s) => {
+        let map = s.outgoing;
+        for (const id of (map[key] ?? []).map((o) => o.id)) map = moveOutgoing(map, key, created.id, id);
+        return { outgoing: map };
+      });
       sessionId = created.id;
     }
     const sent = await sendTo(sessionId, out.text, out.attachments, out.mode);
@@ -1745,18 +1798,31 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async retryOutgoing(key, id) {
-      const out = get().outgoing[key]?.find((o) => o.id === id);
-      if (!out || out.state !== 'failed') return { sent: false, cliMissing: false };
-      const isChat = get().sessions[key] !== undefined;
-      const again: Outgoing = { ...out, state: 'sending', error: undefined, at: Date.now(), starting: !isChat || (get().liveKnown && !get().live[key]) };
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, key, id, again) }));
-      lastFailure = null;
+      const list = get().outgoing[key] ?? [];
+      const oldest = list.find((o) => o.state === 'failed');
+      const out = list.find((o) => o.id === id);
+      // Ticket 777: only the oldest failed copy has Retry, and it sends every failed copy of this chat, in order.
+      if (!out || out.state !== 'failed' || oldest?.id !== id) return { sent: false, cliMissing: false };
+      const queue = list.filter((o) => o.state === 'failed').map((o) => o.id);
       inSend += 1;
       try {
-        const r = await deliver(key, isChat ? key : null, again);
-        // A missing or signed-out CLI took the bubble away: its text goes to the message box, where the fix is offered (never lost).
-        if (!r.sent && r.kept !== true) set((s) => ({ composerPut: { key, text: out.text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-        return r;
+        let last: SendResult = { sent: true };
+        for (const nextId of queue) {
+          let at = key;
+          let cur: Outgoing | undefined;
+          for (const [k, rows] of Object.entries(get().outgoing)) {
+            const hit = rows.find((o) => o.id === nextId);
+            if (hit) { at = k; cur = hit; break; }
+          }
+          if (!cur || cur.state !== 'failed') continue;
+          const r = await resendOutgoing(at, cur, false);
+          if (!r.sent) {
+            if (r.kept !== true) set((s) => ({ composerPut: { key: at, text: cur!.text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            return r;
+          }
+          last = r;
+        }
+        return last;
       } finally {
         inSend -= 1;
       }

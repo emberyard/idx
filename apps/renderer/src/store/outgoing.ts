@@ -16,6 +16,11 @@ export interface Outgoing {
   /** Wall clock (ms) when it was sent; the host stamps its row with the same clock (same Mac). */
   at: number;
   state: 'sending' | 'failed';
+  /**
+   * Ticket 777: this copy was already sent again on its own when a later message was typed.
+   * A later message does not try it again; Retry sends the failed copies in order.
+   */
+  tried?: boolean;
   /** The CLI's name for the "Starting <CLI>…" line. */
   cli: string;
   /** True when the CLI has to start first (a new chat or a chat whose process is not running). */

@@ -141,6 +141,66 @@ describe('ticket 663: a New chat\'s first send', () => {
   });
 });
 
+describe('ticket 777: a later message retries the failed one first', () => {
+  const setup = () => {
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', kind: 'gemini' }) },
+      live: { s1: true }, liveKnown: true,
+    });
+    const host = createFakeHost();
+    return { store, host, actions: createActions(host, store) };
+  };
+  const texts = (host: ReturnType<typeof createFakeHost>) => host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text);
+
+  it('a new message waits, the failed one is tried once, and a second failure sends neither again', async () => {
+    const { store, host, actions } = setup();
+    let n = 0;
+    host.handlers['session.send'] = () => { n += 1; if (n === 1 || n === 2) throw new Error('connection lost'); };
+    await actions.send({ text: 'first', attachments: [], mode: 'send' });
+    const again = await actions.send({ text: 'second', attachments: [], mode: 'send' });
+    expect(again).toMatchObject({ sent: false, kept: true });
+    expect(texts(host)).toEqual(['first', 'first']);
+    expect(store.getState().outgoing['s1']!.map((o) => [o.text, o.state])).toEqual([['first', 'failed'], ['second', 'failed']]);
+    await actions.send({ text: 'third', attachments: [], mode: 'send' });
+    expect(texts(host)).toEqual(['first', 'first']);
+    expect(store.getState().outgoing['s1']!.map((o) => o.text)).toEqual(['first', 'second', 'third']);
+    expect(store.getState().outgoing['s1']!.every((o) => o.state === 'failed')).toBe(true);
+  });
+
+  it('when that one retry works, the new message goes after it, each once', async () => {
+    const { store, host, actions } = setup();
+    let n = 0;
+    host.handlers['session.send'] = () => { n += 1; if (n === 1) throw new Error('blip'); };
+    await actions.send({ text: 'first', attachments: [], mode: 'send' });
+    expect(await actions.send({ text: 'second', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(texts(host)).toEqual(['first', 'first', 'second']);
+    expect(store.getState().outgoing['s1']).toBeUndefined();
+  });
+
+  it('Retry on the oldest sends every failed copy in order, and stops without dropping the rest', async () => {
+    const { store, host, actions } = setup();
+    host.handlers['session.send'] = () => { throw new Error('down'); };
+    await actions.send({ text: 'first', attachments: [], mode: 'send' });
+    await actions.send({ text: 'second', attachments: [], mode: 'send' });
+    const order: string[] = [];
+    let n = 0;
+    host.handlers['session.send'] = (params) => {
+      n += 1;
+      const text = (params as { text: string }).text;
+      if (n === 2) throw new Error('down again');
+      order.push(text);
+    };
+    const oldest = store.getState().outgoing['s1']![0]!.id;
+    expect(await actions.retryOutgoing('s1', oldest)).toMatchObject({ sent: false, kept: true });
+    expect(order).toEqual(['first']);
+    expect(store.getState().outgoing['s1']!.map((o) => o.text)).toEqual(['second']);
+    host.handlers['session.send'] = (params) => { order.push((params as { text: string }).text); };
+    expect(await actions.retryOutgoing('s1', store.getState().outgoing['s1']![0]!.id)).toEqual({ sent: true });
+    expect(order).toEqual(['first', 'second']);
+    expect(store.getState().outgoing['s1']).toBeUndefined();
+  });
+});
+
 describe('ticket 663: a bubble that did not go survives a reload', () => {
   it('failed bubbles are saved per window and come back in a new store; sending ones are not saved', async () => {
     const store = createIdxStore('w9', { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } });
