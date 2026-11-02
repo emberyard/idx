@@ -22,7 +22,7 @@ export function DataPrivacy() {
   return (
     <div className="flex flex-col gap-4">
       <AsyncBoundary status={plan.status} error={plan.error} onRetry={plan.retry} isEmpty={plan.data === null} empty={null}
-        skeleton={<SkeletonList rows={4} />} errorTitle={`Couldn't list ${PRODUCT_NAME} data`}>
+        skeleton={<SkeletonList rows={4} />} errorTitle={C.listFailedTitle} error={plan.status === 'error' ? C.listFailedBody : plan.error}>
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
       <SearchIndexCard />
