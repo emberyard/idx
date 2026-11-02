@@ -73,3 +73,14 @@ export function projectFor(cwd: string | null, projects: ReadonlyArray<{ id: str
   }
   return best?.id ?? null;
 }
+
+/** Last lines of `claude logs` output. No JSON: the CLI prints terminal text and has no line-count flag (see docs/adapters/claude-background.md). */
+export function parsePeek(stdout: string, maxLines: number = BG_AGENTS.peekLines): { lines: string[]; truncated: boolean } {
+  const cutBytes = stdout.length > BG_AGENTS.cli.maxBytes;
+  const raw = cutBytes ? stdout.slice(-BG_AGENTS.cli.maxBytes) : stdout;
+  const parts = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  if (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
+  const cap = BG_AGENTS.peekLineChars;
+  const lines = parts.slice(-maxLines).map((l) => (l.length > cap ? `${l.slice(0, cap - 1)}…` : l));
+  return { lines, truncated: cutBytes || parts.length > maxLines };
+}

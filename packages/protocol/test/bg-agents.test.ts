@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBgAgents, parseStatus, parseTime, projectFor } from '../src/bg-agents.js';
+import { parseBgAgents, parsePeek, parseStatus, parseTime, projectFor } from '../src/bg-agents.js';
 import { BG_AGENTS } from '../src/config-bg-agents.js';
 import { LABS } from '../src/config.js';
 
@@ -38,6 +38,15 @@ describe('IDX-236 parseBgAgents (shape unverified: tolerant, never guesses)', ()
     if (!r.ok) throw new Error('not ok');
     expect(r.agents[0]!.lastLine!.length).toBe(BG_AGENTS.lastLineChars);
     expect(r.agents[0]!.lastLine).not.toContain('\n');
+  });
+});
+
+describe('IDX-236 parsePeek', () => {
+  it('keeps the last N lines and drops only a trailing newline', () => {
+    const text = Array.from({ length: 5 }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+    expect(parsePeek(text, 3)).toEqual({ lines: ['line 3', 'line 4', 'line 5'], truncated: true });
+    expect(parsePeek('only\n', 40)).toEqual({ lines: ['only'], truncated: false });
+    expect(parsePeek('', 40)).toEqual({ lines: [], truncated: false });
   });
 });
 

@@ -413,6 +413,7 @@ export function registerCoreHandlers(
   const noBg = { enabled: false, state: 'off' as const, agents: [], dropped: 0, claudePath: null, readAt: null };
   server.handle('bgAgents.list', () => s.bgAgents?.list() ?? noBg);
   server.handle('bgAgents.stop', (p) => s.bgAgents?.stop(p.id) ?? noBg);
+  server.handle('bgAgents.peek', (p) => s.bgAgents?.peek(p.id) ?? { enabled: false, state: 'off' as const, id: p.id, lines: [], truncated: false });
   server.handle('found.list', (p) => s.foundFolders?.list(p) ?? noFound);
   server.handle('found.scan', () => s.foundFolders?.scan() ?? noFound);
   server.handle('found.ignore', (p) => s.foundFolders?.ignore(p.path, p.scope) ?? noFound);
