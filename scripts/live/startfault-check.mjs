@@ -14,7 +14,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickProjectNewChat, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startfault-'));
 mkdirSync(OUT, { recursive: true });
@@ -104,7 +104,7 @@ try {
     const tag = `${c.cli} ${c.fault}`;
     try {
       writeFileSync(c.modeFile, c.fault);
-      await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
+      await clickProjectNewChat(M, project.id);
       await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
       if (c.provider) {
         const prof = profiles.find((p) => p.provider === c.provider && !String(p.kind ?? '').startsWith('antigravity'));
