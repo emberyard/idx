@@ -96,7 +96,7 @@ describe('Settings ▸ Data & privacy (IDX-51)', () => {
   });
 
   it('a folder the app cannot list says what to do next, not the raw path', async () => {
-    pm().dataPlan.mockRejectedValueOnce(new Error('not an IDX Dev path: /private/tmp/scratch'));
+    vi.spyOn(pm(), 'dataPlan').mockRejectedValueOnce(new Error('not an IDX Dev path: /private/tmp/scratch'));
     renderWithIdx(ui, data);
     expect(await screen.findByText(DATA_REMOVAL.copy.listFailedTitle)).toBeInTheDocument();
     expect(screen.getByText(DATA_REMOVAL.copy.listFailedBody)).toBeInTheDocument();
