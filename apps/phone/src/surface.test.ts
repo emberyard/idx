@@ -9,5 +9,11 @@ describe('phone inputs (IDX-788 P4)', () => {
     expect(css).toMatch(/\.field \{[^}]*background: var\(--idx-card\)/);
     expect(css).toMatch(/\.composer textarea \{[^}]*background: var\(--idx-card\)/);
   });
+});
 
+describe('phone mode cards (IDX-788 P8)', () => {
+  it('mode cards are full width and a selected one is filled', () => {
+    expect(css).toMatch(/\.choice \{[^}]*width: var\(--full\)/);
+    expect(css).toMatch(/\.choice\[aria-pressed='true'\] \{[^}]*background: var\(--idx-primary\)/);
+  });
 });

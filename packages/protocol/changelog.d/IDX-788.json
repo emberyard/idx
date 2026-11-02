@@ -1,0 +1,16 @@
+{
+  "headline": "On the phone, Alerts says whether alerts are on, and the message box looks ready to type.",
+  "fixed": [
+    "The Alerts page hides the category list until this phone is subscribed, then says Alerts are on.",
+    "The message box and Start chat box use the card colour, and a chosen mode fills the row.",
+    "The home title lines up with the list when there is no Back button.",
+    "A finished answer does not repeat the same sentence under Result."
+  ],
+  "new": [
+    "Settings, Phone: Pair a phone turns access on when no phone is paired."
+  ],
+  "behind": [
+    "Usage and Settings were already reachable after the finished phone screens shipped on. The review captures were from before that.",
+    "The inbox already has New chat, Usage and Settings. Mode names already come from the same list as the Mac. Project chat counts already use the Mac's chat list."
+  ]
+}

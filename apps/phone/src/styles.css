@@ -90,11 +90,12 @@ a { color: inherit; text-decoration: none; }
 .pick legend { width: var(--full); margin-bottom: calc(var(--s) * 2); font-size: var(--idx-text-sm); font-weight: bold; color: var(--idx-muted-foreground); text-transform: uppercase; letter-spacing: var(--idx-size-phone-caps-tracking); }
 .choice {
   display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 0.5);
-  min-height: var(--idx-size-phone-touch); padding: calc(var(--s) * 2) calc(var(--s) * 3.5); border-radius: var(--idx-radius-xl);
+  width: var(--full); min-height: var(--idx-size-phone-touch); padding: calc(var(--s) * 2) calc(var(--s) * 3.5); border-radius: var(--idx-radius-xl);
   border: var(--line); background: var(--idx-card); text-align: left;
 }
 .choice small { font-size: var(--idx-text-code); color: var(--idx-muted-foreground); }
-.choice[aria-pressed='true'] { border-color: var(--idx-primary); box-shadow: inset 0 0 0 var(--idx-size-phone-hairline) var(--idx-primary); }
+.choice[aria-pressed='true'] { border-color: var(--idx-primary); background: var(--idx-primary); color: var(--idx-primary-foreground); }
+.choice[aria-pressed='true'] small { color: inherit; }
 .field { width: var(--full); min-height: var(--idx-size-phone-touch); padding: calc(var(--s) * 2.5) calc(var(--s) * 3); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); margin-bottom: calc(var(--s) * 2); }
 .field-tall { min-height: var(--idx-size-phone-field-tall); resize: vertical; }
 
