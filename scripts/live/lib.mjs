@@ -340,6 +340,27 @@ export const STATE = `(() => ({
 export const clickButton = (c, re) => c.eval(`(() => { const b = [...document.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
 
 /**
+ * IDX-790: the "No chats yet" row is only while the project has no chats. With chats, the row "+"
+ * (`data-row-new-chat`) is the same New chat.
+ */
+export const clickProjectNewChat = (c, id) => c.eval(`(() => {
+  const b = document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)})
+    || document.querySelector(${JSON.stringify(`[data-project-row="${id}"] [data-row-new-chat]`)})
+    || document.querySelector('[data-this-project-row] [data-row-new-chat]');
+  if (b) b.click();
+  return !!b;
+})()`);
+
+/** IDX-790: "Start in the Claude terminal instead" is a menu item under Empty chat actions, not its own button. */
+export const clickClaudeTerminalStart = (c) => c.eval(`(() => {
+  const item = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^Start in the Claude terminal instead$/.test((e.innerText || '').trim().split('\\n')[0]));
+  if (item) { item.click(); return true; }
+  const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Empty chat actions');
+  if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+  return false;
+})()`);
+
+/**
  * IDX-158: processes a live run left behind: anything whose command line names the scratch `dir`, and node-pty
  * spawn-helpers of this checkout (a helper whose parent exits before its exec blocks forever opening the pty, ppid 1:
  * that is how helpers outlived deleted worktrees). Each one found is SIGKILLed (with its group) and returned, so a run

@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
@@ -154,9 +154,9 @@ try {
   for (const [cli, profile] of clis) {
     if (!profile) { check(`${cli}: an account to start with`, false, profiles.map((p) => p.id)); continue; }
     // New chat by the sidebar button
-    await until('sidebar New chat', () => M.eval(`!!document.querySelector('[data-new-chat-in="${project.id}"]')`), 10000).catch(() => M.eval(`[...document.querySelectorAll('button')].find((b) => /^Expand alpha$/.test(b.getAttribute('aria-label') || ''))?.click()`));
+    await until('sidebar New chat', () => M.eval(`!!(document.querySelector('[data-new-chat-in="${project.id}"]') || document.querySelector('[data-row-new-chat]'))`), 10000).catch(() => M.eval(`[...document.querySelectorAll('button')].find((b) => /^Expand alpha$/.test(b.getAttribute('aria-label') || ''))?.click()`));
     await arm(M, draftView);
-    await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
+    await clickProjectNewChat(M, project.id);
     record(cli, 'New chat (sidebar button)', await read(M, 'new chat view'));
     await M.eval(`window.__idxTest.actions.setDraftProfile(${JSON.stringify(profile.id)})`);
     await until(`${cli} draft`, () => M.eval(`window.__idxTest.getState().draft.profileId === ${JSON.stringify(profile.id)}`), 5000);
@@ -193,7 +193,7 @@ try {
   // Antigravity: Open Antigravity -> the chat view
   const agy = profiles.find((p) => String(p.kind ?? '').startsWith('antigravity'));
   if (agy) {
-    await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
+    await clickProjectNewChat(M, project.id);
     await until('draft', () => M.eval(draftView), 10000);
     await M.eval(`window.__idxTest.actions.setDraftProfile(${JSON.stringify(agy.id)})`);
     await until('Open Antigravity', () => M.eval(`[...document.querySelectorAll('[data-testid=antigravity-start] button')].some((b) => b.innerText.trim() === 'Open Antigravity')`), 10000);

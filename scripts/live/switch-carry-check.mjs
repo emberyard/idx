@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-switchcarry-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -50,7 +50,7 @@ const pick = async (M, kind, re) => {
 const noteText = (M) => M.eval(`document.querySelector('[data-testid=switch-note]')?.innerText ?? null`);
 const boxText = (M) => M.eval(`document.querySelector('textarea[aria-label=Message]')?.value ?? null`);
 const keptText = (M) => M.eval(`document.querySelector('[data-testid=antigravity-kept-draft]')?.innerText ?? null`);
-const newChatIn = (M, id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const newChatIn = (M, id) => clickProjectNewChat(M, id);
 const lc = (s) => String(s ?? '');
 
 let run; let host;

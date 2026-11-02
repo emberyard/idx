@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchat-'));
 mkdirSync(OUT, { recursive: true });
@@ -60,7 +60,7 @@ const sessions = async () => (await host.call('session.list', { includeArchived:
 const rowCount = () => M.eval(`document.querySelectorAll('[data-chat-row]').length`);
 const has = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
 const view = async () => ((await has('[data-testid=terminal-draft]')) ? 'terminal-draft' : (await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'composer' : 'none');
-const plus = (id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const plus = (id) => clickProjectNewChat(M, id);
 const NAMES = {};
 /** The project's New chat plus; expands its sidebar section first when it is folded. */
 const newChatIn = async (id) => {
@@ -174,7 +174,7 @@ try {
 
   // 4. terminal surface
   await newChatIn(alpha.id);
-  await until('Start in the terminal offered', async () => (await clickButton(M, '^Empty chat actions$')) && clickButton(M, '^Start in the Claude terminal instead$'), 10000);
+  await until('Start in the terminal offered', () => clickClaudeTerminalStart(M), 10000);
   await until('terminal chat', async () => (await view()) === 'terminal', 15000);
   check('explicit "Start in the Claude terminal" creates one session', (await sessions()).length === b1.sessions + 1, (await sessions()).length);
   await sleep(500); // the terminal's own CLI start lands a moment after the view

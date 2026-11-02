@@ -17,7 +17,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
@@ -215,12 +215,12 @@ async function terminalPhase() {
   const tlog = (tid) => { try { return readFileSync(join(CTL, `${tid}.log`), 'utf8'); } catch { return ''; } };
   const typed = (tid) => tlog(tid).split('\n').filter((l) => l.startsWith('stdin ')).map((l) => JSON.parse(l.slice(6)));
   const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
-  const newChat = () => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${alpha.id}"]'); if (b) b.click(); return !!b; })()`);
+  const newChat = () => clickProjectNewChat(M, alpha.id);
   await until('sidebar', async () => (await clickButton(M, '^Expand alpha$')) || (await M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`)), 10000);
   await sleep(500);
   await until('new chat', () => newChat(), 8000);
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
-  check('4 setup: start chat A in the Claude terminal', await clickButton(M, '^Empty chat actions$') && await clickButton(M, '^Start in the Claude terminal instead$'));
+  check('4 setup: start chat A in the Claude terminal', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
   await newChat();
