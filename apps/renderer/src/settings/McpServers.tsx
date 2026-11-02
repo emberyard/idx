@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
 import { useClient } from '../store/context';
 import { Badge, type BadgeTone, Button, EmptyState, SkeletonList, toast } from '../ui';
+import { BrandIcon } from '../ui/BrandIcon';
 
 /*
  * ticket 201: the MCP servers a running Claude chat has (SDK mcpServerStatus), each with its state in plain words, its tool
@@ -66,6 +67,7 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
         return (
           <li key={s.name} data-mcp-server={s.name} data-status={s.status} className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
             <div className="flex items-center gap-3">
+              <BrandIcon id="mcp" size="icon" className="text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={s.name}>{s.name}</p>
                 <p className={s.error ? 'truncate text-xs text-error-foreground' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{detail(s)}</p>

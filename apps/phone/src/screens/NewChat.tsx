@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
@@ -76,7 +77,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
           <fieldset className="pick">
             <legend>{A.agent}</legend>
             {agents.map((k) => (
-              <button key={k} type="button" className="choice" aria-pressed={agent === k} onClick={() => setKind(k)}>{AGENT_CHOICE_LABEL[k]}</button>
+              <button key={k} type="button" className="choice" aria-pressed={agent === k} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>
             ))}
           </fieldset>
         )}

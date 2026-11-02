@@ -1,9 +1,10 @@
 import { BROWSER_LOAD, keysFor } from '#config';
-import { ChevronDown, FileText, Globe, X } from 'lucide-react';
+import { ChevronDown, FileText, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BrowserTab } from '../host/preload';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Kbd, Portal, useFloating, useOverlayRegistration } from '../ui';
+import { BrandIcon } from '../ui/BrandIcon';
 import { usePresence } from '../ui/presence';
 import { isFileTab, matchesTab, tabDetail, tabLabel } from './browserTabs';
 
@@ -15,7 +16,7 @@ export function TabIcon({ tab }: { tab: BrowserTab }) {
   if (isFileTab(tab)) return <FileText aria-hidden data-tab-kind="file" className="size-icon-sm shrink-0 text-muted-foreground" />;
   return tab.favicon
     ? <img src={tab.favicon} alt="" aria-hidden data-tab-kind="site" className="size-icon-sm shrink-0 rounded-sm" />
-    : <Globe aria-hidden data-tab-kind="site" className="size-icon-sm shrink-0 text-muted-foreground" />;
+    : <BrandIcon id="browser" size="icon-sm" data-tab-kind="site" className="text-muted-foreground" />;
 }
 
 /**

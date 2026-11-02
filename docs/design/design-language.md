@@ -80,6 +80,8 @@ Separation comes from **1px hairlines in alpha**, not shadows. Dark borders are 
 ## 6. Iconography
 **lucide-react** (`components.json`, package.json `^0.564.0`) with the default 2px stroke. `MorphIcon`/`morphicons` handles animated chevron swaps. Desktop sizes are 16px in buttons (`size-4`) and 14px in compact controls. Status glyphs are 12px, sidebar meta icons 16px and chevrons 12–14px. Default icon colour is `--control-icon-color`, which is muted-fg inside ghost/outline buttons (`ui/button.tsx:49,62`). The sidebar icon colour is muted mixed 60% with sidebar (css:104-108).
 
+**Company marks (ticket 813).** Wherever the app names a CLI, account, provider or model, it shows that company's mark from one registry in `packages/protocol` (`brand-icons.ts`), shared by the desktop, the phone site and the native phone. Marks are bundled (never loaded from the web). A mark that can be one colour uses `currentColor`, so light, dark and the optional CLI tint all follow the text; sizes are the 12, 14, 16 and 20 px icon tokens. The accessible name is the CLI's name. An API key, a subscription, an MCP server, a terminal and the browser use a plain geometric mark, because those are not a company's logo. The drawings are CC0 (simple-icons) or MIT (LobeHub); the names stay trademarks and are used only to say which tool a chat runs on.
+
 ## 7. Motion
 ### 7.0 IDX motion system (IDX-61, supersedes the reference numbers below)
 Source of truth: `packages/tokens/src/tokens.ts` `motion` + `ease` (CSS `--idx-motion-*`, `--ease-*`); keyframes and `animate-*` utilities in `apps/renderer/src/styles.css`. Calm and quick, never bouncy (a test fails any curve whose y control points leave 0..1).

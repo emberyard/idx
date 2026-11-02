@@ -1,4 +1,5 @@
 import { CLI_MARK, DEFAULT_PROFILE_ID, MODELS, type AgentChoice } from '#config';
+import { BrandIcon } from './BrandIcon';
 import type { Profile, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
 import { useIdx } from '../store/context';
@@ -55,10 +56,10 @@ const SIZE = { sm: 'h-badge px-1 text-2xs', md: 'h-kbd px-1.5 text-xs' } as cons
 export type CliMarkSize = keyof typeof SIZE;
 
 /**
- * ticket 474 / ticket 712: the ONE mark naming the CLI a chat runs on, used everywhere a chat is named (sidebar rows, Needs you, approvals
- * rail, Projects page, chat header and column headers, ⌘K, the chat browser). Two letters in a hairline box (never a vendor logo, never
- * colour alone), the same size and place in every list, never shrinks (the title gives way). Monochrome by default; Settings ▸ Appearance
- * ▸ CLI marks ▸ Colour tints it. In a list it is left out for the default CLI unless `always` (a list of the default CLI looks as before);
+ * ticket 474 / ticket 712 / ticket 813: the ONE mark naming the CLI a chat runs on, used everywhere a chat is named (sidebar rows, Needs you, approvals
+ * rail, Projects page, chat header and column headers, ⌘K, the chat browser). The company mark from the shared registry (the words still
+ * carry the name; colour is never the only cue). Same place in every list, never shrinks (the title gives way). Monochrome by default;
+ * Settings ▸ Appearance ▸ CLI marks ▸ Colour tints the mark. In a list it is left out for the default CLI unless `always`;
  * the chat header always shows it. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
 export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false }: {
@@ -84,7 +85,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
       className={cn('inline-flex shrink-0 select-none items-center rounded-sm border font-medium leading-none tracking-normal', SIZE[size], coloured ? COLOUR[agent] : MONO[surface], className)}>
-      {words ? CLI_MARK.products[agent] : CLI_MARK.marks[agent]}
+      {words ? CLI_MARK.products[agent] : <BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} />}
     </span>
   );
 }

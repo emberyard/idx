@@ -72,7 +72,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
           <SectionTitle title={A.agent} inset={false} />
           <View style={st.chips}>
             {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
-              <Chip key={k} on={agent === k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
+              <Chip key={k} on={agent === k} mark={k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
             ))}
           </View>
           {models.length > 0 ? (

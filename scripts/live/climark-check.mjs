@@ -5,10 +5,10 @@
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen). Seeds one project with a
 // chat on each of the five CLIs (Claude, Gemini, Antigravity, Grok, Cursor), then in the real UI:
-//   1. the sidebar rows (CLI mark switch on) carry the right two letters per CLI, Antigravity read from its account;
+//   1. the sidebar rows (CLI mark switch on) carry the company mark per CLI, Antigravity read from its account;
 //   2. the chat header of every chat names its CLI (the default Claude too) right after the title, "Runs on <product>" in its name;
 //   3. ⌘K Chats rows mark the four non-default CLIs and leave Claude unmarked;
-//   4. Settings ▸ Appearance ▸ CLI marks ▸ Colour tints the five marks five different colours, none of them the Needs you amber; the letters stay;
+//   4. Settings ▸ Appearance ▸ CLI marks ▸ Colour tints the five marks five different colours, none of them the Needs you amber; the company mark stays;
 //   5. a narrow window drops the header mark and the header never scrolls sideways or clips the title against it.
 // `--shots` (or an outDir) saves pictures at 3840x2160, 1440x900 and 900x600, dark and light, monochrome and colour, plus ⌘K.
 // Exit 0 only when every check passes.
@@ -72,9 +72,9 @@ const APPLY = `(() => { const s = window.__idxTest; const st = s.getState();
   s.setState({ profiles: [...st.profiles.filter((p) => p.id !== 'agy'), { id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', env: {} }],
     sessions: { ...st.sessions, '${CHATS[2].sid}': { ...st.sessions['${CHATS[2].sid}'], profileId: 'agy' } } });
   s.prefs.getState().update({ sidebarItems: { cliMark: true } }); return 1; })()`;
-const marksIn = (C, sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => ({ agent: e.dataset.cliMark, text: e.textContent, name: e.getAttribute('aria-label'), tone: e.dataset.cliTone, colour: getComputedStyle(e).color, h: Math.round(e.getBoundingClientRect().height) }))`);
+const marksIn = (C, sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => ({ agent: e.dataset.cliMark, brand: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, name: e.getAttribute('aria-label'), tone: e.dataset.cliTone, colour: getComputedStyle(e).color, h: Math.round(e.getBoundingClientRect().height) }))`);
 const header = (C) => C.eval(`(() => { const h = document.querySelector('header[aria-label=Chat]'); if (!h) return null; const m = h.querySelector('[data-cli-mark]'); const t = h.querySelector('button[aria-label^="Rename chat"]');
-  return { mark: m ? { agent: m.dataset.cliMark, text: m.textContent, name: m.getAttribute('aria-label') } : null, after: !!(m && t && (t.compareDocumentPosition(m) & 4)),
+  return { mark: m ? { agent: m.dataset.cliMark, brand: m.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, name: m.getAttribute('aria-label') } : null, after: !!(m && t && (t.compareDocumentPosition(m) & 4)),
     width: Math.round(h.getBoundingClientRect().width), scrolls: h.scrollWidth > h.clientWidth + 1,
     overlap: !!(m && t && t.getBoundingClientRect().right > m.getBoundingClientRect().left + 0.5) }; })()`);
 const shot = async (C, name, clip) => {
@@ -105,7 +105,7 @@ try {
   // 1. sidebar rows
   for (const c of CHATS) {
     const m = await marksIn(C, `[data-chat-row="${c.sid}"] [data-cli-mark]`);
-    check(`sidebar: the ${c.agent} chat row carries ${c.letters}, named "${c.product}"`, m.length === 1 && m[0].agent === c.agent && m[0].text === c.letters && m[0].name.startsWith(`Runs on ${c.product}`), m);
+    check(`sidebar: the ${c.agent} chat row carries its company mark, named "${c.product}"`, m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`), m);
   }
 
   // 2. chat header, every chat
@@ -114,9 +114,13 @@ try {
     await until(`header of ${c.agent}`, () => C.eval(`!!document.querySelector('header[aria-label=Chat] button[aria-label^="Rename chat"]')?.getAttribute('aria-label')?.includes(${JSON.stringify(c.title.slice(0, 12))})`), 10000).catch(() => undefined);
     await sleep(300);
     const h = await header(C);
-    // ticket 793: the header says the product name ("Claude"); lists keep the two letters. The mark still sits right after the title.
-    check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && h.mark.text === c.product && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
+    check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && (h.mark.text === c.product || h.mark.brand === c.agent) && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
   }
+
+  const chipBrand = await C.eval(`document.querySelector('[data-picker="model"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
+  check('composer: the model chip shows that chat\'s company mark', chipBrand === 'cursor', chipBrand);
+  const accountBrand = await C.eval(`document.querySelector('[data-picker="profile"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
+  check('composer: the account chip shows the account\'s company mark', accountBrand === 'claude', accountBrand);
 
   // 3. ⌘K
   await T(C, 'return s.actions.setPaletteOpen(true)');
@@ -139,7 +143,7 @@ try {
     await theme(C, t);
     const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needs = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    check(`${t}: Colour gives the five CLIs five colours, the letters stay, none is the Needs you amber`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.text.length === 2) && new Set(after.map((m) => m.colour)).size === 5 && after.every((m) => m.colour !== needs), { after, needs, amber });
+    check(`${t}: Colour gives the five CLIs five colours, the company mark stays, none is the Needs you amber`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.brand) && new Set(after.map((m) => m.colour)).size === 5 && after.every((m) => m.colour !== needs), { after, needs, amber });
   }
   await theme(C, 'dark');
 

@@ -2,7 +2,9 @@ import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 import type { UsageRangeId } from '@idx/protocol/config';
+import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
+import { BrandIcon } from '../ui/BrandIcon';
 import { capabilitiesOf } from '../accounts/capabilities';
 import { resetText, startAccountMetaFeed, useAccountMeta, whenText } from '../accounts/meta';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
@@ -88,8 +90,10 @@ function AbsentNote({ cli, style }: { cli: string; style: string }) {
 function Header({ a, p, kind, busy, onCheck }: { a?: StripAccount | undefined; p: Profile; kind: string; busy: boolean; onCheck?: (() => void) | undefined }) {
   const sub = (a?.cli ?? kind).trim();
   const showSub = sub !== '' && sub.toLowerCase() !== p.label.trim().toLowerCase();
+  const icon = brandIconForAccountKind(p.kind ?? p.provider);
   return (
     <header className="flex items-center gap-2">
+      {icon ? <BrandIcon id={icon} size="icon" /> : null}
       <b className="min-w-0 truncate text-sm" title={p.label}>{p.label}</b>
       {showSub ? <span data-usage-cli className="shrink-0 text-xs text-muted-foreground">{sub}</span> : null}
       <span className="flex-1" />

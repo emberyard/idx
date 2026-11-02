@@ -43,11 +43,11 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
   const set = <K extends keyof SearchFilters>(k: K, v: SearchFilters[K]) => setF((cur) => ({ ...cur, [k]: cur[k] === v ? undefined : v }));
   const note = msg && !msg.ok ? S.failed : msg?.ok && msg.index === 'off' ? S.indexOff : msg?.ok && msg.index === 'building' ? S.indexBuilding : null;
   const total = local.chats.length + local.projects.length + hits.length;
-  const chips = (label: string, items: Array<[string, string, boolean, () => void]>) => (
+  const chips = (label: string, items: Array<[string, string, boolean, () => void, string?]>) => (
     <View style={st.chipRow}>
       <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{label}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
-        {items.map(([id, text, on, press]) => <Chip key={id} on={on} label={text} onPress={press} testID={id} />)}
+        {items.map(([id, text, on, press, mark]) => <Chip key={id} on={on} label={text} onPress={press} testID={id} {...(mark ? { mark } : {})} />)}
       </ScrollView>
     </View>
   );
@@ -63,7 +63,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
         <View style={st.pad}><Btn kind="plain" label={S.filters} onPress={() => setFiltersOpen((v) => !v)} testID="search-filters" /></View>
         {filtersOpen ? (
           <>
-            {chips(S.cli, CFG.clis.map((k) => [`filter-cli-${k}`, AGENT_CHOICE_LABEL[k], f.cli === k, () => set('cli', k)]))}
+            {chips(S.cli, CFG.clis.map((k) => [`filter-cli-${k}`, AGENT_CHOICE_LABEL[k], f.cli === k, () => set('cli', k), k]))}
             {chips(S.state, CFG.states.map((k) => [`filter-state-${k}`, S.stateLabel[k], f.state === k, () => set('state', k as SearchChatState)]))}
             {chips(S.date, CFG.dates.map((d) => [`filter-date-${d.id}`, S.dateLabel[d.id], f.days === d.days, () => set('days', dateDays(d.id))]))}
             {chips(S.project, recentProjects.map((p) => [`filter-project-${p.id}`, p.name, f.projectId === p.id, () => set('projectId', p.id)]))}
@@ -71,7 +71,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
         ) : null}
         {!noFilters(f) ? (
           <View style={st.active}>
-            {f.cli ? <Chip on label={(AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[f.cli] ?? f.cli} onPress={() => set('cli', f.cli)} testID="active-cli" /> : null}
+            {f.cli ? <Chip on label={(AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[f.cli] ?? f.cli} onPress={() => set('cli', f.cli)} testID="active-cli" mark={f.cli} /> : null}
             {f.state ? <Chip on label={S.stateLabel[f.state]} onPress={() => set('state', f.state)} testID="active-state" /> : null}
             {f.days ? <Chip on label={String(f.days)} onPress={() => set('days', f.days)} testID="active-date" /> : null}
             {f.projectId ? <Chip on label={projectName(f.projectId)} onPress={() => set('projectId', f.projectId)} testID="active-project" /> : null}
