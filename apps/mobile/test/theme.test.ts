@@ -42,9 +42,12 @@ describe('theme', () => {
 describe('chat text', () => {
   it('splits fenced code blocks out of a reply and keeps the prose around them', () => {
     expect(splitFences('Run this:\n```sh\npnpm test\n```\nThen ship.')).toEqual([
-      { code: false, text: 'Run this:' }, { code: true, text: 'pnpm test' }, { code: false, text: 'Then ship.' },
+      { code: false, text: 'Run this:', lang: '', open: false },
+      { code: true, text: 'pnpm test', lang: 'sh', open: false },
+      { code: false, text: 'Then ship.', lang: '', open: false },
     ]);
-    expect(splitFences('no code here')).toEqual([{ code: false, text: 'no code here' }]);
-    expect(splitFences('half ``` open')).toEqual([{ code: false, text: 'half ``` open' }]);
+    expect(splitFences('no code here')).toEqual([{ code: false, text: 'no code here', lang: '', open: false }]);
+    expect(splitFences('half ``` open')).toEqual([{ code: false, text: 'half ``` open', lang: '', open: false }]);
+    expect(splitFences('```ts\nconst a = 1')).toEqual([{ code: true, text: 'const a = 1', lang: 'ts', open: true }]);
   });
 });

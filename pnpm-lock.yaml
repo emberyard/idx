@@ -337,6 +337,9 @@ importers:
 
   apps/phone:
     dependencies:
+      '@idx/phone-core':
+        specifier: workspace:*
+        version: link:../../packages/phone-core
       '@idx/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

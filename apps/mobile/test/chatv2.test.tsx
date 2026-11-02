@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert, Share } from 'react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -35,7 +36,7 @@ const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics
 describe('Phone chat v2 (IDX-746 P6)', () => {
   // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
   jest.setTimeout(30_000);
-  afterEach(() => { jest.useRealTimers(); });
+  afterEach(() => { cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); });
 
   it('Off (or unknown): the current screen, no cards, no chips, Allow / Deny as before', async () => {
     setup([perm('p1', 'safe')], null);
@@ -55,6 +56,28 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getAllByTestId('diff-del')).toHaveLength(1);
     await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/fail 1/);
+    expect(screen.getByTestId('output-error')).toBeTruthy();
+    expect(screen.queryByTestId('output-line')).toBeNull();
+  });
+
+  it('renders headings and an open code fence, and a long-press copies the answer', async () => {
+    const answer = '## Shipped\n\nSee `apps/mobile/src/theme.ts`.\n\n```ts\nconst n = 1';
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session() }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages: [m('2', 'assistant', [{ type: 'text', text: answer }, { type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'pnpm test' } }]), m('3', 'tool', [{ type: 'tool_result', id: 'b', output: Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n'), isError: false }])], pending: [], streaming: { stream1: '```sh\necho hi' }, loaded: true } },
+      safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
+      (buttons as Array<{ text?: string; onPress?: () => void }> | undefined)?.find((b) => b.text === PHONE_CHAT_V2.copy.copyAnswer)?.onPress?.();
+    });
+    await view(fakeConn().conn);
+    expect(screen.getByText('Shipped')).toBeTruthy();
+    expect(screen.queryByText(/## Shipped/)).toBeNull();
+    expect(screen.getAllByTestId('code-block').length).toBeGreaterThan(0);
+    expect(screen.getByText('echo hi')).toBeTruthy();
+    await act(async () => { fireEvent(screen.getByTestId('msg-agent'), 'longPress'); });
+    expect(share).toHaveBeenCalledWith({ message: answer });
+    await fireEvent.press(screen.getByTestId('tool-b'));
+    expect(screen.getByTestId('output-hidden')).toHaveTextContent(PHONE_CHAT_V2.copy.earlierLines(8));
   });
 
   it('low risk: pinned above the box, Allow waits on Undo, words are Allow then Deny, no always-allow', async () => {

@@ -18,7 +18,7 @@ export const ROLES = [
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */
-export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim';
+export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim' | 'diff-add' | 'diff-del';
 export type Palette = Readonly<Record<Role | Derived, string>>;
 
 const BYTE = 255;
@@ -43,6 +43,8 @@ const build = (name: ThemeName): Palette => {
     separator: toRgbaString(withAlpha(resolveToken(name, 'border'), ios.separatorAlpha)),
     // Black at alpha. Dark mode must dim, so this is not the text colour (near-white in dark).
     scrim: toRgbaString({ r: 0, g: 0, b: 0, a: name === 'dark' ? PHONE_CHAT_V2.scrimDark : PHONE_CHAT_V2.scrimLight }),
+    'diff-add': toRgbaString(withAlpha(resolveToken(name, 'success'), ios.tintAlpha)),
+    'diff-del': toRgbaString(withAlpha(resolveToken(name, 'error'), ios.tintAlpha)),
   };
   return { ...roles, ...derived };
 };
@@ -66,6 +68,7 @@ export const TYPE = {
   title3: style('title3', 'semibold'),
   headline: style('headline', 'semibold'),
   body: style('body'),
+  prose: style('prose'),
   callout: style('callout'),
   subhead: style('subhead'),
   footnote: style('footnote'),

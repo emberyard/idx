@@ -81,7 +81,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })} testID="chat-thread">
           {messages.map((m) => <MessageView key={m.id} m={m} failed={failed} />)}
-          {streaming.map((t, i) => <View key={i} style={st.agent}><Prose text={t} /></View>)}
+          {Object.entries(chat?.streaming ?? {}).filter(([, t]) => t.trim()).map(([id, t]) => <View key={id} style={st.agent}><Prose text={t} /></View>)}
           {working && streaming.length === 0 ? (
             <View style={st.working} testID="chat-working">
               <ActivityIndicator size="small" color={c['muted-foreground']} />

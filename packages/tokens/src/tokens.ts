@@ -221,6 +221,7 @@ export const text = {
 export const ios = {
   text: {
     largeTitle: ['34px', '41px'], title: ['28px', '34px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
+    prose: ['17px', '25px'],
     callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['12px', '16px'], code: ['14px', '20px'],
   },
   weight: { bold: '700', semibold: '600', regular: '400' },
