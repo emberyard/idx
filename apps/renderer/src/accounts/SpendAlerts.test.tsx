@@ -38,7 +38,8 @@ describe('pace-aware usage line (IDX-747 P5)', () => {
     setLab('off');
     renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { profiles: [personal], sessions: { s1: session } } });
     act(() => useAccountMeta.setState({ usage: { personal: usage() } }));
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Approaching your 5-hour limit · 82% used/);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Approaching your 5-hour limit/);
+    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent(/\d+%/);
   });
 });
 

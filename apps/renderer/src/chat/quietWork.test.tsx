@@ -79,7 +79,8 @@ describe('ticket 222: quiet work blocks', () => {
     renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal' }) }, profiles: [makeProfile({ id: 'personal', label: 'Personal' })], projects: { p1: makeProject({ id: 'p1' }) }, messages: { s1: [prompt, warn] } } });
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, resetsAt: soon }] } } }));
-    expect(screen.getAllByText(/Approaching your weekly limit · 96% used/)).toHaveLength(1);
+    expect(screen.getAllByText(/Approaching your weekly limit/)).toHaveLength(1);
+    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent(/\d+%/);
     expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Resets in/);
     expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('80%');
   });

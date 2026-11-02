@@ -134,10 +134,10 @@ describe('ticket 62 rendering', () => {
     const { setChatDetailLevel } = await import('./detailLevel');
     act(() => setChatDetailLevel('s1', 'summary'));
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs.map((m) => (m.id === 'tool:toolu_S' ? failedStep : m)), 'working') });
-    const card = document.querySelector('[data-subagent]') as HTMLElement;
-    expect(within(card).getByTestId('subagent-live')).toBeInTheDocument();
-    expect(card).toHaveTextContent('Background');
-    expect(card).toHaveTextContent('1 failed');
+    expect(document.querySelector('[data-subagent]')).toBeNull();
+    const line = screen.getByTestId('live-status');
+    expect(line).toHaveTextContent('Using Bash');
+    expect(line).toHaveTextContent('1 failed step');
   });
 
   it('shows compaction, hook and retry rows', () => {

@@ -1936,6 +1936,42 @@ export const CLAUDE_TRANSCRIPT_MODES: Readonly<Record<string, PermissionModeId>>
   default: 'ask', acceptEdits: 'accept-edits', plan: 'plan', auto: 'auto', dontAsk: 'dont-ask', bypassPermissions: 'bypass',
 };
 
+/**
+ * ticket 178: Gemini CLI mode ids (0.63–0.65 ACP fixtures `availableModes`, and the 0.65 `ApprovalMode` enum:
+ * default, autoEdit, yolo, plan). `yolo` is the mode the CLI calls YOLO ("Auto-approves all tools"). An unknown id is ignored.
+ */
+export const GEMINI_REPORTED_MODES: Readonly<Record<string, PermissionModeId>> = {
+  default: 'ask', autoEdit: 'accept-edits', plan: 'plan', yolo: 'bypass',
+};
+
+/** The IDX mode for a Gemini mode id the CLI actually reported, or null when the id is not one of those four. */
+export function geminiReportedMode(id: string): PermissionModeId | null {
+  return GEMINI_REPORTED_MODES[id] ?? null;
+}
+
+/**
+ * ticket 178: what a terminal screen (or a Gemini session file) says the CLI is in.
+ * Bypass dialog labels are the installed Claude binary (`Yes, I accept` / `No, exit`): both on screen means the
+ * question is still open, so the mode is not taken. Otherwise the last `[MODE_UPDATE] <id>` (ACP fixtures) wins,
+ * then the last Gemini status line (`YOLO mode`, `Accepting edits`, `Plan mode` from the 0.65 interactive bundle).
+ */
+export function modeFromCliSurface(text: string): { bypassPrompt: boolean; mode: PermissionModeId | null } {
+  if (text.includes('Yes, I accept') && text.includes('No, exit')) return { bypassPrompt: true, mode: null };
+  let reported: PermissionModeId | null = null;
+  for (const m of text.matchAll(/\[MODE_UPDATE\]\s+([A-Za-z]+)/g)) {
+    const mode = geminiReportedMode(m[1] ?? '');
+    if (mode) reported = mode;
+  }
+  const marks: readonly (readonly [string, PermissionModeId])[] = [['YOLO mode', 'bypass'], ['Accepting edits', 'accept-edits'], ['Plan mode', 'plan']];
+  let at = -1;
+  let word: PermissionModeId | null = null;
+  for (const [label, mode] of marks) {
+    const i = text.lastIndexOf(label);
+    if (i > at) { at = i; word = mode; }
+  }
+  return { bypassPrompt: false, mode: reported ?? word };
+}
+
 export interface PermissionModeInfo {
   readonly id: PermissionModeId;
   /**
@@ -3993,15 +4029,13 @@ export const CLAUDE_HOOKS = {
 export const TERMINAL_ACTIVITY = {
   idleMs: 4_000, startBytes: 400, startWindowMs: 1_500,
   /**
-   * ticket 476: Grok and Cursor terminal chats. When the output goes quiet and its last `approvalTailChars` characters (escape codes
-   * removed) look like an approval prompt, the chat needs you instead of being done. The wording is a guess from the CLIs' ACP option
-   * names (Grok `allow-once` / `always-allow` / `reject-once`; Cursor asks "Run this command?"); the real TUI screens are UNVERIFIED
-   * until captured, so a miss reads as "done" (the user is called either way). The two trust screens are REAL (captured 23 Oct 2026, Grok 1.0.67
-   * and Cursor 2026.01): in a folder they do not trust yet both TUIs open with "Do you trust the contents of this directory?"; the screen
-   * appears before any turn, so output in a quiet tab that looks like an approval also arms the check.
+   * ticket 476: Grok, Cursor and Gemini terminal chats. When the output goes quiet and its last `approvalTailChars` characters (escape codes
+   * removed) look like an approval prompt, the chat needs you instead of being done. Grok and Cursor wording is a guess from ACP option
+   * names; those TUI screens are UNVERIFIED until captured, so a miss reads as "done". "Allow for this session" is Gemini's real
+   * allow_always option name (0.65). The two trust screens are REAL (captured 23 Oct 2026, Grok 1.0.67 and Cursor 2026.01).
    */
   approvalTailChars: 600,
-  approvalPatterns: ['Do you trust the contents', 'Workspace Trust Required', 'allow once', 'allow always', 'always allow', 'reject once', 'Do you want to (proceed|run|allow|approve)', '(Run|Allow|Approve) (this|the) (command|tool|edit|change)\\?', '\\[y/n\\]', '\\(y/n\\)'] as readonly string[],
+  approvalPatterns: ['Do you trust the contents', 'Workspace Trust Required', 'allow once', 'allow always', 'always allow', 'Allow for this session', 'reject once', 'Do you want to (proceed|run|allow|approve)', '(Run|Allow|Approve) (this|the) (command|tool|edit|change)\\?', '\\[y/n\\]', '\\(y/n\\)'] as readonly string[],
 } as const;
 
 export const CLAUDE_SESSION_POLL = {
@@ -8395,8 +8429,8 @@ export const ACCOUNTS = {
     signIn: 'Sign in',
     usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
     /** IDX-754: the one approaching sentence (chat line and anywhere else that says the limit was crossed). */
-    approachingLine: (window: string, percent: number, reset: string | null) =>
-      `Approaching your ${window.toLowerCase()} limit · ${percent}% used${reset ? ` · Resets ${reset}` : ''}`,
+    approachingLine: (window: string, _percent: number, reset: string | null) =>
+      `Approaching your ${window.toLowerCase()} limit${reset ? ` · Resets ${reset}` : ''}`,
     /** IDX-754: appended when the reading is older than `usage.staleAfterMs`. `time` is a clock, e.g. "09:12". */
     usageStaleAsOf: (time: string) => `as of ${time}`,
     usageResets: 'Resets',

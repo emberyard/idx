@@ -140,6 +140,9 @@ export class TerminalService {
 
   has(id: string): boolean { return this.#terms.has(id) }
 
+  /** ticket 178: plain text of the tab, so Return to chat can read a mode or a prompt before the tab closes. */
+  text(id: string): string { return this.#terms.get(id)?.scrollback.snapshot() ?? '' }
+
   /** IDX-422: the tab came back from a relaunch as a plain shell and has not run its saved command yet (Resume would). */
   restoredPending(id: string): boolean { return this.#terms.get(id)?.restored?.launch !== undefined }
 

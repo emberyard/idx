@@ -151,4 +151,62 @@ describe('IDX-375 transcriptFileState and the terminal handoff', () => {
     const t = await sessions.pauseForHandoff(s.id, 'term-1');
     expect(t).toMatchObject({ fresh: true, providerSessionId: after.providerSessionId });
   });
+
+  it('IDX-178: a bypass question still on screen needs you and does not take the mode', async () => {
+    const { projectId } = setup();
+    const id = '55555555-2222-3333-4444-555555555555';
+    writeTranscript(id, CONVERSATION + '{"type":"permission-mode","permissionMode":"bypassPermissions"}\n');
+    const s = await chatWithId(projectId, id);
+    sessions.setHandoffTerminals({ close: () => {}, has: () => true, text: () => 'Bypass Permissions mode\nYes, I accept\nNo, exit' });
+    await sessions.pauseForHandoff(s.id, 'term-bypass');
+    const back = await sessions.returnToChat(s.id);
+    expect(back.permissionMode).not.toBe('bypass');
+    expect(back.status).toBe('needs_you');
+  });
+});
+
+describe('IDX-178 Gemini mode on Return to chat', () => {
+  let env: TestEnv;
+  let sessions: SessionService;
+  afterEach(async () => { await sessions?.stopAll(); env?.cleanup(); });
+
+  it('reads yolo from the session file when the screen does not name a mode', async () => {
+    env = makeTestEnv();
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const projects = new ProjectService(env.deps);
+    sessions = new SessionService({
+      ...env.deps, home: env.root, projects, profiles, attention: new AttentionService(env.deps),
+      drivers: { gemini: (id) => new FakeDriver(id, { now: env.deps.now, kind: 'gemini' }) },
+    });
+    sessions.setHandoffTerminals({ close: () => {}, has: () => true, text: () => '' });
+    const projectId = projects.create({ path: env.root }).id;
+    const s = await sessions.create({ projectId, kind: 'gemini', deferStart: true });
+    const uuid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    (sessions as unknown as { update(i: string, p: { providerSessionId: string }): unknown }).update(s.id, { providerSessionId: `gemini:${uuid}` });
+    const cwd = realpathSync(env.root);
+    const dir = join(env.root, '.gemini', 'tmp', 'proj', 'chats');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(env.root, '.gemini', 'projects.json'), JSON.stringify({ projects: { [cwd]: 'proj' } }));
+    writeFileSync(join(env.root, '.gemini', 'tmp', 'proj', '.project_root'), cwd);
+    writeFileSync(join(dir, 'session-1-aaaaaaaa.jsonl'), `{"sessionId":"${uuid}"}\n[MODE_UPDATE] plan\n[MODE_UPDATE] yolo\n`);
+    await sessions.pauseForHandoff(s.id, 'term-g');
+    const back = await sessions.returnToChat(s.id);
+    expect(back.permissionMode).toBe('bypass');
+  });
+
+  it('a YOLO mode line on the screen is Bypass', async () => {
+    env = makeTestEnv();
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const projects = new ProjectService(env.deps);
+    sessions = new SessionService({
+      ...env.deps, home: env.root, projects, profiles, attention: new AttentionService(env.deps),
+      drivers: { gemini: (id) => new FakeDriver(id, { now: env.deps.now, kind: 'gemini' }) },
+    });
+    sessions.setHandoffTerminals({ close: () => {}, has: () => true, text: () => 'YOLO mode' });
+    const projectId = projects.create({ path: env.root }).id;
+    const s = await sessions.create({ projectId, kind: 'gemini', deferStart: true });
+    (sessions as unknown as { update(i: string, p: { providerSessionId: string }): unknown }).update(s.id, { providerSessionId: 'gemini:bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee' });
+    await sessions.pauseForHandoff(s.id, 'term-g');
+    expect((await sessions.returnToChat(s.id)).permissionMode).toBe('bypass');
+  });
 });
