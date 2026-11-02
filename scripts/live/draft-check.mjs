@@ -74,7 +74,14 @@ async function sendText(M, text) {
   await sleep(200);
   await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
 }
-const newChatIn = (M, projectId) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${projectId}"]'); if (b) b.click(); return !!b; })()`);
+// ticket 790: the "New chat" text row exists only while the project has no chats. After that, the same action is the header +.
+const newChatIn = (M, projectId) => M.eval(`(() => {
+  const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
+  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]');
+  const b = empty ?? plus;
+  if (b) b.click();
+  return !!b;
+})()`);
 
 let run;
 let host;
@@ -119,7 +126,7 @@ try {
   await pick(M, 'profile', geminiAcct.label);
   await note('→ Gemini');
   const geminiRows = await rows(M, 'model');
-  check('draft → Gemini: the model list is Gemini\'s (Auto + early), none of Claude\'s', geminiRows.some((r) => /Auto/.test(r)) && !geminiRows.some((r) => /Fake Large/.test(r)), geminiRows);
+  check('draft → Gemini: the model list is Gemini\'s (Default model + early), none of Claude\'s, and the old Auto row is gone', geminiRows.some((r) => /^Default model/.test(r)) && !geminiRows.some((r) => /^Auto\b/.test(r)) && !geminiRows.some((r) => /Fake Large/.test(r)), geminiRows);
   await pick(M, 'mode', 'Plan');
   await note('→ Plan');
   await pick(M, 'profile', claudeAcct.label);
@@ -161,9 +168,9 @@ try {
   check('the sidebar row appears only now, titled by the first message', await until('row', () => M.eval(`[...document.querySelectorAll('[data-chat-row]')].some((e) => /hello early/i.test(e.innerText))`), 8000).catch(() => false));
 
   // ---------- 5. Gemini on Auto ----------
-  check('New chat (Gemini, Auto)', await newChatIn(M, alpha.id));
+  check('New chat (Gemini, Default model): empty-project text row is gone once a chat exists; the header + starts the next one', (await M.eval(`!document.querySelector('[data-new-chat-in="${alpha.id}"]')`)) && await newChatIn(M, alpha.id));
   await sleep(700);
-  await pick(M, 'model', '^Auto');
+  await pick(M, 'model', '^Default model');
   await sendText(M, 'hello auto');
   const s2 = await until('second session', async () => (await allSessions()).find((s) => s.id !== s1.id), 15000);
   await until('auto turn', () => readLog(GEMINI_LOG).filter((e) => e.event === 'turn').length >= 2, 10000);
@@ -185,7 +192,7 @@ try {
   const s2b = await until('session without a model', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id) && s.kind === 'gemini'), 15000);
   await sleep(800);
   const startedChip = await chip(M, 'model');
-  check('draft switched to Gemini shows Gemini\'s model, started chat shows Auto (never "Fake Large" / a raw alias)', /Auto/.test(draftChip ?? '') && startedChip === 'Model: Auto', { draftChip, startedChip, model: s2b.model });
+  check('draft switched to Gemini shows Default model, started chat shows Default model (never Auto, "Fake Large" or a raw alias)', /^Model: Default model$/.test(draftChip ?? '') && startedChip === 'Model: Default model' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
   check('started chat: account chip is locked with a reason, model and mode chips are editable', !(await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')) && /fixed for this chat/i.test(await M.eval(`document.querySelector('[data-picker=profile]').title`)));
 
   // ---------- 6. Claude with a picked model ----------
@@ -219,7 +226,7 @@ try {
   await until('model menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000);
   await sleep(300);
   const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
-  await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Auto'); // ends where it began
+  await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Default model'); // ends where it began
   const turns = () => readLog(GEMINI_LOG).filter((e) => e.event === 'turn').length;
   const beforeSecond = turns();
   await sendText(M, 'second message');
