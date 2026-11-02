@@ -42,7 +42,7 @@ export function Sheet({ visible, onClose, children, testID }: { visible: boolean
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={st.fill}>
-        <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.foreground }]} onPress={onClose} testID={`${testID}-scrim`} />
+        <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
         <Animated.View style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: tall, height: shown, transform: [{ translateY: drag }] }]} testID={testID} accessibilityViewIsModal>
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
@@ -58,7 +58,7 @@ export function Sheet({ visible, onClose, children, testID }: { visible: boolean
 
 const st = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill, opacity: 0.4 },
+  scrim: { ...StyleSheet.absoluteFill },
   sheet: { borderTopLeftRadius: RADIUS.bubble, borderTopRightRadius: RADIUS.bubble, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
   grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs, borderRadius: SPACE.xs / 2, opacity: 0.5 },

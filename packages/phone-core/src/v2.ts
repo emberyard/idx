@@ -16,13 +16,22 @@ export function riskKind(p: Permission | undefined): RiskKind {
 }
 
 /**
- * Whether a swipe may allow this request without opening the chat: only a plain tool request that the Mac judged low or medium
- * and that is not held. Questions, plans, forms, high risk, held (Bypass) and no verdict always open the chat.
+ * Whether the inbox row may offer Allow: a plain tool request the Mac judged low or medium, and not held.
+ * A swipe never uses this. Questions, plans, forms, high risk, held (Bypass) and no verdict open the chat.
  */
 export function swipeApprovable(p: Permission | undefined): boolean {
   if (!p || p.resolvedAs || p.held) return false;
   const k = riskKind(p);
   return k === 'low' || k === 'medium';
+}
+
+/**
+ * What a horizontal release may do. Right, past the threshold, is Later. Left is nothing.
+ * There is no allow outcome: an accidental swipe must never approve.
+ */
+export function swipeDecision(dx: number, threshold: number): 'later' | null {
+  if (dx >= threshold && threshold > 0) return 'later';
+  return null;
 }
 
 /** The waiting request a chat shows first (oldest unresolved). */

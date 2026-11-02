@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
-import { activityOf, firstPending, inboxV2Of, riskKind, swipeApprovable } from '../src/index.ts';
+import { activityOf, firstPending, inboxV2Of, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, ...over } as unknown as Session);
@@ -21,7 +21,13 @@ describe('risk and swipe approval', () => {
     expect(riskKind(perm({ tool: 'ExitPlanMode' }))).toBe('plan');
     expect(riskKind(perm({ held: { reason: 'r', label: 'l', key: 'k' } }))).toBe('high');
   });
-  it('only a low or medium plain request may be allowed by a swipe', () => {
+  it('a swipe never approves: right is Later, left and a short drag are nothing', () => {
+    for (const dx of [-400, -64, -1, 0, 63]) expect(swipeDecision(dx, 64)).toBeNull();
+    expect(swipeDecision(64, 64)).toBe('later');
+    expect(swipeDecision(200, 64)).toBe('later');
+    expect(swipeDecision(200, 0)).toBeNull();
+  });
+  it('only a low or medium plain request may offer Allow on the row (a swipe still must not call it)', () => {
     expect(swipeApprovable(perm({ risk: { level: 'safe', reason: '' } }))).toBe(true);
     expect(swipeApprovable(perm({ risk: { level: 'caution', reason: '' } }))).toBe(true);
     for (const p of [

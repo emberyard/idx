@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { PanResponder } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -27,6 +28,7 @@ beforeEach(() => {
   useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, v2: true, tab: 'inbox', waiting: {}, inboxNote: null, route: { name: 'inbox' }, projects: [], snoozes: [],
     sessions: { a: session('a', { status: 'needs_you' }), r: session('r', { status: 'working' }), d: session('d') }, attention: [attn('a', 'permission', 1)] });
 });
+afterEach(() => { jest.useRealTimers(); });
 
 describe('v2 Inbox', () => {
   it('lists Needs you, Running and Done with the old testIDs', async () => {
@@ -37,6 +39,9 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('open-new-chat')).toBeTruthy();
     expect(screen.getByTestId('open-results')).toBeTruthy();
     expect(screen.getByTestId('inbox-running')).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_V2.copy.running.toUpperCase()))).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_V2.copy.done.toUpperCase()))).toBeTruthy();
+    expect(screen.getByTestId('inbox-safety-rule')).toHaveTextContent(PHONE_V2.copy.rule);
   });
   it('shows the risk and Allow for a low risk request, and no Allow for a high one', async () => {
     useApp.setState({ waiting: { a: perm() } });
@@ -47,16 +52,69 @@ describe('v2 Inbox', () => {
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
     expect(await screen.findByText(PHONE_V2.copy.risk.high)).toBeTruthy();
   });
-  it('Allow answers the request through the Mac and clears the chip', async () => {
+  it('Allow on a low risk row waits for Undo, then answers', async () => {
+    jest.useFakeTimers();
     const { conn, calls } = fakeConn({
       'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
       'session.answerPermission': (p) => { expect(p).toEqual({ id: 'a', permissionId: 'perm1', decision: 'allow' }); return {}; },
     });
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
-    fireEvent.press(screen.getByTestId('allow-a'));
-    await screen.findByTestId('needs-a');
+    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    expect(screen.getByTestId('inbox-undo')).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).toContain('session.answerPermission');
+  });
+  it('Undo on a low risk Allow sends nothing', async () => {
+    jest.useFakeTimers();
+    const { conn, calls } = fakeConn({
+      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
+      'session.answerPermission': () => ({}),
+    });
+    useApp.setState({ waiting: { a: perm() } });
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
+    await act(async () => { fireEvent.press(screen.getByTestId('inbox-undo-undo')); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+  });
+  it('a medium risk Allow opens a sheet with the command and sends only from that sheet', async () => {
+    const command = 'rm build';
+    const { conn, calls } = fakeConn({
+      'session.messages': () => ({ messages: [], pendingPermissions: [perm({ input: { command }, risk: { level: 'caution', reason: 'x' } })] }),
+      'session.answerPermission': () => ({}),
+    });
+    useApp.setState({ waiting: { a: perm({ input: { command }, risk: { level: 'caution', reason: 'x' } }) } });
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
+    expect(screen.getByTestId('inbox-confirm-command')).toHaveTextContent(command);
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-send')); });
+    await waitFor(() => expect(calls.map((c) => c[0])).toContain('session.answerPermission'));
+  });
+  it('a swipe left never approves and a swipe right only snoozes after Undo', async () => {
+    jest.useFakeTimers();
+    const created = jest.spyOn(PanResponder, 'create');
+    const { conn, calls } = fakeConn({
+      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
+      'session.answerPermission': () => ({}),
+      'snooze.set': () => [],
+    });
+    useApp.setState({ waiting: { a: perm() } });
+    await render(wrap(<InboxV2 conn={conn} />));
+    // The Sheet (IDX-808) also creates a PanResponder; the row swipe is the one with onPanResponderTerminate.
+    const cfg = created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
+    await act(async () => { cfg.onPanResponderRelease?.({}, { dx: -240 }); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    expect(calls.map((c) => c[0])).not.toContain('snooze.set');
+    await act(async () => { cfg.onPanResponderRelease?.({}, { dx: 240 }); });
+    expect(calls.map((c) => c[0])).not.toContain('snooze.set');
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
+    expect(calls.map((c) => c[0])).toContain('snooze.set');
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    created.mockRestore();
   });
 });
 

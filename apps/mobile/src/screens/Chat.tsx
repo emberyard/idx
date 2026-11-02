@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { chatV2On, questionsOf, requestDetail, stepTitle, type Connection } from '@idx/phone-core';
-import { GLOSSARY, PERMISSION_ANSWER, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { allowPath, chatV2On, questionsOf, requestDetail, stepTitle, type Connection } from '@idx/phone-core';
+import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
+import { Sheet } from '../chat/Sheet';
+import { tapHaptic } from '../haptic';
 import { loadChat } from '../net';
+import { UndoToast, useArmedAction } from '../safeAllow';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Btn, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
@@ -148,6 +152,8 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
   const { c } = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const armed = useArmedAction(PHONE_CHAT_V2.undoMs);
   const answer = async (decision: PermissionDecision, extra: { answers?: Record<string, string>; message?: string } = {}) => {
     setBusy(true);
     setError(null);
@@ -213,9 +219,16 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
       {p.risk ? <T style={[TYPE.subhead, serious ? SEMIBOLD : null, { color: serious ? c.foreground : c['muted-foreground'] }]}>{p.risk.reason}</T> : null}
       {err}
       <View style={st.actions}>
-        <Btn big kind="primary" label={A.allow} disabled={busy} onPress={() => void answer('allow')} testID="allow" style={s.grow} />
-        <Btn big label={A.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" style={s.grow} />
+        <Btn big kind="primary" label={A.allow} disabled={busy} onPress={() => { if (allowPath(p) === 'undo') armed.arm(PHONE_V2.copy.undoAllow, () => void answer('allow')); else setConfirm(true); }} testID="allow" style={s.grow} />
+        <Btn big label={A.deny} disabled={busy} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={s.grow} />
       </View>
+      <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
+      <Sheet visible={confirm} onClose={() => setConfirm(false)} testID="allow-confirm">
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{PHONE_V2.copy.confirmTitle}</T>
+        <T style={[TYPE.subhead, { color: c.foreground }]} selectable testID="allow-confirm-command">{detail ?? title}</T>
+        <Btn big kind="primary" label={A.allow} disabled={busy} onPress={() => { tapHaptic(); setConfirm(false); void answer('allow'); }} testID="allow-confirm-send" />
+        <Btn big label={PHONE_V2.copy.confirmCancel} onPress={() => setConfirm(false)} testID="allow-confirm-cancel" />
+      </Sheet>
     </View>
   );
 }
