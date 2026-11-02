@@ -40,14 +40,14 @@ export async function read(opts?: {
   const now = opts?.now ?? Date.now();
   let summary: { status: number; body: unknown };
   try { summary = await http.get(SUMMARY, token); } catch { return { error: USAGE_READERS.cursor.failed }; }
-  if (summary.status === 401 || summary.status === 403) return { error: USAGE_READERS.cursor.unauthorized };
-  if (summary.status !== 200) return { error: USAGE_READERS.cursor.http(summary.status) };
+  if (summary.status === USAGE_READERS.httpUnauthorized || summary.status === USAGE_READERS.httpForbidden) return { error: USAGE_READERS.cursor.unauthorized };
+  if (summary.status !== USAGE_READERS.httpOk) return { error: USAGE_READERS.cursor.http(summary.status) };
   const parsed = parseCursorSummary(summary.body, now);
   if (parsed === 'shape') return { error: USAGE_READERS.cursor.badShape };
   if (parsed !== 'need-period') return [parsed];
   let period: { status: number; body: unknown };
   try { period = await http.post(PERIOD, token); } catch { return { error: USAGE_READERS.cursor.failed }; }
-  if (period.status !== 200) return { error: USAGE_READERS.cursor.http(period.status) };
+  if (period.status !== USAGE_READERS.httpOk) return { error: USAGE_READERS.cursor.http(period.status) };
   const win = parseCursorPeriod(period.body, now);
   if (!win) return { error: USAGE_READERS.cursor.badShape };
   return [win];
@@ -136,7 +136,7 @@ export function cursorSessionHttp(): CursorHttp {
 /** macOS Keychain service cursor-access-token. Callers must pass this only for a manual Re-check. */
 export function readCursorKeychain(): Promise<string | undefined> {
   return new Promise((resolve) => {
-    execFile('security', ['find-generic-password', '-s', 'cursor-access-token', '-a', 'cursor-user', '-w'], { timeout: 5000 }, (err, stdout) => {
+    execFile('security', ['find-generic-password', '-s', 'cursor-access-token', '-a', 'cursor-user', '-w'], { timeout: USAGE_READERS.keychainTimeoutMs }, (err, stdout) => {
       if (err) resolve(undefined);
       else resolve(String(stdout ?? '').trim() || undefined);
     });

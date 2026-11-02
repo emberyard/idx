@@ -32,14 +32,14 @@ export async function read(opts?: {
   const now = opts?.now ?? Date.now();
   let credits: { status: number; body: unknown };
   try { credits = await fetchImpl(CREDITS, token); } catch { return { error: USAGE_READERS.grok.failed }; }
-  if (credits.status === 401 || credits.status === 403) return { error: USAGE_READERS.grok.unauthorized };
-  if (credits.status !== 200) return { error: USAGE_READERS.grok.http(credits.status) };
+  if (credits.status === USAGE_READERS.httpUnauthorized || credits.status === USAGE_READERS.httpForbidden) return { error: USAGE_READERS.grok.unauthorized };
+  if (credits.status !== USAGE_READERS.httpOk) return { error: USAGE_READERS.grok.http(credits.status) };
   const weekly = parseGrokBilling(credits.body, now);
   if ('error' in weekly && weekly.error === 'shape') return { error: USAGE_READERS.grok.badShape };
   if (!('error' in weekly)) return [weekly];
   let plain: { status: number; body: unknown };
   try { plain = await fetchImpl(BILLING, token); } catch { return { error: USAGE_READERS.grok.failed }; }
-  if (plain.status !== 200) return { error: USAGE_READERS.grok.http(plain.status) };
+  if (plain.status !== USAGE_READERS.httpOk) return { error: USAGE_READERS.grok.http(plain.status) };
   const monthly = parseGrokBilling(plain.body, now);
   if ('error' in monthly) return { error: USAGE_READERS.grok.badShape };
   return [monthly];

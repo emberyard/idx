@@ -4807,6 +4807,10 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  */
 export const USAGE_READERS = {
   timeoutMs: 10_000,
+  httpOk: 200,
+  httpUnauthorized: 401,
+  httpForbidden: 403,
+  keychainTimeoutMs: 5_000,
   /** Largest CLI output read (bytes); a reason shown to the user is cut to this many characters; percent is kept to one decimal. */
   maxOutputBytes: 1_000_000,
   reasonMaxChars: 180,
