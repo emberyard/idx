@@ -2035,9 +2035,11 @@ export interface PermissionModeInfo {
    * to print a second, lowercase `word` ("auto") for the same thing).
    */
   readonly label: string;
-  /** One line, from the Agent SDK 0.3.296 `PermissionMode` docs (sdk.d.ts `Options.permissionMode`). */
+  /** One plain sentence under the title in the mode menu, the phone list and Settings > Trust. */
   readonly description: string;
-  /** Runs tools without any approval: danger styling and a confirm-once-per-project dialog. */
+  /** Lucide name. The renderer maps it; a component never picks its own glyph for a mode. */
+  readonly icon: 'shield-question' | 'file-pen' | 'sparkles' | 'shield-x' | 'list-checks' | 'shield';
+  /** Runs tools without any approval: amber styling and a confirm-once-per-project dialog. */
   readonly dangerous: boolean;
 }
 
@@ -2045,12 +2047,13 @@ export interface PermissionModeInfo {
 export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
-  { id: 'ask', label: 'Ask first', description: 'Prompts before dangerous operations', dangerous: false },
-  { id: 'accept-edits', label: 'Accept edits', description: 'Auto-accepts file edits; asks for the rest', dangerous: false },
-  { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
-  { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
-  { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
+  { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', dangerous: false },
+  { id: 'auto', label: 'Auto', icon: 'sparkles', description: 'A classifier approves safe calls and asks when it is unsure', dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', dangerous: false },
+  { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', dangerous: false },
+  // The held-list sentence is the one Bypass line (ticket 789). Do not add a second one.
+  { id: 'bypass', label: 'Bypass', icon: 'shield', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
 ];
 
 /**
@@ -2061,6 +2064,17 @@ export const MODE_MENU = {
   more: 'More modes',
   primary: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   extra: ['auto', 'dont-ask'] as const,
+} as const;
+
+/**
+ * The approvals judge reviews low and medium risk requests. It is a Trust setting, not a per-chat mode, so the mode menu
+ * offers a row that opens that setting. It never becomes a permission mode.
+ */
+export const MODE_JUDGE = {
+  id: 'approve-for-me',
+  label: 'Approve for me',
+  description: 'Reviews low and medium risk requests for you. Opens Trust. This is not a chat mode.',
+  icon: 'scale',
 } as const;
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
@@ -2335,7 +2349,7 @@ export const MODEL_MENU = {
 } as const;
 
 /**
- * IDX-711: one risk word per mode, the same for every CLI. Bypass keeps the danger style (red, confirm once per project); Auto lets the
+ * IDX-711: one risk word per mode, the same for every CLI. Bypass is amber (confirm once per project); Auto lets the
  * CLI approve calls on its own judgement, so its row carries a caution tag.
  */
 export const MODE_RISK = {
@@ -9365,9 +9379,9 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
   readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
 }>> = {
   // ticket 755: the tab word is the mode word (Ask first, Accept edits, Bypass). One table, PERMISSION_MODES.
-  careful: { label: permissionModeInfo('ask').label, summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
-  balanced: { label: permissionModeInfo('accept-edits').label, summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: permissionModeInfo('bypass').label, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
+  careful: { label: permissionModeInfo('ask').label, summary: permissionModeInfo('ask').description, mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: permissionModeInfo('accept-edits').label, summary: permissionModeInfo('accept-edits').description, mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: permissionModeInfo('bypass').label, summary: permissionModeInfo('bypass').description, mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**

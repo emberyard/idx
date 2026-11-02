@@ -128,10 +128,16 @@ try {
     await snap(`model-menu-older-${size.name}.png`);
     await close();
 
-    // modes: four on the first page; Auto (Caution) and Don't ask under More modes
+    // modes: four on the first page with an icon and a sentence; Auto under More modes; judge row is not a mode
     const mm = await openMenu('mode');
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
     check(`${size.name}: Mode menu: Ask first, Accept edits, Plan only and Bypass, then More modes`, ['Ask first', 'Accept edits', 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
+    const modeRows = await M.eval(`(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => ({ text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), cls: e.className, icon: !!e.querySelector('svg') })))()`);
+    const modes = modeRows.filter((r) => r.checked !== null);
+    const bypass = modeRows.find((r) => r.text.startsWith('Bypass'));
+    const marked = modes.filter((r) => r.checked === 'true');
+    check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass is amber`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /text-warning-foreground/.test(bypass?.cls ?? '') && !/text-error-foreground/.test(bypass?.cls ?? '') && /Runs everything except publishing/.test(bypass?.text ?? '') && (bypass?.text.match(/publishing/g) ?? []).length === 1, { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls });
+    check(`${size.name}: Approve for me is a row, not a checked mode`, modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked === null), modeRows.map((r) => r.text.slice(0, 24)));
     await M.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); more?.click(); })()`);
     await sleep(300);
     const modeSub = await menu();

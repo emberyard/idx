@@ -40,7 +40,7 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
 
 /**
  * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. A mode that runs
- * tools without asking (Bypass) is the red one, in words and with a "!" mark, never colour alone.
+ * tools without asking (Bypass) is the amber one, in words and with a "!" mark, never colour alone.
  */
 export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
   const facts = usePhone((s) => s.safety);
