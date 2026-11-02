@@ -26,16 +26,16 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
 ];
 
 /** ticket 737 (Simpler layout): the nine sections. Each holds one or more of the old pages; a page with company shows them as tabs. */
-const ICONS: Record<SimplerSectionId, typeof Info> = { general: SlidersHorizontal, chats: MessagesSquare, appearance: Palette, profiles: UserRound, phone: Smartphone, rules: ListChecks, permissions: ShieldCheck, data: HardDrive, labs: FlaskConical, about: Info };
+const ICONS: Record<SimplerSectionId, typeof Info> = { general: SlidersHorizontal, chats: MessagesSquare, appearance: Palette, shortcuts: Keyboard, profiles: UserRound, phone: Smartphone, rules: ListChecks, permissions: ShieldCheck, data: HardDrive, labs: FlaskConical, diagnostics: Activity, about: Info };
 export const SIMPLER_SECTIONS: { id: SettingsSection; label: string; icon: typeof Info; holds: readonly SettingsSection[] }[] = SIMPLER.sections.map((g) => ({ id: g.id, label: g.label, icon: ICONS[g.id], holds: g.holds }));
 /** The nine-section group a page belongs to (Third-party notices and the time view sit under About). */
 export function simplerGroupOf(section: SettingsSection): (typeof SIMPLER_SECTIONS)[number] {
   const page = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section;
   return SIMPLER_SECTIONS.find((g) => g.holds.includes(page)) ?? SIMPLER_SECTIONS[0]!;
 }
-/** The pages of a group as tabs (labels from the old section list). */
+/** The pages of a group as tabs. A tab uses its own page name, so it does not repeat the sidebar label. */
 export const groupTabs = (g: (typeof SIMPLER_SECTIONS)[number]): { id: SettingsSection; label: string }[] =>
-  g.holds.map((id) => ({ id, label: id === g.id ? g.label : SECTIONS.find((x) => x.id === id)?.label ?? id }));
+  g.holds.map((id) => ({ id, label: SECTIONS.find((x) => x.id === id)?.label ?? id }));
 
 export function SettingsNav() {
   // Sub-pages keep their parent selected (Third-party notices lives under About).

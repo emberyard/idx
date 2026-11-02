@@ -754,10 +754,10 @@ const SIMPLER_BODY: Partial<Record<keyof typeof BODY, ComponentType>> = { genera
 function GroupTabs({ section }: { section: keyof typeof BODY }) {
   const actions = useActions();
   const group = simplerGroupOf(section);
-  if (group.holds.length < 2) return null;
+  if (section === 'notices' || section === 'time' || group.holds.length < 2) return null;
   const usageOn = useLab(USAGE_PAGE.labId).state !== 'off';
   const tabs = groupTabs(group).filter((t) => t.id !== 'usage' || usageOn);
-  const current = section === 'notices' ? 'about' : section === 'time' ? 'diagnostics' : section;
+  const current = section;
   return <Tabs label={group.label} value={current} onValueChange={(v) => actions.openSettings(v as keyof typeof BODY)} items={tabs.map((t) => ({ value: t.id, label: t.label }))} />;
 }
 
