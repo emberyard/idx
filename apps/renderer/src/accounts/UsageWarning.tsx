@@ -36,8 +36,8 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
   // ticket 747 P5: when the pace so far says this window runs out BEFORE its reset, say the time instead of only a percent.
   const outAt = paceOn && top.resetsAt !== undefined ? projectRunOut({ percent, resetsAt: top.resetsAt, windowMs: USAGE_STRIP.windowMs[top.id], now }) : null;
   const body = outAt !== null && top.resetsAt !== undefined
-    ? SPEND_ALERTS.copy.pace.runsOut(account.label, windowInfo(top.id).short, percent, whenText(outAt, now), whenText(top.resetsAt, now))
-    : ACCOUNTS.copy.approachingLine(windowInfo(top.id).short, percent, resetText(top.resetsAt, now) ?? null);
+    ? SPEND_ALERTS.copy.pace.runsOut(account.label, windowInfo(top.id, top.resetsAt).short, percent, whenText(outAt, now), whenText(top.resetsAt, now))
+    : ACCOUNTS.copy.approachingLine(windowInfo(top.id, top.resetsAt).short, percent, resetText(top.resetsAt, now) ?? null);
   return (
     <p role="status" data-testid="usage-warning" data-pace={outAt !== null || undefined} className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
       <Gauge aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" />

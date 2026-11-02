@@ -1,4 +1,5 @@
 import { CLI_FEATURES, USAGE_STRIP } from '#config';
+import type { UsageLimitRole } from '@idx/protocol/config';
 import type { AccountDetails, AccountUsage, Profile } from '../host/rpc';
 import type { UsageCheck } from '@idx/protocol/schemas';
 import { capabilitiesOf } from '../accounts/capabilities';
@@ -8,8 +9,14 @@ import { displayUsagePercent, isReached, usageGlance, windowInfo } from '../acco
 /** ticket 626: one window of one account, as the strip and its popover show it. Everything comes from the CLI's own report. */
 export interface StripWindow {
   id: string;
+  /** Plan window or a credit pot. Headline and headroom use weekly and session only. */
+  role: UsageLimitRole;
   label: string;
   short: string;
+  /** Raw window id, for the tooltip. */
+  tooltip: string;
+  /** Who a credit applies to. Absent on a plan window. */
+  applies?: string;
   /** Reported percent used; undefined = not reported (never 0). */
   percent: number | undefined;
   resetsAt: number | undefined;
@@ -49,6 +56,13 @@ export function paceOf(percent: number | undefined, even: number | undefined): {
   return { pace: gap > USAGE_STRIP.paceTolerancePoints ? 'ahead' : gap < -USAGE_STRIP.paceTolerancePoints ? 'under' : 'on', gap };
 }
 
+const ROLE_RANK: Record<UsageLimitRole, number> = { weekly: 0, session: 1, cloud: 2, usage: 3, api: 4, other: 5 };
+export const roleRank = (role: UsageLimitRole): number => ROLE_RANK[role];
+
+/** Plan windows that may lead the bar. A credit never does. */
+export const PLAN_ROLES = new Set<UsageLimitRole>(['weekly', 'session']);
+export const CREDIT_ROLES = new Set<UsageLimitRole>(['cloud', 'usage', 'api']);
+
 export const cliNameOf = (p: Pick<Profile, 'kind' | 'provider'>): string => {
   const prefix = accountKind(p).split('-')[0] as keyof typeof CLI_FEATURES.names;
   return CLI_FEATURES.names[prefix] ?? CLI_FEATURES.names.claude;
@@ -57,7 +71,7 @@ export const cliNameOf = (p: Pick<Profile, 'kind' | 'provider'>): string => {
 /**
  * The accounts the strip speaks for: every account the CLI has told us something about (a usage report or its sign-in details).
  * A plan-window account lists the windows it reported; any other account (Gemini, Grok, Cursor, key-billed Claude) is kept
- * with `reported: false` and the popover says "Not reported by <CLI>". Fullest window first. Nothing is guessed or filled with 0.
+ * with `reported: false` and the popover says "Not reported by <CLI>". Weekly limit, then the 5-hour window, then credits. Nothing is guessed or filled with 0.
  */
 export function stripAccounts(
   profiles: readonly Profile[], usage: Readonly<Record<string, AccountUsage | undefined>>, details: Readonly<Record<string, AccountDetails | undefined>>, now: number,
@@ -73,9 +87,9 @@ export function stripAccounts(
       const even = evenPacePercent(w.id, w.resetsAt, now);
       const percent = displayUsagePercent(w.percent);
       const { pace, gap } = paceOf(percent, even);
-      const info = windowInfo(w.id);
-      return { id: w.id, label: info.label, short: info.short, percent, resetsAt: w.resetsAt, evenPace: even, pace, paceGap: gap, reached: isReached(w, now) };
-    }).sort((a, b) => Number(b.reached) - Number(a.reached) || (b.percent ?? -1) - (a.percent ?? -1));
+      const info = windowInfo(w.id, w.resetsAt);
+      return { id: w.id, role: info.role as UsageLimitRole, label: info.label, short: info.short, tooltip: info.tooltip, ...(info.applies ? { applies: info.applies } : {}), percent, resetsAt: w.resetsAt, evenPace: even, pace, paceGap: gap, reached: isReached(w, now) };
+    }).sort((a, b) => roleRank(a.role) - roleRank(b.role));
     out.push({ ...base, reported: windows.length > 0, planWindows: true, windows });
   }
   // Accounts that report first, then the rest, each group in the order the accounts are listed.

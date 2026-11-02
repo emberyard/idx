@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { bestNow, checkedAt, checkedText, newestCheck } from './barModel';
+import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
 
 const C = USAGE_BAR.copy;
@@ -29,9 +29,9 @@ function Bar({ w, className }: { w: StripWindow; className?: string }) {
 const paceText = (w: StripWindow): string =>
   w.pace === 'ahead' ? S.ahead(Math.abs(w.paceGap ?? 0)) : w.pace === 'under' ? S.behind(Math.abs(w.paceGap ?? 0)) : w.pace === 'on' ? S.onPace : S.noPace;
 
-/** One account on the bar: name, its fullest window, percent and when it resets. A failed check shows the failure in words, never a blank or 0. */
+/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A failed check shows the failure in words, never a blank or 0. */
 function Item({ a, now }: { a: StripAccount; now: number }) {
-  const w = a.windows[0];
+  const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   if (!w) {
     if (!failed) return null;
@@ -65,8 +65,8 @@ function useRecheck() {
 }
 
 /**
- * ticket 747 P3 (lab A1): the thin usage bar along the window's bottom edge, behind Labs "Usage bar". One line: each reported account's fullest
- * window, its percent and reset, then "Checked N min ago" and Re-check all. Click the line for the panel: every window of every account
+ * ticket 747 P3 (lab A1): the thin usage bar along the window's bottom edge, behind Labs "Usage bar". One line: each reported account's weekly
+ * limit (or the 5-hour window), its percent and reset, then "Checked N min ago" and Re-check all. Click the line for the panel: every window of every account
  * with the even-pace marker, when each was last checked, Re-check per account, a plain failure reason, and which account has the most room.
  * Replaces the usage strip while on (the strip returns null then).
  */
@@ -85,7 +85,7 @@ export function UsageBar() {
   const more = accounts.filter((a) => a.reported || a.check?.ok === false).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
-  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => `${a.label} ${a.windows[0]?.short ?? ''} ${a.windows[0]?.percent !== undefined ? `${a.windows[0].percent}%` : S.notReported}`).join(', ');
+  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`; }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setOpen(!open)}
@@ -139,9 +139,10 @@ function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: 
         <ul className="flex flex-col gap-2">
           {a.windows.map((w) => (
             <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90">{w.label}</span>
+              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90" title={w.tooltip}>{w.label}</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? S.used(w.percent) : S.notReported}</span></span>
               <Bar w={w} />
+              {w.applies ? <span className="text-2xs text-muted-foreground">{w.applies}</span> : null}
               <span className="text-2xs text-muted-foreground">
                 {w.resetsAt !== undefined ? `${S.resets} ${whenText(w.resetsAt, now)}` : `${S.resets}: ${S.notReported.toLowerCase()}`}{` · ${paceText(w)}`}
               </span>

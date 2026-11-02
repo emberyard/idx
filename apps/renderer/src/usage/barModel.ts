@@ -1,13 +1,31 @@
 import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES } from '#config';
 import { whenText } from '../accounts/meta';
-import type { StripAccount, StripWindow } from './stripModel';
+import { CREDIT_ROLES, PLAN_ROLES, type StripAccount, type StripWindow } from './stripModel';
 
 /** The windows that decide whether an account can take a new chat: every general window (a model's own weekly one and extra usage do not). */
 const general = (w: StripWindow): boolean => !(w.id in ACCOUNTS.usage.modelScoped) && !ACCOUNTS.usage.infoOnly.includes(w.id);
 
-/** Percent of the fullest general window that is still free; 0 when a window is reached; undefined when nothing was reported (never guessed). */
+/** The line on the bar: the weekly limit, else the 5-hour window, else the one plan-like window. Never a credit. */
+export function headlineWindow(a: StripAccount): StripWindow | undefined {
+  const weekly = a.windows.find((w) => w.role === 'weekly');
+  if (weekly) return weekly;
+  const session = a.windows.find((w) => w.role === 'session');
+  if (session) return session;
+  const planLike = a.windows.filter((w) => !CREDIT_ROLES.has(w.role));
+  return planLike.length === 1 ? planLike[0] : undefined;
+}
+
+/** Windows that count as room left: weekly and the 5-hour window. A lone non-credit window is the fallback. Credits never count. */
+function headroomWindows(a: StripAccount): StripWindow[] {
+  const plan = a.windows.filter((w) => PLAN_ROLES.has(w.role) && general(w));
+  if (plan.length > 0) return plan;
+  const planLike = a.windows.filter((w) => !CREDIT_ROLES.has(w.role) && general(w));
+  return planLike.length === 1 ? planLike : [];
+}
+
+/** Percent of the fullest plan window that is still free; 0 when a window is reached; undefined when nothing was reported (never guessed). */
 export function headroomOf(a: StripAccount): { free: number; window: StripWindow } | undefined {
-  const ws = a.windows.filter(general);
+  const ws = headroomWindows(a);
   if (!a.reported || ws.length === 0) return undefined;
   const reached = ws.find((w) => w.reached);
   if (reached) return { free: 0, window: reached };

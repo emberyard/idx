@@ -42,7 +42,7 @@ describe('IDX-626: even pace', () => {
 });
 
 describe('IDX-626: stripAccounts', () => {
-  it('lists reporting accounts first, fullest window first; a CLI with no plan windows is kept as not reported; an account never heard from is left out', () => {
+  it('lists reporting accounts first, weekly then the 5-hour window; a CLI with no plan windows is kept as not reported; an account never heard from is left out', () => {
     const rows = stripAccounts(profiles, { personal: usage('personal', 40, 70), work: usage('work', 90, 10) }, { gemini: { plan: 'x' } as never }, NOW);
     expect(rows.map((r) => r.id)).toEqual(['personal', 'work', 'gemini']);
     expect(rows[0]!.windows.map((w) => w.id)).toEqual(['seven_day', 'five_hour']);

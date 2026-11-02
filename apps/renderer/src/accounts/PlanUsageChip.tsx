@@ -34,7 +34,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const { top, tone, windows } = glance;
   // ticket 632 (C2): a healthy number earns no room in the toolbar (Chat settings still lists every window); the chip is for "approaching" and "reached".
   if (tone === 'ok') return null;
-  const name = windowInfo(top.id).short;
+  const name = windowInfo(top.id, top.resetsAt).short;
   const reached = tone === 'reached';
   const shown = displayUsagePercent(top.percent);
   const text = reached ? `${name} limit reached` : `${name} ${shown ?? 0}%`;
@@ -59,7 +59,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
               const shownWindow = displayUsagePercent(w.percent);
               const p = shownWindow ?? (stands ? ACCOUNTS.usage.percent : 0);
               const reset = resetText(w.resetsAt, now);
-              const label = windowInfo(w.id).label;
+              const label = windowInfo(w.id, w.resetsAt).label;
               return (
                 <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
                   <span className="flex items-baseline justify-between gap-2 text-xs">

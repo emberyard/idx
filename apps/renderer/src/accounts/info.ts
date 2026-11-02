@@ -20,7 +20,7 @@ export function usageLines(usage: AccountUsage | undefined, now: number): string
   const live = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
   return live.map((w) => {
     const reset = resetText(w.resetsAt, now);
-    return `${windowInfo(w.id).label} ${w.percent}% used${reset ? `, resets ${reset}` : ''}`;
+    return `${windowInfo(w.id, w.resetsAt).label} ${w.percent}% used${reset ? `, resets ${reset}` : ''}`;
   });
 }
 
@@ -84,7 +84,7 @@ export function headroom(account: Pick<Profile, 'kind' | 'provider'>, usage: Acc
   if (!top || top.percent === undefined) return ACCOUNTS.info.glance.notReported;
   const week = (usage?.windows ?? []).find((w) => w.id === 'seven_day' && w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
   const w = week ?? top;
-  return ACCOUNTS.info.glance.left(Math.max(0, 100 - Math.min(100, w.percent ?? 0)), windowInfo(w.id).short.toLowerCase() === 'weekly' ? 'week' : windowInfo(w.id).label.toLowerCase());
+  return ACCOUNTS.info.glance.left(Math.max(0, 100 - Math.min(100, w.percent ?? 0)), windowInfo(w.id, w.resetsAt).short.toLowerCase() === 'weekly' ? 'week' : windowInfo(w.id, w.resetsAt).label.toLowerCase());
 }
 
 /**

@@ -178,6 +178,24 @@ describe('UsageMonitor', () => {
     const none = monitor({});
     expect((await none.m.recheck('a1'))[0]!.check.failure?.kind).toBe('no_reader');
   });
+  it('IDX-780: a reply refreshes once per minute; focus refreshes a reading older than 10 minutes; neither polls', async () => {
+    const { r, m, calls } = monitor({ read: async () => report() });
+    await m.afterReply('a1');
+    await m.afterReply('a1');
+    expect(calls()).toBe(1);
+    await m.afterReply('g1');
+    expect(calls()).toBe(1);
+    r.set(T0 + USAGE_SAMPLES.replyRefreshGapMs + 1);
+    await m.afterReply('a1');
+    expect(calls()).toBe(2);
+    r.accounts.recordReading('a1', { unifiedWindows: { five_hour: { utilization: 0.1, resetsAt: (T0 + 9e6) / 1000 } } });
+    r.set(T0 + USAGE_SAMPLES.replyRefreshGapMs + 2);
+    await m.onWindowFocus();
+    expect(calls()).toBe(2);
+    r.set(T0 + USAGE_SAMPLES.replyRefreshGapMs + USAGE_SAMPLES.focusRefreshAfterMs + 3);
+    await m.onWindowFocus();
+    expect(calls()).toBe(3);
+  });
   it('no timer polls usage; start and tick never read an account', async () => {
     const { m, calls } = monitor({ read: async () => report(), pollOn: true });
     const timers: number[] = [];
