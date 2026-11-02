@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -22,7 +22,9 @@ import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
+import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPickers';
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
+
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -72,6 +74,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   // ticket 97: typing an id the CLI does not list is offered on Gemini accounts only.
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
+  const { cli, model: effortModel, options, loaded } = useChatOptionsState();
+  const effort = effortControl(cli, effortModel, loaded);
 
   const entries: MenuEntry[] = [
     { kind: 'label', id: 'provider', label: menu.providerLabel },
@@ -80,7 +84,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
       onSelect: () => pick(menu.auto.value),
     },
-    ...(latestFirst ? latestFirstEntries(menu, current, pick) : modelRowEntries(menu, current, pick)),
+    ...orderedModelEntries(menu, current, pick, latestFirst),
   ];
   if (models.length === 0) {
     // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
@@ -106,9 +110,22 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     entries.push({ kind: 'item', id: 'custom:add', label: MODELS.custom.menuItem, icon: Plus, onSelect: () => setCustomOpen(true) });
   }
   entries.push(...usedEntries);
+  if (effort.kind === 'menu') {
+    const shown = effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
+    const C = MODEL_MENU.copy;
+    entries.push({
+      kind: 'item', id: 'effort', pin: 'end', label: C.effort(effortLabel(shown)),
+      submenu: [
+        { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
+        ...effort.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
+      ],
+      onSelect: () => undefined,
+    });
+  }
+  const search = { label: MODEL_MENU.copy.searchLabel, placeholder: MODEL_MENU.copy.searchPlaceholder, empty: MODEL_MENU.copy.searchEmpty };
   return (
     <>
-    <DropdownMenu label="Model" side="top" entries={entries}
+    <DropdownMenu label="Model" side="top" entries={entries} search={search}
       // ticket 97: the host drops a typed id Gemini rejected; opening the menu picks that up.
       onOpenChange={(o) => { if (o && customAccount) void actions.refreshProfile(customAccount.id); }}
       trigger={(p) => {
@@ -139,53 +156,47 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
 }
 
 /**
- * ticket 710: the rows under Auto when "Latest models first" is on: a Latest group (each featured family's newest row, from the CLI's own
- * list), the chat's own model when it is an older one (checked, tagged Older, so a chat on a legacy model reads right), then one
- * "More models (N)" row that opens every other row in place (← goes back). Nothing the CLI lists is left out. With nothing to put
- * under More the menu is the flat list, as before.
+ * Ticket 812: one scrolling list. With "Latest models first" the newest of each family come first and the rest follow
+ * in the same list (search finds them; nothing is one level down). The chat's older model stays tagged Older.
  */
-function latestFirstEntries(menu: ModelMenu, current: string, pick: (value: string) => void): MenuEntry[] {
+function orderedModelEntries(menu: ModelMenu, current: string, pick: (value: string) => void, latestFirst: boolean): MenuEntry[] {
+  if (!latestFirst) return modelRowEntries(menu, current, pick);
   const { latest, more } = splitLatest(menu);
   if (more.length === 0) return modelRowEntries(menu, current, pick);
-  const C = MODEL_MENU.copy;
   const auto = isAutoChoice(current, menu);
   const older = auto ? undefined : more.find((r) => r.value === current);
-  const tagged = (r: ModelRow, extra?: string): Partial<MenuEntry> => {
-    const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extra ?? null].filter(Boolean);
-    return (tags.length > 0 ? { tag: tags.join(' · ') } : {}) as Partial<MenuEntry>;
-  };
-  const item = (r: ModelRow, idPrefix = '', extra?: string): MenuEntry => ({
-    kind: 'item', id: `${idPrefix}${r.value}`, label: r.label, checked: r.value === current && !auto,
-    ...(r.description ? { description: r.description } : {}), ...tagged(r, extra), onSelect: () => pick(r.value),
-  } as MenuEntry);
-  const sub = modelRowEntries({ ...menu, rows: more }, current, pick);
+  const rest = older ? [older, ...more.filter((r) => r !== older)] : more;
   return [
-    { kind: 'label', id: 'group-latest', label: C.latest },
-    ...latest.map((r) => item(r)),
-    ...(older ? [item(older, 'current:', C.olderTag)] : []),
-    { kind: 'item', id: 'more-models', label: C.more(more.length), description: C.moreHint, submenu: sub, onSelect: () => undefined },
+    { kind: 'label', id: 'group-latest', label: MODEL_MENU.copy.latest },
+    ...latest.map((r) => modelItem(menu, r, current, pick)),
+    ...modelRowEntries({ ...menu, rows: rest }, current, pick, older ? { [older.value]: MODEL_MENU.copy.olderTag } : {}),
   ];
+}
+
+function modelItem(menu: ModelMenu, r: ModelRow, current: string, pick: (value: string) => void, extraTag?: string): MenuEntry {
+  const tags = [r.early ? MODELS.early.tag : null, menu.provider === 'cursor' && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : null, extraTag ?? null].filter(Boolean);
+  return {
+    kind: 'item', id: r.value, label: r.label, checked: r.value === current && !isAutoChoice(current, menu),
+    ...(r.description ? { description: r.description, ...(r.unsourced ? { quietDescription: true } : {}) } : {}),
+    ...(tags.length > 0 ? { tag: tags.join(' · ') } : {}),
+    onSelect: () => pick(r.value),
+  };
 }
 
 /**
  * ticket 470: the rows under Auto. Cursor splits into two groups (included in the plan, then billed per token with a tag);
  * every other CLI stays one flat list. Custom rows are added by the caller.
  */
-function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: string, pick: (value: string) => void): MenuEntry[] {
-  const item = (r: ReturnType<typeof buildModelMenu>['rows'][number], extra: Partial<MenuEntry> = {}): MenuEntry => ({
-    kind: 'item', id: r.value, label: r.label, checked: r.value === current && !isAutoChoice(current, menu),
-    ...(r.description ? { description: r.description } : {}),
-    ...(r.early ? { tag: MODELS.early.tag } : {}),
-    onSelect: () => pick(r.value), ...extra,
-  } as MenuEntry);
+function modelRowEntries(menu: ReturnType<typeof buildModelMenu>, current: string, pick: (value: string) => void, extraTags: Readonly<Record<string, string>> = {}): MenuEntry[] {
   const rows = menu.rows.filter((r) => !r.custom);
-  if (menu.provider !== 'cursor') return rows.map((r) => item(r));
+  const item = (r: ModelRow) => modelItem(menu, r, current, pick, extraTags[r.value]);
+  if (menu.provider !== 'cursor') return rows.map(item);
   const G = MODELS.cursorGroups;
   const included = rows.filter((r) => r.billing === 'included');
   const billed = rows.filter((r) => r.billing !== 'included');
   return [
-    ...(included.length > 0 ? [{ kind: 'label', id: 'group-included', label: G.included } as MenuEntry, ...included.map((r) => item(r))] : []),
-    ...(billed.length > 0 ? [{ kind: 'label', id: 'group-billed', label: G.billed } as MenuEntry, ...billed.map((r) => item(r, { tag: G.billedTag } as Partial<MenuEntry>))] : []),
+    ...(included.length > 0 ? [{ kind: 'label', id: 'group-included', label: G.included } as MenuEntry, ...included.map(item)] : []),
+    ...(billed.length > 0 ? [{ kind: 'label', id: 'group-billed', label: G.billed } as MenuEntry, ...billed.map(item)] : []),
   ];
 }
 

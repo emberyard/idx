@@ -2193,6 +2193,10 @@ export const MODELS = {
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
   /**
+   * Ticket 812: a row whose CLI list gave no description. The name is the CLI's (`providerLabel`). Never a sentence made up here.
+   */
+  noCliDescription: (cli: string) => `no description from ${cli}`,
+  /**
    * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
    * Words, not model ids.
    */
@@ -2301,10 +2305,16 @@ export const MODEL_MENU = {
     more: (n: number): string => `More models (${n})`,
     moreHint: 'Older versions and other models this CLI lists',
     olderTag: 'Older',
+    /** Ticket 812: the box at the top of the model menu. It stays put while the list scrolls. */
+    searchPlaceholder: 'Search models...',
+    searchLabel: 'Search models',
+    searchEmpty: 'No matching model',
+    /** The last row, naming the effort the chat is on. */
+    effort: (level: string) => `Effort: ${level}`,
   },
   setting: {
     label: 'Latest models first',
-    description: 'The model menu lists each CLI\'s newest models first and puts older ones under More models. Off: one flat list.',
+    description: 'The model menu lists each CLI\'s newest models first. Off: the CLI\'s own order. Search finds either list.',
     reset: 'Reset to On',
   },
 } as const;

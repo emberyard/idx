@@ -58,7 +58,14 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+
+/** Ticket 812: the CLI's own words, cut to the cap, or the muted line. Never a hint invented from the id. */
+function cliDescription(provider: ModelProvider, text: string | null | undefined): { description: string; unsourced?: boolean } {
+  const said = text?.trim();
+  if (said) return { description: truncate(said, MODELS.descriptionMaxChars) };
+  return { description: MODELS.noCliDescription(MODELS.providerLabel[provider]), unsourced: true };
+}
 /**
  * The model picker, flat: the auto row (always), then every other model. ticket 470: Cursor rows carry `billing`, and `autoTarget`
  * is the included model its Auto row resolves to (undefined = none listed, so the row reads plain "Auto").
@@ -159,11 +166,15 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     if (provider === 'cursor') {
       // ticket 470: the CLI's own name is the label; the raw id stays in the second line only when the name differs from it.
       const { billing, rest: text } = cursorBilling(m.description ?? '');
-      const description = [text ? truncate(text, MODELS.descriptionMaxChars) : null, m.displayName === m.value ? null : `\`${m.value}\``].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: m.displayName, ...fam(m), billing, ...(description ? { description } : {}) };
+      const idBit = m.displayName === m.value ? null : `\`${m.value}\``;
+      const said = cliDescription('cursor', text || null);
+      const description = said.unsourced
+        ? [idBit, said.description].filter(Boolean).join(MODELS.gemini.separator)
+        : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
+      return { value: m.value, label: m.displayName, ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
-    const description = m.description ? truncate(m.description, MODELS.descriptionMaxChars) : tierHint(idOf(m));
-    return { value: m.value, label: m.displayName, ...fam(m), ...(description ? { description } : {}) };
+    const said = cliDescription(provider, m.description);
+    return { value: m.value, label: m.displayName, ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));
@@ -184,21 +195,19 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
 }
 
 /**
- * ticket 92: Gemini rows. Friendly names from the id's shape; "Most capable" only on the first row of the strongest tier
- * (so an older Pro never claims it next to a newer one); the raw id stays visible in the secondary line.
+ * ticket 92: Gemini rows. Friendly names from the id's shape. Ticket 812: the second line is the CLI's own description.
+ * With none, the row shows the id and a muted "no description" line. Nothing is invented from the tier.
  */
 function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
   const G = MODELS.gemini;
-  let topGiven = false;
-  return orderGemini(list).map(({ m, name }): ModelRow => {
-    let hint: string | null = null;
-    if (m.description) hint = truncate(m.description, MODELS.descriptionMaxChars);
-    else if (name && name.tier === G.tierOrder[0] && !topGiven) hint = G.topHint;
-    else if (name) hint = G.tierHints[name.tier] ?? null;
-    if (name && name.tier === G.tierOrder[0]) topGiven = true;
+  return orderGemini(list).map(({ m }): ModelRow => {
     const label = displayNameOf(m);
-    const description = [hint, label === m.value ? null : `\`${m.value}\``].filter(Boolean).join(G.separator);
-    return { value: m.value, label, ...fam(m), ...(description ? { description } : {}) };
+    const said = cliDescription('gemini', m.description);
+    const idBit = label === m.value ? null : `\`${m.value}\``;
+    const description = said.unsourced
+      ? [idBit, said.description].filter(Boolean).join(G.separator)
+      : [said.description, idBit].filter(Boolean).join(G.separator);
+    return { value: m.value, label, ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
 }
 

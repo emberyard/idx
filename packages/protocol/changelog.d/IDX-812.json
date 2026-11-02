@@ -1,0 +1,6 @@
+{
+  "headline": "The model menu has a search box, one line about each model, and an Effort row.",
+  "behind": [
+    "Descriptions come from the CLI's own list. A list with only ids says so, instead of a made-up line."
+  ]
+}
