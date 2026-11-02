@@ -6,10 +6,12 @@
 import { PRODUCT_NAME, permissionModeInfo } from './config.js';
 
 export const AWAY_ANSWER = {
-  /** Labs switch id (`LABS.features`). Off = IDX never answers for the person. */
+  /** Old Labs id. Retired (IDX-786): Trust ▸ Answer for me is the only switch. Kept so stored rows still match. */
   labId: 'approvals.away-answer',
   /** Minutes a non-critical question or plan waits for the person while they are away, before IDX picks its recommended option. */
   defaultMinutes: 3,
+  /** 0 = Wait for me. IDX never answers. */
+  offMinutes: 0,
   minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,
@@ -41,8 +43,9 @@ export const AWAY_ANSWER = {
   noticePrefix: 'away-chose:',
   copy: {
     labName: 'Answer for me when away',
-    minutesLabel: 'Answer for me after',
-    minutesHelp: `When you are away, an agent question or plan with a recommended (or first) option is answered by ${PRODUCT_NAME} after this long. Anything on the held list, money, secrets and open questions always wait for you.`,
+    minutesLabel: 'Answer for me',
+    waitLabel: 'Wait for me',
+    minutesHelp: `When you are away, an agent question or plan with a recommended (or first) option is answered by ${PRODUCT_NAME} after this long. Wait for me means it never answers. Anything on the held list, money, secrets and open questions always wait for you.`,
     minutesText: (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : `${m} min`),
     reset: 'Reset',
     note: (what: string) => `${PRODUCT_NAME} chose "${what}" because you were away`,

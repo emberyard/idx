@@ -118,7 +118,6 @@ try {
 
   // ---------- 3b. switches that still act on their own; finished rows are not switches ----------
   const ACTING = [
-    ['approvals.away-answer', 'Answer for me when away'],
     ['chats.auto-park', 'Auto-park old chats'],
     ['chats.gemini-terminal', 'Gemini runs commands through IDX'],
   ];
@@ -132,7 +131,7 @@ try {
     check(`3b ${name} is listed and ships Off`, st === 'off' && text.includes(name), { st, text: text.slice(0, 80) });
   }
   const tab = (id, label) => A.eval(`(() => { const t = [...document.querySelectorAll(${JSON.stringify(`[data-lab="${id}"] [role="tab"]`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!t) return false; t.click(); return true; })()`);
-  for (const id of ['approvals.away-answer', 'chats.gemini-terminal']) {
+  for (const id of ['chats.gemini-terminal']) {
     check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));
     await until(`${id} on`, async () => ((await hostState(id)) === 'on' ? true : null), 5000, 100);
     check(`3b ${id} Off again, still no confirm`, await tab(id, 'Off') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));

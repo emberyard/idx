@@ -56,7 +56,7 @@ describe('Project Trust dialog', () => {
 describe('Trust level tabs (ticket 586)', () => {
   it('ticket 638: Bypass shows only a shield before it is picked (no red, so it never looks picked); picked it is red with a check', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
-    usePrefs.getState().update({ alwaysBypass: false });
+    usePrefs.getState().update({ alwaysBypass: false, rememberModeChoice: false });
     const { user } = renderWithIdx(<TrustLevelRow />);
     const tab = screen.getByRole('tab', { name: 'Bypass' });
     expect(tab).toHaveAttribute('aria-selected', 'false');

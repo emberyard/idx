@@ -10027,9 +10027,12 @@ export const CHAT_TERMINAL = {
 /** IDX-330: what a new chat remembers (Settings ▸ Trust & permissions, the mode chip's tooltip). */
 export const MODE_MEMORY = {
   label: 'Start new chats in the mode I used last',
+  /** The "New chats start in" tab that means the last mode, instead of a second switch. */
+  lastLabel: 'Last used',
+  lastHint: 'New chats start in the permission mode you last used in that project. A Trust level set on one project still wins there.',
   /** One plain sentence: what is remembered, per what, and what the opt-out does. */
-  hint: 'New chats start with the permission mode, model, effort and agent you last used in that project, separately for Claude and Gemini. Off: they always start in the Default permission mode below.',
-  hintOff: 'Off: every new chat starts in the Default permission mode.',
+  hint: 'New chats start with the permission mode, model, effort and agent you last used in that project, separately for Claude and Gemini.',
+  hintOff: 'Off: every new chat starts in the level chosen above.',
   /** The mode chip's tooltip tail, by where the mode came from. */
   from: {
     project: 'Remembered from last time in this project',
@@ -11417,11 +11420,11 @@ export const LABS = {
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
 {
-      // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
+      // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
-      writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
-      since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
+      what: 'Moved to Settings ▸ Trust ▸ Answer for me. This switch does nothing.',
+      writes: 'Nothing.',
+      since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
 {
       // IDX-597: makes git worktrees and branches and starts several chats at once, so it is a Labs feature.

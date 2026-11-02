@@ -23,7 +23,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Next-step chips (`chats.next-step-chips`) ships on
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships off
 - Spend alerts (`usage.spend-alerts`) ships on
-- Answer for me when away (`approvals.away-answer`) ships off
+- Answer for me when away (`approvals.away-answer`) ships off, retired
 - Try it N ways (`chats.try-n-ways`) ships on
 - Background agents (`agents.background`) ships on
 - Found folders (`projects.found-folders`) ships on

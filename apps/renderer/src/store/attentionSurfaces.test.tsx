@@ -93,11 +93,14 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     await waitFor(() => expect(finished).toBeEnabled());
     expect(needs).toBeChecked();
     expect(finished).not.toBeChecked();
-    const reset = document.querySelector<HTMLButtonElement>('[data-action=reset-notify-finished]')!;
-    expect(reset).toBeDisabled();
+    expect(document.querySelector('[data-action=reset-notify-finished]')).toBeNull();
     await user.click(finished);
     expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ notifyFinished: true });
-    await waitFor(() => expect(reset).toBeEnabled());
+    const reset = await waitFor(() => {
+      const b = document.querySelector<HTMLButtonElement>('[data-action=reset-notify-finished]');
+      expect(b).toBeTruthy();
+      return b!;
+    });
     await user.click(reset);
     expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ notifyFinished: false });
   });

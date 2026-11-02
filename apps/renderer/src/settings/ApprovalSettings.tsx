@@ -20,7 +20,8 @@ export function ApprovalRows() {
   const sec = settings.data?.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
   const caution = settings.data?.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway;
   const secrets = settings.data?.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets;
-  const awayMin = settings.data?.approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes;
+  const stored = settings.data?.approvalAwayMinutes;
+  const awayMin = stored ?? AWAY_ANSWER.offMinutes;
   const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean }) => {
     void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
@@ -33,10 +34,10 @@ export function ApprovalRows() {
       </Row>
       <Row label={AWAY_ANSWER.copy.minutesLabel} description={AWAY_ANSWER.copy.minutesHelp}>
         <div className="flex items-center gap-2">
-          {awayMin !== AWAY_ANSWER.defaultMinutes ? <Button size="xs" variant="ghost-muted" data-action="reset-away-minutes" onClick={() => save({ approvalAwayMinutes: AWAY_ANSWER.defaultMinutes })}>{AWAY_ANSWER.copy.reset}</Button> : null}
+          {awayMin > AWAY_ANSWER.offMinutes ? <Button size="xs" variant="ghost-muted" data-action="reset-away-minutes" onClick={() => save({ approvalAwayMinutes: AWAY_ANSWER.offMinutes })}>{AWAY_ANSWER.copy.reset}</Button> : null}
           <DropdownMenu label={AWAY_ANSWER.copy.minutesLabel} align="end"
-            entries={AWAY_ANSWER.minuteChoices.map((m) => ({ kind: 'item' as const, id: String(m), label: AWAY_ANSWER.copy.minutesText(m), checked: m === awayMin, onSelect: () => save({ approvalAwayMinutes: m }) }))}
-            trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${AWAY_ANSWER.copy.minutesLabel}: ${AWAY_ANSWER.copy.minutesText(awayMin)}`}>{AWAY_ANSWER.copy.minutesText(awayMin)}<ChevronDown /></Button>} />
+            entries={[{ kind: 'item' as const, id: 'off', label: AWAY_ANSWER.copy.waitLabel, checked: awayMin <= AWAY_ANSWER.offMinutes, onSelect: () => save({ approvalAwayMinutes: AWAY_ANSWER.offMinutes }) }, ...AWAY_ANSWER.minuteChoices.map((m) => ({ kind: 'item' as const, id: String(m), label: AWAY_ANSWER.copy.minutesText(m), checked: m === awayMin, onSelect: () => save({ approvalAwayMinutes: m }) }))]}
+            trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${AWAY_ANSWER.copy.minutesLabel}: ${awayMin <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(awayMin)}`}>{awayMin <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(awayMin)}<ChevronDown /></Button>} />
         </div>
       </Row>
       <Row label={C.cautionLabel} description={C.cautionHelp}>
