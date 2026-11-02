@@ -126,12 +126,12 @@ describe('IDX-747: the usage bar', () => {
     expect(within(panel).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.run('gemini'));
     expect(panel.querySelector('[data-bar-detail=gemini]')).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
   });
-  it('a failed check on a CLI that cannot report a plan window stays calm, and a weekly-only Claude says the 5-hour window is absent', async () => {
+  it('a Grok weekly percent is the line, Gemini names the command, and a weekly-only Claude says the 5-hour window is absent', async () => {
     const grok = makeProfile({ id: 'grok', label: 'Grok work', provider: 'grok', kind: 'grok-default' });
     useAccountMeta.setState({
       usage: {
         personal: { accountId: 'personal', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 12, resetsAt: NOW + 3 * 24 * HOUR }], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } },
-        grok: { accountId: 'grok', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'no_reader', message: 'Grok CLI does not report a plan window. Run: grok usage <session id>' } } },
+        grok: { accountId: 'grok', updatedAt: NOW, windows: [{ id: 'weekly', percent: 79, resetsAt: NOW + 3 * 24 * HOUR }, { id: 'cursor_models_weekly', percent: 79, resetsAt: NOW + 3 * 24 * HOUR }], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } },
       },
       details: {},
     });
@@ -141,14 +141,14 @@ describe('IDX-747: the usage bar', () => {
     expect(bar).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     expect(bar).toHaveTextContent(USAGE_ABSENT.noFiveHour);
     const grokLine = within(bar).getByText('Grok work').closest('[data-bar-account]') as HTMLElement;
-    expect(grokLine).toHaveTextContent(USAGE_ABSENT.notReported);
-    expect(grokLine).toHaveTextContent('grok usage <session id>');
-    expect(grokLine.className).not.toMatch(/warning/);
+    expect(grokLine).toHaveTextContent('79%');
+    expect(grokLine).toHaveTextContent('Weekly');
+    const gemini = within(bar).getByTestId('usage-bar-absent');
+    expect(gemini).toHaveTextContent('gemini');
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
     const grokSection = within(panel).getByText('Grok work').closest('section') as HTMLElement;
-    expect(grokSection).not.toHaveTextContent('Could not check');
-    expect(within(grokSection).getByTestId('usage-bar-command')).toHaveTextContent('grok usage <session id>');
+    expect(grokSection).toHaveTextContent('Cursor Models');
     expect(within(panel).getAllByTestId('usage-no-five-hour').length).toBeGreaterThan(0);
   });
   it('Re-check per account and for all call the host and show the new figures', async () => {
@@ -174,7 +174,8 @@ describe('IDX-747: the usage bar', () => {
   it('before anything is read it says so plainly', () => {
     setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });
-    expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent('Usage not read yet');
+    expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent('Not checked yet');
+    expect(screen.getByTestId('usage-bar-absent')).toHaveTextContent('gemini');
     expect(screen.getByTestId('usage-bar-checked')).toHaveTextContent('Not checked yet');
   });
 });

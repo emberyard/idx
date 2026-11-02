@@ -40,7 +40,8 @@ describe('ACCOUNT_CAPABILITIES', () => {
   it('Gemini accounts have none of the Claude Code features', () => {
     for (const kind of ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].provider === 'gemini')) {
       expect(CAPABILITY_IDS.every((id) => ACCOUNT_CAPABILITIES[kind].capabilities[id].state === 'no'), kind).toBe(true);
-      expect(ACCOUNT_CAPABILITIES[kind].usageStyle).toBe('none');
+      const style = kind.startsWith('antigravity') ? 'plan-windows' : 'none';
+      expect(ACCOUNT_CAPABILITIES[kind].usageStyle).toBe(style);
     }
   });
 
