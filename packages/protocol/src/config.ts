@@ -2038,6 +2038,16 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'bypass', label: 'Bypass', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
 ];
 
+/**
+ * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
+ * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.
+ */
+export const MODE_MENU = {
+  more: 'More modes',
+  primary: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
+  extra: ['auto', 'dont-ask'] as const,
+} as const;
+
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
 export const PERMISSION_CYCLE: readonly PermissionModeId[] = ['ask', 'accept-edits', 'plan'];
 
@@ -2076,10 +2086,10 @@ export const LAYOUT = {
   /**
    * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * Measured: four labels plus the pop-out, maximize and close buttons need about 470px at the default text size; IDX-257 adds a fifth tab (Details), so 560.
+   * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
    */
-  panelTabLabelsMinWidth: 560,
-  panelActiveLabelMinWidth: 380,
+  panelTabLabelsMinWidth: 360,
+  panelActiveLabelMinWidth: 280,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -2428,7 +2438,7 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     name,
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the turn ends`,
-    hint: mode === 'steer' ? '↵ send · ⌃↵ send now · ⌘↵ redirect' : '↵ queue · ⌘↵ redirect',
+    hint: mode === 'steer' ? '↵ send · ⌘↵ interrupt' : '↵ queue · ⌘↵ interrupt',
     sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
     sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
       : mode === 'native-queue' ? `${name} queues it and runs it when this turn ends. Nothing is stopped.`
@@ -2687,6 +2697,8 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
+    /** Home, when this window has no project in front. "Other" would name a project that is not there. */
+    noneOpen: 'No project is open. Open one from Projects, \u2318P, or drop a folder here.',
     openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
@@ -3257,7 +3269,7 @@ export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
   { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
-  { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
+  { id: 'chats', kind: 'section', label: 'No project', help: 'Chats that are not in a project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
@@ -3900,8 +3912,9 @@ export const RUN_SHELL = {
     disabled: 'Run is off in Settings',
   },
   settings: {
+    group: 'Shell commands',
     section: 'Run shell commands from chat',
-    sectionHint: 'Run and Paste on the shell blocks of an answer, and when Run asks first.',
+    sectionHint: 'Run and Paste on the shell blocks of an answer, when Run asks first, and commands you start with !.',
     enabled: { label: 'Run and Paste on shell blocks', description: 'Shows Run and Paste without running on shell code blocks in an answer. Run always needs your click and sends the text to a project terminal.' },
     confirmAll: { label: 'Ask before every Run', description: 'Off: only commands that look risky ask first (once per kind until you quit).' },
     risky: { label: 'Ask first when a command', description: 'Tick the kinds that ask before Run. Your own words below ask too.' },
@@ -4162,6 +4175,7 @@ export const FILES_PANEL = {
   copy: {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
+    emptyFolder: 'Folder is empty',
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
@@ -4705,6 +4719,8 @@ export const ABOUT = {
   /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
   buildLabel: 'Build',
   devBuildLabel: 'development build',
+  /** IDX-792: the process behind the window. "Host" is an internal name. */
+  serviceLabel: 'Background service',
 } as const;
 
 /**
@@ -5371,13 +5387,13 @@ export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity';
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
   ask: "Gemini's default mode: asks before each tool",
-  'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
+  'accept-edits': 'Edits run without asking; everything else asks',
   plan: "Gemini's plan mode: read-only",
   bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  auto: 'Gemini CLI has no classifier mode (its modes are default, auto_edit, plan and yolo).',
+  auto: 'Gemini has no mode that sorts safe calls on its own.',
   'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
 };
 
@@ -6852,10 +6868,10 @@ export const MCP = {
     reconnectFailed: (name: string) => `${name} didn't reconnect`,
     toggleFailed: (name: string) => `Couldn't change ${name}`,
     needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
-    menuEntry: 'Tool servers (MCP)…',
+    menuEntry: 'Tool servers…',
     menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
-    title: 'Tool servers (MCP)',
-    none: 'No MCP servers are configured for this chat.',
+    title: 'Tool servers',
+    none: 'No tool servers are set up for this chat.',
   },
 } as const;
 
@@ -7524,7 +7540,7 @@ export const LIMIT_CARD = {
   detailChars: 300,
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
-    continueElsewhere: 'Continue in another CLI…',
+    continueElsewhere: 'Switch CLI',
     continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
   },
 } as const;
@@ -11498,6 +11514,9 @@ export const LABS = {
     shipsAs: (s: string) => `Ships ${s}`,
     limitedProjects: 'Limited to these projects',
     limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
+    /** Shown on the row before Limited is chosen, so the middle position is a real choice. */
+    limitedHintProjects: 'Limited means only the projects you pick.',
+    limitedHintCap: 'Limited means up to the number you set.',
     limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
@@ -11534,6 +11553,10 @@ export const SIMPLER = {
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
     advanced: 'Advanced',
     advancedHint: 'Settings with a default that suits most days.',
+    /** IDX-792: a settings row whose explanation is longer than one line. */
+    more: 'More',
+    less: 'Less',
+    descriptionClamp: 110,
     /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
     timeCardTitle: 'Where did my time go',
     timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',
@@ -11558,7 +11581,7 @@ export const SIMPLER = {
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
-    { id: 'data', label: 'Data', holds: ['data', 'archive'] },
+    { id: 'data', label: 'Data', holds: ['data'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },
     { id: 'diagnostics', label: 'Diagnostics', holds: ['diagnostics'] },
     { id: 'about', label: 'About', holds: ['about'] },

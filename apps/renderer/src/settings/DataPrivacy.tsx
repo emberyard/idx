@@ -1,10 +1,10 @@
-import { DATA_REMOVAL, PRODUCT_NAME } from '#config';
+import { ARCHIVE_PAGE, DATA_REMOVAL, PRODUCT_NAME } from '#config';
+import { Archive as ArchiveIcon, FolderOpen } from 'lucide-react';
 import type { DataPlan } from '@idx/desktop/bridge';
-import { FolderOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
-import { useClient } from '../store/context';
+import { useActions, useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 import { BackupsCard } from './BackupsCard';
@@ -19,10 +19,16 @@ const C = DATA_REMOVAL.copy;
  */
 export function DataPrivacy() {
   const plan = useAsync(() => preload().dataPlan(), []);
+  const actions = useActions();
   return (
     <div className="flex flex-col gap-4">
-      <AsyncBoundary status={plan.status} error={plan.error} onRetry={plan.retry} isEmpty={plan.data === null} empty={null}
-        skeleton={<SkeletonList rows={4} />} errorTitle={`Couldn't list ${PRODUCT_NAME} data`}>
+      <Card>
+        <Row label="Archive" description={ARCHIVE_PAGE.settingsIntro}>
+          <Button variant="outline" onClick={() => actions.openArchive()}><ArchiveIcon aria-hidden />Open the Archive</Button>
+        </Row>
+      </Card>
+      <AsyncBoundary status={plan.status} error={plan.status === 'error' ? C.listFailedBody : plan.error} onRetry={plan.retry} isEmpty={plan.data === null} empty={null}
+        skeleton={<SkeletonList rows={4} />} errorTitle={C.listFailedTitle}>
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
       <SearchIndexCard />

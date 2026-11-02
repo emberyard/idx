@@ -1,4 +1,4 @@
-import { Ellipsis, FileDiff, FolderTree, Globe, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
+import { Ellipsis, FileDiff, FolderTree, Globe, Info, Maximize2, Minimize2, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { ACTION_COPY, DETAILS, keysFor, LAYOUT, PANEL_MENU } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
@@ -15,7 +15,7 @@ const TABS = [
   { value: 'browser', label: 'Browser', icon: Globe },
   { value: 'diff', label: 'Diff', icon: FileDiff },
   { value: 'terminal', label: 'Terminal', icon: SquareTerminal },
-  { value: 'details', label: DETAILS.copy.tab, icon: PanelRight },
+  { value: 'details', label: DETAILS.copy.tab, icon: Info },
 ] as const;
 
 export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {

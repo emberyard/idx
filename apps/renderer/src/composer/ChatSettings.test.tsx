@@ -49,7 +49,7 @@ describe('ticket 504: Chat settings', () => {
   it('Claude chat: every setting is listed with its value, the CLI is fixed, the foot names what applies from the next reply', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
-    for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id)).toBeInTheDocument();
+    for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'remember', 'fast', 'style', 'context']) expect(row(id)).toBeInTheDocument();
     expect(row('cli')).toHaveTextContent('Claude');
     expect(row('cli')).toHaveTextContent(CHAT_SETTINGS.fixed);
     expect(row('effort')).toHaveTextContent(CHAT_OPTIONS.effortDefault);

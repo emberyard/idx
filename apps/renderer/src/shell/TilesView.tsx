@@ -68,8 +68,8 @@ export function TilesView() {
         {layout.projects.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{TILES.copy.empty}</p> : maxId ? (
           <Tile id={maxId} index={layout.projects.indexOf(maxId)} focused density={densityOf(layout, maxId)} span={spanOf(layout, maxId)} place={null} cellWidth={TILES.minTileWidth} cellHeight={TILES.minTileHeight} />
         ) : (
-          <div role="group" className="grid h-full gap-2"
-            style={{ gridTemplateColumns: `repeat(${pack.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${pack.rows}, minmax(${TILES.minTileHeight}px, 1fr))` }}>
+          <div role="group" className="grid gap-2" data-tile-rows={layout.projects.some((id) => densityOf(layout, id) === 'full') ? 'fill' : 'short'}
+            style={{ gridTemplateColumns: `repeat(${pack.cols}, minmax(0, 1fr))`, gridTemplateRows: layout.projects.some((id) => densityOf(layout, id) === 'full') ? `repeat(${pack.rows}, minmax(${TILES.minTileHeight}px, 1fr))` : `repeat(${pack.rows}, auto)` }}>
             {pack.cells.map((cell) => (
               <Tile key={cell.id} id={cell.id} index={layout.projects.indexOf(cell.id)} focused={layout.focus === cell.id} density={densityOf(layout, cell.id)} span={spanOf(layout, cell.id)} place={cell} cellWidth={Math.max(1, Math.floor((width ?? TILES.fallbackWidth) / pack.cols))} cellHeight={TILES.minTileHeight} />
             ))}
@@ -87,7 +87,7 @@ function AddTile({ ids, full }: { ids: string[]; full: boolean }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1">
       <DropdownMenu label={TILES.copy.add} entries={full ? [] : entries}
-        trigger={(p) => <IconButton {...p} label={TILES.copy.add} size="sm" variant="ghost-muted" disabled={full} data-tiles-add><Plus /></IconButton>} />
+        trigger={(p) => <button {...p} type="button" disabled={full} data-tiles-add className="inline-flex h-control-sm items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"><Plus aria-hidden className="size-icon-sm" />{TILES.copy.addProject}</button>} />
       <span data-testid="tiles-more" className="text-xs text-muted-foreground">{full ? TILES.copy.full(TILES.max) : TILES.copy.moreOffBoard(ids.length)}</span>
     </div>
   );
@@ -131,7 +131,7 @@ function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight 
       onPointerDownCapture={take} onFocusCapture={take}
       onDragOver={(e) => { if (e.dataTransfer.types.includes(TILE_DRAG_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={onDrop}
-      className={cn('relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-background', focused ? 'border-ring' : 'border-border', over && 'ring-2 ring-ring/60', !place && 'h-full')}>
+      className={cn('relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-background', focused ? 'border-ring' : 'border-border', over && 'ring-2 ring-ring/60', !place && 'h-full', place && density !== 'full' && 'self-start')}>
       <header draggable tabIndex={0} data-tile-header aria-label={TILES.copy.reorder(name)} onKeyDown={onKey}
         onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('button')) return; tileActions.maximise(id); }}
         onDragStart={(e) => { draggingTile = id; e.dataTransfer.setData(TILE_DRAG_MIME, id); e.dataTransfer.effectAllowed = 'move'; }}

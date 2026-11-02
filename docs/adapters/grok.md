@@ -116,7 +116,7 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 
 | Case | Behaviour | Tag |
 |---|---|---|
-| Wording | One table keyed by CLI (`sendingCopy(kind)` in `config.ts`, name from `MODELS.providerLabel`); a unit test fails when a sentence for one CLI names another. Grok: hint `↵ queue · ⌘↵ redirect`, state `Queued in Grok · n ahead`, Send now refused with "Grok queues a message; it does not take one while a step runs" | - |
+| Wording | One table keyed by CLI (`sendingCopy(kind)` in `config.ts`, name from `MODELS.providerLabel`); a unit test fails when a sentence for one CLI names another. Grok: hint `↵ queue · ⌘↵ interrupt`, state `Queued in Grok · n ahead`, Send now refused with "Grok queues a message; it does not take one while a step runs" | - |
 | Host | Driver flag `queuesMidTurn`: the host sends at once and holds nothing; the message is an outbox row held by the CLI (`heldBy: cli`) with the driver's `queuePosition`; a reload re-derives positions from outbox order | tested (fake) |
 | IDX restarts while Grok holds a queued message | The chat's `grok agent` process dies with IDX; the outbox row is returned to the message box once (`settleOrphans`, "IDX closed before the agent read this message"). It cannot be sent twice from IDX's side. **If Grok persisted its queue on disk and replayed it on `session/load`, a double run would be possible: unverified, never observed** | handled; U (disk) |
 | Grok process exits or errors with messages waiting | Status `error` returns every waiting message to the box (`returnQueued`); the driver drops its own list | tested (fake) |

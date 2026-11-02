@@ -120,7 +120,8 @@ describe('TilesView (IDX-519)', () => {
     renderWithIdx(<TilesView />, { state: state() });
     fireEvent.click(screen.getByRole('button', { name: TILES.copy.remove('beta') }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: TILES.copy.add })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TILES.copy.addProject })).toBeInTheDocument();
+    expect(document.querySelector('[data-tile-rows]')).toHaveAttribute('data-tile-rows', 'short');
   });
 
   it('a drop swaps the two tiles, an edge snap widens, and Escape restores a maximised tile', () => {

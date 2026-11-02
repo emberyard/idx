@@ -1,4 +1,5 @@
 import { GUIDE, keysFor, shortcutInfo, type ShortcutId } from '#config';
+import { useRef } from 'react';
 import { Button, Dialog, Kbd } from '../ui';
 import { formatShortcut } from '../lib/format';
 import { useActions } from '../store/context';
@@ -11,12 +12,13 @@ export function InAppGuide() {
   const setOpen = useInAppGuide((s) => s.setOpen);
   const on = useGuideOn();
   const actions = useActions();
+  const closeRef = useRef<HTMLButtonElement>(null);
   const openPage = (section: string) => {
     setOpen(false);
     actions.openSettings(section as never);
   };
   return (
-    <Dialog open={open} onOpenChange={setOpen} title={GUIDE.title}>
+    <Dialog open={open} onOpenChange={setOpen} title={GUIDE.title} className="max-w-dialog-wide overflow-hidden" closeLabel={GUIDE.close} closeRef={closeRef} initialFocusRef={closeRef}>
       {on ? (
         <div className="flex max-h-composer-max flex-col gap-4 overflow-y-auto px-4 pb-4" data-testid="in-app-guide">
           {GUIDE.topics.map((topic) => (

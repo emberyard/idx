@@ -12,8 +12,8 @@ const allStrings = (kind: SendingKind): string[] => {
 describe('IDX-199 SENDING copy and priorities', () => {
   it('names the three behaviours the same everywhere', () => {
     expect(SENDING.names).toEqual({ send: 'Send', sendNow: 'Send now', redirect: 'Redirect' });
-    expect(sendingCopy('claude').hint).toContain('send now');
-    expect(sendingCopy('claude').hint).toContain('redirect');
+    expect(sendingCopy('claude').hint).toBe('↵ send · ⌘↵ interrupt');
+    expect(sendingCopy('claude').hint).not.toContain('send now');
     for (const k of ['gemini', 'grok', 'cursor'] as const) expect(sendingCopy(k).hint).not.toContain('send now'); // no steering: the hint never promises it
   });
   it('uses the SDK priorities verified against the claude binary: next folds in at the next step, now cuts the reply being written', () => {

@@ -13,14 +13,14 @@ describe('iconOnlyRoles', () => {
   it('an unmeasured toolbar changes nothing', () => {
     expect(iconOnlyRoles(ROW, 0, [90], 4).size).toBe(0);
   });
-  it('gives up words in order: Chat settings, CLI, Effort, Model, Mode', () => {
-    expect(ICON_ORDER).toEqual(['settings', 'profile', 'effort', 'model', 'mode']);
+  it('gives up words in order: Effort, Chat settings, CLI, Model, Mode', () => {
+    expect(ICON_ORDER).toEqual(['effort', 'settings', 'profile', 'model', 'mode']);
     const aside = [90];
     const room = (n: number) => full + 4 + 90 - n; // content that is `n` px short of holding everything
-    expect([...iconOnlyRoles(ROW, room(10), aside, 4)]).toEqual(['settings']);
-    expect([...iconOnlyRoles(ROW, room(51), aside, 4)]).toEqual(['settings', 'profile']);
-    expect([...iconOnlyRoles(ROW, room(111), aside, 4)]).toEqual(['settings', 'profile', 'effort']);
-    expect([...iconOnlyRoles(ROW, room(211), aside, 4)]).toEqual(['settings', 'profile', 'effort', 'model']);
+    expect([...iconOnlyRoles(ROW, room(10), aside, 4)]).toEqual(['effort']);
+    expect([...iconOnlyRoles(ROW, room(101), aside, 4)]).toEqual(['effort', 'settings']);
+    expect([...iconOnlyRoles(ROW, room(151), aside, 4)]).toEqual(['effort', 'settings', 'profile']);
+    expect([...iconOnlyRoles(ROW, room(241), aside, 4)]).toEqual(['effort', 'settings', 'profile', 'model']);
   });
   it('never leaves a label that does not fit: the widths that remain always fit the room', () => {
     for (let content = 300; content <= 800; content += 7) {

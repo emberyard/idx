@@ -5,8 +5,8 @@ import type { GeminiCheck } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useAsync } from '../lib/useAsync';
-import { Button, Input, toast } from '../ui';
-import { Row } from './parts';
+import { toast } from '../ui';
+import { CliPathField } from './CliPathField';
 import { GEMINI_AGY_NOTE, geminiCheckProblem } from '../gemini/GeminiSetupNotice';
 
 const SOURCE: Record<NonNullable<GeminiCheck['source']>, string> = {
@@ -58,20 +58,11 @@ export function GeminiCliPath() {
   };
   const c = check.data;
   return (
-    <Row label="Gemini CLI" description={`The ${GEMINI_CLI.binaryName} command ${productName()} runs for Gemini accounts. Leave empty to find it automatically.`}>
-      <div className="flex w-full max-w-settings-field flex-col items-end gap-1">
-        <div className="flex w-full items-center gap-2">
-          <Input aria-label="Gemini CLI path" placeholder="Automatic" spellCheck={false} maxLength={GEMINI_CLI.pathMaxLength}
-            className="min-w-0 flex-1 font-mono text-xs" disabled={settings.status !== 'ready' && settings.data === null} value={value}
-            onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== null) void save(draft); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          <Button size="sm" variant="outline" disabled={detecting} onClick={() => void detect()}>{detecting ? 'Detecting…' : 'Detect'}</Button>
-        </div>
-        <p role="status" data-testid="gemini-path-status" data-found={c ? String(c.found) : undefined}
-          className={c && !c.found ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>
-          {check.status === 'loading' && !c ? 'Checking…' : c ? geminiStatusLine(c) : check.error ?? ''}
-        </p>
-      </div>
-    </Row>
+    <CliPathField label="Gemini CLI" description={`The ${GEMINI_CLI.binaryName} command ${productName()} runs for Gemini accounts. Leave empty to find it automatically.`}
+      inputLabel="Gemini CLI path" placeholder="Automatic" maxLength={GEMINI_CLI.pathMaxLength} value={value}
+      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
+      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
+      statusTestId="gemini-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
+      status={check.status === 'loading' && !c ? 'Checking…' : c ? geminiStatusLine(c) : check.error ?? ''} />
   );
 }

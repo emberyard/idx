@@ -11,6 +11,7 @@ import { usePrefs } from '../theme/prefs';
 import { ChevronDown } from 'lucide-react';
 import { Button, DropdownMenu, Input, Switch, toast } from '../ui';
 import { Row } from './parts';
+import { CliPathField } from './CliPathField';
 
 const SOURCE: Record<NonNullable<GrokCheck['source']>, string> = {
   setting: 'this setting', env: GROK_CLI.envPath, 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -60,21 +61,12 @@ export function GrokCliPath() {
   };
   const c = check.data;
   return (
-    <Row label="Grok" description={`The ${GROK_CLI.binaryName} command ${productName()} runs for Grok chats. Leave empty to find it automatically. ${GROK_CLI.privacyNote}`}>
-      <div className="flex w-full max-w-settings-field flex-col items-end gap-1">
-        <div className="flex w-full items-center gap-2">
-          <Input aria-label="Grok path" placeholder="Automatic" spellCheck={false} maxLength={GROK_CLI.pathMaxLength}
-            className="min-w-0 flex-1 font-mono text-xs" disabled={settings.status !== 'ready' && settings.data === null} value={value}
-            onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== null) void save(draft); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          <Button size="sm" variant="outline" disabled={detecting} onClick={() => void detect()}>{detecting ? 'Detecting…' : 'Detect'}</Button>
-        </div>
-        <p role="status" data-testid="grok-path-status" data-found={c ? String(c.found) : undefined}
-          className={c && !c.found ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>
-          {check.status === 'loading' && !c ? 'Checking…' : c ? grokStatusLine(c) : check.error ?? ''}
-        </p>
-      </div>
-    </Row>
+    <CliPathField label="Grok" description={`The ${GROK_CLI.binaryName} command ${productName()} runs for Grok chats. Leave empty to find it automatically. ${GROK_CLI.privacyNote}`}
+      inputLabel="Grok path" placeholder="Automatic" maxLength={GROK_CLI.pathMaxLength} value={value}
+      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
+      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
+      statusTestId="grok-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
+      status={check.status === 'loading' && !c ? 'Checking…' : c ? grokStatusLine(c) : check.error ?? ''} />
   );
 }
 

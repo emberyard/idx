@@ -1,0 +1,11 @@
+{
+  "headline": "Labs says what Limited means, shell commands sit in one group, and a data folder that cannot be listed says what to do next.",
+  "fixed": [
+    "Each Labs row says what Limited means before you choose it.",
+    "Settings, Chats: shell commands are one group. The switches line up on the left, and Reset sits on the group.",
+    "Settings, Data: when the data folder cannot be listed, the message says to use the usual folder, or one that already holds this app's files."
+  ],
+  "behind": [
+    "The Bypass card on home only, Labs links, Diagnostics as its own section, the way back from the time page, Connections, and Pair a phone were already in place."
+  ]
+}

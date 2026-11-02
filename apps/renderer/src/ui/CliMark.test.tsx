@@ -192,6 +192,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       act(() => ro.resizeAll(1200));
       const header = screen.getByRole('banner', { name: 'Chat' });
       const mark = within(header).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
+      expect(mark).toHaveTextContent('Claude');
       expect(mark.className).toContain('h-kbd');
       const title = within(header).getByRole('button', { name: /^Rename chat/ });
       expect(title.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

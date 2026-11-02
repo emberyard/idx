@@ -55,7 +55,8 @@ const openBg = async () => {
   return true;
 };
 const jobLine = () => M.eval(`document.querySelector('[data-bg-job="ag2"] [data-bg-line]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
-const openRunning = async () => { if (!await openBg()) return false; return mouseClick('[data-bg-job="ag2"] button'); };
+// ticket 756: the first button on a running job is Stop. Open in Details is the one that shows the agent.
+const openRunning = async () => { if (!await openBg()) return false; return mouseClick('[data-bg-job="ag2"] button:not([data-bg-stop])'); };
 /** While the job runs it lives on the Background work row; once the host reads it as stopped, the chip is back. Open whichever is on screen. */
 const openAg2 = async () => ((await M.eval(`!!document.querySelector('[data-bg-job="ag2"]')`)) ? openRunning() : clickChip('ag2'));
 const PROBE = `(() => {
