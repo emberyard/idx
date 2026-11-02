@@ -1,0 +1,27 @@
+# Screens copied from the Gemini CLI 0.65.0 installed on this Mac
+# (gemini --version = 0.65.0, --help approval modes: default, auto_edit, yolo, plan).
+# Composer status: interactiveCli bundle statusText "YOLO mode" / "Accepting edits" / "Plan mode",
+# indicator "auto-accept edits". Tool question labels: Allow once, Allow for this session,
+# No, suggest changes (esc), and the permanent row's path ~/.gemini/policies/auto-saved.toml.
+# /policies list: policiesCommand.ts formatRule / formatSection.
+# Ctrl+Y sets the mode immediately (app.toggleYolo). There is no separate full-screen YOLO confirm.
+
+=== yolo ===
+YOLO mode
+=== edits ===
+auto-accept edits
+Accepting edits
+=== choice ===
+Allow once
+Allow for this session
+Allow this command for all future sessions ~/.gemini/policies/auto-saved.toml
+No, suggest changes (esc)
+=== policies ===
+YOLO mode
+**Active Policies**
+
+### Normal Mode Policies
+1. **ALLOW** tool: `run_shell_command`
+
+### Yolo Mode Policies (combined with normal mode policies)
+_No policies._

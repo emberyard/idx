@@ -13,6 +13,17 @@ import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('0.64.0\n'); process.exit(0); }
+// ticket 178: the real Gemini 0.65.0 TUI screens (footer mode, the open Always allow choice, /policies list).
+const TUI_FIXTURE = new URL('../../packages/protocol/test/fixtures/gemini-0.65.0-tui.txt', import.meta.url);
+const tuiScreens = () => Object.fromEntries(readFileSync(TUI_FIXTURE, 'utf8').split(/^=== (\w+) ===$/m).slice(1)
+  .reduce((rows, part, i, all) => (i % 2 === 0 ? rows.concat([[part, (all[i + 1] ?? '').trim()]]) : rows), [])
+  .map(([name, body]) => [name, body]));
+if (argv.includes('--print-tui-fixtures')) {
+  const screens = tuiScreens();
+  const name = argv[argv.indexOf('--print-tui-fixtures') + 1];
+  process.stdout.write(name && screens[name] ? screens[name] + '\n' : Object.values(screens).join('\n'));
+  process.exit(0);
+}
 const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
 const blocksOf = (pr) => (pr ?? []).map((b) => (b?.type === 'text' ? { type: 'text', text: String(b.text).slice(0, 4000) } : { type: b?.type }));
 const log = (o) => { if (process.env.FAKE_GEMINI_LOG) appendFileSync(process.env.FAKE_GEMINI_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
@@ -151,6 +162,13 @@ if (!process.env.FAKE_GEMINI_CHILD) {
           // A long turn: runs until cancelled (or the next prompt aborts it), or $FAKE_HOLD_MS.
           const timer = setTimeout(() => held.get(p.sessionId)?.('end_turn'), Number(process.env.FAKE_HOLD_MS ?? 20000));
           held.set(p.sessionId, (stopReason) => { clearTimeout(timer); held.delete(p.sessionId); send({ id: m.id, result: { stopReason } }); });
+          break;
+        }
+        if (text.startsWith('!tui')) {
+          const name = text.slice('!tui'.length).trim() || 'yolo';
+          const screen = tuiScreens()[name] ?? tuiScreens().yolo;
+          send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: screen } } } });
+          send({ id: m.id, result: { stopReason: 'end_turn' } });
           break;
         }
         if (text.startsWith('!permission')) {
