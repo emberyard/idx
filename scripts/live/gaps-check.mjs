@@ -285,8 +285,8 @@ try {
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-  check('201: the chat menu ▸ More has "Tool servers (MCP)…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \\(MCP\\)/.test(e.innerText))`), 6000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \\(MCP\\)/.test(e.innerText))?.click()`);
+  check('201: the chat menu ▸ More has "Tool servers…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers…/.test(e.innerText))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers…/.test(e.innerText))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 

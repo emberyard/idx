@@ -4705,6 +4705,8 @@ export const ABOUT = {
   /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
   buildLabel: 'Build',
   devBuildLabel: 'development build',
+  /** IDX-792: the process behind the window. "Host" is an internal name. */
+  serviceLabel: 'Background service',
 } as const;
 
 /**
@@ -5371,13 +5373,13 @@ export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity';
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
   ask: "Gemini's default mode: asks before each tool",
-  'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
+  'accept-edits': 'Edits run without asking; everything else asks',
   plan: "Gemini's plan mode: read-only",
   bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  auto: 'Gemini CLI has no classifier mode (its modes are default, auto_edit, plan and yolo).',
+  auto: 'Gemini has no mode that sorts safe calls on its own.',
   'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
 };
 
@@ -6852,10 +6854,10 @@ export const MCP = {
     reconnectFailed: (name: string) => `${name} didn't reconnect`,
     toggleFailed: (name: string) => `Couldn't change ${name}`,
     needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
-    menuEntry: 'Tool servers (MCP)…',
+    menuEntry: 'Tool servers…',
     menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
-    title: 'Tool servers (MCP)',
-    none: 'No MCP servers are configured for this chat.',
+    title: 'Tool servers',
+    none: 'No tool servers are set up for this chat.',
   },
 } as const;
 
@@ -11526,6 +11528,10 @@ export const SIMPLER = {
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
     advanced: 'Advanced',
     advancedHint: 'Settings with a default that suits most days.',
+    /** IDX-792: a settings row whose explanation is longer than one line. */
+    more: 'More',
+    less: 'Less',
+    descriptionClamp: 110,
     /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
     timeCardTitle: 'Where did my time go',
     timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',
@@ -11550,7 +11556,7 @@ export const SIMPLER = {
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
-    { id: 'data', label: 'Data', holds: ['data', 'archive'] },
+    { id: 'data', label: 'Data', holds: ['data'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },
     { id: 'diagnostics', label: 'Diagnostics', holds: ['diagnostics'] },
     { id: 'about', label: 'About', holds: ['about'] },

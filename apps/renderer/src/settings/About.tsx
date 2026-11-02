@@ -83,7 +83,7 @@ export function About() {
             <span data-testid="build-id" className="font-mono text-2xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
           </div>
         </Row>
-        <Row label="Host"><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
+        <Row label={ABOUT.serviceLabel}><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
         <Row label="Updates" description={failure ? undefined : describeUpdate(status).text}>
           {note ? null : <UpdateControls status={status} withCheck />}
         </Row>
