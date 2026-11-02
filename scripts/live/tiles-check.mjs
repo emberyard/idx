@@ -70,7 +70,11 @@ const layoutAt = async (C, w, h) => {
   await sleep(700);
   const b = await board(C);
   const row = new Set(b.tiles.map((t) => t.y)).size === 1;
-  check(`${w}: three tiles, one row of ${b.cols} columns, each at least 420 px wide`, b.tiles.length === 3 && b.cols === '3' && row && b.tiles.every((t) => t.w >= 420), b);
+  // ticket 814: the sidebar is docked in tiles, so 1440 holds two columns; 4K holds one row of three that fills the board height.
+  const boardH = b.box.b - b.box.t;
+  check(`${w}: three tiles in ${b.cols} columns, each at least 420 px wide`, b.tiles.length === 3 && Number(b.cols) >= 2 && b.tiles.every((t) => t.w >= 420), b);
+  if (w >= 3000) check(`${w}: one row of three that fills the board height (each tile at least 80% of it)`, row && b.cols === '3' && b.tiles.every((t) => t.h >= boardH * 0.8), { boardH, tiles: b.tiles });
+  else check(`${w}: the tiles together fill the board height`, Math.max(...b.tiles.map((t) => t.y + t.h)) >= b.box.b - 24, { boardH, tiles: b.tiles });
   check(`${w}: every tile is inside the board and the page does not scroll sideways`, b.tiles.every((t) => t.x >= b.box.l - 1 && t.x + t.w <= b.box.r + 1 && t.y >= b.box.t - 1 && t.y + t.h <= b.box.b + 1) && !b.pageScroll, b);
   check(`${w}: exactly one tile is focused`, b.tiles.filter((t) => t.focused).length === 1, b.tiles);
   mkdirSync(OUT, { recursive: true });
@@ -88,7 +92,7 @@ try {
 
   await toggle(C);
   await waitBoard(C);
-  check('the sidebar stays over the tiles and lists the open projects', await C.eval(`!!document.querySelector('[data-testid=sidebar-column] nav[aria-label=Sidebar]') && document.querySelectorAll('[data-project-row]').length >= 2`));
+  check('the sidebar stays docked beside the tiles and lists the open projects', await C.eval(`!!document.querySelector('[data-testid=sidebar-column] nav[aria-label=Sidebar]') && document.querySelectorAll('[data-project-row]').length >= 2`));
   let b = await layoutAt(C, 1440, 900);
   b = await layoutAt(C, 3840, 2160);
 

@@ -61,14 +61,14 @@ export function TilesView() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [maxId]);
-  if (!ready) return <div data-tiles-board aria-busy className="flex-1" />;
+  // The measured box is always rendered (same element before and after `ready`), so its width is observed from the first paint.
   return (
-    <section aria-label={TILES.copy.boardLabel} data-tiles-board data-cols={plan.cols} data-count={layout.projects.length} data-maximized={maxId ?? undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div ref={box} className="min-h-0 flex-1 overflow-y-auto p-2">
-        {layout.projects.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{TILES.copy.empty}</p> : maxId ? (
+    <section aria-label={TILES.copy.boardLabel} aria-busy={ready ? undefined : true} data-tiles-board data-cols={plan.cols} data-count={layout.projects.length} data-maximized={maxId ?? undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div ref={box} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+        {!ready ? null : layout.projects.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{TILES.copy.empty}</p> : maxId ? (
           <Tile id={maxId} index={layout.projects.indexOf(maxId)} focused density={densityOf(layout, maxId)} span={spanOf(layout, maxId)} place={null} cellWidth={TILES.minTileWidth} cellHeight={TILES.minTileHeight} />
         ) : (
-          <div role="group" className="grid h-full gap-2"
+          <div role="group" data-tile-rows="fill" className="grid h-full min-h-0 flex-1 gap-2"
             style={{ gridTemplateColumns: `repeat(${pack.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${pack.rows}, minmax(${TILES.minTileHeight}px, 1fr))` }}>
             {pack.cells.map((cell) => (
               <Tile key={cell.id} id={cell.id} index={layout.projects.indexOf(cell.id)} focused={layout.focus === cell.id} density={densityOf(layout, cell.id)} span={spanOf(layout, cell.id)} place={cell} cellWidth={Math.max(1, Math.floor((width ?? TILES.fallbackWidth) / pack.cols))} cellHeight={TILES.minTileHeight} />
@@ -76,7 +76,7 @@ export function TilesView() {
           </div>
         )}
       </div>
-      {addable.length > 0 ? <AddTile ids={addable} full={layout.projects.length >= TILES.max} /> : null}
+      {ready && addable.length > 0 ? <AddTile ids={addable} full={layout.projects.length >= TILES.max} /> : null}
     </section>
   );
 }
@@ -286,7 +286,7 @@ function GlanceBody({ id }: { id: string }) {
 /** Compact: the last few lines of the chat in front, read only, and live because its deltas still apply. */
 function CompactBody({ id }: { id: string }) {
   const { text, title } = useTileChat(id);
-  const lines = tailLines(text, TILES.compactLines);
+  const lines = tailLines(text, TILES.compactFillLines);
   const shown = lines.length > 0 ? lines : title ? [title] : [];
   return (
     <div data-compact-lines aria-readonly="true" className="flex min-h-0 flex-1 flex-col justify-end gap-0.5 overflow-hidden px-2 py-2 font-mono text-xs">

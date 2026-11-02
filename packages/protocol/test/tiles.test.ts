@@ -11,7 +11,7 @@ describe('tile layout (IDX-519)', () => {
     expect(LABS.features.find((x) => x.id === TILES.labId)).toBeUndefined();
     expect(TILES.max).toBe(6);
     expect(TILES.minTileWidth).toBe(420);
-    expect(TILES.compactLines).toBeGreaterThan(0);
+    expect(TILES.compactFillLines).toBeGreaterThan(0);
   });
 
   it('initialTiles caps at six and focuses the active project', () => {

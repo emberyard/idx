@@ -2091,6 +2091,9 @@ export const LAYOUT = {
   paletteListVh: 60,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
+  /** IDX-814: a Settings page in a window at least this wide (CSS px) uses a wider column, so a 4K screen is not a 1000 px strip. */
+  settingsWideMinWidth: 1800,
+  settingsWideMaxWidth: 1400,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
    * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
@@ -11291,8 +11294,8 @@ export const TILE_LIMITS = {
   fallbackWidth: 1280,
   /** Columns wanted for N tiles (index = N), before the width limit. */
   preferredCols: [1, 1, 2, 3, 2, 3, 3] as const,
-  /** Compact shows this many trailing lines of the chat in front. */
-  compactLines: 6,
+  /** IDX-814: a Compact tile keeps this many trailing lines and the tile clips the top, so the text fills a tile of any height (a 4K board shows far more than 6). */
+  compactFillLines: 400,
   /** Glance keeps one line, cut at this many characters. */
   glanceChars: 120,
   /** A tile covers this many grid cells on each axis. Dragging an edge snaps at half a cell. */

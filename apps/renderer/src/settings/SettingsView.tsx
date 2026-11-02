@@ -45,7 +45,7 @@ import { ObserverSettings } from './ObserverSettings';
 import { ChevronDown, CloudSun, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useNewLook } from '../look/look';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
-import { useNarrowerThan } from '../lib/useElementWidth';
+import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -731,9 +731,13 @@ export function SettingsView() {
   const page = useRef<HTMLDivElement>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
   const width = useReadingWidth();
+  const outer = useRef<HTMLDivElement>(null);
+  const outerWidth = useElementWidth(outer);
+  // ticket 814: a 4K window gets a wider column with full descriptions, not a 1000 px strip.
+  const wide = outerWidth !== null && outerWidth >= LAYOUT.settingsWideMinWidth;
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', width)}>
+    <div ref={outer} className="@container min-h-0 flex-1 overflow-y-auto">
+      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', wide ? 'max-w-none' : width)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-semibold">{title}</h1>
           <SettingsReset section={section} title={title} />
