@@ -88,9 +88,9 @@ export function groupRoom(content: number, minSum: number, aside: readonly numbe
 /**
  * ticket 632 (C1): the order chips give up their word when the toolbar cannot hold every label in full. A chip is never ellipsised
  * (`Clau…`, `Effort: Defa…`) at a normal composer width: it shows its whole label or only its icon (title and aria-label still name it).
- * Chat settings first (its popover lists everything), then the CLI (fixed once the chat started), then Effort, then Model, Mode last.
+ * Effort first (ticket 793: a dead or secondary word gives way before the CLI name), then Chat settings, then the CLI, then Model, Mode last.
  */
-export const ICON_ORDER: readonly PickerRole[] = ['settings', 'profile', 'effort', 'model', 'mode'];
+export const ICON_ORDER: readonly PickerRole[] = ['effort', 'settings', 'profile', 'model', 'mode'];
 
 /**
  * Which chips go icon-only so that the rest keep their full label. `aside` = widths of the toolbar's other in-flow items (the

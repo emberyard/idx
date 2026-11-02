@@ -4,6 +4,7 @@ import { resetUsageAnnouncements, useAccountMeta } from '../accounts/meta';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { Composer } from '../composer/Composer';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { CLI_MARK } from '#config';
 import { repeatedTexts } from '../test/repeats';
 import { renderWithIdx } from '../test/render';
 import { LimitBanner } from './ChatStatus';
@@ -46,7 +47,9 @@ describe('IDX-230: nothing is said twice', () => {
   });
   it('the chat header and the composer do not repeat the title, project, model or account', () => {
     const { container } = renderWithIdx(<><SessionHeader /><Composer /></>, { state: base([makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('ok')] })]) });
-    expect(repeatedTexts(container)).toEqual([]);
+    // Ticket 793: the header names the CLI in words and the composer chip keeps that name. That pair is the CLI, not the title, project, model or account.
+    const cliNamed = new Set(Object.values(CLI_MARK.products));
+    expect(repeatedTexts(container).filter((row) => !cliNamed.has(row.replace(/ x\d+$/, '')))).toEqual([]);
     expect(screen.queryByTestId('model-chip')).toBeNull();
     expect(screen.queryByTestId('account-chip')).toBeNull();
   });

@@ -49,8 +49,8 @@ describe('Composer toolbar structure', () => {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
-      // IDX-632: every chip keeps its truncating label, except the fixed CLI chip of a started chat (icon only; the name is its aria-label).
-      if (role === 'profile') { expect(c?.querySelector('[data-picker-label]')).toBeNull(); expect(c).toHaveAccessibleName(/^CLI: /); } else expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
+      // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
+      expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
     }
     cleanup();
     renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
@@ -60,10 +60,10 @@ describe('Composer toolbar structure', () => {
   });
   it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
     renderWithIdx(<Composer />, { state });
-    expect(screen.getByText(/send now/)).toBeInTheDocument();
+    expect(screen.getByText(/interrupt/)).toBeInTheDocument();
     const probe = document.querySelector('[data-hint-probe]');
     expect(probe).toHaveAttribute('aria-hidden', 'true');
-    expect(probe).toHaveAttribute('data-text', '↵ send · ⌃↵ send now · ⌘↵ redirect');
+    expect(probe).toHaveAttribute('data-text', '↵ send · ⌘↵ interrupt');
     expect(probe).toBeEmptyDOMElement();
   });
 });

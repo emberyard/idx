@@ -143,7 +143,7 @@ try {
   const modes = (await menuDetail(M, 'mode')).top;
   const live = modes.filter((m) => !m.disabled).map((m) => m.text);
   const dontAsk = modes.find((m) => /Don.t ask/.test(m.text));
-  check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass to pick; Don\'t ask listed but dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => live.includes(m)) && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
+  check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', 'Bypass', 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const chipDraft = await chip(M, 'model');
@@ -164,7 +164,7 @@ try {
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
   const chipStarted = await chip(M, 'model');
   check('IDX-470: after the first send the chip still reads "Model: Default model" (same word before and after, never Auto)', chipStarted === 'Model: Default model' && chipStarted === chipDraft, chipStarted);
-  const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
+  const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); if (more) { more.click(); await new Promise((r) => setTimeout(r, 300)); } const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
   check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
   const msgs = await host.call('session.messages', { id: s.id });
   const parts = msgs.messages.flatMap((m) => m.parts);
@@ -259,7 +259,7 @@ try {
   const promptsAt = events().filter((e) => e.event === 'prompt').length;
   await host.call('session.send', { id: s.id, input: { text: '!slow queue head' } });
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
-  check('4b: while Grok works the hint reads "↵ queue · ⌘↵ redirect" and never names Gemini', await until('hint', async () => (await bodyText(M)).includes('↵ queue · ⌘↵ redirect'), 8000).then(async () => !/Gemini/.test(await bodyText(M)), () => false));
+  check('4b: while Grok works the hint reads "↵ queue · ⌘↵ interrupt" and never names Gemini', await until('hint', async () => (await bodyText(M)).includes('↵ queue · ⌘↵ interrupt'), 8000).then(async () => !/Gemini/.test(await bodyText(M)), () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
   const q3 = await host.call('session.send', { id: s.id, input: { text: 'queued third' } });
   await until('grok queued both', () => events().filter((e) => e.event === 'queued').length >= 2, 8000);

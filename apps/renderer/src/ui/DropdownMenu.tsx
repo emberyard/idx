@@ -160,7 +160,12 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
 
   const close = (refocus: boolean) => {
     setOpen(false);
-    if (refocus) anchor.current?.focus();
+    const trigger = anchor.current;
+    const area = trigger?.closest('[data-pickers]')?.closest('form')?.querySelector('textarea');
+    // ticket 793: a composer menu returns focus to the message box, so the chip does not keep a focus ring.
+    if (area instanceof HTMLTextAreaElement) {
+      queueMicrotask(() => { if (!document.querySelector('[role="dialog"]')) area.focus(); });
+    } else if (refocus) trigger?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again

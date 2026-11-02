@@ -9,6 +9,7 @@ import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
 import { useStopConfirm } from '../composer/stopState';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
+import { FollowContext } from './follow';
 import { buildTimeline, type TaskPart } from './timeline';
 
 const T = 1_000_000;
@@ -180,6 +181,18 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.getByRole('status').textContent).toBe(first);
     expect(first).toBe('Working · Bash npm test');
+  });
+  it('ticket 793: an open work fold already shows the step, so the extra line stays away', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const items = buildTimeline(msgs, true);
+    const work = items.find((i) => i.kind === 'work' && i.live);
+    renderWithIdx(
+      <FollowContext.Provider value={{ workId: work && work.kind === 'work' ? work.id : '', toolIds: new Set(), openId: null }}>
+        <LiveStatusLine sessionId="s1" items={items} />
+      </FollowContext.Provider>,
+      { state: state('working', msgs) },
+    );
+    expect(screen.queryByTestId('live-status')).toBeNull();
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });

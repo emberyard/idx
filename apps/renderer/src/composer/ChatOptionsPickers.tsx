@@ -45,7 +45,8 @@ export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined,
   if (!s.supported) return { kind: 'dimmed', reason: s.reason };
   if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortNoLevels };
   const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id)) : [];
-  return levels.length === 0 ? { kind: 'dimmed', reason: CLI_FEATURES.effortNoLevels } : { kind: 'menu', levels };
+  // ticket 793: a model with no effort setting hides the chip. A CLI that cannot do effort at all stays dimmed (ticket 473).
+  return levels.length === 0 ? { kind: 'none' } : { kind: 'menu', levels };
 }
 
 export function EffortPicker({ compact = false, className }: { compact?: boolean; className?: string }) {

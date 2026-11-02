@@ -190,7 +190,8 @@ const REPEATS = `(() => {
       (seen.get(t) ?? seen.set(t, []).get(t)).push(p.closest('[data-testid]')?.dataset.testid ?? p.tagName.toLowerCase());
     }
   }
-  return [...seen].filter(([, where]) => where.length > 1).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
+  const cliNamed = new Set(['Claude', 'Gemini CLI', 'Antigravity', 'Grok Build', 'Cursor CLI']);
+  return [...seen].filter(([t, where]) => where.length > 1 && !(cliNamed.has(t) && where.length === 2)).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
 })()`;
 
 /**

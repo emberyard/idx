@@ -1,5 +1,5 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
-import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, PERMISSION_MODES, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, SquareTerminal, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -208,7 +208,6 @@ export function ModePicker() {
   // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
-  const rememberChoice = usePrefs((p) => p.rememberModeChoice);
   const { agent: memoryAgent, antigravity } = useChatAgent();
   // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first).
   const chatAgent = antigravity ? 'antigravity' as const : memoryAgent;
@@ -233,24 +232,23 @@ export function ModePicker() {
     if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }
     void actions.setMode(next);
   };
+  const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
+    kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
+    ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
+    checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
+  });
+  const offered = (id: string) => allowed.includes(id) || id === mode;
+  const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
   return (
     <>
       <DropdownMenu label="Permission mode" side="top"
         entries={[
-          ...PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): MenuEntry => ({
-            kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
-            ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
-            checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
-          })),
+          ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
+          ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
           })),
-          // ticket 169: on = a pick also becomes the project's default for new chats; off = this chat only.
-          ...(projectId && !alwaysBypass && !antigravity ? [
-            { kind: 'separator', id: 'remember-sep' } as MenuEntry,
-            { kind: 'item', id: 'remember', label: TRUST.rememberChoice, description: rememberChoice ? 'On: new chats here start in this mode' : 'Off: this chat only', keepOpen: true, onSelect: () => usePrefs.getState().update({ rememberModeChoice: !rememberChoice }) } as MenuEntry,
-          ] : []),
           // ticket 734: agy reads its mode flag at launch, so a running terminal keeps its mode until the next start or resume.
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
@@ -354,10 +352,9 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            {/* ticket 94: fixed once the chat exists (no chevron, not clickable unless the chat can move accounts) but still named.
-                A compact slab drops the label, like the model chip, and so does a started chat (ticket 632: the CLI cannot change, so the icon is enough; the name stays in the title and aria-label). */}
-            {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
-            {compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
+            {/* ticket 793: the default CLI uses a terminal glyph, not a person. A compact slab drops the name; a started chat keeps it. */}
+            {current && kindInfo(current).agent === 'claude' ? <SquareTerminal aria-hidden className={cn('size-icon shrink-0 text-muted-foreground', metered && 'text-warning-foreground')} /> : current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
           </Button>
         )} />
       {flow.dialogs}

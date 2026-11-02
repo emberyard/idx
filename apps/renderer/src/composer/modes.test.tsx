@@ -1,4 +1,4 @@
-import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
+import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_MENU, MODE_RISK, TRUST } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -19,19 +19,18 @@ const state = (sessionMode?: 'ask' | 'bypass') => ({
 });
 
 describe('permission mode picker (IDX-12)', () => {
-  it('lists every SDK mode in order with its one-line description; Bypass is destructive', async () => {
+  it('lists Ask first, Accept edits, Plan only and Bypass; Auto and Don\'t ask sit under More modes', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    const items = screen.getAllByRole('menuitemcheckbox');
-    // ticket 711: Auto carries the caution tag after its name.
-    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${MODE_RISK.caution.includes(m.id) ? MODE_RISK.cautionTag : ''}${m.description}`));
-    const bypass = items[5]!.textContent ?? '';
-    expect(bypass.split('publishing').length - 1).toBe(1);
-    expect(items.map((i) => within(i).getByText(PERMISSION_MODES[items.indexOf(i)]!.label).textContent))
-      .toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
-    expect(items[5]).toHaveClass('text-error-foreground');
-    expect(items.slice(0, 5).some((i) => i.classList.contains('text-error-foreground'))).toBe(false);
-    expect(items.some((i) => /⌘|⇧|⌥/.test(i.textContent ?? ''))).toBe(false); // no keyboard shortcut on any mode
+    const top = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
+    expect(top).toEqual(['Ask firstPrompts before dangerous operations', 'Accept editsAuto-accepts file edits; asks for the rest', 'Plan onlyPlans without executing tools', 'BypassRuns everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.']);
+    expect(screen.getAllByRole('menuitemcheckbox')[3]).toHaveClass('text-error-foreground');
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+    const more = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
+    expect(more[0]).toContain('Auto');
+    expect(more[0]).toContain(MODE_RISK.cautionTag);
+    expect(more[1]).toContain("Don't ask");
+    expect(screen.queryByText(TRUST.rememberChoice)).toBeNull();
   });
 
   it('a non-dangerous mode switches the live session at once and is remembered for the project', async () => {
@@ -106,10 +105,11 @@ describe('Cursor permission mode picker (IDX-562)', () => {
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     const live = items.filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    for (const label of ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass']) expect(live.some((t) => t.startsWith(label))).toBe(true);
-    expect(live.find((t) => t.startsWith('Auto'))).toContain(CURSOR_CLI.modeCopy.auto);
+    for (const label of ['Ask first', 'Accept edits', 'Plan only', 'Bypass']) expect(live.some((t) => t.startsWith(label))).toBe(true);
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true');
     expect(dimmed.map((i) => i.textContent ?? '')).toEqual([expect.stringMatching(/^Don't ask.*no deny-unless-allowed/)]);
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Auto/ }).textContent ?? '').toContain(CURSOR_CLI.modeCopy.auto);
   });
 });
 
@@ -132,11 +132,12 @@ describe('ticket 711: every CLI lists all six modes, a missing one dimmed with i
   it('Grok: Don\'t ask dimmed (terminal only), Auto live with the caution tag', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: agentState('grok', null) });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
+    expect(dimmed).toEqual([`Don't ask${GROK_CLI.unavailableModes['dont-ask']!.replaceAll('`', '')}`]); // the description renders code spans without backticks
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).not.toHaveAttribute('aria-disabled');
     expect(auto).toHaveTextContent(MODE_RISK.cautionTag);
-    const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
-    expect(dimmed).toEqual([`Don't ask${GROK_CLI.unavailableModes['dont-ask']!.replaceAll('`', '')}`]); // the description renders code spans without backticks
   });
 });
 
@@ -151,21 +152,23 @@ describe('IDX-734: Antigravity (agy) terminal chats have a Mode menu', () => {
   it('lists Ask first, Accept edits, Auto (Caution, Preview), Plan, Bypass with agy words; Don\'t ask dimmed with the reason; says a change waits for the next start', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: agyState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    const live = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    expect(live.map((t) => ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass']);
-    expect(live[0]).toContain(AGY_MODE_COPY.ask);
-    const auto = live.find((t) => t.startsWith('Auto'))!;
-    expect(auto).toContain(MODE_RISK.cautionTag);
-    expect(auto).toContain(AGY_MODES.autoTag);
-    expect(auto).toContain(AGY_MODE_COPY.auto);
+    const top = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
+    expect(top.map((t) => ['Ask first', 'Accept edits', 'Plan only', 'Bypass'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
+    expect(top[0]).toContain(AGY_MODE_COPY.ask);
     expect(screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? ''))
       .toEqual([`Don't ask${AGY_UNAVAILABLE_MODES['dont-ask']}`]);
     expect(screen.getByText(AGY_MODES.appliesNext)).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+    const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ }).textContent ?? '';
+    expect(auto).toContain(MODE_RISK.cautionTag);
+    expect(auto).toContain(AGY_MODES.autoTag);
+    expect(auto).toContain(AGY_MODE_COPY.auto);
   });
   it('a pick on a running chat is saved on the chat (session.setMode) and never becomes Gemini\'s remembered mode; no "remember" row', async () => {
     const { user, client } = renderWithIdx(<ModePicker />, { state: agyState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     expect(screen.queryByText(TRUST.rememberChoice)).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Auto/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'auto' } });
     expect(usePrefs.getState().modeByProject).toEqual({});

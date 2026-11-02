@@ -6,9 +6,9 @@
 //
 // At 1440x900 and 3840x2160: the composer Model menu opens with the Latest group (each family's newest row) and one "More models (N)"
 // row; the box is inside the window and over its chip; keyboard End / ArrowRight opens More on its rows, ArrowLeft goes back, Escape closes
-// and focus returns to the chip; picking an older model from More sets the chat's model. A chat already on an older model names it on the
+// and the cursor returns to the message box; picking an older model from More sets the chat's model. A chat already on an older model names it on the
 // chip and shows it checked in the main list with the Older tag. Settings > General > Latest models first: Off gives one flat list.
-// The Mode menu lists all six modes for Claude with the Caution tag on Auto. Pictures of each menu go to outDir. Exit 0 only when all pass.
+// The Mode menu lists Ask first, Accept edits, Plan only and Bypass. Auto (tagged Caution) and Don't ask are under More modes. Pictures of each menu go to outDir. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,7 +116,7 @@ try {
     const back = await menu();
     check(`${size.name}: ArrowLeft goes back to the Latest list`, back.labels.includes('Latest'), back.labels);
     await close();
-    check(`${size.name}: Escape closes the menu and focus returns to the chip`, (await menu()) === null && (await chip('model'))?.focused === true, await chip('model'));
+    check(`${size.name}: Escape closes the menu and the cursor is back in the message box`, (await menu()) === null && await M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]')`), await M.eval(`document.activeElement?.getAttribute('aria-label')`));
 
     // a chat already on an older model
     await openChat('chat-older');
@@ -128,10 +128,14 @@ try {
     await snap(`model-menu-older-${size.name}.png`);
     await close();
 
-    // modes: all six for Claude, Auto carries the caution tag, Bypass keeps the danger style
+    // modes: four on the first page; Auto (Caution) and Don't ask under More modes
     const mm = await openMenu('mode');
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
-    check(`${size.name}: Mode menu: six Claude modes, Auto tagged Caution`, ['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && modeLive.some((t) => /^AutoCaution|^Auto Caution/.test(t)), modeLive.map((t) => t.slice(0, 40)));
+    check(`${size.name}: Mode menu: Ask first, Accept edits, Plan only and Bypass, then More modes`, ['Ask first', 'Accept edits', 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
+    await M.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); more?.click(); })()`);
+    await sleep(300);
+    const modeSub = await menu();
+    check(`${size.name}: More modes holds Auto, tagged Caution, and Don't ask`, !!modeSub && modeSub.rows.some((r) => /^Auto/.test(r.text) && /Caution/.test(r.text)) && modeSub.rows.some((r) => r.text.startsWith("Don't ask")), modeSub?.rows?.map((r) => r.text.slice(0, 40)));
     check(`${size.name}: Mode menu is inside the window`, inside(mm, await chip('mode')), mm.box);
     await snap(`mode-menu-${size.name}.png`);
     await close();

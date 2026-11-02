@@ -2038,6 +2038,16 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'bypass', label: 'Bypass', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
 ];
 
+/**
+ * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
+ * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.
+ */
+export const MODE_MENU = {
+  more: 'More modes',
+  primary: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
+  extra: ['auto', 'dont-ask'] as const,
+} as const;
+
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
 export const PERMISSION_CYCLE: readonly PermissionModeId[] = ['ask', 'accept-edits', 'plan'];
 
@@ -2428,7 +2438,7 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     name,
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the turn ends`,
-    hint: mode === 'steer' ? '↵ send · ⌃↵ send now · ⌘↵ redirect' : '↵ queue · ⌘↵ redirect',
+    hint: mode === 'steer' ? '↵ send · ⌘↵ interrupt' : '↵ queue · ⌘↵ interrupt',
     sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
     sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
       : mode === 'native-queue' ? `${name} queues it and runs it when this turn ends. Nothing is stopped.`
@@ -7530,7 +7540,7 @@ export const LIMIT_CARD = {
   detailChars: 300,
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
-    continueElsewhere: 'Continue in another CLI…',
+    continueElsewhere: 'Switch CLI',
     continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
   },
 } as const;
