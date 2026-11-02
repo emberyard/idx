@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTION_COPY, GLOSSARY, YANTRA_IMPORT } from '#config';
+import { ACCOUNTS, ACCOUNT_WIZARD, ACTION_COPY, GLOSSARY, GOOGLE_ROUTES, YANTRA_IMPORT } from '#config';
 
 /**
  * IDX-457: one name per idea. The old user-visible terms (GLOSSARY.banned) must not reappear in renderer, desktop or protocol
@@ -45,5 +45,19 @@ describe('glossary (IDX-457)', () => {
     expect(ACTION_COPY.noMatch('projects', '  zz ')).toBe('No projects match “zz”.');
     expect(GLOSSARY.chip.mode('Auto', 'auto')).toBe('Mode: Auto');
     expect(GLOSSARY.chip.mode('Ask first', 'ask')).toBe('Ask first');
+  });
+
+  it('names the account ideas once (IDX-292)', () => {
+    expect(GLOSSARY).toMatchObject({
+      signIn: 'Sign-in', plan: 'Plan', usage: 'Usage', folder: 'Folder', route: 'Route', shareMySetup: 'Share my setup',
+    });
+    expect(ACCOUNT_WIZARD.copy.signInRow).toBe(GLOSSARY.signIn);
+    expect(ACCOUNTS.info.rows.signIn).toBe(GLOSSARY.signIn);
+    expect(ACCOUNTS.info.rows.plan).toBe(GLOSSARY.plan);
+    expect(ACCOUNTS.info.rows.usage).toBe(GLOSSARY.usage);
+    expect(ACCOUNTS.info.rows.route).toBe(GLOSSARY.route);
+    expect(GOOGLE_ROUTES.copy.row).toBe(GLOSSARY.route);
+    expect(ACCOUNTS.folder.copy.heading).toBe(GLOSSARY.folder);
+    expect(ACCOUNTS.share.copy.modes.share).toBe(GLOSSARY.shareMySetup);
   });
 });

@@ -1639,10 +1639,22 @@ export const GLOSSARY = {
   chip: {
     mode: (label: string, id: string): string => (id === 'auto' ? `Mode: ${label}` : label),
   },
+  /**
+   * IDX-292: account words. Sign-in is the noun (the row, the wizard); the button that starts one still says "Sign in".
+   * Plan is the account's plan, Usage what it has used, Folder where the account lives, Route which CLI a Google account
+   * uses, Share my setup the choice that links a new account to the user's own files.
+   */
+  signIn: 'Sign-in',
+  plan: 'Plan',
+  usage: 'Usage',
+  folder: 'Folder',
+  route: 'Route',
+  shareMySetup: 'Share my setup',
   /** Old user-visible terms (regexes). The glossary test fails when one appears in renderer / desktop / protocol copy. */
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
     /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
+    /config directory/i, /share your setup/i, /\bLog in\b/,
   ] as readonly RegExp[],
 } as const;
 
@@ -8204,7 +8216,7 @@ export const ACCOUNT_WIZARD = {
     varies: 'Depends on the cloud',
     yes: 'Yes', no: 'No', unknown: 'Not confirmed', needsCheck: 'Run Check',
     billingRow: 'Billing',
-    signInRow: 'Sign-in',
+    signInRow: GLOSSARY.signIn,
     browserYes: 'Opens your browser', browserNo: 'No browser', browserOutside: 'Outside IDX',
     kindLabel: { 'claude-vertex': 'Claude via Google Cloud (Vertex)', 'claude-bedrock': 'Claude via Amazon Bedrock', 'gemini-vertex': 'Gemini via Google Cloud (Vertex)', 'claude-custom': 'Your own gateway or local models' } as Partial<Record<AccountKindId, string>>,
   },
@@ -8229,7 +8241,7 @@ export const GOOGLE_ROUTES = {
   checkedOn: '19 Oct 2026',
   labels: { 'gemini-cli': 'Gemini CLI', antigravity: 'Antigravity', 'not-confirmed': 'Route not confirmed' } as Record<'gemini-cli' | 'antigravity' | 'not-confirmed', string>,
   copy: {
-    row: 'Route',
+    row: GLOSSARY.route,
     licenceLabel: 'This Google account has a Code Assist Standard or Enterprise licence',
     licenceHint: 'Your own note, never checked. Gemini CLI still serves accounts with that licence; it stopped serving free, Google AI Pro and Google AI Ultra accounts on 18 Jun 2026.',
     keyOk: 'Gemini CLI still serves paid API keys and Google Cloud (Vertex) sign-ins.',
@@ -8553,7 +8565,7 @@ export const ACCOUNTS = {
     riskyKeyPattern: /^forceLogin|key|token|secret|password|credential|helper|refresh|export/i,
     copy: {
       heading: 'Shares with your setup',
-      modes: { share: 'Share my setup', clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
+      modes: { share: GLOSSARY.shareMySetup, clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
       modeHint: {
         share: 'Uses your instructions, skills, agents and commands by reference. Nothing is copied; change them once and every account sees it.',
         clean: 'Only chat history is shared. Right for a work or client account that must not see your personal setup.',
@@ -8617,8 +8629,8 @@ export const ACCOUNTS = {
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup',
     } as Record<AccountKindId, string>,
     rows: {
-      agent: 'Agent', label: 'Name', signIn: 'Sign-in', plan: 'Plan', identity: 'Account', status: 'Status', billing: 'Billing', usage: 'Usage',
-      models: 'Models', folder: 'Where its sign-in lives', route: 'Route', shares: 'Shares', usedBy: 'Used by', canDo: 'What it can do', compliance: 'Good to know', note: 'Your note',
+      agent: 'Agent', label: 'Name', signIn: GLOSSARY.signIn, plan: GLOSSARY.plan, identity: 'Account', status: 'Status', billing: 'Billing', usage: GLOSSARY.usage,
+      models: 'Models', folder: 'Where its sign-in lives', route: GLOSSARY.route, shares: 'Shares', usedBy: 'Used by', canDo: 'What it can do', compliance: 'Good to know', note: 'Your note',
     },
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
@@ -8673,7 +8685,7 @@ export const ACCOUNTS = {
     /** Names IDX lists inside a folder to tell whether it looks like a CLI folder (names only, never contents). */
     looksLike: { claude: ['.claude.json', 'settings.json', 'projects', 'CLAUDE.md'], gemini: ['.gemini'] } as { readonly claude: readonly string[]; readonly gemini: readonly string[] },
     copy: {
-      heading: 'Folder',
+      heading: GLOSSARY.folder,
       reveal: 'Reveal in Finder',
       copyPath: 'Copy path',
       copied: 'Path copied',
@@ -11858,7 +11870,7 @@ export const ACCOUNT_DIAGNOSE = {
     neverChecked: 'Never checked', notReported: 'Not reported',
     credentialPresent: 'A key is saved (not shown)', credentialMissing: 'No key saved',
     linkOk: 'ok', linkBroken: 'broken', linkMissing: 'missing', linkOwn: 'own copy',
-    noLinks: 'This account does not share your setup.',
+    noLinks: `This account is not using ${GLOSSARY.shareMySetup}.`,
     findings: {
       folderMissing: { title: 'The account folder is missing', next: (path: string): string => `Press Repair to create ${path} again, then sign in on this account.`, willDo: (path: string): string => `Create the folder ${path} (only you can open it) and put back the shared-setup links as when the account was made. Nothing is signed in and no file inside is changed.` },
       folderUnreadable: { title: 'The account folder cannot be read', next: (path: string): string => `Open ${path} in Finder, check you own it and can open it, then Diagnose again. IDX will not change its permissions.` },
