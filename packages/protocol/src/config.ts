@@ -2084,6 +2084,8 @@ export const LAYOUT = {
   headerPhoneLabelMinWidth: 640,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
+  /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
+  paletteListVh: 60,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
@@ -10141,8 +10143,9 @@ export const TERMINAL_START = {
  * lines, or "No conversation found"). The terminal says so in one calm line with one way out: a fresh provider session id
  * for the same chat. Earlier history is not carried because the CLI has none.
  */
-/** IDX-427: the line under an empty chat's title that runs the same chat as the real CLI. It is an action, so it is drawn as a link. */
+/** IDX-427 / IDX-790: the empty chat no longer prints a terminal link. The same action sits in this menu. */
 export const NEW_CHAT_TERMINAL_LINK = {
+  menu: 'Empty chat actions',
   copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
 } as const;
 

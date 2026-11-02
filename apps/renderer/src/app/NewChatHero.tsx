@@ -1,11 +1,10 @@
 import { NEW_CHAT_TERMINAL_LINK, PRODUCT_NAME, START_OVER } from '#config';
+import { Ellipsis } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
-
-/** A text link, like the other in-text actions: underlined, token colour, focus ring (ticket 427). */
-const LINK_CLASS = 'mt-1 inline-flex h-control-sm items-center rounded-sm px-1 text-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+import { DropdownMenu, IconButton } from '../ui';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -26,10 +25,12 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
       <h1 className="max-w-full text-xl font-semibold text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p> : null}
-      {draftClaude ? (
-        <button type="button" className={LINK_CLASS} onClick={() => void actions.startClaudeTerminal()}>{NEW_CHAT_TERMINAL_LINK.copy.start}</button>
-      ) : blankClaude ? (
-        <button type="button" className={LINK_CLASS} onClick={() => void actions.openChatTerminal(blankClaude)}>{NEW_CHAT_TERMINAL_LINK.copy.open}</button>
+      {draftClaude || blankClaude ? (
+        <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="center" entries={[{
+          kind: 'item', id: 'claude-terminal',
+          label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
+          onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
+        }]} trigger={(p) => <IconButton {...p} label={NEW_CHAT_TERMINAL_LINK.menu} size="sm" variant="ghost-muted" data-testid="empty-chat-menu"><Ellipsis /></IconButton>} />
       ) : null}
     </div>
   );

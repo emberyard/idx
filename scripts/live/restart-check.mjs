@@ -220,7 +220,7 @@ async function terminalPhase() {
   await sleep(500);
   await until('new chat', () => newChat(), 8000);
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
-  check('4 setup: start chat A in the Claude terminal', await clickButton(M, '^Start in the Claude terminal instead$'));
+  check('4 setup: start chat A in the Claude terminal', await clickButton(M, '^Empty chat actions$') && await clickButton(M, '^Start in the Claude terminal instead$'));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
   await newChat();
