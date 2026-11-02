@@ -225,9 +225,10 @@ describe('ticket 294 the Browser panel', () => {
     return r;
   };
   beforeEach(() => clearLoginWarnings());
-  it('has a visible "Open in my browser" button for the page in front', async () => {
+  it('has a visible "Open in my browser" action for the page in front', async () => {
     const { user } = show('https://example.com/a');
-    await user.click(screen.getByRole('button', { name: 'Open in my browser' }));
+    await user.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Open in my browser' }));
     expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'openIn', app: 'default' });
   });
   it('warns once, per site, on a page that looks like a sign-in page', () => {
