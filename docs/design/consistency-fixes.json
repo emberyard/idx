@@ -30,7 +30,7 @@
       "packages/protocol/src/config.ts"
     ],
     "estMinutes": 120,
-    "status": "count done here (runningWorkCount, one phrase 'N running' on chip, list, sidebar fold, live line, Details board). The transcript card for a background worker stays: IDX-518 requires its live line"
+    "status": "done: one running count, and a running background worker is only the Background work row (the live line still says its step)"
   },
   {
     "title": "One Needs you signal",
@@ -58,7 +58,7 @@
       "apps/renderer/src/accounts/UsageWarning.tsx"
     ],
     "estMinutes": 45,
-    "status": "done on main except the approaching-limit line above the composer, kept on purpose (IDX-754 test pins it); reset copy fixed"
+    "status": "done: the approaching line names the window and the reset, and the usage bar is the only place that shows the percent"
   },
   {
     "title": "One mode word",

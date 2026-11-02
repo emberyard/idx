@@ -34,6 +34,7 @@ import { SentCalls } from './SentFiles';
 import { WorkRow } from './WorkRow';
 import { formatDuration, plural } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
+import { isRunningWork } from './runningWork';
 import { lastSignal } from '../store/liveSignal';
 import { LiveItemsContext } from './liveItems';
 import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
@@ -292,6 +293,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
+  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
@@ -309,6 +311,8 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
+      // ticket 755: a worker already in Background work is that one row. The live line still reads this item.
+      if (item.task && isRunningWork(item.task, working)) return null;
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;

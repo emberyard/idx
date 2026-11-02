@@ -42,7 +42,8 @@ describe('IDX-754: one usage number', () => {
     expect(text).toContain('96%');
     expect(text).not.toContain('93%');
     expect(screen.getByTestId('thin-usage-bar').textContent).toContain('96%');
-    expect(screen.getByTestId('usage-warning').textContent).toContain('Approaching your weekly limit · 96% used');
+    expect(screen.getByTestId('usage-warning').textContent).toContain('Approaching your weekly limit');
+    expect(screen.getByTestId('usage-warning').textContent).not.toMatch(/\d+%/);
     expect(screen.getByTestId('plan-usage').textContent).toContain('96%');
     expect(screen.queryByTestId('usage-strip')).toBeNull();
     // A snapshot that says the bar is off does not bring the strip back.
@@ -68,7 +69,8 @@ describe('IDX-754: one usage number', () => {
     const { store } = renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { profiles, sessions: { s1: session }, messages: { s1: [] } } });
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: reading(96, now) } }));
-    expect(screen.getByTestId('usage-warning').textContent).toContain('96%');
+    expect(screen.getByTestId('usage-warning').textContent).toContain('Approaching your weekly limit');
+    expect(screen.getByTestId('usage-warning').textContent).not.toMatch(/\d+%/);
     act(() => store.setState({ messages: { s1: [makeMessage({ id: 'u', sessionId: 's1', role: 'user', ts: Date.now() + 5_000, parts: [textPart('go on')] })] } }));
     expect(screen.queryByTestId('usage-warning')).toBeNull();
   });

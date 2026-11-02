@@ -6,6 +6,7 @@ import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnM
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -19,7 +20,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -207,6 +208,8 @@ export interface HandoffTerminals {
   rerun?(terminalId: string): Promise<void>;
   write?(terminalId: string, data: string): void;
   listen?(terminalId: string, cb: () => void): () => void;
+  /** ticket 178: the tab's screen, read before Return to chat closes it. */
+  text?(terminalId: string): string;
 }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
@@ -2034,6 +2037,7 @@ export class SessionService {
   async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
     const session = this.get(id);
     const h = session.handoff;
+    const screen = h?.terminalId ? (this.terminals?.text?.(h.terminalId) ?? '') : '';
     if (h) {
       this.stopFollow(id);
       // Unlocked at once (no await before it): the tab is gone or about to be; the read-back follows.
@@ -2048,8 +2052,6 @@ export class SessionService {
     }
     // After the terminal is closed: whatever it flushed on exit (same handoff marker).
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
-    // IDX-178: Shift+Tab in the terminal changed the CLI's mode; the chat shows (and resumes with) the mode the transcript ended in.
-    if (h) await this.adoptTerminalMode(id);
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
     if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
@@ -2058,6 +2060,8 @@ export class SessionService {
     this.followed.delete(id);
     // IDX-561: the terminal's "working" (read from its output) ends with its tab; nothing runs a turn for the chat until the next send.
     if (h && this.get(id).status === 'working') this.setStatus(id, 'idle');
+    // IDX-178: after the terminal's "working" is cleared, so a bypass question still on screen can set needs you.
+    if (h) await this.adoptTerminalMode(id, screen);
     const after = this.get(id);
     if (after.archived || !h) return after;
     const entry = this.live.get(id);
@@ -2067,12 +2071,30 @@ export class SessionService {
     return this.resume(id, { quietIfCliMissing: true });
   }
 
-  /** IDX-178: a Claude chat takes the mode its terminal ended in (the last `permission-mode` line of its conversation file). Never throws. */
-  private async adoptTerminalMode(id: string): Promise<void> {
+  /**
+   * IDX-178: the chat takes the mode its terminal ended in. Claude: the last `permission-mode` line. Gemini: the last
+   * mode the CLI reported on the screen or in its session file (`modeFromCliSurface`). A bypass question still on
+   * screen needs you and does not change the mode. Never throws.
+   */
+  private async adoptTerminalMode(id: string, screen: string): Promise<void> {
     try {
       const s = this.get(id);
-      if (s.kind !== 'claude' || !s.providerSessionId) return;
-      const mode = await transcriptPermissionMode(await this.claudeConfigDir(s), this.cwdFor(s), s.providerSessionId);
+      const surface = modeFromCliSurface(screen);
+      if (surface.bypassPrompt) {
+        this.setStatus(id, 'needs_you', { attention: 'permission' });
+        return;
+      }
+      let mode = s.kind === 'claude' ? null : surface.mode;
+      if (s.kind === 'claude' && s.providerSessionId) {
+        mode = await transcriptPermissionMode(await this.claudeConfigDir(s), this.cwdFor(s), s.providerSessionId) ?? surface.mode;
+      }
+      if (s.kind === 'gemini' && mode === null && s.providerSessionId) {
+        const { backend, id: uuid } = decodeProviderId(s.providerSessionId);
+        if (backend !== 'agy') {
+          const file = await findGeminiSessionFile({ home: await this.storeHome(s, false), cwd: this.cwdFor(s), sessionId: uuid });
+          if (file) mode = modeFromCliSurface(await readFile(file, 'utf8')).mode;
+        }
+      }
       if (mode !== null && mode !== (s.permissionMode ?? 'ask')) {
         this.deps.log(`session ${id}: mode ${s.permissionMode ?? 'ask'} -> ${mode} (read back from the terminal)`);
         this.update(id, { permissionMode: mode });
@@ -2129,7 +2151,7 @@ export class SessionService {
         return;
       }
       // ticket 476: Grok and Cursor terminals whose quiet screen looks like an approval prompt need you; elsewhere that is just a quiet screen.
-      if (kind === 'needs' && (s.kind === 'grok' || s.kind === 'cursor')) { this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return; }
+      if (kind === 'needs' && (s.kind === 'grok' || s.kind === 'cursor' || s.kind === 'gemini')) { this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return; }
       if (kind === 'done' || kind === 'needs') { if (s.status !== 'done') this.setStatus(s.id, 'done'); return; }
       if (s.status === 'done' || s.status === 'needs_you') this.setStatus(s.id, 'idle');
     } catch (err) {

@@ -152,6 +152,16 @@ function agree(measuredMs, resultMs) {
     const work = texts[`chat-working-${tag}`] ?? '';
     const clocks = new Set([...(work.matchAll(CLOCK))].map((m) => m[2]));
     if (clocks.size > 1) fail(`chat-working-${tag}: ${clocks.size} different chat times on screen (${[...clocks].join(', ')})`);
+    const thread = texts[`thread-${tag}`] ?? '';
+    const workers = ['Read the sidebar copy', 'Dev server', 'Tail the log'];
+    for (const name of workers) {
+      const n = thread.split(name).length - 1;
+      if (n > 1) fail(`chat-working-${tag}: "${name}" is listed ${n} times in the thread`);
+      if (n === 0) fail(`chat-working-${tag}: "${name}" is missing from Background work`);
+    }
+    for (const line of work.split('\n')) {
+      if (/Approaching your/i.test(line) && /\d+\s*%/.test(line)) fail(`chat-working-${tag}: the approaching line repeats a percent (${line.trim().slice(0, 120)})`);
+    }
     const done = texts[`chat-done-${tag}`] ?? '';
     const doneClocks = [...done.matchAll(CLOCK)].map((m) => m[2]);
     if (doneClocks.length === 0) fail(`chat-done-${tag}: no chat time on screen`);
@@ -220,7 +230,18 @@ async function main() {
     await until('work chat', () => C.eval(`document.body.innerText.includes('Keep going on the consistency') ? true : null`), 20000).catch(() => null);
     await paint(CHAT.work);
     await sleep(500);
+    await C.eval(`document.querySelector('[data-bg-toggle]')?.click()`);
+    await sleep(200);
     await shot(C, `chat-working-${tag}`);
+    // Names in the thread only. The sidebar fold is a second surface for the same count, not a second row in the chat.
+    texts[`thread-${tag}`] = await C.eval(`(() => {
+      const bits = [];
+      for (const el of document.querySelectorAll('[data-testid="background-work"], [data-subagent], [data-tool-step]')) {
+        if (el.closest('[data-sidebar-section]')) continue;
+        bits.push(el.innerText);
+      }
+      return bits.join('\\n');
+    })()`);
     await C.eval(`window.__idxTest.actions.openPanel('details')`);
     await sleep(400);
     await shot(C, `details-${tag}`);

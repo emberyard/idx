@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, CHAT_LINKS, COMPACT_ROW, INTERRUPT } from '#config';
+import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { classifyUserText } from '@idx/protocol/cli-markup';
@@ -104,7 +105,7 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
   return entries;
 }
 
-function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
+function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const { parts } = turn;
   let lastWork = -1;
   parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
@@ -124,7 +125,8 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
   let multi = false;
   if (lastWork >= 0 || live) {
     const workParts = parts.slice(0, lastWork + 1);
-    const entries = workEntries(workParts, (p) => isAgentCall(p, side));
+    const listed = (id: string) => { const t = side.tasks.get(id); return t !== undefined && isRunningWork(t, working); };
+    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && listed(p.id)));
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
     // ticket 661: what the agent says between its steps is part of the conversation, not of the steps: each sentence stays in the flow
     // and only the runs of steps (and thinking) between them fold. A turn reads "what I'm doing → steps → what I found → steps → …".
@@ -252,7 +254,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, summaryLimits?: EndOfTu
 }
 
 interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean }
-interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; items: TimelineItem[] }
+interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
 
 /**
  * Per-turn memo keyed by the turn's first message object. Messages are immutable in the store (an update
@@ -350,19 +352,19 @@ function sideDeps(g: Group, side: Side, taskMsgs: ReadonlyMap<string, Message>):
   return deps;
 }
 
-function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>, names: ReadonlyMap<string, string>, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
+function groupItems(g: Group, live: boolean, working: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>, names: ReadonlyMap<string, string>, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const key = g.prompt ?? g.msgs[0];
   if (!key) return [];
   const deps = sideDeps(g, side, taskMsgs);
   const lim = summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : '';
   const hit = turnCache.get(key);
-  if (hit && hit.lim === lim && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
+  if (hit && hit.lim === lim && hit.live === live && hit.working === working && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt, names)) : null;
-  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side, summaryLimits)];
-  turnCache.set(key, { lim, startedAt: g.startedAt, msgs: g.msgs, deps, live, items });
+  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side, working, summaryLimits)];
+  turnCache.set(key, { lim, startedAt: g.startedAt, msgs: g.msgs, deps, live, working, items });
   return items;
 }
 
@@ -461,7 +463,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names, summaryLimits));
+    else out.push(...groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits));
   });
   foldCompactions(out);
   foldHookNotices(out);
