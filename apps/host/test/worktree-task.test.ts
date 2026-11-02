@@ -12,10 +12,18 @@ import type { Session } from '@idx/protocol/schemas';
 const git = (cwd: string, args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
 const ident = ['-c', 'user.name=IDX', '-c', 'user.email=idx@localhost'];
 
+/** A repo whose branch, identity and conflict style do not depend on the machine's git config. */
 function repo(): string {
   const dir = mkdtempSync(join(tmpdir(), 'idx-wt-'));
-  git(dir, ['init', '-b', 'main']);
-  git(dir, [...ident, 'commit', '--allow-empty', '-m', 'init']);
+  git(dir, ['init']);
+  git(dir, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  git(dir, ['config', 'user.name', 'IDX']);
+  git(dir, ['config', 'user.email', 'idx@localhost']);
+  git(dir, ['config', 'init.defaultBranch', 'main']);
+  git(dir, ['config', 'commit.gpgsign', 'false']);
+  git(dir, ['config', 'merge.conflictStyle', 'merge']);
+  git(dir, ['config', 'core.autocrlf', 'false']);
+  git(dir, ['commit', '--allow-empty', '-m', 'init']);
   return dir;
 }
 
@@ -214,6 +222,8 @@ describe('ticket 804 conflicts and reclaim', () => {
     let failed = false;
     try { git(copy, ['merge', 'main']); } catch { failed = true; }
     expect(failed).toBe(true);
+    const porcelain = git(copy, ['status', '--porcelain']);
+    expect(porcelain.split('\n').some((line) => line.startsWith('UU '))).toBe(true);
     const found = await svc.conflicts('c');
     expect(found.files).toEqual([{ path: 'a.txt', markers: 1 }]);
     expect(found.prompt).toContain('Resolve, keep both intents, run tests.');

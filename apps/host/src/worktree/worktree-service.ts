@@ -193,13 +193,12 @@ export class WorktreeService {
     let status = '';
     try { status = await this.git(copy.path, ['status', '--porcelain']); } catch { return { files: [], prompt: '' }; }
     const files: { path: string; markers: number }[] = [];
-    for (const line of status.split('\n')) {
-      if (line.length < 4) continue;
-      const xy = line.slice(0, 2);
-      const unmerged = xy.includes('U') || xy === 'AA' || xy === 'DD';
-      if (!unmerged) continue;
-      const rel = line.slice(3).replace(/^"|"$/g, '');
-      if (rel.includes('..') || rel.startsWith('/') || rel.split('/').includes('.git')) continue;
+    for (const raw of status.split('\n')) {
+      const line = raw.replace(/\r$/, '');
+      // Porcelain v1: two columns, one space. A content conflict is `UU`. `AA`/`DD` and a single `U` are unmerged too.
+      if (!/^([AUD]U|U[AUD ]|AA|DD) /.test(line)) continue;
+      const rel = line.slice(3).replace(/^"|"$/g, '').replace(/\\"/g, '"');
+      if (rel === '' || rel.includes('..') || rel.startsWith('/') || rel.split('/').includes('.git')) continue;
       files.push({ path: rel, markers: this.markerCount(join(copy.path, rel)) });
       if (files.length >= W.maxConflictFiles) break;
     }
