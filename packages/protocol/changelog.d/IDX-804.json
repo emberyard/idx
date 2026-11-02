@@ -1,6 +1,0 @@
-{
-  "headline": "A chat with merge conflicts offers Resolve with its CLI, which fills the message box and waits for you. The terminal menu has Reset terminal. An old chat copy can drop its dependency and build folders after you confirm.",
-  "behind": [
-    "Reset terminal sends mode-reset sequences to the terminal only. Reclaim removes named install and build folders, and only after the list still matches."
-  ]
-}

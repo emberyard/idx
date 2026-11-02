@@ -1,9 +1,0 @@
-{
-  "headline": "Tick a box on a limit card to continue that chat when the limit resets",
-  "new": [
-    "When a chat stops at a usage limit, the card has an unticked box: Continue this chat when the limit resets. Tick it and one Continue message is sent at the reset time. The card then says when, with Undo. Nothing is sent until you tick, and it does not repeat. A closed app does not continue the chat."
-  ],
-  "behind": [
-    "The timer is kept in memory in the app process only. It is not written to the database."
-  ]
-}
