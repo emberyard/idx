@@ -1,5 +1,5 @@
-import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, SUBAGENT_BOARD, keysFor, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, ListTree, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
+import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, shortcutInfo } from '#config';
+import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -271,20 +271,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
           <Button size="xs" variant="ghost-muted" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle"
             className={cn(showLoaded && 'bg-hover text-foreground')} onClick={() => { setMemoryFor(null); setTimelineFor(null); setLayersFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
         </Tooltip>
-        <Tooltip label={SUBAGENT_BOARD.copy.hint}>
-          <Button size="xs" variant="ghost-muted" aria-label={SUBAGENT_BOARD.copy.open} aria-pressed={board} data-testid="subagent-board-toggle"
-            className={cn(board && 'bg-hover text-foreground')} onClick={() => useSubagentBoard.getState().set(!board)}><Bot />{SUBAGENT_BOARD.copy.open}</Button>
-        </Tooltip>
         {memoryOn ? (
           <Tooltip label={CHAT_MEMORY.copy.tip}>
             <Button size="xs" variant="ghost-muted" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle"
               className={cn(showMemory && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setTimelineFor(null); setLayersFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
-          </Tooltip>
-        ) : null}
-        {layersOn ? (
-          <Tooltip label={CONTEXT_INTEL.copy.tip}>
-            <Button size="xs" variant="ghost-muted" aria-label={CONTEXT_INTEL.copy.open} aria-pressed={showLayers} data-testid="context-layers-toggle"
-              className={cn(showLayers && 'bg-hover text-foreground')} onClick={() => { setLoadedFor(null); setMemoryFor(null); setTimelineFor(null); setLayersFor(showLayers ? null : chat); }}><ListTree />{showLayers ? CONTEXT_INTEL.copy.close : CONTEXT_INTEL.copy.open}</Button>
           </Tooltip>
         ) : null}
         {timelineOn ? (

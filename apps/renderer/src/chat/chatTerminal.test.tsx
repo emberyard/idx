@@ -129,7 +129,8 @@ describe('ticket 115: Claude chats as a terminal', () => {
     const { user, store } = renderWithIdx(<ChatView />, {
       state: { ...base, sessions: { s2: s }, activeSessionByProject: { p1: 's2' }, messagesLoad: { s2: { status: 'ready', error: null } } },
     });
-    await user.click(await screen.findByRole('button', { name: 'Open in the Claude terminal instead' }));
+    await user.click(await screen.findByRole('button', { name: 'Empty chat actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Open in the Claude terminal instead' }));
     await waitFor(() => expect(chatTerminalTab(store.getState(), 'p1', 's2')).toBeDefined());
     expect(await screen.findByTestId('chat-terminal')).toBeInTheDocument();
   });

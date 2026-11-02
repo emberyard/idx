@@ -41,6 +41,7 @@ export const TILES = {
     densityHint: { glance: 'Name, status and one line', compact: 'The last few lines, read only', full: 'The live chat' },
     remove: (name: string) => `Take ${name} off the tiles`,
     add: 'Add a project to the tiles',
+    moreOffBoard: (n: number) => (n === 1 ? '1 more project' : `${n} more projects`),
     full: (max: number) => `Tiles hold ${max} projects; take one off first.`,
     reorder: (name: string) => `Move ${name}. Drag, or press ⌥← / ⌥→`,
     focusBar: 'Keyboard here',

@@ -78,7 +78,7 @@ try {
   await until('new chat', () => newChatIn(alpha.id), 8000);
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
   log('screen:', await M.eval(`document.body.innerText.slice(0, 700).replace(/\\s+/g, ' ')`));
-  check('start A in the Claude terminal', await clickButton(M, '^Start in the Claude terminal instead$'));
+  check('start A in the Claude terminal', await clickButton(M, '^Empty chat actions$') && await clickButton(M, '^Start in the Claude terminal instead$'));
   await sleep(4000); log('after click:', await M.eval(`document.body.innerText.slice(0, 500).replace(/\\s+/g, ' ')`), JSON.stringify(await claudeChats()).slice(0,300));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);

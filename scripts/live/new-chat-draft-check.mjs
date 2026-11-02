@@ -174,7 +174,7 @@ try {
 
   // 4. terminal surface
   await newChatIn(alpha.id);
-  await until('Start in the terminal offered', () => clickButton(M, '^Start in the Claude terminal instead$'), 10000);
+  await until('Start in the terminal offered', async () => (await clickButton(M, '^Empty chat actions$')) && clickButton(M, '^Start in the Claude terminal instead$'), 10000);
   await until('terminal chat', async () => (await view()) === 'terminal', 15000);
   check('explicit "Start in the Claude terminal" creates one session', (await sessions()).length === b1.sessions + 1, (await sessions()).length);
   await sleep(500); // the terminal's own CLI start lands a moment after the view

@@ -52,6 +52,14 @@ export const HOME_PAGE = {
     ticketChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
     ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
     noProject: 'No project',
+    /** IDX-790: an empty Home is one next step, not six zero cards. */
+    nextTitle: 'Nothing is open',
+    openFolder: 'Open a folder',
+    newChat: 'New chat',
+    nextHint: 'Or press ⌘P, or drop a folder.',
+    /** IDX-790: projects already open in this window. */
+    openProjects: 'Open projects',
+    openChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
   },
 } as const;
 

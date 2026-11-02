@@ -102,7 +102,7 @@ try {
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
 
   // 2. start one in the terminal
-  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', () => clickButton(M, '^Start in the Claude terminal instead$'), 8000).catch(() => false));
+  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', async () => (await clickButton(M, '^Empty chat actions$')) && clickButton(M, '^Start in the Claude terminal instead$'), 8000).catch(() => false));
   await until('terminal chat', async () => (await surface()) === 'terminal', 15000);
   const p2 = await prefs();
   check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);
