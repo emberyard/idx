@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useShortcuts } from '../keys/shortcuts';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -18,6 +18,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
   const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
+  expect(within(screen.getByRole('group', { name: 'Chats' })).getByRole('img', { name: 'Working' })).toBeInTheDocument();
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('blog');
   await user.type(input, 'launch');
   expect(screen.getAllByRole('option')).toHaveLength(1);
