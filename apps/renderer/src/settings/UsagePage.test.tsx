@@ -124,6 +124,13 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(card).toHaveTextContent(C.notReportedBy('Antigravity'));
     expect(card).not.toHaveTextContent(/^does not report/);
   });
+  it('a card that has never been read says that once', async () => {
+    useAccountMeta.setState({ usage: {}, loaded: true });
+    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
+    expect(within(card).getAllByText(C.neverRead)).toHaveLength(1);
+    expect(within(card).queryByTestId('usage-checked')).toBeNull();
+  });
   it('a failed check with no figures is one line, and the time matches the bar', async () => {
     useAccountMeta.setState({
       usage: { personal: { accountId: 'personal', updatedAt: NOW - 3_600_000, windows: [], check: { at: NOW - 20_000, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'timeout', message: 'Claude did not answer in time.' } } } },

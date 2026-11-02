@@ -168,9 +168,11 @@ export function UsagePage() {
                     </ul>
                   ) : failedWhy ? <p className="text-sm text-attn-needs" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
                   {hasFigures && failedWhy ? <p className="text-xs text-attn-needs" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
-                  <p className="text-xs text-muted-foreground" data-testid="usage-checked">
-                    {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
-                  </p>
+                  {stampAt !== undefined || hasFigures ? (
+                    <p className="text-xs text-muted-foreground" data-testid="usage-checked">
+                      {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
+                    </p>
+                  ) : null}
                 </section>
               );
             }
