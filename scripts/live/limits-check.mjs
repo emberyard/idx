@@ -222,6 +222,8 @@ try {
     });
   }
 
+  // The 370 sections leave a reported plan window on the account. Ticket 798 shows that meter beside the title once a window exists, so the "hidden until reported" check needs an account with no window.
+  await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
   await section('798 header meter', async () => {
     await leaveSettings();
     const a = await chat();

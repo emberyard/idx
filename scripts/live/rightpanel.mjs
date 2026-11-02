@@ -23,7 +23,7 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-rightpanel-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 let run; let M; let first;
-const setBounds = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
+const setBounds = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}}); __idxWindows.focus(${JSON.stringify(first.id)})`); await sleep(900); };
 const MODS = { none: 0, meta: 4 };
 const pointOf = (sel, i = 0) => M.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})][${i}]; if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
 async function click(sel, { i = 0, modifiers = 0, button = 'left', count = 1 } = {}) {

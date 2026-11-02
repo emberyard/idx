@@ -336,6 +336,8 @@ async function main(): Promise<void> {
       views: () => host.viewList(),
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); windows.noteBounds(id); },
+      // Live pointer checks: macOS drops the first click on a window that is not key. Show and focus so a CDP click lands.
+      focus: (id: string) => { const w = factory.browserWindow(id); w?.show(); w?.focus(); },
       webContentsId: (id: string) => factory.browserWindow(id)?.webContents.id,
       // IDX-159: the native title (what the Dock's window list shows).
       title: (id: string) => factory.browserWindow(id)?.getTitle(),

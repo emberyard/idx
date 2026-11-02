@@ -127,7 +127,7 @@ a { color: inherit; text-decoration: none; }
 .rich th, .rich td { border: var(--idx-size-phone-hairline) solid var(--idx-border); padding: calc(var(--s) * 1) calc(var(--s) * 2); text-align: start; vertical-align: top; background: var(--idx-card); color: var(--idx-foreground); }
 .rich th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
 .rich tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--idx-muted) 72%, var(--idx-card)); }
-.rich th:first-child, .rich td:first-child { position: sticky; left: 0; z-index: 1; }
+.rich th:first-child, .rich td:first-child, .md-sticky { position: sticky; left: 0; z-index: 1; }
 .rich .md-code { margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-md); background: var(--code-background); color: var(--code-foreground); overflow: hidden; }
 .rich .md-code-bar { display: flex; align-items: center; gap: calc(var(--s) * 2); padding: calc(var(--s) * 1) calc(var(--s) * 2); font-family: var(--idx-font-mono); font-size: var(--idx-text-2xs); color: var(--idx-muted-foreground); }
 .rich .md-code-bar span { flex: 1; }

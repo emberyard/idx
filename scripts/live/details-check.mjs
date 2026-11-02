@@ -31,7 +31,7 @@ const lines = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('\n');
 let run;
 let M;
 let first;
-const setBounds = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
+const setBounds = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}}); __idxWindows.focus(${JSON.stringify(first.id)})`); await sleep(900); };
 const dpr = async (n) => M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: n, mobile: false });
 const key = (k, opts = {}) => M.eval(`(() => { const t = document.activeElement ?? document.body; t.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true, ...${JSON.stringify(opts)} })); })()`);
 const st = () => M.eval('JSON.parse(JSON.stringify({ panel: __idxTest.getState().rightPanel }))');
@@ -39,12 +39,21 @@ const active = `(() => { const a = document.activeElement; return { tag: a?.tagN
 const chipSel = (id) => `[data-detail-chip="agent:${id}"]`;
 // A real pointer click (CDP mouse events: detail 1, focus goes to the button as for a person), not element.click() (detail 0 = a keyboard click).
 const mouseClick = async (sel) => {
+  // macOS drops a CDP click once this hidden window is no longer key (another app, or the relaunch).
+  await run.main.eval(`__idxWindows.focus(${JSON.stringify(first.id)})`);
+  await sleep(120);
   const r = await M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
   if (!r) return false;
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await M.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
   return true;
 };
-const clickChip = (id) => mouseClick(chipSel(id));
+const clickChip = async (id) => {
+  // ticket 802: two quiet finished sub-agents share one closed row, so the chip is not in the DOM until that row is opened.
+  if (!(await M.eval(`!!document.querySelector(${JSON.stringify(chipSel(id))})`))) {
+    if (await mouseClick('[data-finished-agents] button[aria-expanded="false"]')) await sleep(200);
+  }
+  return mouseClick(chipSel(id));
+};
 // ticket 755: a running job is the Background work row, not a second chip. Its progress line is that row's muted line.
 const openBg = async () => {
   await M.eval(`document.querySelector('[data-testid=background-work]')?.scrollIntoView({ block: 'center' })`);

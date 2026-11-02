@@ -261,7 +261,11 @@ try {
   const promptsAt = events().filter((e) => e.event === 'prompt').length;
   await host.call('session.send', { id: s.id, input: { text: '!slow queue head' } });
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
-  check('4b: while Grok works the hint reads "↵ queue · ⌘↵ interrupt" and never names Gemini', await until('hint', async () => (await bodyText(M)).includes('↵ queue · ⌘↵ interrupt'), 8000).then(async () => !/Gemini/.test(await bodyText(M)), () => false));
+  // The finished Usage bar names every account (including Gemini). The hint itself must still be the queue line and must not name another CLI.
+  check('4b: while Grok works the hint reads "↵ queue · ⌘↵ interrupt" and never names Gemini', await until('hint', async () => {
+    const hint = await M.eval(`document.querySelector('[data-send-hint]')?.innerText ?? ''`);
+    return hint.includes('↵ queue · ⌘↵ interrupt') && !/Gemini/.test(hint);
+  }, 8000).then(() => true, () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
   const q3 = await host.call('session.send', { id: s.id, input: { text: 'queued third' } });
   await until('grok queued both', () => events().filter((e) => e.event === 'queued').length >= 2, 8000);

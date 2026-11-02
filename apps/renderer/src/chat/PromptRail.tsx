@@ -25,7 +25,7 @@ export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | nul
   }, [scroller]);
   if (count < LONG_CHAT.railMinPrompts) return null;
   return (
-    <nav data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className="pointer-events-none absolute bottom-16 right-1 top-8 z-20 flex w-3 flex-col justify-between">
+    <nav data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className="pointer-events-none absolute bottom-16 right-1 top-8 z-20 flex w-6 flex-col items-center justify-between">
       {Array.from({ length: count }, (_, i) => (
         <button key={i} type="button" data-prompt-tick={i} aria-current={i === active ? 'true' : undefined} aria-label={LONG_CHAT.promptTick(i + 1)}
           onClick={() => {
@@ -34,7 +34,9 @@ export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | nul
             if (!el || !row) return;
             el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - RENDERER.promptJumpMarginPx;
           }}
-          className={cn('pointer-events-auto h-1.5 w-1.5 shrink-0 rounded-full', i === active ? 'bg-foreground/80' : 'bg-muted-foreground/40')} />
+          className="pointer-events-auto inline-flex size-6 shrink-0 items-center justify-center">
+          <span className={cn('size-1.5 rounded-full', i === active ? 'bg-foreground/80' : 'bg-muted-foreground/40')} />
+        </button>
       ))}
     </nav>
   );

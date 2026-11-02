@@ -184,8 +184,8 @@ function BlockView({ block }: { block: Block }) {
     return (
       <div className="md-table" role="region" aria-label={ANSWER_MARKUP.copy.table} tabIndex={0} data-testid="md-table">
         <table>
-          <thead><tr>{block.head.map((c, i) => <th key={i}>{inline(c)}</th>)}</tr></thead>
-          <tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((c, i) => <td key={i}>{inline(c)}</td>)}</tr>)}</tbody>
+          <thead><tr>{block.head.map((c, i) => <th key={i} className={i === 0 ? 'md-sticky' : undefined}>{inline(c)}</th>)}</tr></thead>
+          <tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((c, i) => <td key={i} className={i === 0 ? 'md-sticky' : undefined}>{inline(c)}</td>)}</tr>)}</tbody>
         </table>
       </div>
     );
