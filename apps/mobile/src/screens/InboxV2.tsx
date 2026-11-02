@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { inboxV2Of, riskKind, swipeApprovable, type Connection } from '@idx/phone-core';
+import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { Sheet } from '../chat/Sheet';
+import { tapHaptic } from '../haptic';
 import { allowFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
+import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
-import { SPACE, TYPE, useTheme } from '../theme';
+import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, s, statusWord } from '../ui';
 
 const A = PHONE_REMOTE.app;
@@ -13,26 +16,36 @@ const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
 const SWIPE_PX = SPACE.xxl * 2;
 
-/** A swipe left past `SWIPE_PX` allows (when that is safe). A swipe right snoozes. The buttons stay for VoiceOver. */
-function Swipe({ onAllow, onLater, allowEnabled, children }: { onAllow: () => void; onLater: () => void; allowEnabled: boolean; children: React.ReactNode }) {
-  const allow = useRef(onAllow);
+/** A swipe right past `SWIPE_PX` reveals Later and snoozes. A swipe left does nothing. Allow is never a swipe. */
+function Swipe({ onLater, children }: { onLater: () => void; children: React.ReactNode }) {
   const later = useRef(onLater);
-  allow.current = onAllow;
   later.current = onLater;
+  const x = useRef(new Animated.Value(0)).current;
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onMoveShouldSetPanResponder: (_e, g) => g.dx > SPACE.md && g.dx > Math.abs(g.dy) * 2,
+    onPanResponderMove: (_e, g) => { x.setValue(Math.max(0, g.dx)); },
     onPanResponderRelease: (_e, g) => {
-      if (g.dx < -SWIPE_PX && allowEnabled) allow.current();
-      else if (g.dx > SWIPE_PX) later.current();
+      const goLater = swipeDecision(g.dx, SWIPE_PX) === 'later';
+      Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
+      if (goLater) later.current();
     },
-  }), [allowEnabled]);
-  return <View {...pan.panHandlers} testID="swipe-row">{children}</View>;
+    onPanResponderTerminate: () => { Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(); },
+  }), [x]);
+  const { c } = useTheme();
+  return (
+    <View>
+      <View style={[st.reveal, { backgroundColor: c['warning-surface'] }]} pointerEvents="none">
+        <T style={[TYPE.headline, { color: c['warning-foreground'] }]}>{V.later}</T>
+      </View>
+      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
+    </View>
+  );
 }
 
 /**
  * IDX-746: the v2 Inbox (lab screen 1): Needs you, Running, Done. Same rows and testIDs as the old Inbox (`needs-`, `chat-`, `away-`);
- * each Needs you row carries the Mac's risk word, and a low or medium risk request is allowed with a swipe or the Allow button.
- * High risk, questions, plans and held requests open the chat.
+ * each Needs you row carries the Mac's risk word. Allow is a button: low risk waits on Undo, medium asks on a sheet.
+ * A swipe only snoozes. High risk, questions, plans and held requests open the chat.
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const { c } = useTheme();
@@ -47,6 +60,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [confirm, setConfirm] = useState<{ id: string; command: string } | null>(null);
+  const armed = useArmedAction(PHONE_V2.undoMs);
   const ids = inbox.needsYou.map((r) => r.session.id).join(',');
   useEffect(() => { if (conn && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids]);
 
@@ -83,6 +98,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone={inbox.needsYou.length > 0 ? 'needs' : undefined} />
+        <T style={[TYPE.footnote, st.note, { color: c['muted-foreground'] }]} testID="inbox-safety-rule">{V.rule}</T>
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{A.nothingNeedsYou}</T>
           : (
@@ -92,18 +108,24 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 const p = waiting[r.session.id];
                 const risk = error ? null : riskKind(p);
                 const can = !error && swipeApprovable(p);
+                const command = (p && (requestDetail(p.input) ?? p.title ?? p.tool)) || (r.session.title || GLOSSARY.newChat);
+                const pressAllow = () => {
+                  if (!can || !risk) return;
+                  if (risk === 'low') armed.arm(V.undoAllow, () => void allow(r.session.id));
+                  else setConfirm({ id: r.session.id, command });
+                };
                 return (
-                  <Swipe key={r.session.id} allowEnabled={can} onAllow={() => void allow(r.session.id)} onLater={() => void later(r.session.id)}>
+                  <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
                     <Row testID={`needs-${r.session.id}`} first={i === 0} strong kind={r.session.kind}
                       eyebrow={projectName(r.project)} age={ago(r.item.since)} title={r.session.title || GLOSSARY.newChat}
-                      detail={r.item.summary ?? (error ? A.failed : A.waiting)} detailTone={error ? 'error' : 'needs'}
+                      detail={r.item.summary ?? (error ? A.failed : A.waiting)} detailTone={error ? 'error' : 'needs'} detailLines={3}
                       {...(risk ? { flag: V.risk[risk] } : {})}
                       onPress={() => go({ name: 'chat', id: r.session.id })}
                       accessory={(
-                        <>
-                          <Btn kind="plain" label={V.later} accessibilityLabel={`${V.later}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void later(r.session.id)} testID={`later-${r.session.id}`} />
-                          {can ? <Btn kind="tinted" label={V.approve} accessibilityLabel={`${V.approve}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void allow(r.session.id)} testID={`allow-${r.session.id}`} /> : null}
-                        </>
+                        <View style={st.actions}>
+                          <Btn kind="plain" label={V.later} accessibilityLabel={`${V.later}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void later(r.session.id)} testID={`later-${r.session.id}`} style={st.hit} />
+                          {can ? <Btn kind="primary" label={V.approve} accessibilityLabel={`${V.approve}: ${r.session.title || GLOSSARY.newChat}`} onPress={pressAllow} testID={`allow-${r.session.id}`} style={st.hit} /> : null}
+                        </View>
                       )} />
                   </Swipe>
                 );
@@ -155,11 +177,18 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       <LargeHeader title={PRODUCT_NAME} action={<Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />} />
+      <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       <ScrollView contentContainerStyle={st.list} testID="inbox-list"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {body}
       </ScrollView>
       <View style={st.toolbar}><Btn big kind="tinted" label={N.newChat} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" /></View>
+      <Sheet visible={!!confirm} onClose={() => setConfirm(null)} testID="inbox-confirm">
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
+        <T style={[TYPE.subhead, { color: c.foreground }]} selectable testID="inbox-confirm-command">{confirm?.command}</T>
+        <Btn big kind="primary" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
+        <Btn big label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
+      </Sheet>
     </Screen>
   );
 }
@@ -168,4 +197,7 @@ const st = StyleSheet.create({
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   toolbar: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm },
+  reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  hit: { minWidth: HIT, minHeight: HIT },
 });

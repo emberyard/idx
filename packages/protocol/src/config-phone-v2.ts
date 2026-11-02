@@ -43,15 +43,19 @@ export const PHONE_V2 = {
     { id: 'activity', label: 'Activity' },
   ] as const,
   /**
-   * How the Mac's risk judge (`Permission.risk.level`) maps to the phone's chip. Low and medium approve with one swipe; high always
-   * opens the chat (the lab's "press and hold" is a later step: the card in the chat is the only place that approves a high one).
-   * A request with no verdict, a question, a plan, a form or a Bypass-held request is never swipe-approved.
+   * How the Mac's risk judge (`Permission.risk.level`) maps to the phone's chip. A swipe never approves: right snoozes (Later)
+   * and can be undone. Low risk Allow waits on an Undo toast. Medium opens a confirm sheet. High opens the chat.
+   * A request with no verdict, a question, a plan, a form or a Bypass-held request is never answered from the row.
    */
   risk: {
     safe: 'low',
     caution: 'medium',
     serious: 'high',
   } as const satisfies Record<PermissionRisk['level'], 'low' | 'medium' | 'high'>,
+  /** Allow (low risk) and a Later swipe wait this long, then send. Undo in that window sends nothing. */
+  undoMs: 5_000,
+  /** A short vibration when Allow is armed or a confirm is accepted. */
+  hapticMs: 15,
   /** Rows listed per Inbox section before "See all". */
   doneMax: 8,
   /** The Done section covers this long (the Mac's own "today" is a calendar day; a phone shows the last 24 hours). */
@@ -76,7 +80,15 @@ export const PHONE_V2 = {
     seeAll: 'See all',
     risk: { low: 'Low risk', medium: 'Medium risk', high: 'High risk', question: 'Question', plan: 'Plan', unknown: 'Checking…' },
     approve: 'Allow',
+    deny: 'Deny',
     later: 'Later',
+    undo: 'Undo',
+    rule: 'Nothing is approved by accident.',
+    undoAllow: 'Allow is waiting. Undo if that was a slip.',
+    undoLater: 'Moved to Later. Undo to put it back.',
+    confirmTitle: 'Allow this?',
+    confirmAllow: 'Allow',
+    confirmCancel: 'Not now',
     openChat: 'Open chat',
     approveFailed: 'Could not allow that. Open the chat to look at it.',
     highOpens: 'High risk: open the chat to decide.',

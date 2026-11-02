@@ -11,7 +11,7 @@ export function Sheet({ visible, onClose, children, testID }: { visible: boolean
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={st.fill}>
-        <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.foreground }]} onPress={onClose} testID={`${testID}-scrim`} />
+        <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
         <View style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, paddingBottom: Math.max(insets.bottom, SPACE.lg) }]} testID={testID} accessibilityViewIsModal>
           <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           {children}
@@ -23,7 +23,7 @@ export function Sheet({ visible, onClose, children, testID }: { visible: boolean
 
 const st = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill, opacity: 0.4 },
+  scrim: { ...StyleSheet.absoluteFill },
   sheet: { borderTopLeftRadius: RADIUS.bubble, borderTopRightRadius: RADIUS.bubble, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, gap: SPACE.md },
   grab: { alignSelf: 'center', width: SPACE.xl + SPACE.md, height: SPACE.xs, borderRadius: SPACE.xs / 2, opacity: 0.5 },
 });

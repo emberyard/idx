@@ -134,8 +134,8 @@ export async function loadWaiting(c: Connection, ids: readonly string[]): Promis
 }
 
 /**
- * Swipe (or tap) Allow on an Inbox row. The request is read again first, and only a plain low or medium risk request that the Mac
- * did not hold is answered; anything else (changed meanwhile, high risk, a question) is left for the chat. Returns whether it was allowed.
+ * Allow on an Inbox row, after Undo (low) or the confirm sheet (medium). The request is read again first, and only a plain
+ * low or medium risk request that the Mac did not hold is answered. A swipe never calls this. Returns whether it was allowed.
  */
 export async function allowFromInbox(c: Connection, sessionId: string): Promise<boolean> {
   const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
