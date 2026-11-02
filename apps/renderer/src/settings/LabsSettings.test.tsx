@@ -1,6 +1,6 @@
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_PARK, DAY_MS, LABS, ROLLBACK } from '#config';
+import { AUTO_PARK, DAY_MS, LABS, ROLLBACK, type LabFeature } from '#config';
 import { makeSession } from '../test/fixtures';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -18,6 +18,12 @@ import { setSimplerForTest } from '../store/labs';
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
 beforeEachLayout(() => setSimplerForTest(false));
 afterEachLayout(() => setSimplerForTest(null));
+
+const fromFeature = (f: LabFeature): LabRow => ({
+  id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships,
+  limited: f.limited.kind === 'projects' ? { kind: 'projects' } : { kind: 'cap', unit: f.limited.unit, default: f.limited.default, min: f.limited.min, max: f.limited.max },
+  state: f.ships, projects: [], cap: null,
+});
 
 const row = (over: Partial<LabRow> = {}): LabRow => ({
   id: 'test.fixture', name: 'Test switch', what: 'Does nothing.', writes: 'Nothing.', since: '0.1.56', ships: 'off',
@@ -52,6 +58,24 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(screen.getByRole('button', { name: LABS.section })).toHaveAttribute('aria-current', 'true');
     expect(await screen.findByText(LABS.copy.empty)).toBeInTheDocument();
     expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
+  });
+
+  it('IDX-785 S4: a Labs path opens the page that exists (Trust, and Diagnostics under About)', async () => {
+    const ids = ['supervisor', 'approvals.away-answer'];
+    const client = labsHost(LABS.features.filter((f) => ids.includes(f.id)).map(fromFeature));
+    stop = startLabsFeed(client);
+    const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    const trust = await screen.findByRole('button', { name: 'Settings > Trust' });
+    const diagnostics = screen.getAllByRole('button', { name: 'Settings > About > Diagnostics' });
+    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Trust & permissions/)).toBeNull();
+    expect(screen.queryByText(/Diagnostics > Supervisor/)).toBeNull();
+    await user.click(diagnostics[0]!);
+    expect(store.getState().settingsSection).toBe('diagnostics');
+    store.setState({ settingsSection: 'labs' });
+    await user.click(await screen.findByRole('button', { name: 'Settings > Trust' }));
+    expect(store.getState().settingsSection).toBe('permissions');
+    expect(trust).toBeTruthy();
   });
 
   it('a row shows what it writes and since when; Off / Limited / On goes to the host and the answer comes back', async () => {

@@ -11379,7 +11379,7 @@ export const LABS = {
 {
       // ticket 506: reads rows IDX already stores and raises notes; it never stops or changes a chat, so it ships On.
       id: 'supervisor', name: 'Supervisor',
-      what: 'Watches every working chat by rules (no model, no cost): no progress for a while, tool steps failing again and again, the same call repeated, or the chat budget crossed. Flags are listed in Settings > Diagnostics > Supervisor, show as an attention note in the app and can alert your phone. Thresholds are in Diagnostics.',
+      what: 'Watches every working chat by rules (no model, no cost): no progress for a while, tool steps failing again and again, the same call repeated, or the chat budget crossed. Flags and the thresholds are in Settings > About > Diagnostics. A flag also shows as an attention note in the app and can alert your phone.',
       writes: 'Nothing. It reads the chats\' stored rows and the time ledger; it never stops, answers or changes a chat.',
       since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
@@ -11413,7 +11413,7 @@ export const LABS = {
 {
       // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
+      what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings > Trust (3 minutes). It leaves a note in the chat with Change and records it in Settings > About > Diagnostics.',
       writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
       since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
     },
@@ -11506,6 +11506,14 @@ export const LABS = {
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
     keepsData: 'Turning it Off keeps what it made.',
   },
+  /**
+   * Phrases inside a Labs row that name a real Settings page. The words match the sidebar and its tabs
+   * (Trust is the section; Diagnostics is a tab under About). The window turns each phrase into a link.
+   */
+  links: [
+    { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
+    { phrase: 'Settings > Trust', section: 'permissions' },
+  ] as const,
 } as const;
 
 /**
