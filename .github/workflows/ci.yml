@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
 
+# One group per pull request (github.ref is refs/pull/N/merge) or per branch on push.
+# A newer run cancels the older one. That was already the behaviour; the group is unchanged.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -30,10 +32,63 @@ jobs:
             echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
           fi
 
+  # IDX-784: heavy jobs are pointless when every file is docs, a design note, a changelog fragment,
+  # or a script this workflow does not execute. Push to main always runs heavy jobs: a squash merge
+  # is a new commit, and Release treats a green gate on that commit as "tests already ran".
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      heavy: ${{ steps.paths.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: Classify changed paths
+        id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git fetch --no-tags --depth=1 origin "$HEAD"
+          git diff --name-only "$BASE" "$HEAD" > /tmp/ci-files.txt
+          heavy=false
+          if [ ! -s /tmp/ci-files.txt ]; then
+            heavy=true
+          fi
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              scripts/release-notes.ts|scripts/check-readme-version.mjs|scripts/check-personal-strings.mjs|scripts/check-rollback-schemas.mjs|scripts/personal-strings.allow.json|scripts/drift-fakes.mjs|scripts/drift-fakes-lib.mjs)
+                heavy=true ;;
+              scripts/compat/*|scripts/headless/*)
+                heavy=true ;;
+              docs/design/*|packages/protocol/changelog.d/*|scripts/*)
+                ;;
+              docs/*.md)
+                rest=${f#docs/}
+                case "$rest" in
+                  */*) heavy=true ;;
+                esac
+                ;;
+              *)
+                heavy=true ;;
+            esac
+          done < /tmp/ci-files.txt
+          echo "heavy=$heavy"
+          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+          echo "files:"
+          cat /tmp/ci-files.txt
+
   # Shared setup is ~15 s (pnpm store comes from the actions cache keyed on pnpm-lock.yaml), so the slow work is split
   # across parallel jobs instead of one serial job. Electron/electron-builder binaries are never downloaded in CI
   # (lazy fetch, packaging only happens on the self-hosted Mac), and tsc/vite finish in seconds, so nothing else to cache.
   check:
+    needs: [changes]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -99,6 +154,8 @@ jobs:
 
   # Renderer tests (jsdom, 149 files) are the long pole, so they run as parallel shards.
   renderer-test:
+    needs: [changes]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -118,17 +175,28 @@ jobs:
       - name: Test renderer (shard ${{ matrix.shard }}/4)
         run: pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4
 
-  # The required status check. Stays named "gate" (branch protection) and is green only when every job above is.
-  # Release reads this check run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
+  # The required status check. Stays named "gate" (branch protection). Green when check and renderer-test
+  # succeeded, or when both were skipped because `changes` proved the pull request is docs-only.
+  # A failure, a cancellation, or a skip for any other reason stays red. Release reads this check
+  # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
   gate:
-    needs: [check, renderer-test]
-    if: always()
+    needs: [changes, check, renderer-test]
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: All gate jobs passed
         env:
-          RESULTS: ${{ needs.check.result }} ${{ needs.renderer-test.result }}
+          CHECK: ${{ needs.check.result }}
+          RENDER: ${{ needs.renderer-test.result }}
+          CHANGES: ${{ needs.changes.result }}
+          HEAVY: ${{ needs.changes.outputs.heavy }}
         run: |
-          echo "check/renderer-test: $RESULTS"
-          [ "$RESULTS" = "success success" ]
+          echo "check=$CHECK renderer=$RENDER changes=$CHANGES heavy=$HEAVY"
+          if [ "$CHECK" = success ] && [ "$RENDER" = success ]; then
+            exit 0
+          fi
+          if [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$CHANGES" = success ] && [ "$HEAVY" = false ]; then
+            exit 0
+          fi
+          exit 1
