@@ -207,7 +207,7 @@ describe('ticket 393: Background work', () => {
     expect(screen.getByTestId('background-work').querySelector('[data-bg-job="ok"] [data-bg-stuck-label]')).toBeNull();
     await user.click(row.querySelector('[data-bg-stuck-stop]') as HTMLElement);
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
-    expect(within(row).getByText(/Stop Waiting on release watch\? It has been running 7 h/)).toBeInTheDocument();
+    expect(within(row).getByText(/Stop Waiting on release watch\? It has been running 7h/)).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'Stop' }).className).toContain('bg-error');
     expect(row).toHaveAttribute('data-bg-long');
     await user.click(within(row).getByRole('button', { name: 'Stop' }));
