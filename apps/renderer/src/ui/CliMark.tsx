@@ -61,7 +61,7 @@ export type CliMarkSize = keyof typeof SIZE;
  * ▸ CLI marks ▸ Colour tints it. In a list it is left out for the default CLI unless `always` (a list of the default CLI looks as before);
  * the chat header always shows it. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
-export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar' }: {
+export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false }: {
   session?: MarkSession | undefined;
   /** A mark for a CLI with no chat behind it (the Settings preview): named by the product only. */
   agent?: AgentChoice;
@@ -70,6 +70,8 @@ export function CliMark({ session, agent: given, className, always = false, size
   always?: boolean;
   size?: CliMarkSize;
   surface?: CliMarkSurface;
+  /** ticket 793: the chat header says the CLI's name. Lists keep the two-letter mark. */
+  words?: boolean;
 }) {
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
@@ -82,7 +84,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
       className={cn('inline-flex shrink-0 select-none items-center rounded-sm border font-medium leading-none tracking-normal', SIZE[size], coloured ? COLOUR[agent] : MONO[surface], className)}>
-      {CLI_MARK.marks[agent]}
+      {words ? CLI_MARK.products[agent] : CLI_MARK.marks[agent]}
     </span>
   );
 }
