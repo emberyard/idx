@@ -4,12 +4,13 @@ import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#co
 import type { UsageRangeId } from '@idx/protocol/config';
 import { creditOutlook } from '@idx/protocol/observability';
 import { capabilitiesOf } from '../accounts/capabilities';
-import { asOfText, resetText, startAccountMetaFeed, useAccountMeta, whenText } from '../accounts/meta';
+import { resetText, startAccountMetaFeed, useAccountMeta, whenText } from '../accounts/meta';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
+import { checkedText } from '../usage/barModel';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
 import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -56,14 +57,17 @@ function AbsentNote({ cli, style }: { cli: string; style: string }) {
       </p>
     );
   }
-  return <p className="text-sm text-muted-foreground">{style === 'tokens-cost' ? C.countOnly(cli) : C.notReportedBy(cli)}</p>;
+  const name = cli.trim();
+  return <p className="text-sm text-muted-foreground">{style === 'tokens-cost' ? (name ? C.countOnly(name) : C.limitsNotReported) : (name ? C.notReportedBy(name) : C.limitsNotReported)}</p>;
 }
 
 function Header({ a, p, kind, busy, onCheck }: { a?: StripAccount | undefined; p: Profile; kind: string; busy: boolean; onCheck?: (() => void) | undefined }) {
+  const sub = (a?.cli ?? kind).trim();
+  const showSub = sub !== '' && sub.toLowerCase() !== p.label.trim().toLowerCase();
   return (
     <header className="flex items-center gap-2">
       <b className="min-w-0 truncate text-sm" title={p.label}>{p.label}</b>
-      <span className="shrink-0 text-xs text-muted-foreground">{a?.cli ?? kind}</span>
+      {showSub ? <span data-usage-cli className="shrink-0 text-xs text-muted-foreground">{sub}</span> : null}
       <span className="flex-1" />
       {onCheck ? <Button size="xs" variant="outline" disabled={busy} onClick={onCheck} aria-label={`${C.recheck} ${p.label}`}><RefreshCw aria-hidden className="size-icon-sm" />{busy ? C.rechecking : C.recheck}</Button> : null}
     </header>
@@ -151,19 +155,21 @@ export function UsagePage() {
             const u = usage[p.id];
             const check = u?.check;
             const failedWhy = check && !check.ok ? (check.failure?.message ?? USAGE_SAMPLES.copy.failure['failed']!) : undefined;
+            const hasFigures = !!(a && a.windows.length > 0);
+            const stampAt = check?.at ?? u?.updatedAt;
             if (caps.usageStyle === 'plan-windows') {
               return (
                 <section key={p.id} data-usage-card={p.id} data-kind="plan" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                   <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
-                  {a && a.windows.length > 0 ? (
+                  {hasFigures ? (
                     <ul className="flex flex-col gap-3">
-                      {!a.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
-                      {a.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
+                      {!a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
+                      {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                     </ul>
-                  ) : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
-                  {failedWhy ? <p className="text-xs text-attn-needs" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
-                  <p className="text-xs text-muted-foreground">
-                    {u ? C.updated(asOfText(check?.ok ? check.at : u.updatedAt, now)) : C.neverRead}{a && a.windows.length > 0 ? ` · ${C.projectionNote}` : ''}
+                  ) : failedWhy ? <p className="text-sm text-attn-needs" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}
+                  {hasFigures && failedWhy ? <p className="text-xs text-attn-needs" data-testid="usage-failed">{C.failedKept(failedWhy)}</p> : null}
+                  <p className="text-xs text-muted-foreground" data-testid="usage-checked">
+                    {stampAt !== undefined ? checkedText(stampAt, now) : C.neverRead}{hasFigures ? ` · ${C.projectionNote}` : ''}
                   </p>
                 </section>
               );

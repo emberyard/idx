@@ -4879,6 +4879,16 @@ export function usageAbsentCommand(cli: string): string | undefined {
   return USAGE_ABSENT.command[cli];
 }
 
+/** The path box is already on Accounts. The chat-wide "set its path in Settings" line is the wrong instruction there. */
+export const CLI_PATH = {
+  missingHere: 'Not installed. Type its path in the box above.',
+  onTheField: (message: string | undefined, generic: string): string => {
+    const m = (message ?? '').replace(/\.$/, '');
+    const g = generic.replace(/\.$/, '');
+    return m === '' || m === g ? 'Not installed. Type its path in the box above.' : message ?? '';
+  },
+} as const;
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
@@ -6895,6 +6905,10 @@ export const CONNECTIONS = {
     stepMcp: 'A tool server is not connected. Read it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
+    openAccounts: 'Accounts',
+    openPhone: 'Phone',
+    accountsLink: 'Sign-in and plan are on Accounts.',
+    phoneLink: 'Phone pairing is on Phone.',
     signIn: {
       'signed-in': 'Signed in',
       'not-signed-in': 'Not signed in',
@@ -9010,6 +9024,9 @@ export const USAGE_PAGE = {
     estimated: 'Estimated',
     notReported: 'Not reported',
     notReportedBy: (cli: string) => `${cli} does not report usage limits to IDX.`,
+    /** No CLI name to put in front: never a sentence that starts with the verb. */
+    limitsNotReported: 'This CLI does not report usage limits.',
+    cannotRead: (why: string) => `Can't read usage: ${why} Re-check.`,
     countOnly: (cli: string) => `${cli} reports tokens, not a limit. Nothing is shown as a percentage.`,
     resets: (when: string, left: string) => `resets ${when} (in ${left})`,
     resetUnknown: 'reset time not reported',
@@ -11522,7 +11539,7 @@ export const SIMPLER = {
   maxMenuRows: 15,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
-    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 10 sections. Nothing was deleted.',
+    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 12 sections. Nothing was deleted.',
     wayBack: 'Use the old layout',
     wayBackDone: `The old layout is back. Settings > Labs > Simpler ${PRODUCT_NAME} turns it on again.`,
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
@@ -11546,14 +11563,16 @@ export const SIMPLER = {
   sections: [
     { id: 'general', label: 'General', holds: ['general'] },
     { id: 'chats', label: 'Chats', holds: ['chats'] },
-    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
+    { id: 'appearance', label: 'Appearance', holds: ['appearance'] },
+    { id: 'shortcuts', label: 'Shortcuts', holds: ['shortcuts'] },
     { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
     { id: 'data', label: 'Data', holds: ['data', 'archive'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },
-    { id: 'about', label: 'About', holds: ['about', 'diagnostics'] },
+    { id: 'diagnostics', label: 'Diagnostics', holds: ['diagnostics'] },
+    { id: 'about', label: 'About', holds: ['about'] },
   ] as const,
 } as const;
 export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
@@ -11896,7 +11915,9 @@ export const ACCOUNT_DIAGNOSE = {
   classLabel: { subscription: 'Subscription sign-in', 'api-key': 'API key', cloud: 'Cloud provider', none: 'Signed in outside the app' } as const,
   copy: {
     title: (label: string): string => `Diagnose ${label}`,
-    intro: (product: string): string => `What ${product} can see about this account. It only reads: nothing is signed in, changed or repaired unless you press Repair. No token, key or login file is opened.`,
+    intro: (product: string): string => `What ${product} can see about this account. It only reads. Nothing is signed in or changed. No token, key or login file is opened.`,
+    /** Shown only when a finding offers a Repair button. */
+    repairNote: 'A Repair button, when you see one, tells you what it will change and asks first.',
     allGood: 'No problems found.',
     problems: (n: number): string => (n === 1 ? '1 problem' : `${n} problems`),
     nextStep: 'Next step',
@@ -11908,6 +11929,9 @@ export const ACCOUNT_DIAGNOSE = {
     repairRefused: 'That repair is not needed any more, so nothing was changed.',
     folderLabel: 'Folder', linksLabel: 'Shared-setup links', identityLabel: 'Signed in as', usageLabel: 'Plan and usage', checkedLabel: 'Last check',
     neverChecked: 'Never checked', notReported: 'Not reported',
+    unknownCli: 'unknown (CLI not installed)',
+    details: 'Details',
+    checkedAt: (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     credentialPresent: 'A key is saved (not shown)', credentialMissing: 'No key saved',
     linkOk: 'ok', linkBroken: 'broken', linkMissing: 'missing', linkOwn: 'own copy',
     noLinks: `This account is not using ${GLOSSARY.shareMySetup}.`,
@@ -11917,7 +11941,7 @@ export const ACCOUNT_DIAGNOSE = {
       folderNotFolder: { title: 'The account folder is a file, not a folder', next: (path: string): string => `Move or rename the file at ${path}, then Diagnose again. IDX will not touch it.` },
       linkBroken: { title: (label: string): string => `Shared link broken: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy again.`, nextNoSource: (label: string, source: string): string => `Your own ${label} is not at ${source} any more. Put it back there, or choose Start clean under Shares with your setup.`, willDo: (target: string, source: string): string => `Replace the dead link ${target} with a link to ${source}. Nothing is deleted except the dead link.` },
       linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },
-      cliMissing: { title: 'The CLI is not installed', next: (cli: string): string => `Install ${cli}, or set its path in Settings ▸ Connections, then Diagnose again.` },
+      cliMissing: { title: 'The CLI is not installed', next: (cli: string): string => `Install ${cli}, or set its path on Accounts (the box above the account list), then Diagnose again.` },
       signedOut: { title: 'Signed out', next: 'Choose Sign in on this account row. It opens the CLI\'s own login; IDX never sees your password.' },
       signedOutOutside: { title: 'Not signed in', next: (hint: string): string => hint },
       timedOut: { title: 'The CLI did not answer in time', next: (seconds: number): string => `Its status check took longer than ${seconds} s. Something is slow when the CLI starts (your shell startup files, a hook or the network). Try Diagnose again.` },
