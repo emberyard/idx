@@ -19,17 +19,21 @@ const overview = {
 };
 
 describe('Settings > Connections overview (ticket 203)', () => {
-  it('shows accounts, project servers, phone access, CLI versions and one next step', async () => {
+  it('shows tool servers as cards and links out to Accounts and Phone', async () => {
     const client = createFakeHost({
       'connections.overview': () => overview,
       'mcp.status': () => ({ sessionId: null, servers: [] }),
     });
-    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
-    expect(await screen.findByText(/Work · Claude subscription · Signed in · Max/)).toBeInTheDocument();
-    expect(screen.getByText(/github · Saved in the project/)).toBeInTheDocument();
-    expect(screen.getByText(/No phone paired/)).toBeInTheDocument();
-    expect(screen.getByText(/Claude · 0\.9\.0 · Update Claude/)).toBeInTheDocument();
-    expect(screen.getByTestId('connections-next')).toHaveTextContent(CONNECTIONS.copy.stepMissing('Gemini'));
+    const { store, user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
+    const server = await screen.findByText(/github · Saved in the project/);
+    expect(server.closest('li')).toHaveClass('bg-card');
+    expect(screen.queryByText(/Work · Claude subscription/)).toBeNull();
+    expect(screen.queryByText(/This page does not install it/)).toBeNull();
+    expect(screen.queryByTestId('connections-next')).toBeNull();
+    await user.click(screen.getByRole('button', { name: CONNECTIONS.copy.openAccounts }));
+    expect(store.getState().settingsSection).toBe('profiles');
+    await user.click(screen.getByRole('button', { name: CONNECTIONS.copy.openPhone }));
+    expect(store.getState().settingsSection).toBe('phone');
     expect(client.calls.some((c) => c.method === 'account.status' || c.method === 'phone.startPairing' || c.method === 'mcp.toggle')).toBe(false);
   });
 
