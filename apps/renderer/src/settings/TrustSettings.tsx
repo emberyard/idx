@@ -25,7 +25,7 @@ function LevelTabs({ label, value, onChange }: { label: string; value: TrustLeve
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
 }
 
-/** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. IDX-786: Last used is a tab on the same control. */
+/** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. ticket 786: Last used is a tab on the same control. */
 type GlobalChoice = TrustLevelId | 'autonomous' | 'last';
 
 /** Settings ▸ Trust ▸ New chats start in: one control. Last used, or one level. */

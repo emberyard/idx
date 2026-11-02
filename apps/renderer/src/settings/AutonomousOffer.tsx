@@ -13,7 +13,7 @@ const C = AWAY_ANSWER.copy;
 /** ticket 742: 'unseen' = never answered, 'done' = answered (or not needed) in any window, null = not asked yet. */
 const useOffer = create<{ state: 'unseen' | 'done' | null; set(s: 'unseen' | 'done'): void }>((set) => ({ state: null, set: (state) => set({ state }) }));
 
-/** IDX-786: the offer is the home page only. Never Trust, never an empty project. */
+/** ticket 786: the offer is the home page only. Never Trust, never an empty project. */
 export type OfferPlace = 'home' | 'empty-project' | 'trust';
 export function showAutonomousOffer(place: OfferPlace): boolean {
   return place === 'home';
@@ -21,7 +21,7 @@ export function showAutonomousOffer(place: OfferPlace): boolean {
 
 /**
  * ticket 742 / ticket 755: the one-time offer to start new chats in Bypass. An inline card on the home page only
- * (IDX-786), never an overlay. Nothing changes until Yes; Not now leaves every setting as it is and the card does not return.
+ * (ticket 786), never an overlay. Nothing changes until Yes; Not now leaves every setting as it is and the card does not return.
  * Yes = Bypass for new chats everywhere (the held list stays) and Answer for me at its usual wait. Hidden once Bypass is already on.
  */
 export function AutonomousOffer() {
