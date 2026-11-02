@@ -1,4 +1,4 @@
-import { ACCOUNTS, USAGE_BAR, USAGE_SAMPLES, USAGE_STRIP } from '#config';
+import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES, USAGE_STRIP, usageAbsentCommand } from '#config';
 import { RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
@@ -29,11 +29,27 @@ function Bar({ w, className }: { w: StripWindow; className?: string }) {
 const paceText = (w: StripWindow): string =>
   w.pace === 'ahead' ? S.ahead(Math.abs(w.paceGap ?? 0)) : w.pace === 'under' ? S.behind(Math.abs(w.paceGap ?? 0)) : w.pace === 'on' ? S.onPace : S.noPace;
 
-/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A failed check shows the failure in words, never a blank or 0. */
+/** A CLI with no plan window. Its stored check is "we cannot read one", which is expected, not a failure. */
+const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? undefined : usageAbsentCommand(a.cli));
+
+/** Claude answered, and the answer had no 5-hour window. */
+const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && !a.windows.some((w) => w.role === 'session');
+
+/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
 function Item({ a, now }: { a: StripAccount; now: number }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
+  const absent = absentCommand(a);
   if (!w) {
+    if (absent !== undefined) {
+      return (
+        <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
+          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span>{USAGE_ABSENT.notReported}</span>
+          <span className="font-mono">{USAGE_ABSENT.run(absent)}</span>
+        </span>
+      );
+    }
     if (!failed) return null;
     return <span data-bar-account={a.id} title={`${a.label}: ${failed.message}`} className="flex shrink-0 items-center gap-1 text-warning-foreground"><span className="max-w-24 truncate">{a.label}</span><span>{C.checkFailed}</span></span>;
   }
@@ -45,6 +61,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
       <Bar w={w} className="w-9 flex-none" />
       <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
       {reset ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
+      {noFiveHour(a) ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
       {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="text-muted-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
   );
@@ -81,11 +98,17 @@ export function UsageBar() {
   const { busy, run } = useRecheck();
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
-  const shown = accounts.filter((a) => a.reported || a.check?.ok === false).slice(0, USAGE_BAR.maxItems);
-  const more = accounts.filter((a) => a.reported || a.check?.ok === false).length - shown.length;
+  const onBar = (a: StripAccount): boolean => a.reported || a.check?.ok === false || !a.planWindows;
+  const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
+  const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
   const checked = checkedText(newestCheck(accounts), now);
-  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`; }).join(', ');
+  const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {
+    const absent = absentCommand(a);
+    if (absent !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
+    const w = headlineWindow(a);
+    return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
+  }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setOpen(!open)}
@@ -117,7 +140,8 @@ export function UsageBar() {
 }
 
 function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck: () => void }) {
-  const failed = a.check?.ok === false ? a.check.failure : undefined;
+  const absent = absentCommand(a);
+  const failed = absent === undefined && a.check?.ok === false ? a.check.failure : undefined;
   const at = checkedAt(a);
   const readable = a.planWindows && (a.reported || a.check !== undefined);
   return (
@@ -135,8 +159,14 @@ function Account({ a, now, busy, disabled, onRecheck }: { a: StripAccount; now: 
         </span>
       </p>
       {failed ? <p data-testid="usage-bar-failure" className="text-xs text-warning-foreground">{C.couldNotCheck(failed.message)}</p> : null}
-      {!a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
+      {absent !== undefined ? (
+        <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
+          {USAGE_ABSENT.notReported}
+          <span className="mt-0.5 block font-mono" data-testid="usage-bar-command">{USAGE_ABSENT.run(absent)}</span>
+        </p>
+      ) : !a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
         <ul className="flex flex-col gap-2">
+          {noFiveHour(a) ? <li data-testid="usage-no-five-hour" className="text-xs text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
           {a.windows.map((w) => (
             <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
               <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground/90" title={w.tooltip}>{w.label}</span>

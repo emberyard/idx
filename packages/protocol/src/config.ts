@@ -4842,6 +4842,27 @@ export const USAGE_LIMIT_LABELS = {
 
 export type UsageLimitRole = 'weekly' | 'session' | 'cloud' | 'usage' | 'api' | 'other';
 
+/**
+ * A CLI that has no plan-window report. The usage page and the bottom bar say "Not reported" and name the command.
+ * This is expected, so it is never shown as a failed check.
+ */
+export const USAGE_ABSENT = {
+  notReported: 'Not reported',
+  noFiveHour: 'No 5-hour window reported',
+  run: (command: string) => `Run: ${command}`,
+  /** Keyed by the CLI's display name (`CLI_FEATURES.names`). */
+  command: {
+    Grok: 'grok usage <session id>',
+    Gemini: 'gemini',
+    Cursor: 'cursor-agent status',
+  } as Readonly<Record<string, string>>,
+} as const;
+
+/** The command to run when this CLI cannot report a plan window. Undefined when it can, or when we have no command to name. */
+export function usageAbsentCommand(cli: string): string | undefined {
+  return USAGE_ABSENT.command[cli];
+}
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');

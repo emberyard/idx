@@ -56,6 +56,27 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(within(five).getByTestId('usage-projection')).toHaveTextContent(C.estimated);
     expect(within(card).getByTestId('usage-failed')).toHaveTextContent('Claude asked for a pause.');
     expect(within(card).getByTestId('usage-failed')).toHaveTextContent('last figures are kept');
+    expect(card.querySelector('[data-testid=usage-no-five-hour]')).toBeNull();
+  });
+  it('a weekly report with no 5-hour window says so, and a Grok check is Not reported with the command', async () => {
+    const grok = makeProfile({ id: 'grok', label: 'Grok work', provider: 'grok', kind: 'grok-default' });
+    useAccountMeta.setState({
+      usage: {
+        personal: { ...usage, windows: [{ id: 'seven_day', percent: 40, resetsAt: NOW + 3 * 24 * H }] },
+        grok: { accountId: 'grok', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'no_reader', message: 'Grok check failed' } } },
+      },
+      loaded: true,
+    });
+    const client = host();
+    client.handlers['profile.list'] = () => [...profiles, grok];
+    renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: [...profiles, grok] }, client });
+    const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
+    expect(within(card).getByTestId('usage-no-five-hour')).toHaveTextContent('No 5-hour window reported');
+    const g = await waitFor(() => document.querySelector('[data-usage-card="grok"]') as HTMLElement);
+    expect(g).toHaveTextContent('Not reported');
+    expect(g).toHaveTextContent('Run: grok usage <session id>');
+    expect(g).not.toHaveTextContent('check failed');
+    expect(g).not.toHaveTextContent('Could not check');
   });
   it('an account added after the window started shows on this page', async () => {
     const added = makeProfile({ id: 'added', label: 'Added key', kind: 'claude-api-key', metered: true });
@@ -68,7 +89,9 @@ describe('Usage page (IDX-747 P4)', () => {
   it('a CLI that reports no limit says so (never 0%); a key-billed account shows spend and asks for a start balance', async () => {
     renderWithIdx(<SettingsView />, { ...state, client: host() });
     const g = await waitFor(() => document.querySelector('[data-usage-card="gemini"]') as HTMLElement);
-    expect(g).toHaveTextContent(/does not report usage limits/);
+    expect(g).toHaveTextContent('Not reported');
+    expect(g).toHaveTextContent('Run: gemini');
+    expect(g).not.toHaveTextContent('check failed');
     expect(g).not.toHaveTextContent('0%');
     const k = document.querySelector('[data-usage-card="key"]') as HTMLElement;
     await waitFor(() => expect(within(k).getAllByText('$4.50', { selector: 'b' })).toHaveLength(2));
