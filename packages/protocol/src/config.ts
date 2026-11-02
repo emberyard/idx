@@ -10078,6 +10078,29 @@ export const DETAILS = {
  * Copy always copies the whole block. Detail level: Everything opens long blocks; Summary and Normal keep the preview.
  * Tables scroll sideways and a long answer is never folded (the answer is never hidden).
  */
+/**
+ * IDX-801: how an answer's markdown is drawn. Diagrams render only for a fenced block in `diagramLang`, from a
+ * bundled renderer loaded at that moment (nothing is fetched). Anything the renderer cannot draw stays a code block.
+ */
+export const ANSWER_MARKUP = {
+  diagramLang: 'mermaid',
+  /** Used when a diagram has no view box, so the frame still has a shape. */
+  fallbackWidth: 480,
+  fallbackHeight: 180,
+  /** A unique suffix for the renderer, which refuses to draw two diagrams with the same id. */
+  idRadix: 36,
+  idSliceFrom: 2,
+  idSliceTo: 8,
+  copy: {
+    diagram: 'Diagram',
+    table: 'Table',
+    copyCode: 'Copy code',
+    copied: 'Copied',
+    wrapOn: 'Wrap lines',
+    wrapOff: 'Disable line wrap',
+  },
+} as const;
+
 export const CODE_FOLD = {
   minLines: 30,
   previewLines: 12,

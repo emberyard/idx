@@ -430,6 +430,34 @@ try {
   await P.send('Page.navigate', { url: `${base}/${chatHash}` });
   await sleep(900);
   await shot('8-chat-dark');
+  // IDX-801: answer tables at phone width, light and dark. The probe is the built stylesheet (a sample table, removed after).
+  for (const scheme of ['dark', 'light']) {
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await sleep(300);
+    const probe = await P.eval(`(() => {
+      const host = document.createElement('div');
+      host.className = 'rich';
+      host.style.cssText = 'width:320px;max-width:100%';
+      host.innerHTML = '<div class="md-table" role="region"><table><tbody><tr><td>alpha</td><td>${'w'.repeat(80)}</td></tr><tr><td>beta</td><td>b</td></tr></tbody></table></div><div class="md-code"><pre><code>${'const '.repeat(40)}</code></pre></div>';
+      document.body.appendChild(host);
+      const wrap = host.querySelector('.md-table');
+      const cell = host.querySelector('td');
+      const odd = host.querySelector('tr:nth-child(odd) td');
+      const even = host.querySelector('tr:nth-child(even) td');
+      const pre = host.querySelector('pre');
+      const out = {
+        width: innerWidth,
+        scroll: getComputedStyle(wrap).overflowX,
+        sticky: getComputedStyle(cell).position,
+        zebra: getComputedStyle(odd).backgroundColor !== getComputedStyle(even).backgroundColor,
+        pre: getComputedStyle(pre).whiteSpace,
+        fits: host.scrollWidth <= document.documentElement.clientWidth + 2,
+      };
+      host.remove();
+      return out;
+    })()`);
+    check(`IDX-801 phone answer styling @ ${probe.width} ${scheme}`, probe.width === 390 && probe.scroll === 'auto' && probe.sticky === 'sticky' && probe.zebra && probe.pre === 'pre' && probe.fits, probe);
+  }
   await P.send('Page.navigate', { url: `${base}/#/` });
   await sleep(700);
   await shot('9-home-dark');

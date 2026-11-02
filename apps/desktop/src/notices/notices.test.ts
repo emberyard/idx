@@ -56,5 +56,7 @@ describe('third-party notices (IDX-33)', () => {
     expect(licenseOf({ license: 'SEE LICENSE IN README.md' }, '© Co. All rights reserved.')).toBe('Proprietary');
     expect(licenseOf({ license: 'SEE LICENSE IN LICENSE' }, 'Permission is granted')).toBe('Custom');
     expect(licenseOf({ licenses: [{ type: 'MIT' }, { type: 'Apache-2.0' }] }, '')).toBe('MIT OR Apache-2.0');
+    expect(licenseOf({ name: 'khroma', license: '' }, 'The MIT License (MIT)')).toBe('MIT');
+    expect(committed.packages.find((p) => p.name === 'khroma')?.license).toBe('MIT');
   });
 });

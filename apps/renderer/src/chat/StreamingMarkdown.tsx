@@ -47,7 +47,7 @@ function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
       <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
         <span className="flex-1">{lang ?? 'text'}</span>
       </div>
-      <pre className="code-scroll p-3 font-mono text-code" data-wrap><code>{code}</code></pre>
+      <pre className="code-scroll p-3 font-mono text-code"><code>{code}</code></pre>
     </div>
   );
 }

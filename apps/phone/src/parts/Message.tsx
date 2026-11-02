@@ -1,8 +1,8 @@
-import { memo, useState, type ReactNode } from 'react';
-import { parseMarkdown, type Inline, type ListItem } from '@idx/phone-core';
+import { memo, type ReactNode } from 'react';
 import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
+import { RichText } from './rich';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -12,85 +12,7 @@ function copyText(text: string): void {
   if (clip?.writeText) void clip.writeText(text).catch(() => undefined);
 }
 
-function Inlines({ items }: { items: Inline[] }) {
-  return (
-    <>
-      {items.map((part, i) => {
-        if (part.t === 'text') return <span key={i}>{part.s}</span>;
-        if (part.t === 'strong') return <strong key={i}>{part.s}</strong>;
-        if (part.t === 'em') return <em key={i}>{part.s}</em>;
-        if (part.t === 'code') return <code key={i} className="md-inline">{part.s}</code>;
-        if (part.t === 'link') return <a key={i} href={part.href} target="_blank" rel="noreferrer">{part.s}</a>;
-        if (part.t === 'url') return <a key={i} href={part.href} target="_blank" rel="noreferrer" className="md-mono">{part.href}</a>;
-        return <button key={i} type="button" className="md-path" onClick={() => copyText(part.s)}>{part.s}</button>;
-      })}
-    </>
-  );
-}
-
-function Items({ items }: { items: ListItem[] }) {
-  if (items.length === 0) return null;
-  const ordered = items[0]?.ordered === true;
-  const Tag = ordered ? 'ol' : 'ul';
-  return (
-    <Tag className="md-list">
-      {items.map((item, i) => (
-        <li key={i} className={item.task === null ? undefined : item.task ? 'md-task md-task-on' : 'md-task'}>
-          {item.task === null ? null : <span className="md-box" aria-hidden>{item.task ? '☑' : '☐'}</span>}
-          <Inlines items={item.in} />
-          {item.children.length > 0 ? <Items items={item.children} /> : null}
-        </li>
-      ))}
-    </Tag>
-  );
-}
-
-function Code({ text, lang, open }: { text: string; lang: string; open: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const wide = text.split('\n').some((l) => l.length > 48);
-  return (
-    <div className="md-code" data-testid="code-block">
-      <div className="md-code-head">
-        <span data-testid="code-lang">{lang.trim() || C.codeLang}{open ? ' …' : ''}</span>
-        <button type="button" data-testid="code-copy" onClick={() => { copyText(text); setCopied(true); }}>{copied ? C.copied : C.copyCode}</button>
-      </div>
-      <pre className="md-pre"><code>{text}</code></pre>
-      {wide ? <p className="md-hint">{C.scrollHint}</p> : null}
-    </div>
-  );
-}
-
-function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
-  return (
-    <div className="md-table" data-testid="md-table">
-      <table>
-        <thead><tr>{head.map((cell, i) => <th key={i} className={i === 0 ? 'md-sticky' : undefined}><Inlines items={cell} /></th>)}</tr></thead>
-        <tbody>
-          {rows.map((row, r) => (
-            <tr key={r}>{row.map((cell, i) => <td key={i} className={i === 0 ? 'md-sticky' : undefined}><Inlines items={cell} /></td>)}</tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Markdown for a chat turn. An unclosed fence stays a code block. Nothing is injected as HTML. */
-export function RichText({ text }: { text: string }) {
-  const blocks = parseMarkdown(text);
-  return (
-    <div className="rich md">
-      {blocks.map((b, i) => {
-        if (b.t === 'code') return <Code key={i} text={b.text} lang={b.lang} open={b.open} />;
-        if (b.t === 'h') { const Tag = (`h${b.level}` as const); return <Tag key={i}><Inlines items={b.in} /></Tag>; }
-        if (b.t === 'quote') return <blockquote key={i}><Inlines items={b.in} /></blockquote>;
-        if (b.t === 'list') return <Items key={i} items={b.items} />;
-        if (b.t === 'table') return <Table key={i} head={b.head} rows={b.rows} />;
-        return <p key={i}><Inlines items={b.in} /></p>;
-      })}
-    </div>
-  );
-}
+export { RichText };
 
 function partView(p: Part, results: Map<string, { isError: boolean }>, key: number): ReactNode {
   switch (p.type) {
