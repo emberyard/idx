@@ -93,6 +93,7 @@ try {
   check('1 Settings ▸ Labs lists the test switch at its ship state (Off) in both windows', (await stateIn(A)) === 'off' && (await stateIn(B)) === 'off', [await stateIn(A), await stateIn(B)]);
   const row = await A.eval(`(() => { const li = document.querySelector('[data-lab="test.fixture"]'); return li ? li.innerText : null; })()`);
   check('1 the row says what it writes and since which version', /Nothing\./.test(row ?? '') && /Since 0\.1\.56/.test(row ?? ''), row);
+  check('1 the row says what Limited means before it is chosen', /Limited means only the projects you pick\./.test(row ?? ''), row);
   await A.shot(join(OUT, 'labs-A.png'));
   const pick = (W, label) => W.eval(`(() => { const t = [...document.querySelectorAll('[data-lab="test.fixture"] [role="tab"]')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!t) return false; t.click(); return true; })()`);
   const t0 = Date.now();

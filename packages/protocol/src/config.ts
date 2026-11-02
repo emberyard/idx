@@ -3900,8 +3900,9 @@ export const RUN_SHELL = {
     disabled: 'Run is off in Settings',
   },
   settings: {
+    group: 'Shell commands',
     section: 'Run shell commands from chat',
-    sectionHint: 'Run and Paste on the shell blocks of an answer, and when Run asks first.',
+    sectionHint: 'Run and Paste on the shell blocks of an answer, when Run asks first, and commands you start with !.',
     enabled: { label: 'Run and Paste on shell blocks', description: 'Shows Run and Paste without running on shell code blocks in an answer. Run always needs your click and sends the text to a project terminal.' },
     confirmAll: { label: 'Ask before every Run', description: 'Off: only commands that look risky ask first (once per kind until you quit).' },
     risky: { label: 'Ask first when a command', description: 'Tick the kinds that ask before Run. Your own words below ask too.' },
@@ -11490,6 +11491,9 @@ export const LABS = {
     shipsAs: (s: string) => `Ships ${s}`,
     limitedProjects: 'Limited to these projects',
     limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
+    /** Shown on the row before Limited is chosen, so the middle position is a real choice. */
+    limitedHintProjects: 'Limited means only the projects you pick.',
+    limitedHintCap: 'Limited means up to the number you set.',
     limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
