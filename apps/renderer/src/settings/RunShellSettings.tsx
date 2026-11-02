@@ -1,6 +1,8 @@
-import { RUN_SHELL } from '#config';
+import { RUN_SHELL, SHELL_MODE } from '#config';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { loadShellSettings, saveShellSettings, useShellSettings } from '../composer/shellMode';
+import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { Button, IconButton, Input, Switch, toast } from '../ui';
 import { Row } from './parts';
@@ -16,7 +18,26 @@ export const runShellIsDefault = (p: { runShellEnabled: boolean; runShellConfirm
  * kinds of command ask first and add your own words. Reset to default puts all of it back (the default asks for the kinds in
  * RUN_SHELL.risky and nothing else).
  */
-export function RunShellSettings() {
+/** `!` commands, shown inside the shell group on Chats. */
+function BangRow() {
+  const client = useClient();
+  const C = SHELL_MODE.copy;
+  const on = useShellSettings((s) => s.enabled);
+  const loaded = useShellSettings((s) => s.loaded);
+  useEffect(() => { void loadShellSettings(client); }, [client]);
+  return (
+    <Row label={C.settingLabel} description={C.settingDescription}>
+      <Switch aria-label={C.settingLabel} checked={on} disabled={!loaded}
+        onChange={(e) => {
+          void saveShellSettings(client, { shellMode: e.target.checked }).then((saved) => {
+            if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' });
+          });
+        }} />
+    </Row>
+  );
+}
+
+export function RunShellSettings({ bang = false }: { bang?: boolean }) {
   const prefs = usePrefs();
   const [word, setWord] = useState('');
   const add = (): void => {
@@ -26,11 +47,17 @@ export function RunShellSettings() {
     setWord('');
   };
   return (
-    <>
-      <Row label={S.section} description={S.sectionHint} compact>
+    <section data-run-shell className="border-b border-border last:border-b-0">
+      <div className="flex items-start justify-between gap-3 px-4 py-3">
+        <div className="min-w-0 text-left">
+          <p className="text-sm font-medium">{S.group}</p>
+          <p className="text-xs text-muted-foreground">{S.sectionHint}</p>
+        </div>
         <Button variant="outline" size="sm" data-run-reset disabled={runShellIsDefault(prefs)}
           onClick={() => { prefs.update({ runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [] }); toast({ title: S.resetDone, tone: 'success' }); }}>{S.reset}</Button>
-      </Row>
+      </div>
+      <div className="pl-6">
+      {bang ? <BangRow /> : null}
       <Row label={S.enabled.label} description={S.enabled.description}>
         <Switch aria-label={S.enabled.label} checked={prefs.runShellEnabled} onChange={(e) => prefs.update({ runShellEnabled: e.target.checked })} />
       </Row>
@@ -40,13 +67,15 @@ export function RunShellSettings() {
             <Switch aria-label={S.confirmAll.label} checked={prefs.runShellConfirmAll} onChange={(e) => prefs.update({ runShellConfirmAll: e.target.checked })} />
           </Row>
           <Row label={S.risky.label} description={S.risky.description}>
-            <ul data-run-risky className="flex min-w-60 flex-col gap-0.5">
+            <ul data-run-risky className="flex w-full min-w-60 flex-col items-stretch gap-1 text-left">
               {RUN_SHELL.risky.map((k) => {
                 const on = !prefs.runShellOff.includes(k.id);
                 return (
-                  <li key={k.id} className="flex items-center gap-2 text-sm">
-                    <span>{k.label}</span>
-                    <code className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">{k.example}</code>
+                  <li key={k.id} className="flex items-center justify-start gap-2 text-left text-sm">
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block">{k.label}</span>
+                      <code className="block text-left font-mono text-xs text-muted-foreground">{k.example}</code>
+                    </span>
                     <Switch checked={on} aria-label={k.label} data-risky-id={k.id}
                       onChange={() => prefs.update({ runShellOff: on ? [...prefs.runShellOff, k.id] : prefs.runShellOff.filter((x) => x !== k.id) })} />
                   </li>
@@ -74,6 +103,7 @@ export function RunShellSettings() {
           </Row>
         </>
       ) : null}
-    </>
+      </div>
+    </section>
   );
 }

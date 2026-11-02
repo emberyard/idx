@@ -215,7 +215,8 @@ try {
 
   // ---- 11. Settings: switch Run off, then Reset ----
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'chats' })`); // Simpler IDX: these rows are in Chats
-  await until('run setting', async () => { await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`); return M.eval(`!!document.querySelector('[data-run-reset]')`); }, 8000); // Simpler IDX: the row sits under Advanced
+  await until('run setting', async () => M.eval(`!!document.querySelector('[data-run-shell] [data-run-reset]')`), 8000);
+  check('Shell commands is one group, with ! and Run inside it', await M.eval(`(() => { const g = document.querySelector('[data-run-shell]'); const t = g?.innerText ?? ''; return t.includes('Shell commands') && t.includes('Run commands with !') && t.includes('Run and Paste on shell blocks'); })()`));
   // IDX-638: the setting is one switch (role=switch) in its row, on by default; one click turns it off.
   check('Run setting: one switch, on by default', await M.eval(`(() => { const sw = [...document.querySelectorAll('[role=switch]')].find((t) => t.closest('[data-row-layout]')?.innerText.includes('Run and Paste on shell blocks')); return !!sw && sw.checked; })()`));
   await M.eval(`[...document.querySelectorAll('[role=switch]')].find((t) => t.closest('[data-row-layout]')?.innerText.includes('Run and Paste on shell blocks'))?.click()`);
