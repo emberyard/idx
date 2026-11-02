@@ -59,11 +59,9 @@ const settle = () => new Promise((r) => setTimeout(r, 50));
 
 // Real git worktrees per lane: a busy Mac (Spotlight, fseventsd) pushes one past 5 s.
 describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
-  it('is refused while the Labs switch is Off, and lists nothing', async () => {
+  it('a stored Off does not turn it off', () => {
     const r = rig({ lab: 'off' });
-    expect(r.svc.list({ projectId: 'p1' })).toEqual({ enabled: false, runs: [] });
-    await expect(r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(2) })).rejects.toThrow(TRY_N_WAYS.copy.labOff);
-    expect(existsSync(join(r.root, TRY_N_WAYS.folder))).toBe(false);
+    expect(r.svc.list({ projectId: 'p1' }).enabled).toBe(true);
   });
 
   it('code mode: one worktree and branch per lane on one fixed base commit, the project folder untouched', async () => {

@@ -1,0 +1,12 @@
+{
+  "headline": "Six finished features left Labs and stay on. A Labs direction opens the real settings page.",
+  "fixed": [
+    "Labs no longer points at Settings > Diagnostics > Supervisor or Settings > Trust & permissions. Those words are now Settings > About > Diagnostics and Settings > Trust, and each one opens that page."
+  ],
+  "removed": [
+    "Supervisor, Next-step chips, Spend alerts, Try it N ways, Background agents and Found folders are no longer Labs switches. They stay on. Spend amounts stay in Settings > Usage. Where Found folders looks is on the Found folders tab."
+  ],
+  "behind": [
+    "Those six ids are finished: a stored Off or Limited does nothing, and there is no second way to turn them off."
+  ]
+}

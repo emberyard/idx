@@ -10,6 +10,7 @@ import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
 import { Button, DropdownMenu, IconButton, Tooltip, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
+import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
 import { shortPath } from '../browse/Browser';
 
@@ -179,6 +180,7 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
           </div>
         </div>
       )}
+      <FoundFoldersDetail />
     </div>
   );
 }

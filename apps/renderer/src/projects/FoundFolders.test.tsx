@@ -8,7 +8,6 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { SettingsView } from '../settings/SettingsView';
 import { ToastViewport } from '../ui';
 import { flagsLine } from './FoundFolders';
 import { ProjectsPage } from './ProjectsPage';
@@ -49,12 +48,10 @@ describe('Found folders words (IDX-725)', () => {
 });
 
 describe('Projects page: Found folders tab (IDX-725)', () => {
-  it('has no tab while the Labs switch is Off, even if the page remembers the tab', () => {
+  it('keeps the tab when an old Off row is stored', async () => {
     setLab('off');
-    renderWithIdx(<ProjectsPage />, { client: createFakeHost({}), state: { ...ready, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now - 1000 }) }, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) }, projectsTab: 'found' } });
-    expect(screen.queryByRole('tab', { name: new RegExp(C.tab) })).toBeNull();
-    expect(document.querySelector('[data-found-panel]')).toBeNull();
-    expect(document.querySelector('[data-projects-row="p1"]')).not.toBeNull();
+    renderWithIdx(<ProjectsPage />, { client: createFakeHost({ 'found.list': () => list([]) }), state: { ...ready, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now - 1000 }) }, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) }, projectsTab: 'found' } });
+    expect(await screen.findByRole('tab', { name: new RegExp(C.tab) })).toBeInTheDocument();
   });
 
   it('shows the tab with a count read without starting a scan, then the list with what each folder is, the CLIs, worktrees grouped and duplicates flagged', async () => {
@@ -108,7 +105,7 @@ describe('Projects page: Found folders tab (IDX-725)', () => {
     await user.click(screen.getByRole('button', { name: C.restoreIgnored }));
     await waitFor(() => expect(document.querySelector('[data-found-row="/Users/r/code/gamma"]')).toBeTruthy());
     // nothing here asked the host for anything that writes a folder
-    const allowed = new Set(['found.list', 'project.create', 'found.ignore', 'found.restore', 'project.cards', 'project.list', 'session.list']);
+    const allowed = new Set(['found.list', 'found.config', 'project.create', 'found.ignore', 'found.restore', 'project.cards', 'project.list', 'session.list']);
     expect(client.calls.map((c) => c.method).filter((m) => !allowed.has(m))).toEqual([]);
   });
 
@@ -137,15 +134,16 @@ describe('Projects page: Found folders tab (IDX-725)', () => {
   });
 });
 
-describe('Settings ▸ Labs ▸ Found folders: roots, excludes, depth (IDX-725)', () => {
+describe('Found folders tab: roots, excludes, depth (IDX-785)', () => {
   it('shows the stored values, saves what is typed, and resets to the default', async () => {
     setLab('off');
     let cfg = { roots: ['~'], excludes: ['Library', 'node_modules'], depth: 4, isDefault: true };
     const client = createFakeHost({
+      'found.list': () => list([]),
       'found.config': () => cfg,
       'found.setConfig': (p) => { const q = p as { roots?: string[]; excludes?: string[]; depth?: number; reset?: boolean }; cfg = q.reset ? { roots: ['~'], excludes: ['Library', 'node_modules'], depth: 4, isDefault: true } : { roots: q.roots ?? cfg.roots, excludes: q.excludes ?? cfg.excludes, depth: q.depth ?? cfg.depth, isDefault: false }; return cfg; },
     });
-    const { user } = renderWithIdx(<><SettingsView /><ToastViewport /></>, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    const { user } = renderWithIdx(<><ProjectsPage /><ToastViewport /></>, { client, state: { ...ready, projects: {}, sessions: {}, projectsTab: 'found' } });
     const roots = await waitFor(() => { const el = document.querySelector('[data-found-roots]') as HTMLTextAreaElement | null; expect(el).toBeTruthy(); expect(el!.value).toBe('~'); return el!; });
     await user.clear(roots);
     await user.type(roots, '~/code');

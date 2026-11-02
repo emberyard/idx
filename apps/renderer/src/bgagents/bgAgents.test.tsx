@@ -98,12 +98,12 @@ describe('ticket 236 Background agents view', () => {
     expect(useBgAgentsView.getState().projectId).toBeNull();
   });
 
-  it('Off says where to turn it on and asks the host nothing; an unreadable list is not shown as empty', async () => {
+  it('a stored Off still lists agents; an unreadable list is not shown as empty', async () => {
     setLab('off');
     const client = createFakeHost({ 'bgAgents.list': (() => result([])) as never });
     const r = renderWithIdx(<BgAgentsDialog />, { client, state: state() as never });
-    expect((await screen.findByText(C.off))).toBeTruthy();
-    expect(client.calls.filter((c) => c.method === 'bgAgents.list')).toHaveLength(0);
+    expect(await screen.findByText(C.empty)).toBeTruthy();
+    expect(client.calls.filter((c) => c.method === 'bgAgents.list').length).toBeGreaterThan(0);
     r.unmount();
     setLab('on');
     renderWithIdx(<BgAgentsDialog />, { client: createFakeHost({ 'bgAgents.list': (() => result([], { state: 'unreadable' })) as never }), state: state() as never });
