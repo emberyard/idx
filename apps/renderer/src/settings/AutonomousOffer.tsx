@@ -3,7 +3,6 @@ import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useClient } from '../store/context';
-import { setLab } from '../store/labs';
 import { setGlobalTrust } from '../store/modes';
 import { useSafetyState } from '../store/safetyPrefs';
 import { usePrefs } from '../theme/prefs';
@@ -14,11 +13,16 @@ const C = AWAY_ANSWER.copy;
 /** ticket 742: 'unseen' = never answered, 'done' = answered (or not needed) in any window, null = not asked yet. */
 const useOffer = create<{ state: 'unseen' | 'done' | null; set(s: 'unseen' | 'done'): void }>((set) => ({ state: null, set: (state) => set({ state }) }));
 
+/** IDX-786: the offer is the home page only. Never Trust, never an empty project. */
+export type OfferPlace = 'home' | 'empty-project' | 'trust';
+export function showAutonomousOffer(place: OfferPlace): boolean {
+  return place === 'home';
+}
+
 /**
- * ticket 742 / ticket 755: the one-time offer to start new chats in Bypass (the mode word, from config). An inline card (on the New chat page
- * and at the top of Settings > Trust & permissions), never an overlay, so it cannot cover anything. Nothing changes until Yes; Not now leaves
- * every setting as it is and the card does not return. Yes = Bypass for new chats everywhere (the held list stays) and
- * Labs > Answer for me when away On. Hidden once Bypass is already on.
+ * ticket 742 / ticket 755: the one-time offer to start new chats in Bypass. An inline card on the home page only
+ * (IDX-786), never an overlay. Nothing changes until Yes; Not now leaves every setting as it is and the card does not return.
+ * Yes = Bypass for new chats everywhere (the held list stays) and Answer for me at its usual wait. Hidden once Bypass is already on.
  */
 export function AutonomousOffer() {
   const client = useClient();
@@ -36,7 +40,7 @@ export function AutonomousOffer() {
   const fail = (e: unknown): void => { setBusy(false); toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }); };
   const yes = (): void => {
     setBusy(true);
-    void client.call('settings.set', { autonomousStart: true, autonomousOffer: 'yes' }).then(async () => { setGlobalTrust('full'); await setLab({ id: AWAY_ANSWER.labId, state: 'on' }); useOffer.getState().set('done'); }, fail);
+    void client.call('settings.set', { autonomousStart: true, autonomousOffer: 'yes', approvalAwayMinutes: AWAY_ANSWER.defaultMinutes }).then(() => { setGlobalTrust('full'); useOffer.getState().set('done'); }, fail);
   };
   const later = (): void => {
     setBusy(true);

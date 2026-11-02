@@ -4,12 +4,26 @@ import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useSafetyState } from '../store/safetyPrefs';
 import { usePrefs } from '../theme/prefs';
-import { AutonomousOffer, resetAutonomousOffer } from './AutonomousOffer';
+import { AutonomousOffer, resetAutonomousOffer, showAutonomousOffer } from './AutonomousOffer';
 
 const Offer = AutonomousOffer;
 import { TrustLevelRow } from './TrustSettings';
 
 beforeEach(() => { resetAutonomousOffer(); useSafetyState.setState({ state: 'ready' }); usePrefs.getState().update({ alwaysBypass: false, defaultMode: 'accept-edits' }); });
+
+describe('IDX-786 S3: the Bypass offer has one place', () => {
+  it('is the home page only', () => {
+    expect(showAutonomousOffer('home')).toBe(true);
+    expect(showAutonomousOffer('empty-project')).toBe(false);
+    expect(showAutonomousOffer('trust')).toBe(false);
+  });
+  it('is not on the Trust page', async () => {
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
+    renderWithIdx(<><TrustLevelRow /></>, { client, state: { view: 'settings', settingsSection: 'permissions' } });
+    await act(async () => {});
+    expect(screen.queryByText('Start new chats in Bypass?')).toBeNull();
+  });
+});
 
 describe('Start new chats in Bypass? (ticket 742, ticket 755)', () => {
   it('shows once for an existing install and changes nothing until Yes', async () => {
@@ -21,7 +35,7 @@ describe('Start new chats in Bypass? (ticket 742, ticket 755)', () => {
     expect(client.calls.some((c) => c.method === 'settings.set')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(usePrefs.getState().alwaysBypass).toBe(true));
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autonomousStart: true, autonomousOffer: 'yes' });
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autonomousStart: true, autonomousOffer: 'yes', approvalAwayMinutes: 3 });
   });
   it('Not now leaves every setting alone and the card goes', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 14 }), 'settings.set': () => ({ sandboxCleanupDays: 14 }) });
@@ -52,5 +66,6 @@ describe('Start new chats in Bypass? (ticket 742, ticket 755)', () => {
     expect(await screen.findByRole('tab', { name: 'Ask first' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Accept edits' })).toBeInTheDocument();
     expect(screen.getAllByRole('tab', { name: 'Bypass' })).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
   });
 });
