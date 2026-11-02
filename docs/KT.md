@@ -60,12 +60,14 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - General (`general`)
 - Chats (`chats`)
 - Appearance (`appearance`)
+- Shortcuts (`shortcuts`)
 - Accounts & CLIs (`profiles`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
 - Trust (`permissions`)
 - Data (`data`)
 - Labs (`labs`)
+- Diagnostics (`diagnostics`)
 - About (`about`)
 
 ### Keys the guide names
