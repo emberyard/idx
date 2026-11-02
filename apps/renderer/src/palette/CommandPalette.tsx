@@ -270,6 +270,8 @@ export function CommandPalette() {
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();
   const [hits, setHits] = useState<SessionSearchHit[]>([]);
+  // The word "searching" stays hidden unless the host is slow, so a fast index never flickers the footer.
+  const [searching, setSearching] = useState(false);
   // ticket 700: `in:project` / `cli:grok` narrow the message search; the other groups rank on the words alone.
   // ticket 702: `label:` / `ticket:` narrow the Chats to those whose rule-read labels match (ticket, branch, area, CLI, PR); they replace the message search.
   const lf = useMemo(() => splitLabelFilters(query), [query]);
@@ -280,10 +282,15 @@ export function CommandPalette() {
     const q = query.trim();
     if (!open || labelFiltering || q.length < SEARCH.minQueryChars) { setHits([]); return; }
     let live = true;
+    let slow: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
-      client.call('session.search', { query: q }).then((h) => { if (live) setHits(h ?? []); }, () => { if (live) setHits([]); });
+      slow = setTimeout(() => { if (live) setSearching(true); }, SEARCH.searchingAfterMs);
+      client.call('session.search', { query: q }).then(
+        (h) => { if (live) { clearTimeout(slow); setSearching(false); setHits(h ?? []); } },
+        () => { if (live) { clearTimeout(slow); setSearching(false); setHits([]); } },
+      );
     }, SEARCH.debounceMs);
-    return () => { live = false; clearTimeout(timer); };
+    return () => { live = false; clearTimeout(timer); clearTimeout(slow); setSearching(false); };
   }, [client, open, query, labelFiltering]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
   const [indexNote, setIndexNote] = useState<string | null>(null);
@@ -312,10 +319,12 @@ export function CommandPalette() {
     const agent = chat ? agentOfSession(chat, profiles) : null;
     const cli = CLI_MARK.names[agent ?? (h.cli === 'shell' ? 'claude' : h.cli)];
     const where = session ? placeOf(projects[h.projectId]) : archivedEntry!.where;
+    const chatName = chat ? sessionLabel(chat) : archivedEntry!.title;
+    const projectName = projects[h.projectId] ? projectLabel(projects[h.projectId]) : where;
     const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts });
     return [{
       id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]], tag: archivedEntry ? `${cli} · ${GLOSSARY.archive}` : cli,
-      hint: `${relativeAge(Date.now() - h.ts)} · ${chat ? sessionLabel(chat) : archivedEntry!.title} · ${where}`,
+      hint: [relativeAge(Date.now() - h.ts), chatName, projectName !== chatName ? projectName : where !== chatName ? where : ''].filter(Boolean).join(' · '),
       recency: h.ts, running: false,
       run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
     }];
@@ -396,6 +405,7 @@ export function CommandPalette() {
         {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
         {columnsOk ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openInColumn')} /> New column</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
+        {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
         {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>

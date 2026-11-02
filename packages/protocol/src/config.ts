@@ -6994,6 +6994,8 @@ export const SEARCH = {
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */
   debounceMs: 150,
+  /** The palette says it is searching only when the host has not answered within this time. */
+  searchingAfterMs: 200,
   /** Opening a message hit highlights its row this long. */
   revealHighlightMs: 2000,
   /** Opening a hit loads at most this many older history pages to reach it. */
@@ -7029,6 +7031,7 @@ export const SEARCH = {
     ready: (n: number) => `Ready. ${n.toLocaleString('en-US')} messages indexed.`,
     building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
     paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
+    searching: 'Searching messages\u2026',
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },

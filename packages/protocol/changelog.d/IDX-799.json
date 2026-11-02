@@ -1,0 +1,6 @@
+{
+  "headline": "⌘K finds words inside chats, and shows the matching line with the chat and project.",
+  "behind": [
+    "The palette asks the existing message index after a short pause, caps the rows, and says it is searching only when that lookup is slow."
+  ]
+}
