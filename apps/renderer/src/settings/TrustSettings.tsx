@@ -1,4 +1,4 @@
-import { TRUST_LEVEL_IDS, TRUST_LEVELS, type TrustLevelId } from '#config';
+import { MODE_MEMORY, TRUST_LEVEL_IDS, TRUST_LEVELS, type TrustLevelId } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { ShieldAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -25,10 +25,10 @@ function LevelTabs({ label, value, onChange }: { label: string; value: TrustLeve
   return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
 }
 
-/** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. */
-type GlobalChoice = TrustLevelId | 'autonomous';
+/** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. IDX-786: Last used is a tab on the same control. */
+type GlobalChoice = TrustLevelId | 'autonomous' | 'last';
 
-/** Settings ▸ Trust & permissions ▸ New chats start in: new chats everywhere that have no level of their own. */
+/** Settings ▸ Trust ▸ New chats start in: one control. Last used, or one level. */
 export function TrustLevelRow() {
   const client = useClient();
   const prefs = usePrefs();
@@ -36,26 +36,30 @@ export function TrustLevelRow() {
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
   const level = globalTrust();
   const autonomous = level === 'full' && settings.data?.autonomousStart === true;
-  // ticket 755: one Bypass tab. A second tab appears only when its word is not already Bypass.
   const ownWord = AWAY_ANSWER.copy.autonomousLabel !== TRUST_LEVELS.full.label;
-  const value: GlobalChoice | null = autonomous && ownWord ? 'autonomous' : level;
+  const last = prefs.rememberModeChoice && !prefs.alwaysBypass;
+  const value: GlobalChoice | null = last ? 'last' : autonomous && ownWord ? 'autonomous' : level;
   const mark = (on: boolean) => { void client.call('settings.set', { autonomousStart: on }).then(settings.retry, () => {}); };
   const choose = (l: GlobalChoice) => {
+    if (l === 'last') { prefs.update({ rememberModeChoice: true, alwaysBypass: false }); if (settings.data?.autonomousStart === true) mark(false); return; }
+    prefs.update({ rememberModeChoice: false });
     if (l === 'autonomous') { setGlobalTrust('full'); mark(true); return; }
     if (l === 'full' && !prefs.alwaysBypassIntroduced && !prefs.alwaysBypass) { setConfirming(true); return; }
     setGlobalTrust(l);
     if (settings.data?.autonomousStart === true) mark(false);
   };
   const items = [
+    { value: 'last' as const, label: MODE_MEMORY.lastLabel },
     ...TRUST_LEVEL_IDS.filter((id) => id !== 'full').map((id) => ({ value: id as GlobalChoice | 'custom', label: TRUST_LEVELS[id].label })),
     ...(ownWord ? [{ value: 'autonomous' as const, label: AWAY_ANSWER.copy.autonomousLabel }] : []),
     { value: 'full' as const, label: TRUST_LEVELS.full.label, icon: ShieldAlert, danger: true },
     ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : []),
   ];
+  const description = last ? MODE_MEMORY.lastHint : autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level);
   return (
-    <Row label="New chats start in" description={autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level)}>
+    <Row label="New chats start in" description={description}>
       <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} />
-      <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setGlobalTrust('full'); mark(false); }} />
+      <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); prefs.update({ rememberModeChoice: false }); setGlobalTrust('full'); mark(false); }} />
     </Row>
   );
 }

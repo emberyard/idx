@@ -1,0 +1,11 @@
+{
+  "headline": "Trust has one way to start a new chat, and one Answer for me choice.",
+  "fixed": [
+    "Settings > Trust: New chats start in is one control (Last used, Ask first, Accept edits, Bypass). The old second switch and the Default permission mode menu are gone.",
+    "Answer for me is the wait on Trust, including Wait for me. The Labs switch for the same thing is gone.",
+    "The Start new chats in Bypass card shows on the home page only."
+  ],
+  "removed": [
+    "Reset no longer sits on a setting that is already at its default."
+  ]
+}
