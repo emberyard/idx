@@ -1,4 +1,5 @@
 import { Platform, useColorScheme, type TextStyle } from 'react-native';
+import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
 
 /**
@@ -17,7 +18,7 @@ export const ROLES = [
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */
-export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator';
+export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim';
 export type Palette = Readonly<Record<Role | Derived, string>>;
 
 const BYTE = 255;
@@ -40,6 +41,8 @@ const build = (name: ThemeName): Palette => {
     'on-accent': toRgbaString(resolveToken(name, ACCENT[name].text)),
     'accent-tint': toRgbaString(withAlpha(fill, ios.tintAlpha)),
     separator: toRgbaString(withAlpha(resolveToken(name, 'border'), ios.separatorAlpha)),
+    // Black at alpha. Dark mode must dim, so this is not the text colour (near-white in dark).
+    scrim: toRgbaString({ r: 0, g: 0, b: 0, a: name === 'dark' ? PHONE_CHAT_V2.scrimDark : PHONE_CHAT_V2.scrimLight }),
   };
   return { ...roles, ...derived };
 };

@@ -32,7 +32,7 @@ export interface AppState extends CoreState {
   v2: boolean;
   /** The tab shown when no detail screen is open. */
   tab: Tab;
-  /** ticket 746: the oldest waiting request of each chat that needs you (its risk chip and swipe-to-allow). */
+  /** ticket 746: the oldest waiting request of each chat that needs you (its risk chip). A swipe never allows it. */
   waiting: Record<string, Permission>;
   /** A one-line result of the last swipe (shown above the Inbox, cleared on the next action). */
   inboxNote: string | null;

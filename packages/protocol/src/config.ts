@@ -11337,14 +11337,19 @@ export const PHONE_CHAT_LAB_ID = 'phone.chat-v2';
 /**
  * IDX-746 P6 (phone Chat v2, lab screen 5): tool cards, read-only diffs, approvals with a risk level, a pinned approval above the
  * composer, a sheet for the high-risk ones (press and hold), the model/mode sheet, Stop / Continue and a voice placeholder.
- * Risk comes from the Mac's judge (`Permission.risk.level`): safe = low, caution = medium, serious = high. Low and medium answer
- * with one tap; high needs a press and hold. No level here ever offers "always allow" (it stays on the Mac).
+ * Risk comes from the Mac's judge (`Permission.risk.level`): safe = low, caution = medium, serious = high. Low waits on an
+ * Undo toast; medium and high open a confirm sheet that shows the command. No level here ever offers "always allow".
  */
 export const PHONE_CHAT_V2 = {
-  /** How a judge level reads on the phone. A request with no level reads as medium: one tap, no pill claiming it is low. */
+  /** How a judge level reads on the phone. A request with no level reads as medium: a confirm sheet, no pill claiming it is low. */
   riskOf: { safe: 'low', caution: 'medium', serious: 'high' } as const,
-  /** Press and hold to allow a high-risk request, in ms (a tap or a short press does nothing). */
-  holdMs: 1200,
+  /** Low-risk Allow waits this long. Undo in that window sends nothing. */
+  undoMs: 5_000,
+  /** Sheet dim, black at this alpha. Dark is heavier so the page behind actually dims. */
+  scrimLight: 0.4,
+  scrimDark: 0.55,
+  /** Pinned approval cap, in points, so the card stays above the keyboard and scrolls inside itself. */
+  pinnedMaxPt: 280,
   /** A diff shows at most this many lines before "Show N more"; a tool output tail shows the last lines. */
   diffMaxLines: 40,
   outputMaxLines: 12,
@@ -11352,9 +11357,12 @@ export const PHONE_CHAT_V2 = {
   editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
   copy: {
     labelLow: 'Low risk', labelMedium: 'Medium risk', labelHigh: 'High risk', labelQuestion: 'Question',
-    allowOnce: 'Allow once', deny: 'Deny', holdToAllow: 'Hold to allow', holding: 'Keep holding…',
-    holdHint: 'Press and hold to allow. A quick tap does nothing.',
+    allow: 'Allow', deny: 'Deny',
+    /** Older label. The card says Allow, the same word as the inbox. */
+    allowOnce: 'Allow',
     highNote: 'High risk always asks. It never offers "always allow".',
+    confirmTitle: 'Allow this?',
+    confirmCancel: 'Not now',
     more: (n: number): string => `${n} more waiting`,
     showMore: (n: number): string => `Show ${n} more lines`,
     showLess: 'Show less',
