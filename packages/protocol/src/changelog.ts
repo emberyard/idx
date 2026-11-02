@@ -24,6 +24,11 @@ export interface ChangelogEntry {
   /** IDX-737: what this release took away or merged into something else, and where it went (plain words; "nothing removed" needs no line). */
   readonly removed?: readonly string[];
   /**
+   * IDX-752: work the person does not see (tests, runners, the release path). What's new lists these under Behind the scenes.
+   * A line with no mark stays under You will see this.
+   */
+  readonly behind?: readonly string[];
+  /**
    * IDX-708: the Settings ▸ Labs switches this release adds or moves, by their name (`LABS.features[].name` in config.ts;
    * a protocol test checks each name is registered). The release notes and the update headlines then say where the switch is.
    */
@@ -37,6 +42,8 @@ export interface ChangelogFragment {
   readonly improved?: readonly string[];
   readonly fixed?: readonly string[];
   readonly removed?: readonly string[];
+  /** Lines only for Behind the scenes. A line in another list may instead start with `BEHIND_MARK`. */
+  readonly behind?: readonly string[];
   readonly switches?: readonly string[];
 }
 
@@ -46,10 +53,23 @@ export interface NamedFragment {
 }
 
 /** Fields a fragment file may contain. `headline` is the one line a fragment may add above the fold. */
-export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed', 'switches'] as const;
+export const FRAGMENT_FIELDS = ['headline', 'new', 'improved', 'fixed', 'removed', 'behind', 'switches'] as const;
 
-const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'switches'] as const;
+const FRAGMENT_LISTS = ['new', 'improved', 'fixed', 'removed', 'behind', 'switches'] as const;
 type FragmentList = (typeof FRAGMENT_LISTS)[number];
+
+/**
+ * IDX-752: a bullet in `new`, `improved`, `fixed` or `removed` that starts with this mark is behind the scenes.
+ * The mark is stripped when the fragment is folded. Untagged lines stay visible. The `behind` array is the same thing
+ * without a mark on each line.
+ */
+export const BEHIND_MARK = '[behind] ';
+
+/** Split one fragment or entry line. A line that is only the mark has an empty `text` (the checks reject that). */
+export function behindSplit(line: string): { behind: boolean; text: string } {
+  if (line.startsWith(BEHIND_MARK)) return { behind: true, text: line.slice(BEHIND_MARK.length) };
+  return { behind: false, text: line };
+}
 
 /** Ticket key, or the same key plus a short suffix when one ticket ships as several PRs (`IDX-755-a`, `IDX-755-b`, `IDX-755-c`, `IDX-755-e`). */
 const TICKET_KEY = /^[A-Z][A-Z0-9]+-\d+(?:-[a-z0-9]+)?$/;
@@ -66,6 +86,12 @@ export function foldNextEntry(entry: ChangelogEntry, fragments: readonly NamedFr
   const headlines = [...entry.headlines];
   const extra: { [K in FragmentList]?: string[] } = {};
   const push = (key: FragmentList, lines: readonly string[]): void => { (extra[key] ??= []).push(...lines); };
+  const pushSplit = (key: FragmentList, lines: readonly string[]): void => {
+    for (const line of lines) {
+      const split = behindSplit(line);
+      push(split.behind ? 'behind' : key, [split.text]);
+    }
+  };
   for (const { fragment } of sorted) {
     if (typeof fragment.headline === 'string') {
       if (headlines.length < maxHeadlines) headlines.push(fragment.headline);
@@ -73,12 +99,14 @@ export function foldNextEntry(entry: ChangelogEntry, fragments: readonly NamedFr
     }
     for (const key of FRAGMENT_LISTS) {
       const lines = fragment[key];
-      if (lines && lines.length > 0) push(key, lines);
+      if (!lines || lines.length === 0) continue;
+      if (key === 'behind' || key === 'switches') push(key, lines.map((line) => key === 'behind' ? behindSplit(line).text : line));
+      else pushSplit(key, lines);
     }
   }
   const out: {
     version: string; date: string; headlines: string[];
-    new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; switches?: string[];
+    new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; behind?: string[]; switches?: string[];
   } = { version: entry.version, date: entry.date, headlines };
   for (const key of FRAGMENT_LISTS) {
     const lines = [...(entry[key] ?? []), ...(extra[key] ?? [])];
@@ -117,10 +145,13 @@ export function entryFromFragments(fragments: readonly NamedFragment[], version:
   let slots = maxHeadlines;
   const promoted = sorted.map((item) => {
     const lines = item.fragment[section];
-    if (slots <= 0 || !lines || lines.length === 0) return item;
+    // A behind-the-scenes line is not a headline: the headline is what a person sees before updating.
+    const visibleAt = lines?.findIndex((line) => !behindSplit(line).behind) ?? -1;
+    if (slots <= 0 || !lines || visibleAt < 0) return item;
     slots -= 1;
-    const [headline, ...rest] = lines;
+    const headline = lines[visibleAt];
     if (typeof headline !== 'string') return item;
+    const rest = lines.filter((_, i) => i !== visibleAt);
     const withHeadline: ChangelogFragment = { ...item.fragment, headline };
     if (rest.length > 0) return { key: item.key, fragment: { ...withHeadline, [section]: rest } };
     const { [section]: _dropped, ...kept } = withHeadline;
@@ -168,10 +199,11 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
     }
     const lines: string[] = [];
     if (typeof row.headline === 'string') lines.push(row.headline);
-    for (const field of ['new', 'improved', 'fixed', 'removed'] as const) {
+    for (const field of ['new', 'improved', 'fixed', 'removed', 'behind'] as const) {
       const value = row[field];
-      if (Array.isArray(value)) for (const line of value) if (typeof line === 'string') lines.push(line);
+      if (Array.isArray(value)) for (const line of value) if (typeof line === 'string') lines.push(behindSplit(line).text);
     }
+    if (typeof row.headline === 'string' && behindSplit(row.headline).behind) bad.push(`${tag}: a headline is what you will see; put internal work in behind`);
     for (const line of lines) {
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
       if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
@@ -1530,13 +1562,19 @@ export function changelogUpTo(version: string, list: readonly ChangelogEntry[] =
   return list.filter((e) => compareVersions(e.version, version) <= 0);
 }
 
-/** The section order and names an entry is shown with, everywhere. */
+/** The section order and names an entry is shown with, everywhere. These sit under "You will see this". */
 export const CHANGELOG_SECTIONS = [
   { key: 'new', label: 'New' },
   { key: 'improved', label: 'Improved' },
   { key: 'fixed', label: 'Fixed' },
   { key: 'removed', label: 'What we removed or merged' },
 ] as const;
+
+/** IDX-752: the two groups What's new shows for every version. Same words as `WHATS_NEW` in config.ts (a test checks). */
+export const CHANGELOG_GROUPS = {
+  see: 'You will see this',
+  behind: 'Behind the scenes',
+} as const;
 
 /** Markdown for a GitHub release body (also the update dialog text): headline, then New / Improved / Fixed. */
 export function renderReleaseNotes(e: ChangelogEntry, productName = 'IDX'): string {
@@ -1548,6 +1586,7 @@ export function renderReleaseNotes(e: ChangelogEntry, productName = 'IDX'): stri
     if (!lines || lines.length === 0) continue;
     out.push(`### ${s.label}`, ...lines.map((l) => `- ${l}`), '');
   }
+  if (e.behind && e.behind.length > 0) out.push(`### ${CHANGELOG_GROUPS.behind}`, ...e.behind.map((l) => `- ${l}`), '');
   return `${out.join('\n').trim()}\n`;
 }
 
@@ -1601,8 +1640,8 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG, m
     if (i > 0 && compareVersions(list[i - 1]!.version, e.version) <= 0) bad.push(`${tag}: must come after ${list[i - 1]!.version} (newest first)`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) bad.push(`${tag}: date must be YYYY-MM-DD`);
     if (e.headlines.length < 1 || e.headlines.length > maxHeadlines) bad.push(`${tag}: needs one or two headlines`);
-    if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
-    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? []), ...(e.removed ?? [])]) {
+    if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) + (e.behind?.length ?? 0) === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
+    for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? []), ...(e.removed ?? []), ...(e.behind ?? [])]) {
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
       if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
     }

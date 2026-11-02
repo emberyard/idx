@@ -1,5 +1,27 @@
-import { UPDATE_UI } from '#config';
+import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, type ChangelogEntry } from '#config';
 import type { UpdateStatus } from '../host/preload';
+
+/** One What's new version, split so a person can see what shipped in the product and what did not. */
+export function whatsNewGroups(entry: ChangelogEntry): {
+  seeHeadlines: string[];
+  seeSections: { key: string; label: string; lines: string[] }[];
+  behind: string[];
+} {
+  const behind = [...(entry.behind ?? [])];
+  const take = (lines: readonly string[] | undefined): string[] => {
+    const see: string[] = [];
+    for (const line of lines ?? []) {
+      if (line.startsWith(BEHIND_MARK)) behind.push(line.slice(BEHIND_MARK.length));
+      else see.push(line);
+    }
+    return see;
+  };
+  return {
+    seeHeadlines: take(entry.headlines),
+    seeSections: CHANGELOG_SECTIONS.map(({ key, label }) => ({ key, label, lines: take(entry[key]) })).filter((s) => s.lines.length > 0),
+    behind,
+  };
+}
 
 export type UpdateTone = 'quiet' | 'busy' | 'ready';
 

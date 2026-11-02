@@ -27,7 +27,7 @@ export { finishedLab, LABS, LAB_STATES, ROLLBACK, NEW_LOOK, type NewLookPhase } 
 export { GUIDE, renderKnowledgeTransfer, type GuideSettingsPage } from '@idx/protocol/config-guide';
 export type { LabState, LabFeature } from '@idx/protocol/config';
 export type { KeepAwakeMode } from '@idx/protocol/config';
-export { CHANGELOG_SECTIONS } from '@idx/protocol/changelog';
+export { BEHIND_MARK, CHANGELOG_GROUPS, CHANGELOG_SECTIONS } from '@idx/protocol/changelog';
 export { CHANGELOG, changelogEntry, changelogUpTo } from '@idx/protocol/changelog-app';
 export type { ChangelogEntry } from '@idx/protocol/changelog';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';

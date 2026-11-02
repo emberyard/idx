@@ -60,6 +60,8 @@ try {
   check('Settings > About lists the running version first and the first release last', info.v[0] === VERSION && info.v[info.v.length - 1] === '0.1.0' && info.v.length >= 27, { first: info.v[0], last: info.v[info.v.length - 1], n: info.v.length });
   check('the list is one list in the Settings page, not a scroller inside a scroller', info.nested === false && info.v.length >= 27, info);
   check('no ticket numbers in the shown text', !(await M.eval(`/\\b[A-Z][A-Z0-9]+-\\d+\\b/.test(document.querySelector('[data-testid=whats-new]').innerText)`)));
+  const groups = await M.eval(`(() => { const secs = [...document.querySelectorAll('[data-testid=whats-new] section[data-version]')]; const bad = secs.filter((s) => !s.querySelector('[data-whats-new-group=see]') || !s.querySelector('[data-whats-new-group=behind]')); return { n: secs.length, bad: bad.length, first: (secs[0] && secs[0].innerText) || '' }; })()`);
+  check('each version shows You will see this and Behind the scenes', groups.bad === 0 && groups.n >= 27 && groups.first.includes('You will see this') && groups.first.includes('Behind the scenes') && groups.first.includes('A changelog fragment can mark a line as behind the scenes'), groups);
   await M.shot(join(OUT, 'whatsnew-about.png'));
   await quit();
   await open();

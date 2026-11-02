@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFailure, describeUpdate, footerShows } from './updateText';
+import { checkFailure, describeUpdate, footerShows, whatsNewGroups } from './updateText';
 
 describe('describeUpdate (IDX-226)', () => {
   it('has a sentence for every state', () => {
@@ -28,5 +28,19 @@ describe('describeUpdate (IDX-226)', () => {
     expect(footerShows({ state: 'error', message: 'Offline' })).toBe(false);
     expect(footerShows({ state: 'error', message: 'x', version: '0.1.24' })).toBe(true);
     expect(footerShows({ state: 'ready', version: '0.1.23', error: 'Offline' })).toBe(true); // the ready update, without any error text
+  });
+});
+
+describe('whatsNewGroups (IDX-752)', () => {
+  it('untagged lines stay visible and a leading mark joins the behind list', () => {
+    const g = whatsNewGroups({
+      version: '0.1.67', date: '2026-11-02', headlines: ['A headline'],
+      new: ['Shown.', '[behind] The runner waits.'],
+      behind: ['The release check reads the mark.'],
+    });
+    expect(g.seeHeadlines).toEqual(['A headline']);
+    expect(g.seeSections.map((s) => s.label)).toEqual(['New']);
+    expect(g.seeSections[0]!.lines).toEqual(['Shown.']);
+    expect(g.behind).toEqual(['The release check reads the mark.', 'The runner waits.']);
   });
 });
