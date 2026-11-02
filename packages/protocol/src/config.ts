@@ -4818,18 +4818,38 @@ export const USAGE_READERS = {
   agy: {
     bin: 'agy',
     args: ['-p', '/usage', '--output-format', 'json', '--print-timeout', '10s'] as readonly string[],
+    versionArgs: ['--version'] as readonly string[],
+    /** Before this, print mode treats /usage as a billed prompt. */
+    minVersion: '1.1.11',
     source: 'agy /usage',
-    /** Shown when the command cannot be run. The command itself is the check. */
     command: 'agy -p "/usage" --output-format json',
+    tooOld: 'Antigravity is too old to read usage without spending a prompt. Update agy.',
   },
   grok: {
-    /** `grok usage` is one session's tokens, not the plan window. IDX does not call billing with the saved sign-in. */
-    command: 'grok usage',
-    reason: 'Grok CLI does not report a plan window. It prints tokens for one past session: grok usage <session id>. IDX does not call Grok billing.',
+    command: 'grok',
+    source: 'grok billing',
+    weeklyName: 'Weekly limit',
+    monthlyName: 'Monthly limit',
+    signedOut: 'Grok is not signed in. Run grok once in a terminal.',
+    badAuth: 'Grok sign-in could not be read.',
+    unauthorized: 'Grok refused the saved sign-in.',
+    failed: 'Grok usage could not be checked.',
+    badShape: 'Grok usage was not the expected shape.',
+    http: (status: number) => `Grok usage failed (HTTP ${status}).`,
+    reason: 'Grok usage could not be checked.',
   },
   cursor: {
-    command: 'cursor-agent status',
-    reason: 'Cursor CLI does not report how much of the plan is used. cursor-agent status shows the sign-in. IDX does not call cursor.com with the saved sign-in.',
+    command: 'cursor-agent',
+    source: 'cursor usage',
+    pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models' },
+    signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
+    badAuth: 'Cursor sign-in could not be read.',
+    keychain: 'Cursor sign-in in the Keychain could not be read.',
+    unauthorized: 'Cursor refused the saved sign-in.',
+    failed: 'Cursor usage could not be checked.',
+    badShape: 'Cursor usage was not the expected shape.',
+    http: (status: number) => `Cursor usage failed (HTTP ${status}).`,
+    reason: 'Cursor usage could not be checked.',
   },
   gemini: {
     command: 'gemini',
@@ -4873,9 +4893,7 @@ export const USAGE_ABSENT = {
   run: (command: string) => `Run: ${command}`,
   /** Keyed by the CLI's display name (`CLI_FEATURES.names`). */
   command: {
-    Grok: 'grok usage <session id>',
     Gemini: 'gemini',
-    Cursor: 'cursor-agent status',
   } as Readonly<Record<string, string>>,
 } as const;
 
@@ -4907,8 +4925,19 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
   if (id === 'api_key_credits') {
     return { role: 'api', label: USAGE_LIMIT_LABELS.apiCredits, short: USAGE_LIMIT_LABELS.apiCredits, tooltip: `${raw}. ${USAGE_LIMIT_LABELS.apiRenewal}`, applies: USAGE_LIMIT_LABELS.apiApplies };
   }
-  if (id === 'seven_day' || id.startsWith('seven_day') || id.includes('weekly')) {
+  if (id.endsWith('_5h')) {
+    const name = id.slice(0, -3).replace(/_/g, ' ');
+    return { role: 'session', label: name, short: name, tooltip: raw };
+  }
+  if (id.endsWith('_weekly') && id !== 'seven_day') {
+    const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return { role: 'weekly', label: name, short: name, tooltip: raw };
+  }
+  if (id === 'seven_day' || id.startsWith('seven_day') || id === 'weekly') {
     return { role: 'weekly', label: known?.label ?? USAGE_LIMIT_LABELS.weekly, short: known?.short ?? 'Weekly', tooltip: raw };
+  }
+  if (id === 'monthly') {
+    return { role: 'weekly', label: 'Monthly limit', short: 'Monthly', tooltip: raw };
   }
   if (known) return { role: 'weekly', label: known.label, short: known.short, tooltip: raw };
   if (resetsAt !== undefined) {
@@ -8192,11 +8221,11 @@ export const ACCOUNT_CAPABILITIES = {
   'gemini-vertex': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
-  'cursor-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
-  'antigravity-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
-  'antigravity-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
-  // IDX-458: Grok reports tokens per turn (cost only for API-key traffic); the model list comes from the running CLI over ACP.
-  'grok-default': { capabilities: claudeOnly, usageStyle: 'tokens-cost', billing: 'varies', modelsSource: 'acp' },
+  'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'antigravity-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
+  'antigravity-google': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
+  // Ticket 795: the plan window comes from the saved sign-in. Token totals for one turn stay in the chat.
+  'grok-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
 } as const satisfies Record<AccountKindId, AccountCapabilities>;
 
 /** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
@@ -9023,6 +9052,12 @@ export const USAGE_PAGE = {
     title: 'Usage',
     paletteCommand: 'Open Usage',
     lead: 'What each account has used, when it resets and how fast you are going. Only what the CLI reports, plus a few figures IDX works out (marked Estimated).',
+    readersNote: 'IDX reads the sign-in each CLI already saved, only to ask that vendor for your usage. Nothing is stored, logged or sent anywhere else.',
+    readSwitch: {
+      grok: 'Read Grok usage',
+      cursor: 'Read Cursor usage',
+      antigravity: 'Read Antigravity usage',
+    },
     recheckAll: 'Re-check all',
     recheck: 'Re-check',
     rechecking: 'Checking…',

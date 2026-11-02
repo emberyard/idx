@@ -19,6 +19,8 @@ import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
+import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
+import { read as readGrokUsage } from './usage-readers/grok.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
@@ -584,22 +586,39 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const usageMonitor = new UsageMonitor({
     now, log,
     readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
+    cliAccounts: () => profiles.list().filter((p) => {
+      const agent = ACCOUNT_KIND_INFO[profiles.kind(p.id)]?.agent;
+      const s = settings.get();
+      if (agent === 'antigravity') return s.readAgyUsage !== false;
+      if (agent === 'grok') return s.readGrokUsage !== false;
+      if (agent === 'cursor') return s.readCursorUsage !== false;
+      return false;
+    }).map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
-    readCli: async (id) => {
+    readCli: async (id, manual) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(id)]?.agent;
-      if (agent === 'antigravity') {
-        const got = await readAgyUsage();
+      const s = settings.get();
+      const toInfo = (got: Awaited<ReturnType<typeof readAgyUsage>>) => {
         if (!Array.isArray(got)) return { error: got.error };
-        const unifiedWindows: Record<string, { utilization: number; resetsAt: number }> = {};
+        const unifiedWindows: Record<string, { utilization?: number; resetsAt?: number; left?: number; cap?: number }> = {};
         for (const w of got[0]?.windows ?? []) {
-          const key = w.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, USAGE_READERS.windowIdMaxChars);
-          if (!key || w.usedPct === undefined || w.resetsAt === undefined) continue;
-          unifiedWindows[key] = { utilization: w.usedPct / 100, resetsAt: w.resetsAt / UNITS.secondMs };
+          const key = (w.id ?? w.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')).slice(0, USAGE_READERS.windowIdMaxChars);
+          if (!key) continue;
+          if (w.usedPct !== undefined) unifiedWindows[key] = { utilization: w.usedPct / 100, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
+          else if (w.used !== undefined && w.limit !== undefined) unifiedWindows[key] = { left: Math.max(0, w.limit - w.used), cap: w.limit, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
         }
-        return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'Antigravity reported no usage windows.' };
+        return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'No usage windows were reported.' };
+      };
+      if (agent === 'antigravity') return s.readAgyUsage === false ? { error: USAGE_READERS.agy.tooOld } : toInfo(await readAgyUsage());
+      if (agent === 'grok') return s.readGrokUsage === false ? { error: USAGE_READERS.grok.reason } : toInfo(await readGrokUsage());
+      if (agent === 'cursor') {
+        if (s.readCursorUsage === false) return { error: USAGE_READERS.cursor.reason };
+        return toInfo(await readCursorUsage({
+          allowKeychain: manual,
+          ...(manual ? { readKeychain: readCursorKeychain } : {}),
+          http: cursorSessionHttp(),
+        }));
       }
-      if (agent === 'grok') return { error: USAGE_READERS.grok.reason };
-      if (agent === 'cursor') return { error: USAGE_READERS.cursor.reason };
       if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
       return { error: USAGE_READERS.codex.reason };
     },
