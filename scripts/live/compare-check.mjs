@@ -4,7 +4,7 @@
 //   node scripts/live/compare-check.mjs [outDir]      (pnpm live:compare; run it as scripts/live/live-lock.sh compare pnpm live:compare)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data or screen). Host RPC for the flow, one window for the dialog.
-//   - Off (the shipped state): compare.list says disabled and compare.start is refused, no worktree is made;
+//   - Finished: no Labs row. compare.list stays enabled after a stored Off.
 //   - On, code mode, 3 runs: three worktrees under <data>/try-n-ways on one base commit, three branches idx/try-…, three chats, the project folder and its
 //     branch untouched; each chat works in its own worktree (cwdFor);
 //   - research mode: no worktree, plan-mode chats;
@@ -37,16 +37,11 @@ try {
 
   run = await launch(DIR, PORTS);
   const host = await hostRpc(DIR);
-  const row = (await host.call('labs.get')).features.find((f) => f.id === LAB);
-  check('the Try it N ways switch is registered and ships On', row?.ships === 'on', row);
+  check('Try it N ways is finished: no Labs row', !(await host.call('labs.get')).features.some((f) => f.id === LAB));
   await host.call('labs.set', { id: LAB, state: 'off' });
   const project = await host.call('project.create', { path: proj });
   const lanes = (n) => Array.from({ length: n }, () => ({}));
-  check('Off: compare.list is disabled', (await host.call('compare.list', { projectId: project.id })).enabled === false, null);
-  const refused = await host.call('compare.start', { projectId: project.id, task: 'x', mode: 'code', lanes: lanes(2) }).then(() => false, () => true);
-  check('Off: compare.start is refused and makes no worktree', refused && !existsSync(join(DIR, 'try-n-ways')), null);
-
-  await host.call('labs.set', { id: LAB, state: 'on' });
+  check('a stored Off leaves compare.list enabled', (await host.call('compare.list', { projectId: project.id })).enabled === true, null);
   const base = git(proj, ['rev-parse', 'HEAD']).trim();
   const r = await host.call('compare.start', { projectId: project.id, task: 'Add a flag', mode: 'code', lanes: lanes(3), testCommand: 'true' });
   check('code mode: three lanes, each with its own worktree on the base commit and a branch idx/try-…', r.lanes.length === 3 && r.baseSha === base && r.lanes.every((l) => l.worktree && l.branch?.startsWith('idx/try-') && git(l.worktree, ['rev-parse', 'HEAD']).trim() === base), r.lanes.map((l) => l.worktree));

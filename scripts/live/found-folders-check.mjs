@@ -6,12 +6,12 @@
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data or screen). The scratch HOME holds a dozen real git repos
 // and folders: two clones of one repo, a repo with two linked worktrees, a plain project folder, a repo under node_modules and Library (never entered), a
 // symlink loop, a 2000+ entry folder, one folder only a CLI remembers, and the CLIs' own history stores (Claude, Grok, Cursor, Gemini, Antigravity).
-//   - Off (the shipped state): found.list is empty, nothing is scanned, and no scan starts by itself after start (it needs an ask);
+//   - Finished: no Labs row. A scan starts only when asked, never at startup.
 //   - On: found.scan lists exactly the right folders (worktrees grouped under their repo, the duplicate clones flagged, the CLIs that touched each, the
 //     already-added project left out) and every card is read;
 //   - the Projects page shows the Found folders tab at 1440 and 3840 wide: 44 px rows, nothing overlapping or clipped, long text cut with hover text;
 //   - Add as project makes a project through project.create, Ignore hides the row, Show in Finder is offered (not clicked: it would open Finder);
-//   - Settings ▸ Labs shows the roots / excludes / depth, Off removes the tab at once;
+//   - The Found folders tab shows the roots / excludes / depth. A stored Off does not remove the tab.
 //   - read-only: not one file, folder or git index in the scratch HOME's folders or in the CLIs' history stores changed.
 // Pictures go to outDir.
 import { execFileSync } from 'node:child_process';
@@ -136,16 +136,9 @@ try {
   // ---------- host: Off by default, never at startup, then On ----------
   run = await launch(DIR, PORTS);
   const host = await hostRpc(DIR);
-  const labs0 = await host.call('labs.get');
-  const row0 = labs0.features.find((f) => f.id === LAB);
-  check('the Found folders switch is registered and ships On', row0?.ships === 'on', row0);
+  check('Found folders is finished: no Labs row', !(await host.call('labs.get')).features.some((f) => f.id === LAB));
   await host.call('labs.set', { id: LAB, state: 'off' });
-  const off = await host.call('found.list', { kick: true });
-  check('Off: found.list is empty and does no work, even when asked to kick a scan', off.enabled === false && off.folders.length === 0 && off.scan.running === false, off);
-  const offScan = await host.call('found.scan');
-  check('Off: found.scan does nothing', offScan.enabled === false && offScan.scan.running === false, offScan);
   await host.call('project.create', { path: join(HOME, 'code', 'added-already') });
-  await host.call('labs.set', { id: LAB, state: 'on' });
   await sleep(2500);
   const quiet = await host.call('found.list');
   check('On, nobody asked: no pass starts by itself (never at start or on a switch)', quiet.scan.running === false && quiet.scan.finishedAt === null && quiet.folders.length === 0, quiet.scan);
@@ -228,24 +221,17 @@ try {
   await until('row gone after add', () => C.eval(`!document.querySelector('[data-found-row="${gammaPath}"]')`), 15000)
     .then(() => check('the added folder leaves the Found list', true))
     .catch((e) => check('the added folder leaves the Found list', false, String(e)));
-  // Settings ▸ Labs
-  await C.eval(`window.__idxTest.actions.openSettings?.('labs')`).catch(() => undefined);
-  await C.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'labs' })`);
-  await until('labs row', () => C.eval(`!!document.querySelector('[data-found-roots]')`), 15000)
+  await until('found settings', () => C.eval(`!!document.querySelector('[data-found-roots]')`), 15000)
     .then(async () => {
-      check('Settings ▸ Labs ▸ Found folders shows the roots, excludes and depth', await C.eval(`document.querySelector('[data-found-roots]').value === '~' && document.querySelector('[data-found-excludes]').value.includes('node_modules') && document.querySelector('[data-found-depth]').value === '4'`), null);
-      await shot('found-labs.png');
+      check('the Found folders tab shows the roots, excludes and depth', await C.eval(`document.querySelector('[data-found-roots]').value === '~' && document.querySelector('[data-found-excludes]').value.includes('node_modules') && document.querySelector('[data-found-depth]').value === '4'`), null);
+      await shot('found-settings.png');
     })
-    .catch((e) => check('Settings ▸ Labs ▸ Found folders shows the roots, excludes and depth', false, String(e)));
-  // Off: the tab goes at once, the data stays
+    .catch((e) => check('the Found folders tab shows the roots, excludes and depth', false, String(e)));
   const host2 = await hostRpc(DIR);
   await host2.call('labs.set', { id: LAB, state: 'off' });
-  await C.eval(`window.__idxTest.actions.openProjects()`);
-  await until('tab gone', () => C.eval(`!document.querySelector('[data-projects-tab=found]')`), 15000)
-    .then(() => check('Off removes the tab at once, without a restart', true))
-    .catch((e) => check('Off removes the tab at once, without a restart', false, String(e)));
-  const offAgain = await host2.call('found.list', { kick: true });
-  check('Off again: found.list is empty and starts nothing', offAgain.enabled === false && offAgain.folders.length === 0 && offAgain.scan.running === false, offAgain);
+  check('a stored Off keeps the tab', await C.eval(`!!document.querySelector('[data-projects-tab=found]')`));
+  const still = await host2.call('found.list');
+  check('a stored Off still answers the list', still.enabled === true, still);
   host2.close();
   await run.close(); run = undefined;
 

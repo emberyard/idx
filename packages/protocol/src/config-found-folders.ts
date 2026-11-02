@@ -78,9 +78,9 @@ export const FOUND_FOLDERS = {
     reading: (n: number) => `Reading ${n} folder${n === 1 ? '' : 's'}…`,
     lastScan: (age: string) => `Last scan ${age} ago`,
     neverScanned: 'Not scanned yet',
-    partial: 'The scan stopped at its limit; some folders may be missing. Narrow the folders in Settings ▸ Labs.',
+    partial: 'The scan stopped at its limit; some folders may be missing. Narrow the folders below.',
     empty: 'Nothing found. Every folder this scan found is already a project, or ignored.',
-    off: 'Found folders is Off. Turn it on in Settings ▸ Labs.',
+    off: 'Found folders is off.',
     column: 'Folder',
     cliColumn: 'Used with',
     activityColumn: 'Last activity',
@@ -98,7 +98,7 @@ export const FOUND_FOLDERS = {
     added: 'Added as a project',
     addFailed: 'Could not add this folder',
     folderOnly: 'No git',
-    // The Labs row detail (Settings ▸ Labs ▸ Found folders).
+    // Where to look, on the Found folders tab of the Projects page.
     settingsRoots: 'Folders to look in (one per line, ~ is your home folder)',
     settingsExcludes: 'Never look inside (a folder name, or a whole path starting with / or ~)',
     settingsDepth: 'How many levels down',

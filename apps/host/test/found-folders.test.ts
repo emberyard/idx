@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, sy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { LABS } from '@idx/protocol/config';
+import { LABS, finishedLab } from '@idx/protocol/config';
 import { defaultFoundConfig, FOUND_FOLDERS } from '@idx/protocol/config-found-folders';
 import type { Project } from '@idx/protocol/schemas';
 import { openDatabase, type Db } from '../src/db/database.js';
@@ -196,19 +196,14 @@ describe('Found folders: the CLIs\' history (IDX-725)', () => {
 });
 
 describe('Found folders: the service (IDX-725)', () => {
-  it('Off: lists nothing, does no work, writes nothing; construction and an un-kicked list start no pass', async () => {
+  it('a stored Off does not disable it, and an un-kicked list starts no pass', async () => {
     const { home } = shared();
     const r = rig(home, { state: 'off' });
-    expect(r.svc.list({ kick: true })).toMatchObject({ enabled: false, folders: [] });
-    expect(r.svc.scan().enabled).toBe(false);
-    await r.svc.idle();
-    expect(r.db.prepare('SELECT count(*) AS n FROM found_folders').get()).toEqual({ n: 0 });
-    // On, but nobody asked: still nothing runs.
-    r.labs.set({ id: LAB, state: 'on' });
     const res = r.svc.list();
     expect(res.enabled).toBe(true);
     expect(res.scan).toMatchObject({ running: false, finishedAt: null });
     expect(res.folders).toEqual([]);
+    expect(r.db.prepare('SELECT count(*) AS n FROM found_folders').get()).toEqual({ n: 0 });
     r.svc.dispose();
   });
 
@@ -338,34 +333,28 @@ describe('Found folders: the service (IDX-725)', () => {
     r.svc.dispose();
   });
 
-  it('turning the switch Off stops a running pass and disarms the timer; nothing saved is deleted', async () => {
+  it('a stored Off does not delete what a pass saved', async () => {
     const { home } = shared();
     const r = rig(home);
-    r.svc.scan();
-    r.labs.set({ id: LAB, state: 'off' });
-    await r.svc.idle();
-    expect(r.svc.list().enabled).toBe(false);
-    expect(r.svc.list().scan.running).toBe(false);
-    r.labs.set({ id: LAB, state: 'on' });
     r.svc.scan();
     await r.svc.idle();
     const n = r.db.prepare('SELECT count(*) AS n FROM found_folders').get() as { n: number };
     expect(n.n).toBeGreaterThan(0);
     r.labs.set({ id: LAB, state: 'off' });
+    expect(r.svc.list().enabled).toBe(true);
     expect((r.db.prepare('SELECT count(*) AS n FROM found_folders').get() as { n: number }).n).toBe(n.n);
     r.svc.dispose();
   });
 
-  it('Limited shows only the most recent folders, up to the cap', async () => {
+  it('a stored Limited cap is ignored', async () => {
     const { home } = shared();
     const r = rig(home, { state: 'limited' });
     r.labs.set({ id: LAB, state: 'limited', cap: 10 });
     r.svc.scan();
     await r.svc.idle();
     const res = r.svc.list();
-    expect(res.cap).toBe(10);
-    expect(res.folders.length).toBe(6); // under the cap here
-    r.labs.set({ id: LAB, state: 'limited', cap: 10 });
+    expect(res.cap).toBeNull();
+    expect(res.folders.length).toBe(6);
     r.svc.dispose();
   });
 
@@ -402,10 +391,8 @@ describe('Found folders: the service (IDX-725)', () => {
     r.svc.dispose();
   });
 
-  it('the LABS row ships Off and is registered once', () => {
-    const rows = LABS.features.filter((f) => f.id === LAB);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ ships: 'on', name: 'Found folders' });
+  it('Found folders is finished, so it is always on and has no Labs row', () => {
+    expect(finishedLab(LAB)).toBe(true);
   });
 });
 

@@ -69,7 +69,7 @@ export const BG_AGENTS = {
     elsewhere: 'In folders that are not projects',
     more: (n: number) => `${n} more not shown`,
     empty: 'No background agents. Start one in a terminal with claude --bg "<task>".',
-    off: 'Turn on Settings ▸ Labs ▸ Background agents to list them.',
+    off: 'Background agents are off.',
     unavailable: 'Claude Code was not found, so background agents cannot be listed.',
     unreadable: 'The Claude CLI did not answer in time or in a form this app can read. Nothing was stopped.',
     stopFailed: 'The Claude CLI did not confirm the stop. The list below is what it reports now.',

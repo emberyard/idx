@@ -71,7 +71,7 @@ export const SUPERVISOR = {
     section: 'Supervisor',
     hint: 'Watches every working chat by rules, with no model and no cost. A flag says what it saw and the numbers behind it; it never stops or changes a chat.',
     empty: 'No flags. Every working chat looks fine.',
-    off: 'The Supervisor is off (Settings ▸ Labs ▸ Supervisor).',
+    off: 'The Supervisor is off.',
     watching: (n: number): string => (n === 1 ? 'Watching 1 working chat.' : `Watching ${n} working chats.`),
     flagsAria: 'Chats the Supervisor flagged',
     open: 'Open this chat',

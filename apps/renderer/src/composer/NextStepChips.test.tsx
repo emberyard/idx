@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LABS, NEXT_STEPS } from '#config';
+import { NEXT_STEPS } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -11,8 +11,7 @@ import { Composer } from './Composer';
 
 // ticket 401: next-step chips. Tab in the empty box and a click put the text in the box; nothing is ever sent.
 const setLab = (state: 'on' | 'off' | 'limited', projects: string[] = []): void => {
-  const f = LABS.features.find((x) => x.id === NEXT_STEPS.labId)!;
-  const row = { id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships, limited: f.limited, state, projects, cap: null } as LabRow;
+  const row = { id: NEXT_STEPS.labId, name: 'Next-step chips', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state, projects, cap: null } as LabRow;
   useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' });
 };
 const state = (status: 'idle' | 'working', steps: string[] | null = ['run the tests', 'commit it']) => ({
@@ -74,7 +73,7 @@ describe('next-step chips: the message box', () => {
     expect(store.getState().nextSteps).toEqual({});
   });
 
-  it('shows nothing while the chat works, with no suggestions, or with the switch Off; Tab then keeps its normal job', async () => {
+  it('shows nothing while the chat works or with no suggestions; a stored Off does not hide the chips', async () => {
     const a = renderWithIdx(<Composer />, { state: state('working') });
     expect(screen.queryByTestId('next-steps')).toBeNull();
     a.unmount();
@@ -83,18 +82,14 @@ describe('next-step chips: the message box', () => {
     b.unmount();
     act(() => setLab('off'));
     const c = renderWithIdx(<Composer />, { state: state('idle') });
-    expect(screen.queryByTestId('next-steps')).toBeNull();
+    expect(screen.getByTestId('next-steps')).toBeInTheDocument();
     box().focus();
     await c.user.tab();
-    expect(box().value).toBe('');
+    expect(box().value).toBe('run the tests');
   });
 
-  it('with the switch Limited, shows only in the projects it lists', () => {
+  it('a stored Limited does not hide the chips', () => {
     act(() => setLab('limited', ['other']));
-    const a = renderWithIdx(<Composer />, { state: state('idle') });
-    expect(screen.queryByTestId('next-steps')).toBeNull();
-    a.unmount();
-    act(() => setLab('limited', ['p1']));
     renderWithIdx(<Composer />, { state: state('idle') });
     expect(screen.getByTestId('next-steps')).toBeInTheDocument();
   });

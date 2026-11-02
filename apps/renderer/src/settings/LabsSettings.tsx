@@ -2,9 +2,10 @@ import { FlaskConical } from 'lucide-react';
 import { LAB_STATES, LABS, type LabState } from '#config';
 import { labCap } from '@idx/protocol/labs';
 import type { LabRow } from '@idx/protocol/schemas';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { LAB_EXTRAS } from './labExtras';
-import { useIdx } from '../store/context';
+import { useActions, useIdx } from '../store/context';
+import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
 import { Check, EmptyState, Tabs } from '../ui';
 import { Card } from './parts';
@@ -44,7 +45,7 @@ function LabItem({ row }: { row: LabRow }) {
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-row-label-min flex-1">
           <p className="text-sm font-medium">{row.name}</p>
-          <p className="text-xs break-words text-muted-foreground">{row.what}</p>
+          <p className="text-xs break-words text-muted-foreground"><LabText text={row.what} /></p>
         </div>
         <Tabs label={row.name} value={row.state} onValueChange={(v) => move(v as LabState)}
           items={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s] }))} />
@@ -58,6 +59,28 @@ function LabItem({ row }: { row: LabRow }) {
       {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}
     </li>
   );
+}
+
+/** Turns a known Settings path in Labs copy into a button that opens that page. Other words stay plain text. */
+function LabText({ text }: { text: string }) {
+  const actions = useActions();
+  const nodes: ReactNode[] = [];
+  let rest = text;
+  let n = 0;
+  while (rest.length > 0) {
+    let hit: { at: number; phrase: string; section: SettingsSection } | null = null;
+    for (const link of LABS.links) {
+      const at = rest.indexOf(link.phrase);
+      if (at >= 0 && (hit === null || at < hit.at)) hit = { at, phrase: link.phrase, section: link.section };
+    }
+    if (!hit) { nodes.push(rest); break; }
+    if (hit.at > 0) nodes.push(rest.slice(0, hit.at));
+    const { phrase, section } = hit;
+    nodes.push(<button key={n} type="button" className="underline" onClick={() => actions.openSettings(section)}>{phrase}</button>);
+    n += 1;
+    rest = rest.slice(hit.at + phrase.length);
+  }
+  return <Fragment>{nodes}</Fragment>;
 }
 
 /** What Limited means for this row: the chosen projects, or the cap. Kept while Off or On, so switching back restores it. */

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { LABS, NEXT_STEPS } from '@idx/protocol/config';
+import { NEXT_STEPS, finishedLab } from '@idx/protocol/config';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 /** IDX-401: the host turns a driver's suggestions into `next_steps` events, only for a CLI that offers them and while the Labs switch allows the project. */
@@ -18,7 +18,7 @@ async function chat(allowed: boolean, kind: 'claude' | 'gemini' = 'claude') {
 
 describe('next-step chips: the host (IDX-401)', () => {
   it('is registered, ships Off, and only Claude is listed', () => {
-    expect(LABS.features.find((f) => f.id === NEXT_STEPS.labId)).toMatchObject({ name: 'Next-step chips', ships: 'on' });
+    expect(finishedLab(NEXT_STEPS.labId)).toBe(true);
     expect(NEXT_STEPS.clis).toEqual(['claude']);
   });
 

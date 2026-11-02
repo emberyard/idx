@@ -38,8 +38,7 @@ describe('pace-aware usage line (IDX-747 P5)', () => {
     setLab('off');
     renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { profiles: [personal], sessions: { s1: session } } });
     act(() => useAccountMeta.setState({ usage: { personal: usage() } }));
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Approaching your 5-hour limit/);
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent(/\d+%/);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 82%/);
   });
 });
 
@@ -56,7 +55,7 @@ describe('spend banner (IDX-747 P5)', () => {
     fireEvent.click(screen.getByText(SPEND_ALERTS.copy.banner.dismiss));
     expect(screen.queryByTestId('spend-banner')).toBeNull();
   });
-  it('is quiet under the line, on a plan account, and with the lab off', async () => {
+  it('is quiet under the line and on a plan account; a stored Off still warns', async () => {
     setLab('on');
     const under = renderWithIdx(<SpendBanner profileId="key" />, { state: { profiles: [metered] }, client: client(9) });
     await act(async () => { await Promise.resolve(); });
@@ -68,7 +67,6 @@ describe('spend banner (IDX-747 P5)', () => {
     plan.unmount();
     setLab('off');
     renderWithIdx(<SpendBanner profileId="key" />, { state: { profiles: [metered] }, client: client(500) });
-    await act(async () => { await Promise.resolve(); });
-    expect(screen.queryByTestId('spend-banner')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('spend-banner')).toBeInTheDocument());
   });
 });

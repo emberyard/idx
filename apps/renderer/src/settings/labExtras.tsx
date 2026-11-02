@@ -69,7 +69,7 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
 }
 
 /** ticket 725: Found folders. Where to look and what to leave alone: roots (one per line), excludes (a name, or a whole path), depth. Saved in the app's own settings; the next scan uses them. */
-function FoundFoldersDetail({ row }: { row: LabRow }) {
+export function FoundFoldersDetail() {
   const C = FOUND_FOLDERS.copy;
   const client = useClient();
   const [roots, setRoots] = useState('');
@@ -88,7 +88,7 @@ function FoundFoldersDetail({ row }: { row: LabRow }) {
   };
   const area = 'min-h-16 w-full rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
-    <div data-found-settings={row.state} className="flex flex-col gap-2 text-xs text-muted-foreground">
+    <div data-found-settings className="flex flex-col gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
       <label className="flex flex-col gap-1">{C.settingsRoots}
         <textarea data-found-roots value={roots} rows={Math.max(2, roots.split("\n").length)} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
       </label>
@@ -133,7 +133,6 @@ function FrecencyDetail({ row }: { row: LabRow }) {
 }
 
 export const LAB_EXTRAS: Readonly<Record<string, LabExtra>> = {
-  [FOUND_FOLDERS.labId]: { Detail: FoundFoldersDetail },
   [FRECENCY.labId]: { Detail: FrecencyDetail },
   [AUTO_PARK.labId]: {
     Detail: AutoParkDetail,

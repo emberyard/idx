@@ -6206,7 +6206,7 @@ export const SHORTCUTS = [
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
   { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
-  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (Settings > Labs > Next-step chips; never sends)', scope: 'composer' },
+  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
@@ -11366,6 +11366,7 @@ export const FINISHED_LABS = [
   'chats.correct-course', 'lessons.ledger', 'nav.frecency', 'chats.context-intel', 'integrations.jira-pr', 'orchestration',
   'browser.annotate', 'diagnostics.sync-check', 'diagnostics.health', 'windows.project-tiles', 'look.new',
   'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage', 'jobs.survive-restart',
+  'supervisor', 'chats.next-step-chips', 'usage.spend-alerts', 'chats.try-n-ways', 'agents.background', 'projects.found-folders',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
 /** Names those rows used in older release notes. They are not switches anymore. */
@@ -11375,6 +11376,7 @@ export const FINISHED_LAB_NAMES = [
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
   'Phone chat v2', 'Health panel and chat timeline', 'Several projects in one window', 'New look', 'Phone: new screens',
   'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint', 'Background work survives restart',
+  'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
 ] as const;
 
 export const LABS = {
@@ -11386,24 +11388,10 @@ export const LABS = {
    */
   features: [
 {
-      // ticket 506: reads rows IDX already stores and raises notes; it never stops or changes a chat, so it ships On.
-      id: 'supervisor', name: 'Supervisor',
-      what: 'Watches every working chat by rules (no model, no cost): no progress for a while, tool steps failing again and again, the same call repeated, or the chat budget crossed. Flags are listed in Settings > Diagnostics > Supervisor, show as an attention note in the app and can alert your phone. Thresholds are in Diagnostics.',
-      writes: 'Nothing. It reads the chats\' stored rows and the time ledger; it never stops, answers or changes a chat.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
       id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
       writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
-    },
-{
-      // IDX-401 / IDX-241: asks the Claude CLI for one extra (cached) model call after each turn, so it is a Labs feature.
-      id: NEXT_STEPS.labId, name: 'Next-step chips',
-      what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
-      writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
@@ -11413,39 +11401,12 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
 {
-      // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
-      id: 'usage.spend-alerts', name: 'Spend alerts',
-      what: 'Warns when an API-key account passes your daily, monthly or per-chat dollar line (new installs: $10 a day, $50 a month), says when a plan limit will run out at the current pace, and can stop new API-key chats at the month line.',
-      writes: 'Only your alert amounts on this Mac. It reads the cost figures the CLIs already reported in the usage ledger; it spends nothing and never cuts off a chat that is running.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
       // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
+      // IDX-785: Spend alerts, Try it N ways, Background agents and Found folders are finished (FINISHED_LABS), not rows here.
       id: 'approvals.away-answer', name: 'Answer for me when away',
       what: 'Moved to Settings ▸ Trust ▸ Answer for me. This switch does nothing.',
       writes: 'Nothing.',
       since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
-    },
-{
-      // IDX-597: makes git worktrees and branches and starts several chats at once, so it is a Labs feature.
-      id: 'chats.try-n-ways', name: 'Try it N ways',
-      what: 'Sends one task to 2 to 4 agents (any CLI, model and account mix), each in its own copy of the project (a git worktree on the same starting commit) or, for research, with no copy. A compare view shows the answers, changes, tests, time, cost and risk notes side by side. You keep one and discard the others.',
-      writes: 'Makes git worktrees and branches named idx/try-… for the runs, under IDX\'s data folder, and starts one chat per run. Your project folder and its current branch are not touched. Discard removes a copy after saving its work to its branch; the branch stays.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
-      // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
-      id: 'agents.background', // = BG_AGENTS.labId (config-bg-agents.ts; config.ts stays import-free, release.mjs loads it raw; a test ties the two)
-      name: 'Background agents',
-      what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can peek at recent output, open one in a terminal, or stop it (after a question).',
-      writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, claude logs when you press Peek, and its stop command when you confirm a Stop. It never starts an agent, never sends a message, and writes no file.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
-      id: 'projects.found-folders', name: 'Found folders',
-      what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
-      writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
-      since: '0.1.57', ships: 'on', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
     },
 {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
@@ -11515,6 +11476,14 @@ export const LABS = {
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
     keepsData: 'Turning it Off keeps what it made.',
   },
+  /**
+   * Phrases inside a Labs row that name a real Settings page. The words match the sidebar and its tabs
+   * (Trust is the section; Diagnostics is a tab under About). The window turns each phrase into a link.
+   */
+  links: [
+    { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
+    { phrase: 'Settings > Trust', section: 'permissions' },
+  ] as const,
 } as const;
 
 /**

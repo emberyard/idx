@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGELOG, changelogProblems, renderReleaseNotes, switchLine, type ChangelogEntry } from '../src/changelog.js';
-import { FINISHED_LAB_NAMES, LABS, ROLLBACK } from '../src/config.js';
+import { FINISHED_LAB_NAMES, LABS, finishedLab, ROLLBACK } from '../src/config.js';
 import { labAllows, labCap, labRow } from '../src/labs.js';
 import { LabRow, LabsSetParams, methods } from '../src/schemas/index.js';
 
@@ -28,6 +28,20 @@ describe('Labs (IDX-708)', () => {
     expect(LabsSetParams.safeParse({ id: 'x.y', state: 'on', extra: 1 }).success).toBe(false);
     expect(LabsSetParams.safeParse({ id: 'x.y', cap: null }).success).toBe(true);
     expect(Object.keys(methods)).toEqual(expect.arrayContaining(['labs.get', 'labs.set', 'rollback.losses']));
+  });
+
+  it('IDX-785 S5: finished features are always on and are not Labs rows', () => {
+    const gone = ['supervisor', 'chats.next-step-chips', 'usage.spend-alerts', 'chats.try-n-ways', 'agents.background', 'projects.found-folders'];
+    const stay = ['chats.auto-park', 'chats.gemini-terminal', 'approvals.away-answer'];
+    for (const id of gone) {
+      expect(finishedLab(id)).toBe(true);
+      expect(LABS.features.find((f) => f.id === id)).toBeUndefined();
+    }
+    for (const id of stay) {
+      expect(finishedLab(id)).toBe(false);
+      expect(LABS.features.find((f) => f.id === id)?.ships).toBe('off');
+    }
+    for (const f of LABS.features) expect(f.what).not.toMatch(/Diagnostics > Supervisor|Trust & permissions|Settings ▸ Labs ▸/);
   });
 
   it('every switch a changelog entry names is a registered Labs feature', () => {
