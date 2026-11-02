@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "The usage page and the bottom bar say Not reported, with the command to run, for a tool that cannot report a plan window. That is no longer shown as a failed check. When a report has no 5-hour window, the page and the bar say No 5-hour window reported."
-  ]
-}
