@@ -83,7 +83,14 @@ try {
     check('E: the child past the default cap is queued', b.status === 'queued', b.status);
     await M.eval(`(window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(mainChat.id)}), 0)`); await sleep(600);
     await M.eval('(window.__idxTest.actions.openPanel("details"), 0)'); await sleep(400);
-    await M.eval(`document.querySelector('[data-testid=subagent-board-toggle]:not([aria-pressed=true])')?.click()`); await sleep(600);
+    check('E: Details has no Sub-agents tab', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);
+    await M.eval('window.__idxTest.actions.setPaletteOpen(true)');
+    const INPUT = 'input[aria-label="Search projects, chats and commands"]';
+    await until('palette', () => M.eval(`!!document.querySelector(${JSON.stringify(INPUT)})`), 5000);
+    await M.eval(`(() => { const i = document.querySelector(${JSON.stringify(INPUT)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'sub-agents'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(500);
+    await M.eval(`(() => { const o = [...document.querySelectorAll('[role=dialog] [role=option]')].find((e) => /Show sub-agents and background jobs/.test(e.innerText)); if (o) o.click(); return !!o; })()`);
+    await sleep(600);
     const shown = await until('children board', () => M.eval(`!!document.querySelector('[data-testid=children-board]')`), 10000).catch(() => false);
     check('E: the board lists the main chat\'s children', shown === true && (await M.eval(`document.querySelectorAll('[data-orch-row]').length`)) >= 3);
     check('E: Delegate… is there and opened nothing by itself', (await M.eval(`!!document.querySelector('[data-orch-delegate]') && !document.querySelector('[data-delegate-dialog]')`)) === true);
