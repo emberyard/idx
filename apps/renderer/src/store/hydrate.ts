@@ -298,13 +298,15 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
   try {
-    const [projects, windows, attention, rawProfiles, snoozes] = await Promise.all([
+    const [projects, windows, attention, rawProfiles, snoozes, resumeAt] = await Promise.all([
       client.call('project.list', {}),
       client.call('window.list', {}),
       client.call('attention.list', {}),
       client.call('profile.list', {}),
       // ticket 698: a host from before snoozes answers with an error: nothing is snoozed then.
       client.call('snooze.list', {}).catch(() => [] as Snooze[]),
+      // Ticket 800: a host from before this answers with an error: nothing is set to continue.
+      client.call('limitResume.list', {}).catch(() => [] as { sessionId: string; at: number }[]),
     ]);
     await safety.ready;
     const profiles = sortProfiles(rawProfiles);
@@ -319,6 +321,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,
       snoozes: snoozeMap(snoozes),
+      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x.at])),
       profiles,
       windowProjectIds,
       activeProjectId,
@@ -372,13 +375,14 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
 export async function refresh(client: HostClient, store: IdxStore): Promise<void> {
   const { setState: set, getState: get } = store;
   try {
-    const [projects, attention, profiles, snoozes] = await Promise.all([
+    const [projects, attention, profiles, snoozes, resumeAt] = await Promise.all([
       client.call('project.list', {}),
       client.call('attention.list', {}),
       client.call('profile.list', {}),
       client.call('snooze.list', {}).catch(() => [] as Snooze[]),
+      client.call('limitResume.list', {}).catch(() => [] as { sessionId: string; at: number }[]),
     ]);
-    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), profiles: sortProfiles(profiles) });
+    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x.at])), profiles: sortProfiles(profiles) });
     await loadViews(client, store);
     await loadLive(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));

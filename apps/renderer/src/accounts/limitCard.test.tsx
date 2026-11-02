@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LIMIT_CARD, LIMIT_REACHED } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -39,6 +39,35 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.getByTestId('limit-next')).not.toHaveTextContent('Claude');
     expect(screen.queryByTestId('limit-wait')).toBeNull();
     expect(screen.queryByTestId('limit-usage')).toBeNull();
+    const tick = screen.getByTestId('limit-resume-tick');
+    expect(tick).not.toBeChecked();
+    expect(tick).toBeDisabled();
+    expect(screen.getByText(L.resumeTick)).toBeInTheDocument();
+    expect(screen.getByTestId('limit-resume-closed')).toHaveTextContent(L.resumeClosed);
+  });
+
+  it('a tick with a reset time schedules one Continue and Undo clears it; nothing is sent by the tick', async () => {
+    const at = Date.now() + 3_600_000;
+    const client = createFakeHost({
+      'limitResume.arm': (p) => ({ sessionId: p.sessionId, at: p.at }),
+      'limitResume.clear': () => ({ ok: true as const }),
+    });
+    const { user, store } = renderWithIdx(<LimitReached sessionId="s1" />, {
+      client,
+      state: state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]),
+    });
+    const tick = screen.getByTestId('limit-resume-tick');
+    expect(tick).toBeEnabled();
+    expect(tick).not.toBeChecked();
+    await user.click(tick);
+    await waitFor(() => expect(screen.getByTestId('limit-resume-armed')).toHaveTextContent(/Will continue at /));
+    expect(client.calls.filter((c) => c.method === 'limitResume.arm').map((c) => c.params)).toEqual([{ sessionId: 's1', at }]);
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    expect(store.getState().resumeAt.s1).toBe(at);
+    await user.click(screen.getByTestId('limit-resume-undo'));
+    expect(screen.getByTestId('limit-resume-tick')).not.toBeChecked();
+    expect(client.calls.some((c) => c.method === 'limitResume.clear')).toBe(true);
+    expect(store.getState().resumeAt.s1).toBeUndefined();
   });
 
   it('Continue in another CLI only opens the hand-off dialog; it sends and creates nothing', async () => {

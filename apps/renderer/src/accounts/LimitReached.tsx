@@ -2,6 +2,7 @@ import { CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { ArrowRightLeft, BellRing, ExternalLink, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
+import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
@@ -34,6 +35,9 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const rkey = reminderKey(session?.profileId ?? sessionId);
   const reminded = useLimitReminders((s) => s.at[rkey]);
   const marks = useLimitReminders.getState();
+  const client = useClient();
+  const store = useIdxStore();
+  const armedAt = useIdx((s) => s.resumeAt[sessionId]);
   if (!reach || !session) return null;
   const accountName = account?.label ?? C.fallbackAccount;
   const key = `${reach.name}:${reach.resetsAt ?? ''}`;
@@ -50,6 +54,19 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
       .then((ok) => { if (ok) marks.mark(rkey, at); else toast({ title: "Couldn't set the reminder", tone: 'error' }); });
   };
   const cancel = (): void => { marks.clear(rkey); void preload().cancelReminder(rkey); };
+  const armed = reach.resetsAt !== undefined && armedAt === reach.resetsAt;
+  const armResume = (): void => {
+    const at = reach.resetsAt;
+    if (at === undefined) return;
+    void client.call('limitResume.arm', { sessionId, at }).then(
+      (row) => store.setState((s) => ({ resumeAt: { ...s.resumeAt, [row.sessionId]: row.at } })),
+      () => toast({ title: "Couldn't set this chat to continue", tone: 'error' }),
+    );
+  };
+  const undoResume = (): void => {
+    store.setState((s) => { const { [sessionId]: _gone, ...resumeAt } = s.resumeAt; return { resumeAt }; });
+    void client.call('limitResume.clear', { sessionId }).catch(() => undefined);
+  };
   return (
     <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
       {/* ticket 589: IMPORTANT level: warning tint, warning icon, dashed left edge. Red is only for danger, so never an error token here. */}
@@ -59,6 +76,22 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
         <span className="flex min-w-0 flex-1 basis-48 flex-col">
           <span data-testid="limit-title"><span className="font-medium text-warning-foreground">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
           <span data-testid="limit-next" className="text-xs text-muted-foreground">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+            {armed && reach.resetsAt !== undefined ? (
+              <span data-testid="limit-resume-armed" className="flex items-center gap-1">
+                {L.resumeArmed(whenText(reach.resetsAt, now))}
+                <Button size="xs" variant="ghost-muted" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
+              </span>
+            ) : (
+              <label className={cn('flex items-center gap-1.5', reach.resetsAt === undefined ? 'cursor-default' : 'cursor-pointer')}>
+                <input type="checkbox" className="accent-primary" data-testid="limit-resume-tick" checked={false}
+                  disabled={reach.resetsAt === undefined} title={reach.resetsAt === undefined ? L.resumeNoTime : undefined}
+                  onChange={armResume} />
+                {L.resumeTick}
+              </label>
+            )}
+            <span data-testid="limit-resume-closed">{L.resumeClosed}</span>
+          </span>
         </span>
         <span className="flex flex-wrap items-center gap-1">
           <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />

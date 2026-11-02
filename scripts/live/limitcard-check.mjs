@@ -84,6 +84,9 @@ try {
       const title = await q('[data-testid=limit-title]');
       const next = await q('[data-testid=limit-next]');
       check(`${cli}: the card names the limit and the CLI, says the reset is unknown, has no Wait`, /Usage limit reached on/.test(title ?? '') && next?.includes(NAME[cli]) && /did not say when/.test(next ?? '') && (await q('[data-testid=limit-wait]')) === null, { title, next });
+      const tick = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled, label: e.closest('label')?.innerText ?? '' } : null })()`);
+      const closed = await q('[data-testid=limit-resume-closed]');
+      check(`${cli}: the continue box is unticked, off until a time is known, and says a closed app does not continue`, tick?.checked === false && tick?.disabled === true && /Continue this chat when the limit resets/.test(tick?.label ?? '') && /does not continue this chat/.test(closed ?? ''), { tick, closed });
       const sessionsBefore = (await host.call('session.list', { projectId: project.id })).length;
       const promptsBefore = prompts();
       await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`);

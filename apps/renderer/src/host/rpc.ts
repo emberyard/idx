@@ -430,6 +430,10 @@ export interface RpcMap {
   'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
+  /** Ticket 800: one Continue at the reset. Not saved. */
+  'limitResume.list': { params: Empty; result: { sessionId: string; at: number }[] };
+  'limitResume.arm': { params: { sessionId: string; at: number }; result: { sessionId: string; at: number } };
+  'limitResume.clear': { params: { sessionId: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
