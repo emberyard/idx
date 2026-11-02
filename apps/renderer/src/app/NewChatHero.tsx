@@ -26,7 +26,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
       {existing ? <p className="text-sm text-muted-foreground">{START_OVER.copy.emptyChatHint}</p> : quick ? <p className="text-sm text-muted-foreground">No project needed. Move it to a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Move it to a project to put it somewhere of yours.</p> : null}
       {draftClaude || blankClaude ? (
-        <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="center" entries={[{
+        <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="end" entries={[{
           kind: 'item', id: 'claude-terminal',
           label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
           onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },

@@ -127,7 +127,7 @@ export function UsageBar() {
             </button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
-          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onRecheck={accounts.length >= 2 ? () => void run(a.id) : undefined} />)}
+          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
         </div>
       </Popover>
     </div>
