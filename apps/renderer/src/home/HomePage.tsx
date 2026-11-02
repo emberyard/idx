@@ -13,6 +13,7 @@ import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOr
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
+import { waitingCount } from '../store/needsYou';
 import { isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 import { StatusGlyph, Truncate } from '../ui';
@@ -184,6 +185,9 @@ function OpenProjects() {
   const ids = useIdx((s) => s.windowProjectIds);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
+  const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
   const rows = ids.filter((id) => projects[id] && !projects[id]!.quick && !projects[id]!.archived);
   if (rows.length === 0) return null;
   return (
@@ -196,7 +200,7 @@ function OpenProjects() {
           const project = projects[id]!;
           const chats = Object.values(sessions).filter((s) => s.projectId === id && !s.archived);
           const working = chats.some((s) => s.status === 'working');
-          const needs = chats.some((s) => s.status === 'needs_you');
+          const needs = waitingCount({ sessions, attention, permissions, pendingArchive }, [id]) > 0;
           const word = needs ? ATTENTION_STATE.states.needs_you.word : working ? ATTENTION_STATE.states.running.word : '';
           const name = projectLabel(project);
           return (
