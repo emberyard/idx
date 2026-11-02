@@ -3,8 +3,8 @@
 // Draws the report in a headless Chrome at 3840x2160, 1440 and 390 wide (390 is an iframe inside a wider window: headless Chrome
 // has a 500 px minimum width). The page waits for load, fonts and two frames, then writes its numbers; a `ready: false` result
 // is measured once more, and a real failure is not. Every launch gets its own --user-data-dir. Fails on: sideways overflow,
-// clipped text, an empty first screen, a missing Sources / Unknowns section, a script that fails `node --check`.
-// Prints one PASS / FAIL table; exit 0 only when every row passes.
+// clipped text, an empty first screen, an empty main area, console errors, a missing Sources / Unknowns section,
+// a script that fails `node --check`. Prints a PASS / FAIL table and one verdict line; exit 0 only when every row passes.
 // No dependency: Chrome is driven by its command line (`--dump-dom` prints a result the harness page wrote into itself).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -81,7 +81,17 @@ export function judge(vp, m) {
   rows.push({ name: tag('no clipped text'), ok: !m.clipped.length, detail: m.clipped.length ? names(m.clipped) : 'none' });
   const empty = !m.titleOnScreen || m.firstScreenChars < GATE.minFirstScreenChars;
   rows.push({ name: tag('first screen has content'), ok: !empty, detail: `${m.firstScreenChars} characters${m.titleOnScreen ? '' : ', title not on screen'}` });
+  rows.push({ name: tag('main area has content'), ok: m.emptyMain !== true, detail: m.emptyMain ? 'main is missing or empty' : 'has content' });
+  const errs = Array.isArray(m.consoleErrors) ? m.consoleErrors : [];
+  rows.push({ name: tag('no console errors'), ok: errs.length === 0, detail: errs.length ? String(errs[0]) : 'none' });
   return rows;
+}
+
+/** One line a person or a script can read. PASS only when every row passed. */
+export function verdict(rows) {
+  const bad = rows.filter((r) => !r.ok);
+  if (!bad.length) return `VERDICT PASS (${rows.length} checks)`;
+  return `VERDICT FAIL ${bad.map((r) => r.name).join('; ')}`;
 }
 
 /** The page Chrome opens. The report is a sibling file `report.html` (inlining it makes headless Chrome dump
@@ -99,7 +109,8 @@ export function driveScript(vp) {
 function sel(e){var s=e.tagName.toLowerCase();if(e.id)s+='#'+e.id;else if(e.className&&typeof e.className==='string')s+='.'+e.className.trim().split(/\\s+/)[0];return s}
 function measure(){
   var d=document.getElementById('f').contentDocument,w=d.defaultView,root=d.documentElement;
-  var out={ready:true,width:W,scrollWidth:root.scrollWidth,overflowPage:root.scrollWidth>W+TOL,overflowEls:[],clipped:[],firstScreenChars:0,titleOnScreen:false};
+  var main=d.querySelector('main');
+  var out={ready:true,width:W,scrollWidth:root.scrollWidth,overflowPage:root.scrollWidth>W+TOL,overflowEls:[],clipped:[],firstScreenChars:0,titleOnScreen:false,emptyMain:!main||!(main.innerText||'').trim(),consoleErrors:(w.__gateErrs||[]).slice(0,8)};
   function scrolls(e){for(var p=e.parentElement;p&&p!==d.body;p=p.parentElement){var o=w.getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll'||o==='hidden')return true}return false}
   var all=d.body.querySelectorAll('*');
   for(var i=0;i<all.length;i++){var e=all[i],cs=w.getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden')continue;
@@ -120,7 +131,8 @@ function measure(){
   out.firstScreenChars=chars;return out}
 function finish(obj){document.getElementById('result').textContent=JSON.stringify(obj)}
 var f=document.getElementById('f');
-fetch('report.html').then(function(r){if(!r.ok)throw new Error('report');return r.text()}).then(function(html){
+function arm(html){var hook='<script>window.__gateErrs=[];window.addEventListener("error",function(e){window.__gateErrs.push(String(e.message||"error"))});var oe=console.error;console.error=function(){try{window.__gateErrs.push(Array.prototype.slice.call(arguments).join(" "))}catch(x){}return oe.apply(console,arguments)};<\/script>';if(/<head[^>]*>/i.test(html))return html.replace(/<head[^>]*>/i,function(m){return m+hook});return hook+html}
+fetch('report.html').then(function(r){if(!r.ok)throw new Error('report');return r.text()}).then(function(html){html=arm(html);
   f.addEventListener('load', function(){setTimeout(function(){
     var d=f.contentDocument, fw=f.getBoundingClientRect().width;
     if(!d||d.URL!=='about:srcdoc'||!d.body||!d.body.children.length||!fw||Math.abs(fw-W)>TOL){finish({ready:false});return}
@@ -219,9 +231,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const chrome = take('--chrome');
   const file = args[0];
   if (!file) { console.error('usage: node scripts/report-kit/gate.mjs <report.html> [--shots <dir>] [--chrome <path>]'); process.exit(2); }
-  const rows = runGate(readFileSync(file, 'utf8'), { shots, chrome, shotName: file.replace(/^.*\//, '').replace(/\.html$/i, '') });
+  const baseName = file.replace(/^.*\//, '').replace(/\.html$/i, '');
+  const shotDir = shots === undefined ? join(file.replace(/[^/]+$/, ''), `${baseName}-shots`) : shots;
+  const rows = runGate(readFileSync(file, 'utf8'), { shots: shotDir || undefined, chrome, shotName: baseName });
   console.log(table(rows));
-  const bad = rows.filter((r) => !r.ok).length;
-  console.log(bad ? `\n${bad} of ${rows.length} checks FAILED` : `\nall ${rows.length} checks passed`);
-  process.exit(bad ? 1 : 0);
+  console.log(verdict(rows));
+  process.exit(rows.some((r) => !r.ok) ? 1 : 0);
 }
