@@ -46,7 +46,7 @@ describe('FilesView', () => {
   });
   it('empty project', async () => {
     renderWithIdx(<FilesView projectId="p1" />, { state });
-    expect(await screen.findByText('No files here yet')).toBeInTheDocument();
+    expect(await screen.findByText('Folder is empty')).toBeInTheDocument();
   });
   it('opens code, markdown and images; reveals in Finder; refreshes on files.changed', async () => {
     const client = createFakeHost({

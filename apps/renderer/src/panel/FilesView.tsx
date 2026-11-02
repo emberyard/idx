@@ -162,7 +162,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   return (
     <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
       <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
-        <div className="flex shrink-0 items-center gap-1 p-1">
+        <div className="flex shrink-0 items-center gap-1 px-2 py-1">
           <div className="relative min-w-0 flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
             <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-7 text-xs"
@@ -196,7 +196,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         ) : (
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1 pt-2" /></div>}
-          empty={<EmptyState compact icon={FolderTree} title="No files here yet" />}>
+          empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
           <FileTree root={root} projectId={projectId} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
         )}
