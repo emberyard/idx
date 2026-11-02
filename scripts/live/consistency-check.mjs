@@ -109,8 +109,9 @@ try {
   check('In: row stays hidden on a blank chat of a project', await C.eval(`!document.querySelector('[data-in-row]')`));
   const hereCmds = await palette('new chat in this');
   check('wording: "New chat in this project" in the palette shows no ⌘T (⌘T follows focus)', hereCmds.some((t) => /^New chat in this project/.test(t)) && !hereCmds.some((t) => /^New chat in this project.*⌘T/.test(t)), hereCmds);
-  const sideBtn = await C.eval(`[...document.querySelectorAll('[data-new-chat-in]')].map((b) => (b.getAttribute('title') || '') + '|' + b.innerText.trim())`);
-  check('wording: the sidebar New chat line promises no ⌘T and says the same words in every project', sideBtn.length > 0 && sideBtn.every((t) => !/⌘T/.test(t)), sideBtn);
+  // IDX-790: a project that already has chats has no "No chats yet. New chat" line. The header + is the one control, and it does not promise ⌘T.
+  const sideBtn = await C.eval(`(() => { const text = [...document.querySelectorAll('[data-new-chat-in]')].map((b) => (b.getAttribute('title') || '') + '|' + b.innerText.trim()); const plus = [...document.querySelectorAll('[data-row-new-chat]')].map((b) => (b.getAttribute('aria-label') || '') + '|' + (b.getAttribute('title') || '')); return { text, plus }; })()`);
+  check('wording: the sidebar New chat line is the header +, with no ⌘T and no extra text row while the project has chats', sideBtn.text.length === 0 && sideBtn.plus.length > 0 && sideBtn.plus.every((t) => /^New chat in /.test(t) && !/⌘T/.test(t)), sideBtn);
 
   // 3. Projects page at every size, then the phone viewport
   const projectsAt = async (label) => {
