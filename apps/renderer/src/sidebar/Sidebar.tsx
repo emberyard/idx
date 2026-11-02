@@ -136,9 +136,9 @@ export function Sidebar() {
         <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
-        <footer className="flex h-control items-center gap-1 px-2 pb-2">
-          <Tooltip label="Settings" keys={keysFor('settings.open')}>
-            <Button size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+        <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
+          <Tooltip label="Settings" keys={keysFor('settings.open')} className="min-w-0">
+            <Button size="sm" variant="ghost-muted" title="Settings" data-testid="settings-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => actions.openSettings()}>
               <Settings aria-hidden />Settings
             </Button>
           </Tooltip>
@@ -149,8 +149,8 @@ export function Sidebar() {
             </Tooltip>
           )}
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
-          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
-            <Button size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
+          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')} className="min-w-0">
+            <Button size="sm" variant="ghost-muted" title={SHORTCUT_LEARNING.copy.shortcutsButton} data-testid="shortcuts-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => openShortcutsGuide()}>
               <Keyboard aria-hidden />{SHORTCUT_LEARNING.copy.shortcutsButton}
             </Button>
           </Tooltip>
