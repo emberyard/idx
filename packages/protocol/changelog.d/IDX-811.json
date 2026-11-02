@@ -1,0 +1,7 @@
+{
+  "headline": "The mode menu shows an icon, a title and one sentence for each mode. Bypass is amber.",
+  "behind": [
+    "Approve for me opens Trust. It is the approvals judge, not a chat mode.",
+    "Cmd+. still stops the turn. Shift+Tab still cycles Ask first, Accept edits and Plan only."
+  ]
+}

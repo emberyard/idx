@@ -68,7 +68,7 @@ describe('Always use Bypass (IDX-26)', () => {
     actions.dispose();
   });
 
-  it('the composer chip skips the Bypass confirm and stays red; it still switches a single session', async () => {
+  it('the composer chip skips the Bypass confirm and stays amber; it still switches a single session', async () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: chatState('ask') });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
@@ -77,7 +77,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
     const chip = await screen.findByRole('button', { name: 'Mode: Bypass' });
-    expect(chip).toHaveClass('text-error-foreground');
+    expect(chip).toHaveClass('text-warning-foreground');
   });
 
   it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {

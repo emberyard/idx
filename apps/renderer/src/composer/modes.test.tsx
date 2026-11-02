@@ -29,8 +29,12 @@ describe('permission mode picker (IDX-12)', () => {
     expect(bypass.split('publishing').length - 1).toBe(1);
     expect(items.map((i) => within(i).getByText(PERMISSION_MODES[items.indexOf(i)]!.label).textContent))
       .toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
-    expect(items[5]).toHaveClass('text-error-foreground');
-    expect(items.slice(0, 5).some((i) => i.classList.contains('text-error-foreground'))).toBe(false);
+    expect(items[5]).toHaveClass('text-warning-foreground');
+    expect(items[5]).not.toHaveClass('text-error-foreground');
+    expect(items.every((i) => i.querySelector('svg'))).toBe(true);
+    expect(items[0]).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitem', { name: /Approve for me/ })).toHaveTextContent('Reviews low and medium risk requests for you');
+    expect(items.slice(0, 5).some((i) => i.classList.contains('text-warning-foreground'))).toBe(false);
     expect(items.some((i) => /⌘|⇧|⌥/.test(i.textContent ?? ''))).toBe(false); // no keyboard shortcut on any mode
   });
 
@@ -62,13 +66,24 @@ describe('permission mode picker (IDX-12)', () => {
     // The host echoes the new mode; the chip turns to danger styling.
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
     const chip = await screen.findByRole('button', { name: 'Mode: Bypass' });
-    expect(chip).toHaveClass('text-error-foreground');
+    expect(chip).toHaveClass('text-warning-foreground');
     expect(chip).not.toHaveClass('text-muted-foreground'); // cn() drops the grey: no CSS-order fight
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'ask' } } }));
     await user.click(await screen.findByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.calls.filter((c) => c.method === 'session.setMode')).toHaveLength(2);
+  });
+
+  it('arrow keys move the row and Enter picks it; Approve for me opens Trust', async () => {
+    const { user, client, store } = renderWithIdx(<ModePicker />, { state: state() });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'accept-edits' } });
+    await user.click(screen.getByRole('button', { name: 'Mode: Accept edits' }));
+    await user.click(screen.getByRole('menuitem', { name: /Approve for me/ }));
+    expect(store.getState().view).toBe('settings');
+    expect(store.getState().settingsSection).toBe('permissions');
   });
 });
 

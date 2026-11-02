@@ -128,11 +128,19 @@ try {
     await snap(`model-menu-older-${size.name}.png`);
     await close();
 
-    // modes: all six for Claude, Auto carries the caution tag, Bypass keeps the danger style
+    // modes: icon + title + one sentence, current marked, Bypass amber, judge row opens Trust (not a mode)
     const mm = await openMenu('mode');
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
     check(`${size.name}: Mode menu: six Claude modes, Auto tagged Caution`, ['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && modeLive.some((t) => /^AutoCaution|^Auto Caution/.test(t)), modeLive.map((t) => t.slice(0, 40)));
-    check(`${size.name}: Mode menu is inside the window`, inside(mm, await chip('mode')), mm.box);
+    await sleep(300);
+    const modeRows = await M.eval(`(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => ({ text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), cls: e.className, icon: !!e.querySelector('svg') })))()`);
+    const modes = modeRows.filter((r) => r.checked !== null);
+    const bypass = modeRows.find((r) => r.text.startsWith('Bypass'));
+    const marked = modes.filter((r) => r.checked === 'true');
+    check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass is amber`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /text-warning-foreground/.test(bypass?.cls ?? '') && !/text-error-foreground/.test(bypass?.cls ?? '') && /Runs everything except publishing/.test(bypass?.text ?? '') && (bypass?.text.match(/publishing/g) ?? []).length === 1, { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls });
+    check(`${size.name}: Approve for me is a row, not a checked mode`, modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked === null), modeRows.map((r) => r.text.slice(0, 24)));
+    const mmSettled = await menu();
+    check(`${size.name}: Mode menu is inside the window`, inside(mmSettled, await chip('mode')), mmSettled.box);
     await snap(`mode-menu-${size.name}.png`);
     await close();
   }
