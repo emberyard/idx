@@ -59,17 +59,7 @@ jobs:
         id: switch
         if: inputs.suites == '' || contains(format(',{0},', inputs.suites), ',switch,')
         continue-on-error: true
-        env:
-          IDX_PROBE_DIAG: "1"
-        run: bash .github/workflows/mac-probe-suite.sh switch "pnpm live:switch \"${RUNNER_TEMP}/switch-out\""
-
-      - name: Switch failure capture
-        if: always() && steps.switch.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: switch-probe
-          path: ${{ runner.temp }}/switch-out/probe-fail.png
-          if-no-files-found: ignore
+        run: bash .github/workflows/mac-probe-suite.sh switch "pnpm live:switch"
 
       - name: live:dock
         id: dock
