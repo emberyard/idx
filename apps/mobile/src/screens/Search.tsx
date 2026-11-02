@@ -6,7 +6,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chip, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago } from '../ui';
+import { Btn, Chip, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, useCompactHeader } from '../ui';
 
 const S = PHONE_V2.copy.search;
 const CFG = PHONE_V2.search;
@@ -17,6 +17,7 @@ const CFG = PHONE_V2.search;
  */
 export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
   const { c } = useTheme();
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -53,12 +54,12 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
 
   return (
     <Screen testID="screen-search" edges={['top', 'left', 'right']}>
-      <LargeHeader title={S.title} />
+      <LargeHeader compact={compact.compact} title={S.title} />
       <View style={st.box}>
         <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false}
           returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={S.placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={S.placeholder} testID="search-input" />
       </View>
-      <ScrollView style={st.scroll} testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list}>
+      <ScrollView style={st.scroll} testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list} onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {chips(S.cli, CFG.clis.map((k) => [`filter-cli-${k}`, AGENT_CHOICE_LABEL[k], f.cli === k, () => set('cli', k)]))}
         {chips(S.state, CFG.states.map((k) => [`filter-state-${k}`, S.stateLabel[k], f.state === k, () => set('state', k as SearchChatState)]))}
         {chips(S.date, CFG.dates.map((d) => [`filter-date-${d.id}`, S.dateLabel[d.id], f.days === d.days, () => set('days', dateDays(d.id))]))}

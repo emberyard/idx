@@ -5,7 +5,7 @@ import { chatV2On, questionsOf, requestDetail, stepTitle, type Connection } from
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { loadChat } from '../net';
-import { go, useApp } from '../store';
+import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Btn, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { ChatV2 } from './ChatV2';
@@ -14,7 +14,6 @@ import { CodeBlock, Prose, splitFences } from './ChatParts';
 export { splitFences };
 
 const A = PHONE_REMOTE.app;
-const N = PHONE_REMOTE.native.copy;
 
 /** One chat: its messages (live), what waits on you (Allow / Deny), Stop while it works, and the message box. */
 export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
@@ -72,7 +71,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+        onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })} testID="chat-thread">

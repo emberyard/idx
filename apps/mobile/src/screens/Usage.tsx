@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { usageView, type Connection, type UsageState } from '@idx/phone-core';
-import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_USAGE } from '@idx/protocol/config';
 import { loadUsage } from '../net';
-import { go, useApp } from '../store';
+import { back, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago } from '../ui';
 
 
 const C = PHONE_USAGE.copy;
-const N = PHONE_REMOTE.native.copy;
 const BAR_HEIGHT = SPACE.xs + HAIRLINE * 2;
 
 /**
@@ -30,7 +29,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
   const tone = (s: UsageState): string => (s === 'limited' ? c['error-foreground'] : s === 'near' ? c['attn-needs-foreground'] : c['muted-foreground']);
   return (
     <Screen testID="screen-usage">
-      <Bar title={C.title} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <Bar title={C.title} onBack={back} />
       <ScrollView testID="usage-list" contentContainerStyle={st.list}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {usage?.enabled === false ? <EmptyState title={C.off} testID="usage-off" />

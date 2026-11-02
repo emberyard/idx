@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
-import { go, upsertSession, useApp } from '../store';
+import { back, go, upsertSession, useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Btn, Chip, Screen, SectionTitle, T, s, useKeyboardUp } from '../ui';
 
@@ -62,7 +62,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <Bar title={GLOSSARY.newChat} onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+      <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <SectionTitle title={N.project} inset={false} />

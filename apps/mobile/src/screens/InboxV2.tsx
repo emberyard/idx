@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { inboxV2Of, riskKind, swipeApprovable, type Connection } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { allowFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, s, statusWord } from '../ui';
+import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -36,6 +36,7 @@ function Swipe({ onAllow, onLater, allowEnabled, children }: { onAllow: () => vo
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const { c } = useTheme();
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -154,8 +155,13 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader title={PRODUCT_NAME} action={<Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />} />
-      <ScrollView contentContainerStyle={st.list} testID="inbox-list"
+      <LargeHeader compact={compact.compact} title={N.inbox} action={(
+        <View style={{ flexDirection: 'row' }}>
+          <Btn kind="plain" label={PHONE_REMOTE.v2.settings.open} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+          <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />
+        </View>
+      )} />
+      <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {body}
       </ScrollView>

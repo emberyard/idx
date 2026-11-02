@@ -1,0 +1,9 @@
+{
+  "headline": "On iPhone, the tab bar sits above the home indicator, Back returns to the screen you came from, and Settings shows your Mac.",
+  "new": [
+    "Tabs have an icon and a name. Sheets drag closed. The pairing camera shows a frame, a light, and a clear screen when the camera is off."
+  ],
+  "behind": [
+    "The phone keeps its own back stack instead of a second native navigator. CLI rows use the existing two-letter marks."
+  ]
+}

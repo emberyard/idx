@@ -1,9 +1,10 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { AGENT_CHOICE_LABEL, PHONE_REMOTE } from '@idx/protocol/config';
+import { CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Session } from '@idx/protocol/schemas';
-import { useApp } from './store';
+import { useApp, type Place } from './store';
 import { BIG, HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 
 const A = PHONE_REMOTE.app;
@@ -37,44 +38,70 @@ export function Chevron({ color, dir = 'left', size = SPACE.md }: { color: strin
   );
 }
 
-/** Compact nav bar: chevron + where Back goes (accent), centred title and subtitle, an optional action on the right. */
+/** The name Back shows: the screen this one was opened from. */
+export function placeTitle(place: Place, sessions: Readonly<Record<string, Session>>, projects: ReadonlyArray<{ id: string; name: string }>): string {
+  const r = place.route;
+  if (r.name === 'inbox') return PHONE_V2.tabs.find((t) => t.id === place.tab)?.label ?? N.inbox;
+  if (r.name === 'chat') return sessions[r.id]?.title || GLOSSARY.newChat;
+  if (r.name === 'project') return projects.find((p) => p.id === r.id)?.name ?? N.project;
+  if (r.name === 'new-chat') return GLOSSARY.newChat;
+  if (r.name === 'results') return N.results;
+  if (r.name === 'result') return A.result;
+  if (r.name === 'usage') return PHONE_USAGE.copy.title;
+  return PHONE_REMOTE.v2.settings.title;
+}
+
+/** Compact nav bar: chevron and the previous screen (sized to that text), then a left-aligned title that takes the rest. */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
   const { c } = useTheme();
+  const history = useApp((x) => x.history);
+  const sessions = useApp((x) => x.sessions);
+  const projects = useApp((x) => x.projects);
+  const prev = history?.[history.length - 1];
+  const from = backLabel ?? (prev ? placeTitle(prev, sessions, projects) : A.back);
   return (
     <View>
       <View style={[s.bar, { borderBottomColor: c.separator }]}>
-        <View style={s.barSide}>
-          {onBack ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={A.back} onPress={onBack} testID="bar-back" hitSlop={SPACE.sm}
-              style={({ pressed }) => [s.back, pressed ? s.pressed : null]}>
-              <Chevron color={c.accent} size={SPACE.lg + SPACE.xs} />
-              {backLabel ? <T style={[TYPE.body, { color: c.accent }]} numberOfLines={1}>{backLabel}</T> : null}
-            </Pressable>
-          ) : null}
-        </View>
+        {onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" hitSlop={SPACE.sm}
+            style={({ pressed }) => [s.back, pressed ? s.pressed : null]}>
+            <Chevron color={c.accent} size={SPACE.lg + SPACE.xs} />
+            <T style={[TYPE.body, s.backWord, { color: c.accent }]} numberOfLines={1}>{from}</T>
+          </Pressable>
+        ) : null}
         <View style={s.barTitle}>
           <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header">{title}</T>
           {subtitle ? <T style={[TYPE.caption, { color: c['muted-foreground'] }]} numberOfLines={1}>{subtitle}</T> : null}
         </View>
-        <View style={[s.barSide, s.barAction]}>{action}</View>
+        {action ? <View style={s.barAction}>{action}</View> : null}
       </View>
       <ConnectionLine />
     </View>
   );
 }
 
-/** The Inbox's large title (iOS Mail style) with a plain action on the right. */
-export function LargeHeader({ title, action }: { title: string; action?: ReactNode }) {
+/** Large title that becomes the inline bar once `compact` (the list has scrolled). */
+export function LargeHeader({ title, action, compact }: { title: string; action?: ReactNode; compact?: boolean }) {
   const { c } = useTheme();
   return (
     <View>
-      <View style={s.largeHeader}>
-        <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}>{title}</T>
+      <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
+        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}>{title}</T>
         {action}
       </View>
       <ConnectionLine />
     </View>
   );
+}
+
+/** Scroll handler for a large title: compact after `titleCollapsePt`. */
+export function useCompactHeader(): { compact: boolean; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number } {
+  const [compact, setCompact] = useState(false);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = e.nativeEvent.contentOffset.y > PHONE_V2.titleCollapsePt;
+    setCompact((cur) => (cur === next ? cur : next));
+  };
+  return { compact, onScroll, scrollEventThrottle: 16 };
 }
 
 type Kind = 'primary' | 'secondary' | 'tinted' | 'plain' | 'quiet' | 'danger';
@@ -162,14 +189,31 @@ export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines
   );
 }
 
-/** Which CLI a chat runs on: a small neutral letter badge (colour stays for Needs you and errors), with the name for VoiceOver. */
+/** A row that only informs (no press, no chevron). A branch name is one of these. */
+export function InfoRow({ title, detail, first, testID }: { title: string; detail?: string | undefined; first?: boolean; testID: string }) {
+  const { c } = useTheme();
+  return (
+    <View accessibilityRole="text" testID={testID} style={s.row}>
+      {!first ? <View style={[s.rowLine, { backgroundColor: c.separator }]} /> : null}
+      <View style={s.rowMain}>
+        <T style={[TYPE.body, { color: c['foreground-strong'] }]} numberOfLines={1}>{title}</T>
+        {detail ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2}>{detail}</T> : null}
+      </View>
+    </View>
+  );
+}
+
+/** Which CLI a chat runs on: the shared two-letter mark (Cc, Cu, Ge, Gk, Ag), named in words for VoiceOver. */
 export function CliMark({ kind }: { kind: string }) {
   const { c } = useTheme();
   const color = c['muted-foreground'];
-  const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? kind;
+  const marks = CLI_MARK.marks as Readonly<Record<string, string>>;
+  const names = CLI_MARK.names as Readonly<Record<string, string>>;
+  const letters = marks[kind] ?? kind.slice(0, 2);
+  const name = names[kind] ?? kind;
   return (
-    <View style={[s.mark, { borderColor: color }]} accessibilityLabel={name} accessible>
-      <T style={[TYPE.caption, SEMIBOLD, { color }]} maxFontSizeMultiplier={1}>{name.charAt(0).toUpperCase()}</T>
+    <View style={[s.mark, { borderColor: color }]} accessibilityLabel={CLI_MARK.copy.label(name)} accessible>
+      <T style={[TYPE.caption, SEMIBOLD, { color }]} maxFontSizeMultiplier={1}>{letters}</T>
     </View>
   );
 }
@@ -253,11 +297,12 @@ export const s = StyleSheet.create({
   bold: SEMIBOLD,
   pressed: { opacity: 0.6 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
-  barSide: { width: HIT * 1.75, minHeight: HIT, justifyContent: 'center' },
-  back: { flexDirection: 'row', alignItems: 'center', minHeight: HIT, gap: SPACE.xs / 2 },
-  barAction: { alignItems: 'flex-end' },
-  barTitle: { flex: 1, alignItems: 'center' },
+  back: { flexDirection: 'row', alignItems: 'center', flexGrow: 0, flexShrink: 1, maxWidth: '42%', minHeight: HIT, gap: SPACE.xs / 2, paddingRight: SPACE.xs },
+  backWord: { flexShrink: 1 },
+  barAction: { flexGrow: 0, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' },
+  barTitle: { flex: 1, alignItems: 'flex-start', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm },
+  largeCompact: { alignItems: 'center', minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
   btn: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   btnBig: { minHeight: BIG, borderRadius: RADIUS.button },
   btnBare: { paddingHorizontal: SPACE.sm },
@@ -271,7 +316,7 @@ export const s = StyleSheet.create({
   rowMain: { flex: 1, gap: SPACE.xs / 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   rowDetail: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, marginTop: SPACE.xs / 2 },
-  mark: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.sm + SPACE.xs / 2, borderWidth: HAIRLINE * 1.5, alignItems: 'center', justifyContent: 'center' },
+  mark: { minWidth: SPACE.lg + SPACE.sm, height: SPACE.lg + SPACE.xs, paddingHorizontal: SPACE.xs, borderRadius: SPACE.sm + SPACE.xs / 2, borderWidth: HAIRLINE * 1.5, alignItems: 'center', justifyContent: 'center' },
   tag: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   /** Centres a dot on the first line of subhead text. */

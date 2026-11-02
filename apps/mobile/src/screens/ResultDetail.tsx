@@ -3,13 +3,12 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { nextAction, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
-import { go, useApp } from '../store';
+import { back, go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Btn, EmptyState, Group, Screen, SectionTitle, T } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
-const N = PHONE_REMOTE.native.copy;
 
 /**
  * IDX-746: the finished answer as a story (lab screen 7 A). Always on. `session.result` with `detail: true` (already on the phone
@@ -30,7 +29,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   if (result === undefined) {
     return (
       <Screen testID="screen-result">
-        <Bar title={A.result} onBack={() => go({ name: 'results' })} backLabel={N.results} />
+        <Bar title={A.result} onBack={back} />
         <EmptyState title={R.detailsLoading} busy testID="result-loading" />
       </Screen>
     );
@@ -38,7 +37,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   if (!result) {
     return (
       <Screen testID="screen-result">
-        <Bar title={A.result} onBack={() => go({ name: 'results' })} backLabel={N.results} />
+        <Bar title={A.result} onBack={back} />
         <EmptyState title={R.detailsMissing} testID="result-missing" />
       </Screen>
     );
@@ -55,7 +54,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   );
   return (
     <Screen testID="screen-result">
-      <Bar title={A.result} subtitle={title} onBack={() => go({ name: 'results' })} backLabel={N.results} />
+      <Bar title={A.result} subtitle={title} onBack={back} />
       <ScrollView testID="result-detail" contentContainerStyle={st.page}>
         {d && d.happened.length > 0 ? <><SectionTitle title={R.happened} />{lines(d.happened, 'result-happened')}</> : (
           <T style={[TYPE.body, st.pad, { color: c.foreground }]} testID="result-summary">{result.spokenSummary ?? A.noSummary}</T>
