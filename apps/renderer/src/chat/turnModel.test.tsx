@@ -5,6 +5,7 @@ import type { MetricsWeek } from '@idx/protocol/observability';
 import type { Message, ModelInfo, Part } from '../host/rpc';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { MODELS } from '#config';
 import { usageByModel } from '../settings/Diagnostics';
 import { buildTimeline } from './timeline';
 import { usageLine, type Usage } from './usage';
@@ -59,7 +60,7 @@ describe('ticket 155 model per turn: footer', () => {
 describe('ticket 155 Your week: usage split by model', () => {
   const week = (values: Record<string, number>): MetricsWeek => ({ days: [{ day: '2026-10-14', values }], timings: {} }) as never;
 
-  it('names each model, merges an alias with the id it resolves to, and keeps the agent default as Auto', () => {
+  it('names each model, merges an alias with the id it resolves to, and keeps the agent default as the default-model label', () => {
     const rows = usageByModel(week({
       'tokens.in.vendor-big-2': 1000, 'tokens.out.vendor-big-2': 10, 'cost.vendor-big-2': 0.5,
       'tokens.in.big': 500, 'tokens.out.big': 5, 'cost.big': 0.25,
@@ -69,7 +70,7 @@ describe('ticket 155 Your week: usage split by model', () => {
     expect(rows).toEqual([
       { name: 'Big', ids: ['vendor-big-2', 'big'], tokensIn: 1500, tokensOut: 15, cost: 0.75 },
       { name: 'Gemini 4 Argon', ids: ['gemini-4-argon'], tokensIn: 200, tokensOut: 2, cost: 0 },
-      { name: 'Auto', ids: ['default'], tokensIn: 50, tokensOut: 1, cost: 0.01 },
+      { name: MODELS.autoLabel, ids: ['default'], tokensIn: 50, tokensOut: 1, cost: 0.01 },
     ]);
   });
 });

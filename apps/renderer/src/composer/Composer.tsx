@@ -1,7 +1,7 @@
 import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
-import { useChatLimit } from '../accounts/limit';
+import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
@@ -111,7 +111,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
   // ticket 314: a reached plan limit: sending stays allowed, the box says so quietly.
-  const limitReached = useChatLimit(sessionId ?? null).reach !== null;
+  const chatLimit = useChatLimit(sessionId ?? null);
+  const limitReached = chatLimit.reach !== null;
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
   /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
@@ -460,6 +461,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
     const body = text.trim();
     if (!body && att.items.length === 0) return;
+    const held = chatLimit.reach;
+    if (held && sessionId && projectId && held.resetsAt !== undefined) {
+      await armLimitReminder({
+        profileId: chatLimit.account?.id ?? sessionId, accountLabel: chatLimit.account?.label ?? LIMIT_REACHED.fallbackAccount,
+        windowName: held.name, resetsAt: held.resetsAt, projectId, sessionId,
+      });
+      return;
+    }
     // Ticket 757: a compaction or a fork pack waits for Approve or Dismiss. Nothing is sent by the card.
     if (useContextReviewGate.getState().open) {
       toast({ title: CONTEXT_REVIEW.blocksSend, tone: 'warning' });
@@ -882,7 +891,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
         />

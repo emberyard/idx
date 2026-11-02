@@ -40,8 +40,8 @@ function render(agent: 'claude' | 'gemini' | 'grok' | 'cursor', phase: 'draft' |
   } });
 }
 
-describe('IDX-470: the model chip says Auto on every CLI', () => {
-  const chipName = { claude: 'Model: Auto', gemini: 'Model: Auto', grok: 'Model: Auto', cursor: `Model: ${MODELS.cursorAutoLabel}` } as const;
+describe('IDX-789: the model chip does not say Auto (that word is the permission mode)', () => {
+  const chipName = { claude: 'Model: Fam A 5.5', gemini: 'Model: Default model', grok: 'Model: Default model', cursor: 'Model: composer-2.5' } as const;
   for (const agent of ['claude', 'gemini', 'grok', 'cursor'] as const) {
     for (const phase of ['draft', 'started'] as const) {
       it(`${phase} ${agent}`, async () => {
@@ -52,15 +52,15 @@ describe('IDX-470: the model chip says Auto on every CLI', () => {
   }
   it('Grok: the draft chip (no list yet) and the started chip (list loaded) read the same', async () => {
     const { unmount } = render('grok', 'draft', { list: false });
-    expect(await screen.findByRole('button', { name: 'Model: Auto' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model: default' })).toBeNull();
     unmount();
     render('grok', 'started');
-    expect(await screen.findByRole('button', { name: 'Model: Auto' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
   });
-  it('Cursor: a started chat on the model Auto resolved to still reads "Auto · included"; a real pick shows its name', async () => {
+  it('Cursor: a started chat on the model the default resolved to names that model; a real pick shows its name', async () => {
     const { unmount } = render('cursor', 'started', { model: 'composer-2.5' });
-    expect(await screen.findByRole('button', { name: `Model: ${MODELS.cursorAutoLabel}` })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: composer-2.5' })).toBeInTheDocument();
     unmount();
     render('cursor', 'started', { model: 'gpt-5.3-codex-high' });
     expect(await screen.findByRole('button', { name: 'Model: gpt-5.3-codex-high' })).toBeInTheDocument();
@@ -76,7 +76,7 @@ describe('IDX-470: the model chip says Auto on every CLI', () => {
 describe('IDX-470: Cursor model menu, two groups', () => {
   it('Included in your plan, then Billed per token with a tag; Auto resolves to the plain included model', async () => {
     const { user } = render('cursor', 'draft');
-    await user.click(await screen.findByRole('button', { name: `Model: ${MODELS.cursorAutoLabel}` }));
+    await user.click(await screen.findByRole('button', { name: 'Model: composer-2.5' }));
     const menu = screen.getByRole('menu', { name: 'Model' });
     const content = menu.textContent ?? '';
     expect(content.indexOf(MODELS.cursorGroups.included)).toBeGreaterThan(-1);

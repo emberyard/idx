@@ -250,7 +250,14 @@ export const isAutoChoice = (current: string | null | undefined, menu: ModelMenu
  * (Grok's list is empty until the first send, so its draft chip used to read "Model: default"). A real pick shows its name.
  */
 export function modelChipLabel(current: string | null | undefined, menu: ModelMenu, models: readonly ModelInfo[]): string {
-  return isAutoChoice(current, menu) ? menu.auto.label : modelLabel(current, models);
+  if (!isAutoChoice(current, menu)) return modelLabel(current, models);
+  // The mode menu also has a row named Auto. The chip names the model this choice resolves to, or "Default model".
+  if (menu.autoTarget) {
+    const named = models.find((m) => m.value === menu.autoTarget)?.displayName;
+    if (named) return named;
+  }
+  const resolved = defaultName(models);
+  return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel ? resolved : menu.auto.label;
 }
 
 /** The real name behind the default row: the explicit row it resolves to, else its description. */

@@ -116,11 +116,12 @@ describe('IDX-747: the usage bar', () => {
     const panel = await screen.findByTestId('usage-bar-panel');
     expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company (82% free in 5-hour)');
     const personal = within(panel).getByText('Personal').closest('section') as HTMLElement;
-    expect(within(personal).getByTestId('usage-bar-failure')).toHaveTextContent('Could not check: Claude asked for a pause');
+    expect(within(personal).getByTestId('usage-bar-failure')).toHaveTextContent(USAGE_BAR.copy.unavailable('Personal'));
+    expect(within(personal).getByRole('button', { name: USAGE_BAR.copy.openAccounts })).toBeTruthy();
     expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '93');
     expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
     expect(personal).not.toHaveTextContent('0% used');
-    expect(personal).toHaveTextContent('Checked 1 min ago');
+    expect(personal).not.toHaveTextContent('Checked 1 min ago');
     expect(within(panel).getByTestId('usage-bar-not-reported')).toHaveTextContent(USAGE_ABSENT.notReported);
     expect(within(panel).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.run('gemini'));
     expect(panel.querySelector('[data-bar-detail=gemini]')).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);

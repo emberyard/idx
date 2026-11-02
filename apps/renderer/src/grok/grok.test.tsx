@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GROK_CLI, GROK_CONTEXT, GROK_ERRORS, GROK_START, PERMISSION_MODE_IDS, grokPermissionModes } from '#config';
+import { GROK_CLI, GROK_CONTEXT, GROK_ERRORS, GROK_START, MODELS, PERMISSION_MODE_IDS, grokPermissionModes } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { GrokCheck } from '../host/rpc';
 import { cliNotFound } from '../host/client';
@@ -83,7 +83,7 @@ describe('Grok in the store and pickers', () => {
 
   it('models: the Auto row is Grok\'s own pick, the rest is exactly what the CLI listed', () => {
     const menu = buildModelMenu([{ value: 'm-a', displayName: 'Model A', description: '', supportsAutoMode: false }, { value: 'm-b', displayName: 'Model B', description: '', supportsAutoMode: false }] as never, 'grok');
-    expect(menu).toMatchObject({ providerLabel: 'Grok', auto: { label: 'Auto', description: 'Grok uses its own default model' } });
+    expect(menu).toMatchObject({ providerLabel: 'Grok', auto: { label: MODELS.autoLabel, description: 'Grok uses its own default model' } });
     expect(menu.rows.map((r) => r.value)).toEqual(['m-a', 'm-b']);
     expect(chipModel({ sessions: { s: { kind: 'grok' } }, draft: { model: null }, activeProjectId: 'p', activeSessionByProject: { p: 's' } } as never)).toBe(menu.auto.value);
   });

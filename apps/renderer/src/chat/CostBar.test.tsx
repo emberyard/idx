@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COST_BAR } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
@@ -21,29 +21,12 @@ describe('IDX-626 cost bar', () => {
     expect(costLabel(null)).not.toContain('$');
   });
 
-  it('shows ledger tiles with the price source even when a snapshot says the lab is off', async () => {
-    useLabsStore.setState({ snapshot: { features: [lab('off')] }, load: 'ready' });
-    const client = createFakeHost({ 'usage.costBar': () => ({ ...empty, chatUsd: 1.25, dayUsd: 2, chatTurns: 3, dayTurns: 4, chatUnpriced: 1, chatTokens: 1500 }) });
-    renderWithIdx(<CostBar sessionId="s1" />, { state: session as never, client });
-    await waitFor(() => expect(screen.getByTestId('cost-chat')).toHaveTextContent('This chat $1.25'));
-    expect(screen.getByTestId('cost-today')).toHaveTextContent('Today $2.00');
-    expect(screen.getByTestId('cost-turns')).toHaveTextContent(/3/);
-    expect(screen.getByTestId('cost-turns')).toHaveTextContent('1 turn reported no cost');
-    expect(screen.getByTestId('cost-bar')).toHaveAttribute('title', expect.stringContaining(COST_BAR.priceSource));
-    expect(screen.getByTestId('cost-bar').textContent).toContain(COST_BAR.copy.estimate);
-  });
-
-  it('shows Not reported, with no dollar, when the ledger has no CLI cost', async () => {
+  it('does not sit above the composer, even when the ledger has dollars or only "Not reported"', () => {
     useLabsStore.setState({ snapshot: { features: [lab('on')] }, load: 'ready' });
-    renderWithIdx(<CostBar sessionId="s1" />, { state: session as never, client: createFakeHost({ 'usage.costBar': () => empty }) });
-    await waitFor(() => expect(screen.getByTestId('cost-bar')).toBeTruthy());
-    expect(screen.getByTestId('cost-bar').textContent).not.toContain('$');
-    expect(screen.getByTestId('cost-chat')).toHaveTextContent('Not reported');
-  });
-
-  it('shows for a project a Limited snapshot would have left out', async () => {
-    useLabsStore.setState({ snapshot: { features: [lab('limited')] }, load: 'ready' });
-    renderWithIdx(<CostBar sessionId="s1" />, { state: { sessions: { s1: { ...session.sessions.s1, projectId: 'other' } } } as never, client: createFakeHost({ 'usage.costBar': () => ({ ...empty, chatUsd: 9 }) }) });
-    await waitFor(() => expect(screen.getByTestId('cost-chat')).toHaveTextContent('This chat $9.00'));
+    const client = createFakeHost({ 'usage.costBar': () => ({ ...empty, chatUsd: 1.25, dayUsd: 2, chatTurns: 3 }) });
+    renderWithIdx(<CostBar sessionId="s1" />, { state: session as never, client });
+    expect(screen.queryByTestId('cost-bar')).toBeNull();
+    expect(screen.queryByText(/Not reported/)).toBeNull();
+    expect(screen.queryByText(/Turns/)).toBeNull();
   });
 });
