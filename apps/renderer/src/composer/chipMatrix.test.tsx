@@ -68,7 +68,7 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /Gem/ }));
     expect(store.getState().draft.profileId).toBe('gem');
     expect(store.getState().draft.model).toBeNull(); // no Claude alias reaches Gemini
-    await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
+    await user.click(await screen.findByRole('button', { name: 'Model: Default model' }));
     const rows = screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent ?? '');
     expect(rows.some((r) => r.includes('Fam'))).toBe(false);
     expect(rows.some((r) => r.includes('Gemini 3.8 Flash'))).toBe(true);
@@ -93,7 +93,7 @@ describe('ticket 176: a started chat\'s model chip is the chat\'s own, never a r
   for (const loaded of [true, false]) {
     it(`Gemini chat on Auto (no model of its own), list ${loaded ? 'loaded' : 'not loaded'}: chip says Auto, not "${claudeRemembered}"`, async () => {
       started('gemini', undefined, loaded);
-      expect(await screen.findByRole('button', { name: 'Model: Auto' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /sonnet/i })).toBeNull();
     });
   }
@@ -103,7 +103,7 @@ describe('ticket 176: a started chat\'s model chip is the chat\'s own, never a r
   });
   it('Claude chat with no model of its own shows the default row, not the draft', async () => {
     started('claude', undefined, true);
-    expect(await screen.findByRole('button', { name: 'Model: Auto' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
   });
   it('mode chip shows the chat\'s real mode (Full access = Bypass), not the draft\'s', async () => {
     started('gemini', undefined, true);
