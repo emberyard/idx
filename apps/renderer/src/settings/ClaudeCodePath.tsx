@@ -6,8 +6,8 @@ import type { ClaudeCheck, ShellEnvStatus } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useAsync } from '../lib/useAsync';
-import { Button, Fold, Input, toast } from '../ui';
-import { Row } from './parts';
+import { Button, Fold, toast } from '../ui';
+import { CliPathField } from './CliPathField';
 import { checkProblem } from '../claude/ClaudeSetupNotice';
 
 const SOURCE: Record<NonNullable<ClaudeCheck['source']>, string> = {
@@ -83,21 +83,15 @@ export function ClaudeCodePath() {
   };
   const c = check.data;
   return (
-    <Row label="Claude Code" description={`The claude command ${productName()} runs. Leave empty to find it automatically.`}>
-      <div className="flex w-full max-w-settings-field flex-col items-end gap-1">
-        <div className="flex w-full items-center gap-2">
-          <Input aria-label="Claude Code path" placeholder="Automatic" spellCheck={false} maxLength={CLAUDE_CLI.pathMaxLength}
-            className="min-w-0 flex-1 font-mono text-xs" disabled={settings.status !== 'ready' && settings.data === null} value={value}
-            onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== null) void save(draft); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          <Button size="sm" variant="outline" disabled={detecting} onClick={() => void detect()}>{detecting ? 'Detecting…' : 'Detect'}</Button>
-          <Button size="sm" variant="outline" disabled={refreshing} title="Re-read PATH and other settings from your login shell"
-            onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
-        </div>
-        <p role="status" data-testid="claude-path-status" data-found={c ? String(c.found) : undefined}
-          className={c && !c.found ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>
-          {check.status === 'loading' && !c ? 'Checking…' : c ? claudeStatusLine(c) : check.error ?? ''}
-        </p>
+    <CliPathField label="Claude Code" description={`The claude command ${productName()} runs. Leave empty to find it automatically.`}
+      inputLabel="Claude Code path" placeholder="Automatic" maxLength={CLAUDE_CLI.pathMaxLength} value={value}
+      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
+      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
+      statusTestId="claude-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
+      status={check.status === 'loading' && !c ? 'Checking…' : c ? claudeStatusLine(c) : check.error ?? ''}
+      extra={<>
+        <Button size="sm" variant="outline" disabled={refreshing} title="Re-read PATH and other settings from your login shell"
+          onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
         {shell && (
           // ticket 82: the PATH (often 1000+ characters) is one click away, one entry per line in a capped scroll well,
           // instead of a wall of wrapped text that pushed the row's label to the middle of the page.
@@ -111,7 +105,6 @@ export function ClaudeCodePath() {
             </Fold>
           </div>
         )}
-      </div>
-    </Row>
+      </>} />
   );
 }
