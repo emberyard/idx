@@ -206,4 +206,11 @@ describe('ticket 259: keys and focus in Details', () => {
     await user.keyboard('w]');
     expect(detailsMemory.get('s1').active).toEqual(A);
   });
+  it('IDX-790 D27: Details has no Sub-agents or Layers tab', () => {
+    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn(), { rightPanel: { open: true, tab: 'details' } }) });
+    expect(screen.queryByRole('button', { name: 'Sub-agents' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Layers' })).toBeNull();
+    expect(screen.queryByTestId('subagent-board-toggle')).toBeNull();
+    expect(screen.queryByTestId('context-layers-toggle')).toBeNull();
+  });
 });
