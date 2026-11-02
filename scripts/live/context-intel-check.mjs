@@ -63,13 +63,14 @@ try {
   await M.eval(`(() => { const s = window.__idxTest; return s.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)}); })()`);
   await sleep(400);
   await M.eval(`window.__idxTest.actions.openPanel('details')`);
-  await until('layers toggle', () => M.eval(`!!document.querySelector('[data-testid=context-layers-toggle]')`), 15000);
-  await M.eval(`document.querySelector('[data-testid=context-layers-toggle]').click()`);
-  await until('layers list', () => M.eval(`!!document.querySelector('[data-testid=context-layers] [data-newest]')`), 15000);
-  const ui = await M.eval(`(() => { const n = document.querySelector('[data-newest]'); const c = document.querySelector('[data-testid=context-layers-confluence]'); return { claim: n?.innerText ?? '', confluence: c?.innerText ?? '' }; })()`);
-  const day = new Date(newer.source.ts).toISOString().slice(0, 10);
-  check('the list shows the newer date and a conflict', ui.claim.includes(day) && ui.claim.includes('Conflicts') && ui.claim.includes('IDX-9: keep the old wording'), ui);
-  check('the list says Confluence is not connected', ui.confluence.includes('Not connected'), ui);
+  await until('details panel', () => M.eval(`!!document.querySelector('[data-testid=details-panel]')`), 15000);
+  // IDX-790: the Layers tab is gone. The dated rows still come from context.layers (checked above).
+  const ui = await M.eval(`(() => ({
+    toggle: !!document.querySelector('[data-testid=context-layers-toggle]'),
+    tab: [...document.querySelectorAll('button')].some((b) => (b.innerText || '').trim() === 'Layers'),
+    list: !!document.querySelector('[data-testid=context-layers]'),
+  }))()`);
+  check('Details has no Layers tab or layers list', ui.toggle === false && ui.tab === false && ui.list === false, ui);
 } finally {
   host?.close();
   await run?.close();

@@ -102,7 +102,9 @@ describe('HomePage', () => {
     const client = createFakeHost({ 'session.recap': () => recap(), 'project.cards': () => ({ cards: [card({})], refreshing: 0 }) });
     const { user, store } = renderWithIdx(<HomePage />, { client, state });
     const ids = [...document.querySelectorAll('[data-home-section]')].map((e) => e.getAttribute('data-home-section'));
-    expect([...ids].sort()).toEqual([...HOME_PAGE.sections].sort());
+    // IDX-790: a section at 0 is not shown.
+    expect(ids).not.toContain('review');
+    expect(ids).toEqual(expect.arrayContaining(['needsYou', 'working', 'unsaved', 'tickets']));
     expect(document.querySelector('[data-home-section=needsYou] [data-home-row=wait]')).not.toBeNull();
     expect(document.querySelector('[data-home-row=wait]')?.textContent).not.toMatch(/Approve|Answer/);
     expect(document.querySelector('[data-home-section=working] [data-home-row=work]')).not.toBeNull();
@@ -113,6 +115,24 @@ describe('HomePage', () => {
     expect(document.querySelector('[data-home-row=work] .bg-attn-needs')).toBeNull();
     await user.click(document.querySelector('[data-home-row=back]') as HTMLElement);
     await waitFor(() => expect(store.getState().view).toBe('chat'));
+  });
+
+  it('IDX-790 D20: an empty Home is one next step, not six zero cards', async () => {
+    const { user, store } = renderWithIdx(<HomePage />, { state: { ...ready, projects: {}, sessions: {}, view: 'home' as const, windowProjectIds: [] } });
+    expect(screen.getByTestId('home-next')).toBeInTheDocument();
+    expect(document.querySelector('[data-home-section]')).toBeNull();
+    await user.click(screen.getByTestId('home-new-chat'));
+    expect(store.getState().view).toBe('chat');
+  });
+
+  it('IDX-790 D21: open projects are listed when the cards are empty', () => {
+    const projects = { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }) };
+    renderWithIdx(<HomePage />, { state: { ...ready, projects, sessions: {}, windowProjectIds: ['p1'], view: 'home' as const } });
+    const row = document.querySelector('[data-home-open=p1]');
+    expect(row).not.toBeNull();
+    expect(row?.textContent).toMatch(/alpha/);
+    expect(row?.textContent).toMatch(/0 chats/);
+    expect(document.querySelector('[data-home-section=needsYou]')).toBeNull();
   });
 
 });

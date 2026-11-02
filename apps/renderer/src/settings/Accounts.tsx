@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Switch, Tooltip, toast } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
@@ -664,13 +664,13 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
     [C.folderLabel, d.folder ? `${d.folder} · ${d.folderState === 'ok' ? 'exists, readable' : d.folderState === 'unreadable' ? 'cannot be read' : d.folderState === 'not-a-folder' ? 'is a file' : 'missing'}` : 'The CLI\'s own default'],
     [C.linksLabel, !d.links || d.links.length === 0 ? C.noLinks : d.links.map((l) => `${l.label}: ${l.ok ? (l.state === 'linked' ? C.linkOk : C.linkOwn) : l.state === 'broken' ? C.linkBroken : C.linkMissing}`).join(' · ')],
     ...(d.credentialPresent !== undefined ? [['Key or token', d.credentialPresent ? C.credentialPresent : C.credentialMissing] as [string, string]] : []),
-    [C.identityLabel, d.identity ?? C.notReported],
+    [C.identityLabel, (d.findings ?? []).some((f) => f.id === 'cli-missing') ? C.unknownCli : (d.identity ?? C.notReported)],
     [C.usageLabel, d.usageLine ?? C.notReported],
-    [C.checkedLabel, d.lastCheckedAt !== undefined ? new Date(d.lastCheckedAt).toLocaleString() : C.neverChecked],
+    [C.checkedLabel, d.lastCheckedAt !== undefined ? C.checkedAt(d.lastCheckedAt) : C.neverChecked],
   ] : [];
   return (
     <Dialog open={target !== null} onOpenChange={(o) => { if (!o) onClose(); }} title={C.title(target?.label ?? '')} initialFocusRef={close}
-      description={C.intro(PRODUCT_NAME)}>
+      description={(d?.findings ?? []).some((f) => f.repair) ? `${C.intro(PRODUCT_NAME)} ${C.repairNote}` : C.intro(PRODUCT_NAME)}>
       <div className="flex flex-col gap-3 p-4">
         {report.busy ? <p role="status" className="text-xs text-muted-foreground">Checking…</p> : null}
         {report.error ? <p role="alert" className="text-xs text-error-foreground">{report.error}</p> : null}
@@ -699,7 +699,11 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
                 ))}
               </ol>
             )}
-            <pre data-testid="diagnose-text" className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs">{text}</pre>
+            {text ? (
+              <Fold label={C.details} data-testid="diagnose-details">
+                <pre data-testid="diagnose-text" className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs">{text}</pre>
+              </Fold>
+            ) : null}
           </>
         ) : null}
         <div className="flex justify-end gap-2">

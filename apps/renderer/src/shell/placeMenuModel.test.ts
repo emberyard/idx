@@ -44,7 +44,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
   it('settings of the project under Project settings ▸; rare rows under More ▸ (a row that cannot move is left out)', () => {
     const m = placeMenu(sandbox, actions(), everything);
     expect(labels(findMenuEntry(m, 'project-settings')!.submenu!)).toEqual(['Project colour…', 'New chats start with…', 'New chats here', 'Setup command…', 'Trust…']);
-    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Open now…', 'Put away finished chats', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
+    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Open now…', 'Background agents…', 'Put away finished chats', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
     expect(labels(findMenuEntry(m, 'move-group')!.submenu!)).toEqual(['Move down']);
   });
   it('New Grok chats use… appears once Grok has listed its models; Model ▸ and Effort ▸ each have one Follow Settings', () => {
@@ -92,12 +92,11 @@ describe('ticket 639: the project menu on the one menu model', () => {
 describe('IDX-236: Background agents… in the project menu', () => {
   const setLab = (state: 'on' | 'off' | 'limited', projects: string[] = []) => useLabsStore.setState({ snapshot: { features: [{ id: BG_AGENTS.labId, name: 'n', what: 'w', writes: 'x', since: '0.1.60', ships: 'off', limited: { kind: 'projects' }, state, projects, cap: null }] } as never, load: 'ready' });
   const has = (p: typeof folder) => all(placeMenu(p, actions(), everything)).some((e) => e.label === BG_AGENTS.copy.menu);
-  it('is there only while the Labs switch allows that project', () => {
+  it('stays in the menu; a stored Off or Limited does not remove it', () => {
     useLabsStore.setState({ snapshot: null, load: 'loading' });
-    expect(has(folder)).toBe(false);
-    setLab('on'); expect(has(folder)).toBe(true);
-    setLab('limited', ['p1']); expect(has(folder)).toBe(true); expect(has(sandbox)).toBe(false);
-    setLab('off'); expect(has(folder)).toBe(false);
+    expect(has(folder)).toBe(true);
+    setLab('limited', ['other']); expect(has(folder)).toBe(true); expect(has(sandbox)).toBe(true);
+    setLab('off'); expect(has(folder)).toBe(true);
     useLabsStore.setState({ snapshot: null, load: 'loading' });
   });
 });

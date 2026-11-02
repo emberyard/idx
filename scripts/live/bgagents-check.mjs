@@ -5,7 +5,7 @@
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only) with `claude` on scripts/live/fake-claude-bgagents.mjs (docs-shaped,
 // shape UNVERIFIED; it refuses wrong argv). NOT RUN when this was written (no Mac in the cloud session). Checks:
-//   1 Off: the view only says where to turn it on and the fake CLI saw no `agents` call (the menu entry itself is a renderer unit test).
+//   1 Finished: there is no Labs switch. Opening the view lists agents (a stored Off does not stop it).
 //   2 On: the view lists this project's two agents (name, started, status, last line) and counts the one in another folder.
 //   3 Stop asks first (Cancel focused); Cancel runs no `stop`; confirm runs `stop <id>` once, the row reads Stopped and Stop is disabled.
 //   4 Open adds a terminal tab running `claude attach <id>`.
@@ -59,17 +59,9 @@ try {
   const openView = () => M.eval(`(async () => { window.__idxTest.bgAgents.open(${PID}); return true; })()`);
   const click = (sel, text) => M.eval(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => ${text ? `new RegExp(${JSON.stringify(text)}, 'i').test(e.innerText || e.getAttribute('aria-label') || '')` : 'true'}); if (!el) return false; el.click(); return true; })()`);
 
-  step('off');
-  await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(600);
-  await openView();
-  await until('off message', () => M.eval(`!!document.querySelector('[data-bg-message]')`), WAIT);
-  check('1 Off: the view says where to turn it on and the CLI is still not asked', !calls().some((a) => a[0] === 'agents'), calls());
-  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await sleep(300);
-
   step('on');
-  await host.call('labs.set', { id: LAB, state: 'on' });
+  await host.call('labs.set', { id: LAB, state: 'off' });
+  check('1 finished: the Labs list has no Background agents row', !(await host.call('labs.get', {})).features.some((f) => f.id === LAB));
   await sleep(600);
   await openView();
   await until('view', () => M.eval(`!!document.querySelector('[data-bg-agents]')`), WAIT);

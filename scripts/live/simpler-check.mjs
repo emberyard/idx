@@ -122,7 +122,7 @@ try {
   };
   facts.appearanceTabs = await tabLabels('appearance');
   facts.dataTabs = await tabLabels('data');
-  check('5 Shortcuts is a tab inside Appearance, not a top-level nav button', facts.appearanceTabs.includes('Shortcuts') && !facts.nav.includes('Shortcuts'), facts.appearanceTabs);
+  check('5 Shortcuts is its own section, not a tab inside Appearance', facts.nav.includes('Shortcuts') && !facts.appearanceTabs.includes('Shortcuts'), facts.appearanceTabs);
   check('5 Archive is a tab inside Data, not a top-level nav button', facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive'), facts.dataTabs);
 
   // 6. No way back. labs.set off does not restore the old controls.

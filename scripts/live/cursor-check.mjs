@@ -192,8 +192,8 @@ try {
   const after = events().filter((e) => e.event === 'start').at(-1);
   check('Terminal switch: the next message resumed the SAME chat (--resume the same id) and Cursor has the turn typed in the terminal', after.resumeId === chatId && after.earlierTurns > te.earlierTurns && acpProcs().length === 1, after);
 
-  const cursorChip = await until('Cursor model chip is Auto', () => M.eval(`(() => { const l = document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null; return l === 'Model: Auto · included' ? l : null; })()`), 10_000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null`));
-  check('IDX-470: the Cursor chat\'s model chip reads "Model: Auto · included"', cursorChip === 'Model: Auto · included', cursorChip);
+  const cursorChip = await until('Cursor model chip names the included model', () => M.eval(`(() => { const l = document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null; return l === 'Model: composer-2.5' ? l : null; })()`), 10_000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null`));
+  check('IDX-470: the Cursor chat\'s model chip names the included model it resolves to ("Model: composer-2.5"), never "Model: Auto · included"', cursorChip === 'Model: composer-2.5', cursorChip);
   // IDX-710: Latest first. The main list is Auto, a Latest group (each featured family's newest row; billed ones keep the Billed tag),
   // then "More models (N)", which holds the rest in the IDX-470 groups: Included in your plan first, then Billed per token.
   const cursorMenu = await M.eval(`(async () => {
@@ -209,7 +209,7 @@ try {
   })()`);
   const G = { inc: 'Included in your plan', bill: 'Billed per token' };
   const billedTop = cursorMenu.top.rows.filter((r) => /^(claude|gpt|gemini)-/.test(r));
-  check('IDX-710: the Cursor model menu has Latest, billed rows there keep the Billed tag, included ones have none', /Latest/.test(cursorMenu.top.text) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)), cursorMenu.top.rows);
+  check('IDX-710: the Cursor model menu has Latest, a Default model row, no Auto row, billed rows there keep the Billed tag, included ones have none', /Latest/.test(cursorMenu.top.text) && cursorMenu.top.rows.some((r) => /^Default model/.test(r)) && !cursorMenu.top.rows.some((r) => /^Auto\b/.test(r)) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)), cursorMenu.top.rows);
   check('IDX-470 + IDX-710: More models keeps the two groups, included first', !!cursorMenu.sub && cursorMenu.sub.text.includes(G.inc) && cursorMenu.sub.text.includes(G.bill) && cursorMenu.sub.text.indexOf(G.inc) < cursorMenu.sub.text.indexOf(G.bill) && cursorMenu.sub.rows.some((r) => /^gpt-5\.3-codex.*Billed/.test(r)), cursorMenu.sub);
   // ticket 472: a billed model asks once per project; Cancel changes nothing. Both ways in: a Latest row and a row under More.
   const billedAsk = (rowRe, viaMore) => M.eval(`(async () => {
@@ -226,7 +226,7 @@ try {
     out.closed = !document.querySelector('[role=dialog]'); out.chipAfter = document.querySelector('[data-picker=model]')?.getAttribute('aria-label');
     return out;
   })()`);
-  const asked = (a) => /bills per token/.test(a.dialog ?? '') && /Included in your plan/.test(a.dialog ?? '') && a.closed === true && a.chipAfter === a.chip && a.chip === 'Model: Auto · included';
+  const asked = (a) => /bills per token/.test(a.dialog ?? '') && /Included in your plan/.test(a.dialog ?? '') && a.closed === true && a.chipAfter === a.chip && a.chip === 'Model: composer-2.5';
   const askLatest = await billedAsk('^claude-opus-5-thinking-high', false);
   check('ticket 472: picking a billed model in Latest asks first (per-token cost, included stays free); Cancel keeps the model', asked(askLatest), askLatest);
   const askMore = await billedAsk('^gpt-5\\.3-codex', true);

@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LIMIT_CARD } from '#config';
+import { LIMIT_CARD, LIMIT_REACHED } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
 import type { Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -75,7 +75,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
   it('a Claude chat gets the hand-off too, and keeps its own wording', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: { ...state('gemini', [claude, gem]), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', providerSessionId: 'prov' }) } } });
     expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
-    expect(screen.getByTestId('limit-next')).toHaveTextContent('Claude answers with its own limit message');
+    expect(screen.getByTestId('limit-next')).toHaveTextContent(LIMIT_REACHED.copy.next(null));
   });
 });
 

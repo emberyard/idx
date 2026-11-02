@@ -13,6 +13,7 @@ import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOr
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
+import { waitingCount } from '../store/needsYou';
 import { isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 import { StatusGlyph, Truncate } from '../ui';
@@ -163,6 +164,61 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
   };
 }
 
+function EmptyNext() {
+  const actions = useActions();
+  return (
+    <div data-testid="home-next" className="flex max-w-md flex-col items-start gap-3 rounded-xl border border-border bg-card p-4">
+      <h2 className="text-sm font-medium text-foreground">{C.nextTitle}</h2>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()}
+          className="inline-flex h-control items-center rounded-md bg-foreground px-3 text-sm text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.openFolder}</button>
+        <button type="button" data-testid="home-new-chat" onClick={() => void actions.newChat()}
+          className="inline-flex h-control items-center rounded-md border border-border px-3 text-sm text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.newChat}</button>
+      </div>
+      <p className="text-xs text-muted-foreground">{C.nextHint}</p>
+    </div>
+  );
+}
+
+function OpenProjects() {
+  const actions = useActions();
+  const ids = useIdx((s) => s.windowProjectIds);
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => s.permissions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const rows = ids.filter((id) => projects[id] && !projects[id]!.quick && !projects[id]!.archived);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label={C.openProjects} data-home-section="openProjects" className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2">
+      <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
+        {C.openProjects}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{rows.length}</span>
+      </h2>
+      <ul className="flex flex-col gap-px">
+        {rows.map((id) => {
+          const project = projects[id]!;
+          const chats = Object.values(sessions).filter((s) => s.projectId === id && !s.archived);
+          const working = chats.some((s) => s.status === 'working');
+          const needs = waitingCount({ sessions, attention, permissions, pendingArchive }, [id]) > 0;
+          const word = needs ? ATTENTION_STATE.states.needs_you.word : working ? ATTENTION_STATE.states.running.word : '';
+          const name = projectLabel(project);
+          return (
+            <li key={id}>
+              <button type="button" data-home-open={id} onClick={() => void actions.openChat(id)}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <PlaceIcon project={project} className="size-icon-sm shrink-0 text-muted-foreground" />
+                <Truncate text={name} className="min-w-0 flex-1 text-sm text-foreground" />
+                <span className="shrink-0 text-xs text-muted-foreground">{[word, C.openChats(chats.length)].filter(Boolean).join(' · ')}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Body({ width }: { width: number | null }) {
   const now = useNow(RENDERER.ageTickMs);
   const sessions = useIdx((s) => s.sessions);
@@ -183,13 +239,21 @@ function Body({ width }: { width: number | null }) {
   const s = holdSections(last.current, raw, holding);
   last.current = s;
   const blocks = useSectionBlocks(s, now);
+  const counts: Record<HomeSectionId, number> = {
+    needsYou: s.needsYou.length, review: s.review.length + s.more.review, working: s.working.length,
+    pickUp: s.pickUp.length, unsaved: s.unsaved.length + s.more.unsaved, tickets: s.tickets.length + s.more.tickets,
+  };
+  const any = HOME_PAGE.sections.some((id) => counts[id] > 0);
+  const openKey = useIdx((st) => st.windowProjectIds.filter((id) => st.projects[id] && !st.projects[id]!.quick).join('\n'));
+  const openIds = openKey ? openKey.split('\n') : [];
+  if (!any && openIds.length === 0) return <EmptyNext />;
+  if (!any) return <OpenProjects />;
   const layout = HOME_PAGE.columns.find((c) => width !== null && width >= c.minPx)?.layout ?? [HOME_PAGE.sections];
+  const shown = layout.map((col) => col.filter((id) => counts[id] > 0)).filter((col) => col.length > 0);
   return (
-    <>
-      <div data-home-columns={layout.length} className="grid min-h-0 flex-1 items-start gap-3 overflow-y-auto pb-3" style={{ gridTemplateColumns: `repeat(${layout.length}, minmax(0, 1fr))` }}>
-        {layout.map((col, i) => <div key={i} className="flex min-w-0 flex-col gap-3">{col.map((id) => <div key={id}>{blocks[id]}</div>)}</div>)}
-      </div>
-    </>
+    <div data-home-columns={shown.length} className="grid min-h-0 flex-1 items-start gap-3 overflow-y-auto pb-3" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+      {shown.map((col, i) => <div key={i} className="flex min-w-0 flex-col gap-3">{col.map((id) => <div key={id}>{blocks[id]}</div>)}</div>)}
+    </div>
   );
 }
 

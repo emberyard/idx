@@ -47,13 +47,13 @@ try {
   await C.eval(`window.__idxTest.actions.openSettings('connections')`);
   await until('overview', () => C.eval(`!!document.querySelector('[data-connections-overview]')`), 60000);
   const text = await C.eval(`document.querySelector('[data-connections-overview]').innerText`);
-  check('account row', /Work/.test(text) && /Not checked yet/.test(text), text.slice(0, 400));
+  // IDX-790: the account, CLI and next-step dump left this page. Tool servers stay; Accounts and Phone are links.
+  check('account and CLI dump is gone', !/Work/.test(text) && !/Not checked yet/.test(text) && !/Update Claude/.test(text) && !/Gemini · 9\.9\.9/.test(text), text.slice(0, 400));
   check('project server is saved, not started', text.includes('Demo') && text.includes('github') && text.includes('Saved in the project'));
-  check('phone line is present', /phone/i.test(text));
-  check('stale Claude hint', /Update Claude/.test(text));
-  check('Gemini fake is installed', /Gemini · 9\.9\.9/.test(text));
-  const next = await C.eval(`document.querySelector('[data-testid=connections-next]').innerText`);
-  check('one next step is the stale Claude', /^Next step: Update Claude\./.test(next), next);
+  check('phone line is present', /Phone pairing is on Phone/.test(text) && /Sign-in and plan are on Accounts/.test(text));
+  const next = await C.eval(`document.querySelector('[data-testid=connections-next]')`);
+  check('the next-step line is gone from this page', next === null, next);
+  check('Accounts and Phone buttons are the way out', await C.eval(`(() => { const b = [...document.querySelectorAll('[data-connections-overview] button')].map((x) => x.innerText.trim()); return b.includes('Accounts') && b.includes('Phone'); })()`));
   const methods = await host.call('host.ping', {}).then(() => true);
   check('host still answers', methods === true);
   check('project id came back', typeof project.id === 'string');

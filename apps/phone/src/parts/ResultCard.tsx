@@ -14,13 +14,21 @@ export function filesLine(r: Pick<ChatResult, 'files'>): string | null {
  * IDX-674 P0: the end of a finished answer: its short summary (the same words the native app will read aloud), what it changed and
  * a way into the changes. Quiet on purpose: Needs you is the only loud thing.
  */
-export function ResultCard({ result }: { result: ChatResult }) {
+/** The result says the same sentence the reply already shows. */
+export function resultRepeats(summary: string | null | undefined, reply: string | null | undefined): boolean {
+  const a = (summary ?? '').trim();
+  const b = (reply ?? '').trim();
+  return a !== '' && a === b;
+}
+
+export function ResultCard({ result, repeats = false }: { result: ChatResult; repeats?: boolean }) {
   const files = filesLine(result);
   const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
+  if (repeats && !files && !worked) return null;
   return (
     <section className="result" aria-label={A.result} data-testid="result-card">
       <h2 className="result-head">{A.result}</h2>
-      <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>
+      {repeats ? null : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
       {files || worked ? <p className="notice">{[files, worked].filter(Boolean).join(' · ')}</p> : null}
       {result.files.count > 0 && result.files.diff && result.summaryId
         ? <a className="btn btn-small btn-secondary" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{A.seeChanges}</a>

@@ -202,6 +202,8 @@ describe('ticket 274: Check always answers in place', () => {
     const { user, row, client } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => ({ id: 'second', text: 'Account: Claude account 2\nStatus check: exit 1 in 90 ms' })) as never });
     const r = await row();
     await user.click(await within(r).findByRole('button', { name: 'Diagnose Claude account 2' }));
+    expect(screen.queryByTestId('diagnose-text')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByTestId('diagnose-text')).toHaveTextContent('Status check: exit 1 in 90 ms');
     expect(client.calls).toContainEqual({ method: 'account.diagnose', params: { id: 'second' } });
   });
@@ -229,6 +231,21 @@ describe('ticket 274: Check always answers in place', () => {
     await user.click(await screen.findByRole('button', { name: 'Do it' }));
     expect(await screen.findByTestId('diagnose-ok')).toHaveTextContent('No problems found.');
     expect(client.calls).toContainEqual({ method: 'account.repair', params: { id: 'second', repair: 'make-folder' } });
+  });
+
+  it('IDX-787: a missing CLI is unknown, the date is UTC, Repair is not promised, and the dump stays under Details', async () => {
+    const at = Date.parse('2026-11-02T10:28:00.000Z');
+    const diag = { id: 'second', text: 'raw dump', findings: [{ id: 'cli-missing', title: 'The CLI is not installed', next: 'Install Claude, or set its path on Accounts (the box above the account list), then Diagnose again.' }], identity: 'Claude Code not found — install it or set its path in Settings', lastCheckedAt: at, folderHas: [], outranking: [], links: [] };
+    const { user, row } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => diag) as never });
+    const r = await row();
+    await user.click(await within(r).findByRole('button', { name: 'Diagnose Claude account 2' }));
+    const summary = await screen.findByTestId('diagnose-summary');
+    expect(summary).toHaveTextContent('unknown (CLI not installed)');
+    expect(summary).not.toHaveTextContent('set its path in Settings');
+    expect(summary).toHaveTextContent('2026-11-02 10:28 UTC');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('unless you press Repair');
+    expect(screen.queryByRole('button', { name: 'Repair' })).toBeNull();
+    expect(screen.queryByTestId('diagnose-text')).toBeNull();
   });
 
   it('two accounts with one email: the second says so, and that it still needs its own sign-in', async () => {

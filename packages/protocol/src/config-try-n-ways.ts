@@ -93,7 +93,7 @@ export const TRY_N_WAYS = {
     disagree: 'Where they differ',
     agree: 'Where they agree',
     agreeNone: 'Nothing shared yet.',
-    labOff: 'Turn on Settings ▸ Labs ▸ Try it N ways first.',
+    labOff: 'Try it N ways is not available.',
   },
   risk_copy: {
     lockfile: (f: string) => `Changes a lockfile (${f})`,

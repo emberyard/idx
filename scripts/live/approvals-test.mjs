@@ -10,7 +10,7 @@
 //   3. Chat in focus: the card waits, then the timeout (5 s here) allows it.   4. SERIOUS (sudo) stays pending past the
 //   timeout and does not block another chat.   5. CAUTION waits unless the away rule is on and nobody is focused.
 //   6. Every decision is in approvals.log with rule and reason; "Always ask for this kind" turns a SAFE kind into a held one.
-//   7. IDX-742 Answer for me when away: recommended option after the wait while away (note + Diagnostics); never free text, deploy words, held requests, Labs Off, or you at the keyboard.
+//   7. IDX-742 Answer for me: recommended option after the wait while away (note + Diagnostics); never free text, deploy words, held requests, Wait for me, or you at the keyboard.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -159,13 +159,12 @@ try {
   // 7. IDX-742 Answer for me when away: a non-critical question is answered with its recommended option once the wait passes while
   // you are away; free text, money / deploy words and held Bypass requests keep waiting; the Labs switch Off and a window in front stop it.
   await host.call('approvals.focus', { windowId: 'w1', focused: false, sessionId: null });
-  await host.call('settings.set', { approvalAwayMinutes: 0.05 }); // 3 s
   const answeredEv = (text) => events().find((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === text);
   const offChat = await chat('bypass', '!ask');
-  await until('lab-off question waits', async () => (await pending(offChat)) === 1, 15000);
+  await until('answer-off question waits', async () => (await pending(offChat)) === 1, 15000);
   await sleep(6000);
-  check('IDX-742: with Labs ▸ Answer for me when away Off, a question keeps waiting even when away', (await pending(offChat)) === 1 && !(await approvals()).entries.some((e) => e.outcome === 'away-chose'));
-  await host.call('labs.set', { id: 'approvals.away-answer', state: 'on' });
+  check('IDX-786: with Answer for me at Wait for me, a question keeps waiting even when away', (await pending(offChat)) === 1 && !(await approvals()).entries.some((e) => e.outcome === 'away-chose'));
+  await host.call('settings.set', { approvalAwayMinutes: 0.05 }); // 3 s
   const focusChat = await chat('bypass', 'hello');
   await until('focus chat idle', () => replied(focusChat), 20000);
   await host.call('approvals.focus', { windowId: 'w1', focused: true, sessionId: focusChat.id });

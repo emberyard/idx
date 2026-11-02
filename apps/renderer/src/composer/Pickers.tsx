@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, MENU_DANGER, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -238,7 +238,7 @@ export function ModePicker() {
       <DropdownMenu label="Permission mode" side="top"
         entries={[
           ...PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): MenuEntry => ({
-            kind: 'item', id: m.id, label: m.label, description: `${m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent)}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`,
+            kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
             ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
             checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
           })),

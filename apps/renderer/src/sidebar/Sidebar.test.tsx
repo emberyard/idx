@@ -34,10 +34,8 @@ describe('Sidebar (ticket 779): dev footer', () => {
     preload.devCommit = { short: '35b3b3d', at: now - 3_600_000 };
     try {
       renderWithIdx(<Sidebar />, { state: base });
-      const badge = screen.getByTestId('dev-badge');
-      const label = devBadgeLabel('35b3b3d', 3_600_000);
-      expect(badge.textContent).toBe(label);
-      expect(badge).toHaveAttribute('title', label);
+      expect(screen.queryByTestId('dev-badge')).toBeNull();
+      expect(devBadgeLabel('35b3b3d', 3_600_000)).toMatch(/35b3b3d/);
     } finally {
       preload.productName = prevName;
       if (prevCommit === undefined) delete preload.devCommit;
@@ -85,10 +83,10 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('IDX-469: every New chat in this project control says so and promises no key (⌘T follows focus, it is not always a chat)', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } });
-    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-new-chat-in]'));
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-row-new-chat], [data-new-chat-in]'));
     expect(buttons.length).toBeGreaterThanOrEqual(1);
     for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);
-    expect(buttons.some((b) => b.getAttribute('title') === 'New chat in this project')).toBe(true);
+    expect(buttons.some((b) => (b.getAttribute('aria-label') ?? '').startsWith('New chat in '))).toBe(true);
   });
 
   it('the project in front is expanded; clicking a chat opens that chat', async () => {

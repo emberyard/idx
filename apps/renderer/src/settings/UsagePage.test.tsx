@@ -114,6 +114,35 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(second).toHaveTextContent(C.notReported);
     expect(screen.getByTestId('usage-unassigned')).toHaveTextContent('3% of the week');
   });
+  it('a card whose name is the CLI name does not repeat it, and a blank name does not start with a verb', async () => {
+    const anti = makeProfile({ id: 'agy', label: 'Antigravity', kind: 'antigravity-default' });
+    const client = host();
+    client.handlers['profile.list'] = () => [anti];
+    renderWithIdx(<SettingsView />, { state: { ...state.state, profiles: [anti] }, client });
+    const card = await waitFor(() => document.querySelector('[data-usage-card="agy"]') as HTMLElement);
+    expect(card.querySelector('[data-usage-cli]')).toBeNull();
+    expect(card).toHaveTextContent(C.notReportedBy('Antigravity'));
+    expect(card).not.toHaveTextContent(/^does not report/);
+  });
+  it('a card that has never been read says that once', async () => {
+    useAccountMeta.setState({ usage: {}, loaded: true });
+    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
+    expect(within(card).getAllByText(C.neverRead)).toHaveLength(1);
+    expect(within(card).queryByTestId('usage-checked')).toBeNull();
+  });
+  it('a failed check with no figures is one line, and the time matches the bar', async () => {
+    useAccountMeta.setState({
+      usage: { personal: { accountId: 'personal', updatedAt: NOW - 3_600_000, windows: [], check: { at: NOW - 20_000, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'timeout', message: 'Claude did not answer in time.' } } } },
+      loaded: true,
+    });
+    renderWithIdx(<SettingsView />, { ...state, client: host() });
+    const card = await waitFor(() => document.querySelector('[data-usage-card="personal"]') as HTMLElement);
+    expect(within(card).getByTestId('usage-failed')).toHaveTextContent(C.cannotRead('Claude did not answer in time.'));
+    expect(card).not.toHaveTextContent('last figures are kept');
+    expect(card).not.toHaveTextContent(C.neverRead);
+    expect(within(card).getByTestId('usage-checked')).toHaveTextContent('Checked just now');
+  });
   it('Usage is a tab under Accounts & CLIs, still there when a snapshot says Off', async () => {
     lab('off');
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...state, client: host() });

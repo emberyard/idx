@@ -19,7 +19,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
 mkdirSync(OUT, { recursive: true });
@@ -56,7 +56,7 @@ const open = async (id) => {
   await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
   await sleep(900);
 };
-const newChatIn = (id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const newChatIn = (id) => clickProjectNewChat(M, id);
 const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
 
 try {
@@ -78,7 +78,7 @@ try {
   await until('new chat', () => newChatIn(alpha.id), 8000);
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
   log('screen:', await M.eval(`document.body.innerText.slice(0, 700).replace(/\\s+/g, ' ')`));
-  check('start A in the Claude terminal', await clickButton(M, '^Start in the Claude terminal instead$'));
+  check('start A in the Claude terminal', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
   await sleep(4000); log('after click:', await M.eval(`document.body.innerText.slice(0, 500).replace(/\\s+/g, ' ')`), JSON.stringify(await claudeChats()).slice(0,300));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);

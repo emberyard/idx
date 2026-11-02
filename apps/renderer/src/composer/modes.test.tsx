@@ -1,4 +1,4 @@
-import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MENU_DANGER, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
+import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -24,7 +24,9 @@ describe('permission mode picker (IDX-12)', () => {
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     // ticket 711: Auto carries the caution tag after its name.
-    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${MODE_RISK.caution.includes(m.id) ? MODE_RISK.cautionTag : ''}${m.description}${m.dangerous ? `. ${MENU_DANGER.bypass}` : ''}`));
+    expect(items.map((i) => i.textContent)).toEqual(PERMISSION_MODES.map((m) => `${m.label}${MODE_RISK.caution.includes(m.id) ? MODE_RISK.cautionTag : ''}${m.description}`));
+    const bypass = items[5]!.textContent ?? '';
+    expect(bypass.split('publishing').length - 1).toBe(1);
     expect(items.map((i) => within(i).getByText(PERMISSION_MODES[items.indexOf(i)]!.label).textContent))
       .toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
     expect(items[5]).toHaveClass('text-error-foreground');

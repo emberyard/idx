@@ -379,11 +379,11 @@ export function CommandPalette() {
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
       </div>
-      <div className="min-h-0 max-h-composer-max flex-1 overflow-y-auto overscroll-contain">
+      <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
           options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(r.sessionId && sessions[r.sessionId] ? { trail: <CliMark session={sessions[r.sessionId]} surface="panel" /> } : {}) }))} />
       </div>
-      <footer ref={footer} className="flex h-control shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-border px-4 text-xs text-muted-foreground">
+      <footer ref={footer} className="flex min-h-control shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}

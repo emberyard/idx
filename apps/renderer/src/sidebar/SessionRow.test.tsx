@@ -88,6 +88,17 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-mode-badge]')).toBeNull();
     usePrefs.getState().update({ alwaysBypass: false });
   });
+  it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
+    row({ status: 'error' });
+    expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
+  });
+  it('IDX-789: a working row uses the working colour at full contrast', () => {
+    const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
+    renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+      state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
+    });
+    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-status-working');
+  });
   it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });

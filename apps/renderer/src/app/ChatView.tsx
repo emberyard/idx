@@ -6,7 +6,6 @@ import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
-import { CostBar } from '../chat/CostBar';
 import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { runLastShell } from '../chat/RunShell';
@@ -28,7 +27,7 @@ import { HomeHero } from '../home/HomeHero';
 import { InRow } from '../newchat/InRow';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { TicketStart } from '../newchat/TicketStart';
-import { AutonomousOffer } from '../settings/AutonomousOffer';
+import { AutonomousOffer, showAutonomousOffer } from '../settings/AutonomousOffer';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -213,12 +212,11 @@ export function ChatView() {
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-      {sessionId ? <div className="flex min-w-0 justify-center px-gutter"><CostBar sessionId={sessionId} /></div> : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
-      {centred && !sessionId && !termDraft && !agyDraft ? <AutonomousOffer /> : null}
+      {showAutonomousOffer(home ? 'home' : 'empty-project') && centred && !sessionId && !termDraft && !agyDraft ? <AutonomousOffer /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
       {home ? <InRow /> : null}

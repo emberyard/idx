@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseBgAgents, parsePeek, parseStatus, parseTime, projectFor } from '../src/bg-agents.js';
 import { BG_AGENTS } from '../src/config-bg-agents.js';
-import { LABS } from '../src/config.js';
+import { finishedLab } from '../src/config.js';
 
 describe('IDX-236 parseBgAgents (shape unverified: tolerant, never guesses)', () => {
   it('reads a bare array and a wrapped list, under either field spelling', () => {
@@ -62,8 +62,7 @@ describe('IDX-236 projectFor', () => {
 });
 
 describe('IDX-236 Labs row', () => {
-  it('is registered, ships Off, and its id is the config id', () => {
-    const f = LABS.features.find((x) => x.id === BG_AGENTS.labId);
-    expect(f).toMatchObject({ ships: 'on', name: 'Background agents' });
+  it('is finished, so it is always on and has no Labs row', () => {
+    expect(finishedLab(BG_AGENTS.labId)).toBe(true);
   });
 });

@@ -1152,6 +1152,7 @@ export const PHONE_REMOTE = {
     copyCommand: 'Copy command',
     pairTitle: 'Pair a phone',
     pairButton: 'Show pairing code',
+    pairWhenOff: 'Turns phone access on. A code shows when this Mac has an address the phone can open.',
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
@@ -1250,6 +1251,7 @@ export const PHONE_REMOTE = {
     unreadCount: (n: number): string => `${n} new`,
     alerts: 'Alerts',
     alertsOn: 'Turn on alerts',
+    alertsLive: 'Alerts are on',
     alertsTurningOn: 'Turning on…',
     alertsOff: 'Turn off alerts on this phone',
     alertsTest: 'Send a test alert',
@@ -1894,6 +1896,7 @@ export const STATUS_HINTS = {
   running: 'Working: the agent is busy on a reply',
   unread: 'New reply: a turn finished while you were not looking',
   answer: 'Needs you: waiting for your answer',
+  limit: 'At the limit: this account cannot take more work until it resets',
 } as const;
 
 /**
@@ -2032,7 +2035,7 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
   { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
   { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Runs everything; still asks before publishing, spending, force-pushing main or deleting outside the project', dangerous: true },
+  { id: 'bypass', label: 'Bypass', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
 ];
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
@@ -2084,6 +2087,8 @@ export const LAYOUT = {
   headerPhoneLabelMinWidth: 640,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
+  /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
+  paletteListVh: 60,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
@@ -2160,7 +2165,7 @@ export const MODELS = {
   /** A probe that has not answered by then is abandoned; the picker falls back to the cache or "default". */
   probeTimeoutMs: 20_000,
   /** ticket 76, model picker: one flat list per chat agent. Copy only; model ids always come from the CLI. */
-  autoLabel: 'Auto',
+  autoLabel: 'Default model',
   /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
   autoHint: {
     claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
@@ -2171,7 +2176,7 @@ export const MODELS = {
     cursor: (now: string | null) => (now ? `IDX picks an included model (now ${now}), never a billed one` : 'IDX picks an included model, never a billed one'),
   },
   /** IDX-470: Cursor's Auto row when it really resolves to an included model (else the plain `autoLabel` and a hint to pick one). */
-  cursorAutoLabel: 'Auto · included',
+  cursorAutoLabel: 'Default model',
   cursorNoIncludedHint: 'No included model is listed: pick one below',
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
@@ -4879,6 +4884,16 @@ export function usageAbsentCommand(cli: string): string | undefined {
   return USAGE_ABSENT.command[cli];
 }
 
+/** The path box is already on Accounts. The chat-wide "set its path in Settings" line is the wrong instruction there. */
+export const CLI_PATH = {
+  missingHere: 'Not installed. Type its path in the box above.',
+  onTheField: (message: string | undefined, generic: string): string => {
+    const m = (message ?? '').replace(/\.$/, '');
+    const g = generic.replace(/\.$/, '');
+    return m === '' || m === g ? 'Not installed. Type its path in the box above.' : message ?? '';
+  },
+} as const;
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
@@ -6203,7 +6218,7 @@ export const SHORTCUTS = [
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
   { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
-  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (Settings > Labs > Next-step chips; never sends)', scope: 'composer' },
+  { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
@@ -6895,6 +6910,10 @@ export const CONNECTIONS = {
     stepMcp: 'A tool server is not connected. Read it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
+    openAccounts: 'Accounts',
+    openPhone: 'Phone',
+    accountsLink: 'Sign-in and plan are on Accounts.',
+    phoneLink: 'Phone pairing is on Phone.',
     signIn: {
       'signed-in': 'Signed in',
       'not-signed-in': 'Not signed in',
@@ -7464,9 +7483,9 @@ export const LIMIT_REACHED = {
     lead: 'Action needed from you:',
     title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-589: what happens next, in words, under the title. */
-    next: (resets: string | null) => `Sending still works, but Claude answers with its own limit message${resets ? ' until the limit resets' : ' until you switch account or the limit resets'}.`,
-    /** Placeholder of the message box while the limit is reached. */
-    hint: 'Limit reached. You can still send: Claude will answer with its own limit message.',
+    next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
+    /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
+    hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
     switchAccount: 'Switch account for this chat',
     wait: 'Wait: notify me when it resets',
     waiting: (when: string) => `We will notify you at ${when}`,
@@ -7474,7 +7493,7 @@ export const LIMIT_REACHED = {
     cancelWait: 'Cancel reminder',
     openUsage: 'Open usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
-    stopped: (window: string) => `Stopped: ${window.toLowerCase()} limit`,
+    stopped: (_window: string) => 'Stopped at limit',
     stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
     resume: 'Resume',
     resumeAfter: (when: string) => `You can resume after ${when}`,
@@ -7504,7 +7523,7 @@ export const LIMIT_CARD = {
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
   copy: {
-    next: (cli: string, resets: string | null) => `Sending still works, but ${cli} may refuse until ${resets ? 'the limit resets' : 'you switch account or the limit resets'}.${resets ? '' : ` ${cli} did not say when.`}`,
+    next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Continue in another CLI…',
     continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
   },
@@ -8914,6 +8933,9 @@ export const USAGE_BAR = {
     frees: (name: string, when: string) => `${name} frees ${when}`,
     checkFailed: 'check failed',
     couldNotCheck: (why: string) => `Could not check: ${why}`,
+    /** A failed check with no figure: one line and the place that fixes it. No "Used", no "Checked just now". */
+    unavailable: (name: string) => `Usage unavailable for ${name}`,
+    openAccounts: 'Open Accounts',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',
     measured: 'Reported by Claude',
@@ -9010,6 +9032,9 @@ export const USAGE_PAGE = {
     estimated: 'Estimated',
     notReported: 'Not reported',
     notReportedBy: (cli: string) => `${cli} does not report usage limits to IDX.`,
+    /** No CLI name to put in front: never a sentence that starts with the verb. */
+    limitsNotReported: 'This CLI does not report usage limits.',
+    cannotRead: (why: string) => `Can't read usage: ${why} Re-check.`,
     countOnly: (cli: string) => `${cli} reports tokens, not a limit. Nothing is shown as a percentage.`,
     resets: (when: string, left: string) => `resets ${when} (in ${left})`,
     resetUnknown: 'reset time not reported',
@@ -10021,9 +10046,12 @@ export const CHAT_TERMINAL = {
 /** IDX-330: what a new chat remembers (Settings ▸ Trust & permissions, the mode chip's tooltip). */
 export const MODE_MEMORY = {
   label: 'Start new chats in the mode I used last',
+  /** The "New chats start in" tab that means the last mode, instead of a second switch. */
+  lastLabel: 'Last used',
+  lastHint: 'New chats start in the permission mode you last used in that project. A Trust level set on one project still wins there.',
   /** One plain sentence: what is remembered, per what, and what the opt-out does. */
-  hint: 'New chats start with the permission mode, model, effort and agent you last used in that project, separately for Claude and Gemini. Off: they always start in the Default permission mode below.',
-  hintOff: 'Off: every new chat starts in the Default permission mode.',
+  hint: 'New chats start with the permission mode, model, effort and agent you last used in that project, separately for Claude and Gemini.',
+  hintOff: 'Off: every new chat starts in the level chosen above.',
   /** The mode chip's tooltip tail, by where the mode came from. */
   from: {
     project: 'Remembered from last time in this project',
@@ -10141,8 +10169,9 @@ export const TERMINAL_START = {
  * lines, or "No conversation found"). The terminal says so in one calm line with one way out: a fresh provider session id
  * for the same chat. Earlier history is not carried because the CLI has none.
  */
-/** IDX-427: the line under an empty chat's title that runs the same chat as the real CLI. It is an action, so it is drawn as a link. */
+/** IDX-427 / IDX-790: the empty chat no longer prints a terminal link. The same action sits in this menu. */
 export const NEW_CHAT_TERMINAL_LINK = {
+  menu: 'Empty chat actions',
   copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
 } as const;
 
@@ -11357,6 +11386,7 @@ export const FINISHED_LABS = [
   'chats.correct-course', 'lessons.ledger', 'nav.frecency', 'chats.context-intel', 'integrations.jira-pr', 'orchestration',
   'browser.annotate', 'diagnostics.sync-check', 'diagnostics.health', 'windows.project-tiles', 'look.new',
   'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage', 'jobs.survive-restart',
+  'supervisor', 'chats.next-step-chips', 'usage.spend-alerts', 'chats.try-n-ways', 'agents.background', 'projects.found-folders',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
 /** Names those rows used in older release notes. They are not switches anymore. */
@@ -11366,6 +11396,7 @@ export const FINISHED_LAB_NAMES = [
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
   'Phone chat v2', 'Health panel and chat timeline', 'Several projects in one window', 'New look', 'Phone: new screens',
   'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint', 'Background work survives restart',
+  'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
 ] as const;
 
 export const LABS = {
@@ -11377,24 +11408,10 @@ export const LABS = {
    */
   features: [
 {
-      // ticket 506: reads rows IDX already stores and raises notes; it never stops or changes a chat, so it ships On.
-      id: 'supervisor', name: 'Supervisor',
-      what: 'Watches every working chat by rules (no model, no cost): no progress for a while, tool steps failing again and again, the same call repeated, or the chat budget crossed. Flags are listed in Settings > Diagnostics > Supervisor, show as an attention note in the app and can alert your phone. Thresholds are in Diagnostics.',
-      writes: 'Nothing. It reads the chats\' stored rows and the time ledger; it never stops, answers or changes a chat.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
       id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
       writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
-    },
-{
-      // IDX-401 / IDX-241: asks the Claude CLI for one extra (cached) model call after each turn, so it is a Labs feature.
-      id: NEXT_STEPS.labId, name: 'Next-step chips',
-      what: 'After a turn, shows up to 3 short suggested next messages above the message box when the CLI offers them (Claude does, one per turn). Tab puts the first in the box, a click puts one in the box; nothing is ever sent for you.',
-      writes: 'Asks the Claude CLI to predict a next message after each turn (one extra model call that reuses the chat\'s cache, so it is nearly free). Nothing is stored; the chips are gone after the next message or a reload.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
@@ -11404,39 +11421,12 @@ export const LABS = {
       since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
     },
 {
-      // IDX-747 P5: acts on its own (can refuse to start a new API-key chat at the month line), so it is a Labs feature. It ships On because it is a safety net, with Off as the way back.
-      id: 'usage.spend-alerts', name: 'Spend alerts',
-      what: 'Warns when an API-key account passes your daily, monthly or per-chat dollar line (new installs: $10 a day, $50 a month), says when a plan limit will run out at the current pace, and can stop new API-key chats at the month line.',
-      writes: 'Only your alert amounts on this Mac. It reads the cost figures the CLIs already reported in the usage ledger; it spends nothing and never cuts off a chat that is running.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
-      // IDX-742: acts on its own (answers an agent's question or plan), so it is a Labs feature.
+      // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
+      // IDX-785: Spend alerts, Try it N ways, Background agents and Found folders are finished (FINISHED_LABS), not rows here.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'When you are away (idle, locked or no IDX window in front) and a chat asks a question or shows a plan that has a recommended or first option, IDX picks that option after the wait set in Settings ▸ Trust & permissions (3 minutes). It leaves a note in the chat with Change and records it in Diagnostics.',
-      writes: 'Only the answer to that chat and a note row. Never a held action, money, secrets, a form or a question with no options.',
-      since: '0.1.58', ships: 'off', limited: { kind: 'projects' },
-    },
-{
-      // IDX-597: makes git worktrees and branches and starts several chats at once, so it is a Labs feature.
-      id: 'chats.try-n-ways', name: 'Try it N ways',
-      what: 'Sends one task to 2 to 4 agents (any CLI, model and account mix), each in its own copy of the project (a git worktree on the same starting commit) or, for research, with no copy. A compare view shows the answers, changes, tests, time, cost and risk notes side by side. You keep one and discard the others.',
-      writes: 'Makes git worktrees and branches named idx/try-… for the runs, under IDX\'s data folder, and starts one chat per run. Your project folder and its current branch are not touched. Discard removes a copy after saving its work to its branch; the branch stays.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
-      // IDX-236: lists what the Claude CLI itself reports as background sessions, and stops one on request.
-      id: 'agents.background', // = BG_AGENTS.labId (config-bg-agents.ts; config.ts stays import-free, release.mjs loads it raw; a test ties the two)
-      name: 'Background agents',
-      what: 'Adds Background agents… to a project\'s menu: the sessions the Claude CLI runs in the background (claude --bg) in that folder, with name, start time, status and last line. You can peek at recent output, open one in a terminal, or stop it (after a question).',
-      writes: 'Runs the Claude CLI\'s own list command (claude agents --json) when you open the view, claude logs when you press Peek, and its stop command when you confirm a Stop. It never starts an agent, never sends a message, and writes no file.',
-      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
-    },
-{
-      id: 'projects.found-folders', name: 'Found folders',
-      what: 'Looks through your home folder (or the folders you choose) and the history of your CLIs for folders you worked in but never added, and lists them on the Projects page with what each one is. You add or ignore each one yourself.',
-      writes: 'Only its own list on this Mac. It reads folders, git and the CLIs\' history files and never writes into a folder or adds a project by itself.',
-      since: '0.1.57', ships: 'on', limited: { kind: 'cap', unit: 'folders', default: 100, min: 10, max: 1000 },
+      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > About > Diagnostics.',
+      writes: 'Nothing.',
+      since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
 {
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
@@ -11506,6 +11496,14 @@ export const LABS = {
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
     keepsData: 'Turning it Off keeps what it made.',
   },
+  /**
+   * Phrases inside a Labs row that name a real Settings page. The words match the sidebar and its tabs
+   * (Trust is the section; Diagnostics is a tab under About). The window turns each phrase into a link.
+   */
+  links: [
+    { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
+    { phrase: 'Settings > Trust', section: 'permissions' },
+  ] as const,
 } as const;
 
 /**
@@ -11522,7 +11520,7 @@ export const SIMPLER = {
   maxMenuRows: 15,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
-    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 10 sections. Nothing was deleted.',
+    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 12 sections. Nothing was deleted.',
     wayBack: 'Use the old layout',
     wayBackDone: `The old layout is back. Settings > Labs > Simpler ${PRODUCT_NAME} turns it on again.`,
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
@@ -11546,14 +11544,16 @@ export const SIMPLER = {
   sections: [
     { id: 'general', label: 'General', holds: ['general'] },
     { id: 'chats', label: 'Chats', holds: ['chats'] },
-    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
+    { id: 'appearance', label: 'Appearance', holds: ['appearance'] },
+    { id: 'shortcuts', label: 'Shortcuts', holds: ['shortcuts'] },
     { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
     { id: 'data', label: 'Data', holds: ['data', 'archive'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },
-    { id: 'about', label: 'About', holds: ['about', 'diagnostics'] },
+    { id: 'diagnostics', label: 'Diagnostics', holds: ['diagnostics'] },
+    { id: 'about', label: 'About', holds: ['about'] },
   ] as const,
 } as const;
 export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
@@ -11896,7 +11896,9 @@ export const ACCOUNT_DIAGNOSE = {
   classLabel: { subscription: 'Subscription sign-in', 'api-key': 'API key', cloud: 'Cloud provider', none: 'Signed in outside the app' } as const,
   copy: {
     title: (label: string): string => `Diagnose ${label}`,
-    intro: (product: string): string => `What ${product} can see about this account. It only reads: nothing is signed in, changed or repaired unless you press Repair. No token, key or login file is opened.`,
+    intro: (product: string): string => `What ${product} can see about this account. It only reads. Nothing is signed in or changed. No token, key or login file is opened.`,
+    /** Shown only when a finding offers a Repair button. */
+    repairNote: 'A Repair button, when you see one, tells you what it will change and asks first.',
     allGood: 'No problems found.',
     problems: (n: number): string => (n === 1 ? '1 problem' : `${n} problems`),
     nextStep: 'Next step',
@@ -11908,6 +11910,9 @@ export const ACCOUNT_DIAGNOSE = {
     repairRefused: 'That repair is not needed any more, so nothing was changed.',
     folderLabel: 'Folder', linksLabel: 'Shared-setup links', identityLabel: 'Signed in as', usageLabel: 'Plan and usage', checkedLabel: 'Last check',
     neverChecked: 'Never checked', notReported: 'Not reported',
+    unknownCli: 'unknown (CLI not installed)',
+    details: 'Details',
+    checkedAt: (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     credentialPresent: 'A key is saved (not shown)', credentialMissing: 'No key saved',
     linkOk: 'ok', linkBroken: 'broken', linkMissing: 'missing', linkOwn: 'own copy',
     noLinks: `This account is not using ${GLOSSARY.shareMySetup}.`,
@@ -11917,7 +11922,7 @@ export const ACCOUNT_DIAGNOSE = {
       folderNotFolder: { title: 'The account folder is a file, not a folder', next: (path: string): string => `Move or rename the file at ${path}, then Diagnose again. IDX will not touch it.` },
       linkBroken: { title: (label: string): string => `Shared link broken: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy again.`, nextNoSource: (label: string, source: string): string => `Your own ${label} is not at ${source} any more. Put it back there, or choose Start clean under Shares with your setup.`, willDo: (target: string, source: string): string => `Replace the dead link ${target} with a link to ${source}. Nothing is deleted except the dead link.` },
       linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },
-      cliMissing: { title: 'The CLI is not installed', next: (cli: string): string => `Install ${cli}, or set its path in Settings ▸ Connections, then Diagnose again.` },
+      cliMissing: { title: 'The CLI is not installed', next: (cli: string): string => `Install ${cli}, or set its path on Accounts (the box above the account list), then Diagnose again.` },
       signedOut: { title: 'Signed out', next: 'Choose Sign in on this account row. It opens the CLI\'s own login; IDX never sees your password.' },
       signedOutOutside: { title: 'Not signed in', next: (hint: string): string => hint },
       timedOut: { title: 'The CLI did not answer in time', next: (seconds: number): string => `Its status check took longer than ${seconds} s. Something is slow when the CLI starts (your shell startup files, a hook or the network). Try Diagnose again.` },

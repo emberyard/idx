@@ -20,7 +20,7 @@ describe('IDX-699: Settings > General > Keep the Mac awake while chats work', ()
     const { user } = setup();
     const trigger = await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: On power adapter only` });
     expect(screen.getByText(/closing a MacBook lid, still sleep it/)).toBeInTheDocument();
-    expect(document.querySelector('[data-action="reset-keep-awake"]')).toBeDisabled();
+    expect(document.querySelector('[data-action="reset-keep-awake"]')).toBeNull();
     await user.click(trigger);
     expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual(['Always', 'On power adapter only', 'Never']);
   });
@@ -36,6 +36,7 @@ describe('IDX-699: Settings > General > Keep the Mac awake while chats work', ()
     await user.click(reset);
     expect(client.calls).toContainEqual({ method: 'settings.set', params: { keepAwake: 'ac' } });
     expect(await screen.findByRole('button', { name: `${KEEP_AWAKE.copy.label}: On power adapter only` })).toBeInTheDocument();
+    expect(document.querySelector('[data-action="reset-keep-awake"]')).toBeNull();
   });
 
   it('shows a saved Never', async () => {

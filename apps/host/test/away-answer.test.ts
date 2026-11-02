@@ -42,6 +42,14 @@ describe('Answer for me when away (IDX-742)', () => {
     expect(a.entries()[0]).toMatchObject({ id: 'q1', outcome: 'away-chose', summary: 'vitest (Recommended)' });
   });
 
+  it('IDX-786: Wait for me (0 minutes) never answers', async () => {
+    settings = { approvalAwayMinutes: 0 };
+    const a = make();
+    a.watchAway('s1', question('q1'));
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(answers).toEqual([]);
+  });
+
   it('the wait is the setting (Reset = 3)', async () => {
     settings = { approvalAwayMinutes: 1 };
     const a = make();

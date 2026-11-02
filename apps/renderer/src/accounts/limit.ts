@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
 import { useNow } from '../lib/useNow';
+import { preload } from '../host/preload';
 import { useIdx } from '../store/context';
 import { kindInfo } from '../store/profiles';
 import { isReached, useAccountMeta, whenText, windowApplies } from './meta';
@@ -130,3 +131,15 @@ export const useLimitReminders = create<{ at: Record<string, number>; mark(key: 
   clear: (key) => set((s) => { const { [key]: _gone, ...rest } = s.at; return { at: rest }; }),
 }));
 export const reminderKey = (profileId: string): string => `limit:${profileId}`;
+
+/** Send while a limit is reached sets this reminder and does not send the draft. */
+export async function armLimitReminder(p: { profileId: string; accountLabel: string; windowName: string; resetsAt: number; projectId: string; sessionId: string }): Promise<boolean> {
+  const key = reminderKey(p.profileId);
+  if (useLimitReminders.getState().at[key] === p.resetsAt) return true;
+  const ok = await preload().setReminder({
+    key, at: p.resetsAt, title: LIMIT_REACHED.copy.notifyTitle(p.accountLabel), body: LIMIT_REACHED.copy.notifyBody(p.windowName),
+    projectId: p.projectId, sessionId: p.sessionId,
+  });
+  if (ok) useLimitReminders.getState().mark(key, p.resetsAt);
+  return ok;
+}

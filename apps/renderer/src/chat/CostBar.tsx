@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { COST_BAR } from '#config';
 import type { UsageCostBar } from '../host/rpc';
-import { formatTokens, formatUsd } from '../lib/format';
+import { formatUsd } from '../lib/format';
 import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
 
@@ -29,15 +29,7 @@ export function CostBar({ sessionId }: { sessionId: string }) {
     const t = setInterval(load, COST_BAR.tickMs);
     return () => { stop = true; clearInterval(t); };
   }, [on, client, sessionId]);
-  if (!on || !row) return null;
-  const chat = costLabel(row.chatUsd);
-  const day = costLabel(row.dayUsd);
-  const tip = `${COST_BAR.copy.estimate}. ${COST_BAR.priceSource}`;
-  return (
-    <span data-testid="cost-bar" role="group" aria-label={COST_BAR.copy.aria(chat, day)} title={tip} className="inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-2xs tabular-nums text-muted-foreground">
-      <span data-testid="cost-chat"><span className="sr-only">{COST_BAR.copy.chat} </span>{COST_BAR.copy.chat} {chat}{row.chatUsd !== null ? <span className="ml-1">{COST_BAR.copy.estimate}</span> : null}</span>
-      <span data-testid="cost-today">{COST_BAR.copy.today} {day}</span>
-      <span data-testid="cost-turns">{COST_BAR.copy.turns} {row.chatTurns}{row.chatTokens !== null ? ` · ${formatTokens(row.chatTokens)}` : ''}{row.chatUnpriced > 0 ? ` · ${COST_BAR.copy.unpriced(row.chatUnpriced)}` : ''}</span>
-    </span>
-  );
+  // The same dollars live on the Usage page. This line sat above every composer ("This chat Not reported") and is gone.
+  void on; void row;
+  return null;
 }

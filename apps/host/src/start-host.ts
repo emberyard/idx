@@ -436,8 +436,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     session: (id) => { try { const s = sessionsRef?.get(id); return s && sessionsRef ? { cwd: sessionsRef.cwdFor(s), mode: s.permissionMode ?? 'ask', projectId: s.projectId } : undefined; } catch { return undefined; } },
     resolvePath: realOrSelf,
     allow: (sid, pid) => allowOnce(sid, pid),
-    // IDX-742: Labs ▸ Answer for me when away.
-    awayAllowed: (projectId) => labs.allows(AWAY_ANSWER.labId, { projectId: projectId ?? null }),
+    // IDX-786: Trust ▸ Answer for me. Absent or 0 waits for the person. The old Labs switch is retired.
+    awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
     answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
   });

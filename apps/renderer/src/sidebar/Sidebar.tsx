@@ -3,7 +3,7 @@ import { useProjectCardsSync } from '../projects/cards';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
-import { devFooterBadge } from '../lib/devMarker';
+
 import { Archive, ChevronDown, Clock, House, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import type React from 'react';
@@ -83,7 +83,6 @@ export function Sidebar() {
   const order = usePrefs((p) => sectionOrder(p));
   const projectCount = useIdx((s) => Object.values(s.projects).filter(isListedProject).length);
   const actions = useActions();
-  const devFooter = devFooterBadge();
   const client = useClient();
   const store = useIdxStore();
   const ref = useRef<HTMLElement>(null);
@@ -138,7 +137,6 @@ export function Sidebar() {
         {showArchive ? <ArchivedEntry /> : null}
         <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
-          {devFooter ? <span data-testid="dev-badge" title={devFooter} className="min-w-0 truncate font-mono text-2xs text-sidebar-muted-foreground">{devFooter}</span> : null}
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
           </Tooltip>

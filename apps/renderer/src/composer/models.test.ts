@@ -183,8 +183,8 @@ describe('ticket 166: the turn footer names the model that really answered', () 
   const G = MODELS.gemini.brands[0]![0];
   const list = [{ value: MODELS.autoAlias, displayName: 'Auto' }, { value: `${G}-3.8-flash`, displayName: `${G}-3.8-flash` }, { value: `${G}-3.1-pro-preview`, displayName: `${G}-3.1-pro-preview` }];
   it('Gemini on Auto says "Auto → <model>"', () => {
-    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: MODELS.autoAlias }, list, 'gemini')).toBe('Auto → Gemini 3.8 Flash');
-    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: 'auto-gemini-3' }, list, 'gemini')).toBe('Auto → Gemini 3.8 Flash');
+    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: MODELS.autoAlias }, list, 'gemini')).toBe('Default model → Gemini 3.8 Flash');
+    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: 'auto-gemini-3' }, list, 'gemini')).toBe('Default model → Gemini 3.8 Flash');
   });
   it('an explicit pick that ran is just its name; one that did not shows both', () => {
     expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: `${G}-3.8-flash` }, list, 'gemini')).toBe('Gemini 3.8 Flash');

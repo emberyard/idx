@@ -73,6 +73,7 @@ export function Diagnostics() {
   const d = data.data;
   return (
     <div className="flex flex-col gap-6">
+      {simpler ? <TimeCard /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <p className="flex flex-1 items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck aria-hidden className="size-icon" />Stays on this Mac. No chats, prompts or file contents are recorded.</p>
         <Button size="sm" variant="outline" onClick={data.retry}><RefreshCw aria-hidden />Refresh</Button>
@@ -83,7 +84,6 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>
         {d ? (
           <>
-            {simpler ? <TimeCard /> : null}
             <Section title="Your week"><YourWeek week={d.week} errorsThisWeek={d.main.errorsThisWeek} /></Section>
             <Section title="Versions">
               <Card>

@@ -137,10 +137,13 @@ try {
   await clickInRow('^Retry check Claude account 2');
   check('Retry (patient) then answers', await until('retry answered', async () => /Signed in/.test((await rowText()) ?? '') && !/Timed out/.test((await rowText()) ?? ''), 20000).catch(() => false));
 
-  // ---- Diagnose
+  // ---- Diagnose (IDX-787: the summary is the page; the raw report is behind Details)
   await clickInRow('^Diagnose Claude account 2');
-  const diag = await until('diagnose text', () => M.eval(`document.querySelector('[data-testid=diagnose-text]')?.innerText ?? null`), 20000).catch(() => null);
-  check('Diagnose lists folder, CLI version, status exit code and where the login lives, with no secrets', !!diag && diag.includes(a.folder) && /version 2\.1\.295/.test(diag) && /Status check: exit 0/.test(diag) && /Keychain/.test(diag) && !/sk-ant|Bearer/.test(diag), diag);
+  const summary = await until('diagnose summary', () => M.eval(`document.querySelector('[data-testid=diagnose-summary]')?.innerText ?? null`), 20000).catch(() => null);
+  check('Diagnose summary names the folder and says it only reads', !!summary && summary.includes(a.folder) && /Folder/.test(summary) && /It only reads/.test(await M.eval(`document.body.innerText`)), summary);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Details$/.test(b.innerText.trim()))?.click()`);
+  const diag = await until('diagnose text', () => M.eval(`document.querySelector('[data-testid=diagnose-text]')?.innerText ?? null`), 8000).catch(() => null);
+  check('Diagnose details list CLI version, status exit code and where the login lives, with no secrets', !!diag && diag.includes(a.folder) && /version 2\.1\.295/.test(diag) && /Status check: exit 0/.test(diag) && /Keychain/.test(diag) && !/sk-ant|Bearer/.test(diag), diag);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Close$/.test(b.innerText))?.click()`);
 
   // ---- IDX-277: the folder is shown on the row (Reveal is never clicked here: it would open Finder on a real screen)

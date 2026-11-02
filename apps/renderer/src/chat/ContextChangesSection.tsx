@@ -7,15 +7,7 @@ import type { ContextChangesView } from '../host/rpc';
  * The compaction summary stays in the snapshot and is not rendered.
  */
 export function ContextChangesSection({ view, cliName, variant }: { view: ContextChangesView; cliName: string; variant: 'popover' | 'details' }) {
-  if (!view.current) {
-    if (variant === 'popover') return null;
-    return (
-      <section data-testid="context-changes" data-variant="details" className="flex flex-col gap-1 px-3 py-2">
-        <h3 className="text-xs font-medium text-muted-foreground">{CONTEXT_CHANGES.title}</h3>
-        <p className="text-xs text-muted-foreground">{CONTEXT_CHANGES.noEarlier}</p>
-      </section>
-    );
-  }
+  if (!view.current) return null;
   const phrases = contextChangePhrases(view.current, view.diff, cliName);
   if (variant === 'details') {
     return (

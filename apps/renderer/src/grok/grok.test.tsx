@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GROK_CLI, GROK_CONTEXT, GROK_ERRORS, GROK_START, PERMISSION_MODE_IDS, grokPermissionModes } from '#config';
+import { GROK_CLI, GROK_CONTEXT, GROK_ERRORS, GROK_START, MODELS, PERMISSION_MODE_IDS, grokPermissionModes } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { GrokCheck } from '../host/rpc';
 import { cliNotFound } from '../host/client';
@@ -12,6 +12,7 @@ import { createActions } from '../store/actions';
 import { agentOf, modeForProject, modeKey, rememberMode } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { buildModelMenu, chipModel } from '../composer/models';
+import { CLI_PATH } from '#config';
 import { GrokClaudeSetupRow, GrokStartRows, grokStatusLine } from '../settings/GrokCliPath';
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
@@ -36,7 +37,7 @@ describe('Grok setup notice', () => {
     await user.click(within(notice).getByRole('button', { name: 'Copy install command' }));
     expect(await navigator.clipboard.readText()).toBe(GROK_CLI.installCommand);
     await user.click(within(notice).getByRole('button', { name: 'Set path in Settings' }));
-    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
   });
 
   it('signed out: tells the user to run `grok` once in a terminal and offers only a retry (no sign-in button)', async () => {
@@ -83,14 +84,15 @@ describe('Grok in the store and pickers', () => {
 
   it('models: the Auto row is Grok\'s own pick, the rest is exactly what the CLI listed', () => {
     const menu = buildModelMenu([{ value: 'm-a', displayName: 'Model A', description: '', supportsAutoMode: false }, { value: 'm-b', displayName: 'Model B', description: '', supportsAutoMode: false }] as never, 'grok');
-    expect(menu).toMatchObject({ providerLabel: 'Grok', auto: { label: 'Auto', description: 'Grok uses its own default model' } });
+    expect(menu).toMatchObject({ providerLabel: 'Grok', auto: { label: MODELS.autoLabel, description: 'Grok uses its own default model' } });
     expect(menu.rows.map((r) => r.value)).toEqual(['m-a', 'm-b']);
     expect(chipModel({ sessions: { s: { kind: 'grok' } }, draft: { model: null }, activeProjectId: 'p', activeSessionByProject: { p: 's' } } as never)).toBe(menu.auto.value);
   });
 
   it('settings line says what will run and how it is signed in', () => {
     expect(grokStatusLine(found)).toBe('Grok 0.2.99 at /Users/me/.grok/bin/grok (from a standard install location) · a saved Grok login was found');
-    expect(grokStatusLine(missing)).toContain(GROK_CLI.installCommand);
+    expect(grokStatusLine(missing)).toBe(CLI_PATH.missingHere);
+    expect(GROK_CLI.notFoundMessage).toContain(GROK_CLI.installCommand);
     expect(GROK_ERRORS.not_signed_in).toContain('grok');
   });
 

@@ -11,7 +11,7 @@ const A = PHONE_REMOTE.app;
 export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
-      {back ? <button type="button" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}>‹</button> : <span className="bar-spacer" />}
+      {back ? <button type="button" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}>‹</button> : null}
       <div className="bar-title">
         <h1>{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}

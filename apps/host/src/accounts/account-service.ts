@@ -983,7 +983,8 @@ export class AccountService {
     if (last) out.lastCheckedAt = last.checkedAt;
     if (!out.identity) {
       const known = this.d.meta?.get(id).details;
-      out.identity = [known?.plan, known?.email].filter(Boolean).join(' · ') || last?.detail || undefined;
+      const fromKnown = [known?.plan, known?.email].filter(Boolean).join(' · ');
+      out.identity = fromKnown || (cli.found === false || last?.problem === 'cli-missing' ? ACCOUNT_DIAGNOSE.copy.unknownCli : last?.detail) || undefined;
     }
     const usage = this.usage().find((u) => u.accountId === id);
     const pct = (usage?.windows ?? []).filter((w) => w.percent !== undefined).map((w) => `${w.id.replace(/_/g, ' ')} ${Math.round(w.percent!)}%`);

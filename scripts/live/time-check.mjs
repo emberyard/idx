@@ -128,15 +128,16 @@ try {
   await until('turn ended', async () => (await hostStatus()) !== 'working', 20000, 300).catch(() => undefined);
 
   // ---------- 5. the view ----------
-  // The sidebar clock is gone. About holds Diagnostics; the time card there opens the view.
+  // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
   await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
-  await until('diagnostics tab', () => M.eval(`!![...document.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === 'Diagnostics')`), 10000);
-  await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === 'Diagnostics')?.click()`);
+  await sleep(400);
+  check('5 About has no Diagnostics tab', await M.eval(`![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
   await until('time card', () => M.eval(`!!document.querySelector('[data-testid=time-open]')`), 10000);
   await M.eval(`document.querySelector('[data-testid=time-open]')?.click()`);
   await until('view', () => M.eval(`!!document.querySelector('[data-time-view] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
-  check('5 the view opens from About ▸ Diagnostics and shows your time, agent time and the wait', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0, tiles);
+  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0, tiles);
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);
   const auditAt = async (w, h) => {
@@ -207,8 +208,7 @@ try {
   check('8 waits: the approval is one wait, a permission, answered on the Mac (not the phone)', ins.waits.total.n === 1 && ins.waits.byCause.permission.n === 1 && ins.waits.byWhere.phone.n === 0, ins.waits);
   check('8 releases: started, installed (from 0.1.56), found, downloaded with a time, failed', ['started', 'installed', 'found', 'ready', 'failed'].every((k) => ins.releases.some((r) => r.kind === k)) && ins.releases.find((r) => r.kind === 'ready')?.tookMs >= 0 && ins.releases.find((r) => r.kind === 'installed')?.fromVersion === '0.1.56', ins.releases.map((r) => [r.kind, r.version, r.tookMs]));
   check('8 coverage: today has elapsed time since recording began, with some of it measured', ins.coverage.length >= 1 && ins.coverage.at(-1).elapsed > 0 && ins.coverage.at(-1).measured > 0 && ins.coverage.at(-1).measured <= ins.coverage.at(-1).elapsed, ins.coverage);
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
-  await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === 'Diagnostics')?.click()`);
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'diagnostics' }); true`);
   await sleep(400);
   await until('history cards', () => M.eval(`!!document.querySelector('[data-diag=turns]') && !!document.querySelector('[data-diag=waits]') && !!document.querySelector('[data-diag=releases]') && !!document.querySelector('[data-diag=coverage]')`), 20000).catch(() => undefined);
   const cards = await M.eval(`Object.fromEntries(['turns', 'waits', 'releases', 'coverage'].map((k) => [k, document.querySelector('[data-diag=' + k + ']')?.innerText ?? '']))`);

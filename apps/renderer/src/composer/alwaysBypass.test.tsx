@@ -81,10 +81,10 @@ describe('Always use Bypass (IDX-26)', () => {
   });
 
   it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
-    usePrefs.getState().update({ defaultMode: 'ask' });
+    usePrefs.getState().update({ defaultMode: 'ask', rememberModeChoice: false });
     const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
     expect(screen.getByRole('heading', { name: 'Trust' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Default permission mode: Ask first' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
     expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');
 
@@ -110,13 +110,11 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(usePrefs.getState().alwaysBypass).toBe(true);
   });
 
-  it('with it on, picking Bypass as the Settings default skips the confirm too', async () => {
+  it('with it on, the Bypass tab stays selected and there is no second mode dropdown', async () => {
     usePrefs.getState().update({ alwaysBypass: true, defaultMode: 'ask' });
-    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions' } });
-    await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(usePrefs.getState().defaultMode).toBe('bypass');
+    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions' } });
+    expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Bypass' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 

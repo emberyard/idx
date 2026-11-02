@@ -92,6 +92,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const look = lookOf(attn);
   const base = glyphFor(session.status, unread);
   const g = attn.state === 'needs_you' && attn.reason === 'approve' && worst ? { ...base, kind: glyphOfRisk(worst) }
+    : session.status === 'error' && attn.state !== 'needs_you' ? { kind: 'error' as const, label: base.label }
     : { kind: look.glyph, label: attn.state === 'needs_you' && (attn.reason === 'stuck' || attn.reason === 'failing') ? `${ATTENTION_STATE.states.needs_you.word}, ${ATTENTION_STATE.reasons[attn.reason].word}`
       : attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label };
   // ticket 502: whose turn it is (the same answer as the chat header).
@@ -131,10 +132,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const live = useIdx((s) => s.live[session.id] === true);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(session.profileId, session.model);
+  const glyph = limitTip && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread') ? { kind: 'limit' as const, label: limitTip } : g;
   const branch = useBranchBadge(session.id);
-  const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread');
+  const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
   // ticket 422: cut off by a restart: the same quiet outline as a stopped chat (one shape for "not running"), its tooltip says why.
-  const interrupted = session.restartInterrupt !== undefined && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread');
+  const interrupted = session.restartInterrupt !== undefined && (glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
@@ -210,7 +212,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <StatusGlyph kind={g.kind} label={interrupted ? `${g.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[g.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
+          <StatusGlyph kind={glyph.kind} label={interrupted ? `${glyph.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${glyph.label}, ${CHAT_STOP.copy.stoppedLabel}` : glyph.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}

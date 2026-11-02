@@ -125,8 +125,14 @@ try {
     await M.eval(`document.querySelector('[data-board-chat="${a.id}"] [data-sub-row^="agent:"]')?.click()`);
     const ok = await until('agent view', () => M.eval(`!!document.querySelector('[data-testid=agent-view]') && !document.querySelector('[data-testid=subagent-board]')`), 10000).catch(() => false);
     check('D: a board row opens its chat and the sub-agent in Details (the board steps aside)', ok === true, await panel());
-    await M.eval(`document.querySelector('[data-testid=subagent-board-toggle]')?.click()`);
-    check('D: the Details header button brings the board back', (await until('board', () => M.eval(`!!document.querySelector('[data-testid=subagent-board]')`), 5000).catch(() => false)) === true);
+    check('D: the Details header has no Sub-agents toggle', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);
+    await M.eval('window.__idxTest.actions.setPaletteOpen(true)');
+    const FIND = 'input[aria-label="Search projects, chats and commands"]';
+    await until('palette again', () => M.eval(`!!document.querySelector(${JSON.stringify(FIND)})`), 5000);
+    await M.eval(`(() => { const i = document.querySelector(${JSON.stringify(FIND)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'sub-agents'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(500);
+    await M.eval(`(() => { const o = [...document.querySelectorAll('[role=dialog] [role=option]')].find((e) => /Show sub-agents and background jobs/.test(e.innerText)); if (o) o.click(); return !!o; })()`);
+    check('D: Search brings the Sub-agents board back', (await until('board', () => M.eval(`!!document.querySelector('[data-testid=subagent-board]')`), 8000).catch(() => false)) === true);
   });
 
   await section('E', async () => {

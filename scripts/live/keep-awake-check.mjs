@@ -70,7 +70,7 @@ try {
   st = await waitState('held', (s) => s.holding && s.started);
   check('2 a working chat: main holds one blocker and Electron says it is started', st.holding && st.started && Number.isInteger(st.blockerId) && st.chats === 1 && st.starts === 1, st);
   const n1 = await until('note shown', () => note(), 20000, 300);
-  check('2 the top bar says it is keeping the Mac awake, and why (1 chat working)', /Keeping the Mac awake/.test(n1.text) && n1.chats === '1' && /1 chat working/.test(n1.label ?? '') && /You can still sleep the Mac yourself/.test(n1.label ?? ''), n1);
+  check('2 the top bar shows the awake icon only, and why (1 chat working)', !/Keeping the Mac awake/.test(n1.text) && n1.chats === '1' && /1 chat working/.test(n1.label ?? '') && /You can still sleep the Mac yourself/.test(n1.label ?? ''), n1);
   await M.shot(join(OUT, 'note.png'));
 
   // ---------- 6. two chats, one blocker ----------

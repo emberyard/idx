@@ -53,7 +53,7 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
         {kind === 'missing' ? (
           <>
             <Button size="xs" variant="primary" onClick={() => void copyText(GROK_CLI.installCommand, 'Install command')}>Copy install command</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('general')}>Set path in Settings</Button>
+            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : null}
         {onRetry ? <Button size="xs" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}

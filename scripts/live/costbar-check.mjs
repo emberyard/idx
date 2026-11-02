@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // IDX-626 cost bar. Hidden scratch app, fake driver, no real CLI, no spend.
 //   pnpm build && scripts/live/live-lock.sh costbar pnpm live:costbar [outDir]
-// Finished (no Labs row, no Off): with an empty ledger the bar says "Not reported" and no dollar. After a CLI-reported row is in the ledger: this chat and today
-// show that figure, labelled an estimate. An estimated row is not added into the dollar.
+// IDX-790: the composer cost line is gone (the same dollars live on the usage ledger). labs.set off does not bring it back.
+// The ledger still reports the CLI dollar and does not add an estimated row.
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,9 +27,11 @@ try {
   await openProject(C, proj.id);
   await C.eval(`window.__idxTest.actions.showChat(${JSON.stringify(session.id)})`);
   await sleep(400);
-  const empty = await until('empty bar', () => C.eval(`(() => { const n = document.querySelector('[data-testid=cost-bar]'); return n ? n.innerText : null; })()`), 8000).catch(() => null);
-  check('finished: the cost bar stays after labs.set off', empty !== null, empty);
-  check('nothing reported: Not reported and no dollar', typeof empty === 'string' && /Not reported/.test(empty) && !/\$/.test(empty), empty);
+  await sleep(600);
+  const empty = await C.eval(`document.querySelector('[data-testid=cost-bar]')`);
+  check('finished: the composer cost line stays gone after labs.set off', empty === null, empty);
+  const above = await C.eval(`document.querySelector('form[aria-label=Composer]')?.innerText ?? ''`);
+  check('nothing reported: the composer does not say Not reported or a dollar', !/Not reported/.test(above) && !/\$/.test(above), above.slice(0, 200));
   host.close();
   await run.close();
   run = undefined;
@@ -48,8 +50,10 @@ try {
   await until('ready again', () => C2.eval('!!window.__idxTest'), 30000);
   await openProject(C2, proj.id);
   await C2.eval(`window.__idxTest.actions.showChat(${JSON.stringify(session.id)})`);
-  const shown = await until('priced bar', () => C2.eval(`(() => { const n = document.querySelector('[data-testid=cost-bar]'); return n && /\\$1\\.25/.test(n.innerText) ? n.innerText : null; })()`), 20000).catch(() => null);
-  check('CLI cost shows as $1.25 and the $99 estimate is not added', typeof shown === 'string' && shown.includes('$1.25') && !shown.includes('99') && /estimate/i.test(shown), shown);
+  await sleep(600);
+  check('the composer cost line is still gone once the ledger has dollars', await C2.eval(`document.querySelector('[data-testid=cost-bar]') === null`));
+  const priced = await host2.call('usage.costBar', { sessionId: session.id });
+  check('CLI cost is $1.25 and the $99 estimate is not added', priced.chatUsd === 1.25 && priced.dayUsd === 1.25 && priced.chatUnpriced >= 1 && !JSON.stringify(priced).includes('99'), priced);
   const shot = await C2.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
   (await import('node:fs')).writeFileSync(join(OUT, 'cost-bar.jpg'), Buffer.from(shot.data, 'base64'));
   host2.close();

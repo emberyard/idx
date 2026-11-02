@@ -176,7 +176,7 @@ export const PAIRS: readonly Pair[] = [
   T('kbd hint', 'muted-foreground', [...pop, 'muted']),
   T('kbd hint on window', 'muted-foreground', ['background', 'muted']),
   S('menu highlight vs popover', menuRow, pop),
-  S('segmented tab selected vs track', ['card', ['input', 40], 'popover'], ['card', ['input', 40]], { min: 1.04 }),
+  S('segmented tab selected vs track', ['card', ['input', 40], 'primary'], ['card', ['input', 40]], { min: 1.4 }),
   S('palette vs dimmed window', ['background', 'backdrop', ['popover', 'glass']], ['background', 'backdrop'], { min: 1.15 }),
   { name: 'glass seam: popover over a code well vs over the window', kind: 'step', fg: ['well', ['popover', 'glass']], bg: ['background', ['popover', 'glass']], max: 1.05 },
   { name: 'glass seam: composer over a code well vs over the window', kind: 'step', fg: ['well', ['card', 'glass']], bg: ['background', ['card', 'glass']], max: 1.05 },

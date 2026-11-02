@@ -616,7 +616,14 @@ try {
     // Claude and Gemini together: each column's pickers show its own agent.
     const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => (c.querySelector('[data-picker=profile]')?.getAttribute('aria-label') ?? '').replace(/^CLI: /, '') + ' ' + c.querySelector('[data-pickers]')?.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
     // IDX-632: a started chat's CLI chip is icon only, so its name is read from the accessible name.
-    check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3 && chips[0].startsWith('Claude') && chips[1].startsWith('Claude') && chips[2].startsWith('Gemini') && chips.every((c) => /\bAuto\b/.test(c)), chips);
+    // IDX-791: the model chip says "Default model" (the old model word "Auto" moved to the mode menu only).
+    // Each column keeps its own CLI, model and account: the seeded Claude chat is Accept edits, the fresh Claude
+    // chat is Ask first, and Gemini names its own API-key account. None of them may show the other CLI's account.
+    const ownModel = (c) => c.includes('Default model') && !/\bAuto\b/.test(c);
+    check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3
+      && chips[0].startsWith('Claude') && ownModel(chips[0]) && chips[0].includes('Accept edits') && !chips[0].includes('Gemini') && !chips[0].includes('Ask first')
+      && chips[1].startsWith('Claude') && ownModel(chips[1]) && chips[1].includes('Ask first') && !chips[1].includes('Gemini') && !chips[1].includes('Accept edits')
+      && chips[2].startsWith('Gemini') && ownModel(chips[2]) && chips[2].includes('Gemini API key (fake)') && !chips[2].includes('Claude'), chips);
     // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
     await act('focusColumn', 0, { composer: true }); await sleep(300);
     const live2 = []; const heap0 = await M.eval('performance.memory?.usedJSHeapSize ?? 0');

@@ -103,7 +103,7 @@ try {
   const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
   check('314: the strip says which limit, which account and when it resets', /^Action needed from you: Session limit reached on .+ · resets .+/.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
-  check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /Limit reached\\. You can still send/.test(b.placeholder); })()`));
+  check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
   check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));
   check('314: the sidebar dot of the chat says "limit reached" on hover', await M.eval(`[...document.querySelectorAll('[data-chat-row] [role=img], [data-quick-chat] [role=img]')].some((e) => /limit reached/.test(e.title))`));
   await M.eval(`document.querySelector('[data-testid=limit-wait]')?.click()`);
@@ -164,7 +164,7 @@ try {
   check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   await M.eval(`[...document.querySelectorAll('[data-testid=usage-bar-panel] button')].find((b) => /Re-check all/.test(b.innerText))?.click()`);
   const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
-  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Could not check/.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
+  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Usage unavailable for Personal/.test(failure ?? '') && /Open Accounts/.test(failure ?? '') && !/Could not check/.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
   await pressKey('Escape', 'Escape', 27);
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
   check('747: the finished Usage bar stays and the strip stays gone', (await q('[data-testid=thin-usage-bar]')) !== null && (await q('[data-testid=usage-strip]')) === null);
@@ -440,22 +440,25 @@ try {
   check('401: Tab puts the suggestion in the box', filled && (await M.eval(`document.querySelector('textarea').value`)) === 'run the tests and fix what fails');
   await sleep(800);
   check('401: nothing was sent by Tab (no new turn at the CLI)', clog().filter((e) => e.event === 'turn').length === turnsBefore);
+  // IDX-785: next-step chips are finished. labs.set off does not remove them, and there is no Labs row.
+  const beforeOff = clog().length;
   await host.call('labs.set', { id: 'chats.next-step-chips', state: 'off' });
   await sleep(500);
+  check('401: next-step chips are not a Labs row', !(await host.call('labs.get', {})).features.some((f) => f.id === 'chats.next-step-chips'));
   const k2 = await chat();
   await openChat(k2.id);
   await send(k2, '!suggest');
   await calm(k2);
-  await sleep(800);
-  check('401: with the switch Off a new chat shows no chip', (await q('[data-testid=next-steps]')) === null);
-  check('401: with the switch Off the CLI is not asked, and withheld the suggestion', clog().some((e) => e.event === 'suggest-withheld'));
+  const chipsOff = await until('chip stays', () => q('[data-testid=next-steps]'), 10000).catch(() => null);
+  check('401: labs.set off still shows the chip', !!chipsOff && chipsOff.includes('run the tests and fix what fails'), chipsOff);
+  check('401: labs.set off still asks the CLI (nothing withheld)', clog().slice(beforeOff).some((e) => e.event === 'initialize' && e.promptSuggestions === true) && !clog().slice(beforeOff).some((e) => e.event === 'suggest-withheld'));
   });
 
   await section('747', async () => {
   // IDX-747 P5 (Labs ▸ Spend alerts, ships On): the host sums the ledger for metered accounts; a plan account (the fake `personal` sign-in) never counts.
   // RPC only: no money is spent (the fake CLI reports no cost), nothing is clicked.
   const lab = (await host.call('labs.get', {})).features.find((f) => f.id === 'usage.spend-alerts');
-  check('747: the Spend alerts switch exists and is On', lab?.state === 'on', lab);
+  check('747: Spend alerts is finished, so the Labs switch is gone and the sums still run', lab === undefined, lab);
   const spend = await host.call('usage.spend', {});
   check('747: usage.spend answers numbers, zero for plan accounts, no chat total without a chat', spend.dayUsd === 0 && spend.monthUsd === 0 && spend.chatUsd === null, spend);
   await host.call('settings.set', { spendAlerts: { dayUsd: 12, atMonthLimit: 'stop' } });

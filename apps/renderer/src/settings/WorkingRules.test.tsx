@@ -64,7 +64,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     await waitFor(() => expect(reset).toBeEnabled());
     await user.click(reset);
     await waitFor(() => expect(h.get().workingRules).toEqual({ [SECOND.id]: { on: true } }));
-    await waitFor(() => expect(within(screen.getByText(FIRST.title).closest('[data-rule-id]') as HTMLElement).getByRole('button', { name: `${C.resetRule}: ${FIRST.title}` })).toBeDisabled());
+    await waitFor(() => expect(within(screen.getByText(FIRST.title).closest('[data-rule-id]') as HTMLElement).queryByRole('button', { name: `${C.resetRule}: ${FIRST.title}` })).toBeNull());
   });
 
   it('reset all asks first, then sets the record to {}', async () => {

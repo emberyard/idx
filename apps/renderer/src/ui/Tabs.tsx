@@ -60,7 +60,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
                   // ticket 638 (audit F9): a risky option is red only while it is the choice; unpicked it looks like its neighbours (its icon marks it).
                   t.danger && selected
                     ? 'bg-error text-error-contrast'
-                    : selected ? 'bg-popover text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
+                    : selected ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}
           >

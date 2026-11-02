@@ -4,7 +4,7 @@ import { loadChat, loadResult, loadSafety, useConn } from '../app';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
-import { ResultCard } from '../parts/ResultCard';
+import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
 import { BypassSheet, Header, ModeBadge, startOf, statusWord, useCliName } from '../parts/ui';
@@ -71,6 +71,9 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = chat?.messages ?? [];
+  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
+  const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
+  const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
@@ -136,7 +139,7 @@ export function ChatScreen({ id }: { id: string }) {
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working && streaming.length === 0 ? <p className="working" role="status">{A.working}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
-        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} /> : <ResultCard result={result} />) : null}
+        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
