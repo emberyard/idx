@@ -47,8 +47,9 @@ describe('IDX-295 sidebar sections', () => {
     expect(within(mine).getByText('idx')).toBeInTheDocument();
     const chats = [...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'));
     expect(chats).toEqual(['b', 'a']);
-    // IDX-382: one "New chat" line (the last row) plus the project's hover "+", both named for the project.
-    expect(mine.querySelector('[data-new-chat-in="p1"]')).toHaveAccessibleName('New chat in idx');
+    // IDX-790: with chats, the text row is gone. The header + still starts a chat in this project.
+    expect(mine.querySelector('[data-new-chat-in="p1"]')).toBeNull();
+    expect(mine.querySelector('[data-row-new-chat]')).toHaveAccessibleName('New chat in idx');
     const other = screen.getByRole('region', { name: 'Other projects' });
     expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes is not open: it is one All projects… away
     expect(other.querySelector('[data-project-row="p1"]')).toBeNull();

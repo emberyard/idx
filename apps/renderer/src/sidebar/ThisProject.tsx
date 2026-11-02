@@ -101,12 +101,14 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={header} />
-        {/* ticket 382: the one "new chat" line in the sidebar: the last row of the project in front (other projects have a "+" on hover). */}
-        <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
-          onClick={() => void actions.newChatInProject(projectId)}
-          className={cn('flex h-control-xs items-center gap-1.5 rounded-md pr-2 text-2xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
-          <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{chats.length === 0 ? SIDEBAR_NAV.copy.noChatsNewChat : SIDEBAR_NAV.copy.newChatRow}
-        </button>
+        {/* IDX-790: the text row only when the project has no chats. With chats, the header + is the same action. */}
+        {chats.length === 0 ? (
+          <button type="button" data-new-chat-in={projectId} aria-label={SIDEBAR_NAV.copy.newChatNamed(name)} title={newChatTitle}
+            onClick={() => void actions.newChatInProject(projectId)}
+            className={cn('flex h-control-xs items-center gap-1.5 rounded-md pr-2 text-2xs text-sidebar-subtle-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:text-sidebar-foreground', header ? 'pl-8.5' : 'pl-2.5')}>
+            <span className="flex size-icon-status shrink-0 items-center justify-center"><Plus aria-hidden className="size-icon-status" /></span>{SIDEBAR_NAV.copy.noChatsNewChat}
+          </button>
+        ) : null}
       </div>}
     </section>
   );

@@ -205,7 +205,7 @@ try {
     check('IDX-382 no row repeats its title as its preview (second line on)', rules.repeats === 0 && rules.rows > 0, rules);
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
     check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat has no row badge (and never "Mode:" text)', JSON.stringify(rules.badges) === '[]' && !rules.modeText, rules);
-    check('IDX-382 one "New chat" line (This project); every section header in one style; every time says what it counts', rules.newChatLines === 1 && rules.headers === 1 && rules.ages, rules);
+    check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
 
     // 2. Needs you
     await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
