@@ -48,11 +48,12 @@ describe('tab bar', () => {
 });
 
 describe('CLI marks', () => {
-  it('uses a different two-letter mark for each CLI', async () => {
+  it('uses a different company mark for each CLI, named for VoiceOver', async () => {
     const view = await render(wrap(<>{['claude', 'cursor', 'gemini', 'grok', 'antigravity'].map((kind) => <CliMark key={kind} kind={kind} />)}</>, 0));
-    const letters = ['Cc', 'Cu', 'Ge', 'Gk', 'Ag'].map((mark) => view.getByText(mark).props.children);
-    expect(new Set(letters).size).toBe(5);
-    expect(letters).toEqual(['Cc', 'Cu', 'Ge', 'Gk', 'Ag']);
+    const names = ['Claude', 'Cursor', 'Gemini', 'Grok', 'Antigravity'];
+    const marks = names.map((name) => view.getByLabelText(name));
+    expect(new Set(marks).size).toBe(5);
+    for (const mark of marks) expect(mark.props.accessibilityRole).toBe('image');
   });
 });
 

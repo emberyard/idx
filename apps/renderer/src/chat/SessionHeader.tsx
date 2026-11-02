@@ -278,10 +278,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
+      className={embedded ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
-      <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+      <div className="flex min-w-48 max-w-full flex-1 flex-wrap items-center gap-1 text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
@@ -291,7 +291,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>

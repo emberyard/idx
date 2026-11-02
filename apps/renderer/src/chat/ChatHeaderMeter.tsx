@@ -37,7 +37,7 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   return (
     <button type="button" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${bits.join(', ')}. ${CHAT_HEADER_METER.open}`}
       title={CHAT_HEADER_METER.open} onClick={() => setUsagePanelOpen(true)}
-      className={cn('inline-flex h-control-xs shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+      className={cn('inline-flex h-auto min-h-control-xs min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
       {windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />)}
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
     </button>

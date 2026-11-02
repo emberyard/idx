@@ -67,7 +67,8 @@ export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles'
 }
 
 export function setChat(id: string, messages: Message[], pending: Permission[]): void {
-  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: {}, loaded: true } } }));
+  // A snapshot refresh replaces messages. Live tokens are not in that snapshot; wiping them hid an open fence (IDX-807 + chat v2).
+  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: s.chats[id]?.streaming ?? {}, loaded: true } } }));
 }
 
 export const onSessionEvent = (sessionId: string, e: SessionEvent): void => useApp.setState((s) => applySessionEvent(s, sessionId, e));
