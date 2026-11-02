@@ -1,0 +1,6 @@
+{
+  "headline": "Hovering a project tab gets that chat ready, and the tabs beside it stay ready.",
+  "behind": [
+    "A hover that leaves before the short wait is cancelled. At most three projects keep a hover-loaded page. Nothing is written and no agent is started."
+  ]
+}
