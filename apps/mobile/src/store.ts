@@ -13,13 +13,19 @@ export type Route =
   | { name: 'new-chat'; projectId?: string }
   | { name: 'results' }
   | { name: 'result'; id: string }
-  | { name: 'usage' };
+  | { name: 'usage' }
+  | { name: 'settings' };
+
+/** Where Back returns: the screen and the tab that were showing. */
+export interface Place { route: Route; tab: Tab }
 
 export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
   hosts: PairedHost[] | null;
   conn: ConnState;
   route: Route;
+  /** Screens under the current one, oldest first. Back pops the last. */
+  history: Place[];
   /** When the socket last went down (the "Mac unreachable since" line). */
   offlineSince: number | null;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
@@ -42,11 +48,19 @@ export interface AppState extends CoreState {
   compat: Negotiated | null;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, offlineSince: null, homeLoaded: false, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null }));
 
-export const go = (route: Route): void => useApp.setState({ route });
+/** Open a screen on top of the current one (Back returns here, on the same tab). */
+export const go = (route: Route): void => useApp.setState((s) => ({ history: [...(s.history ?? []), { route: s.route, tab: s.tab }], route }));
+/** Return to the screen this one was opened from. With nothing under it, the Inbox tab. */
+export const back = (): void => useApp.setState((s) => {
+  const history = s.history ?? [];
+  const prev = history[history.length - 1];
+  if (!prev) return { route: { name: 'inbox' }, tab: 'inbox', history: [] };
+  return { route: prev.route, tab: prev.tab, history: history.slice(0, -1) };
+});
 /** Switch tab (and leave any detail screen). */
-export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' } });
+export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' }, history: [] });
 
 export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] }): void {
   useApp.setState({ projects: d.projects, attention: d.attention, profiles: d.profiles, snoozes: d.snoozes, sessions: Object.fromEntries(d.sessions.map((x) => [x.id, x])), homeLoaded: true });
@@ -65,4 +79,4 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, homeLoaded: false, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null });

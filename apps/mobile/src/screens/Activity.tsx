@@ -4,12 +4,13 @@ import { activityOf, usageGlanceMeter } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { go, useApp } from '../store';
-import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, UsageGlance, ago } from '../ui';
+import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, UsageGlance, ago, useCompactHeader } from '../ui';
 
 const V = PHONE_V2.copy;
 
 /** IDX-746 (lab screen 4): Activity, a feed of what each chat did last, newest first. Rules only, from what the phone already holds. */
 export function ActivityScreen() {
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -33,8 +34,8 @@ export function ActivityScreen() {
   );
   return (
     <Screen testID="screen-activity" edges={['top', 'left', 'right']}>
-      <LargeHeader title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
-      <ScrollView testID="activity-list">
+      <LargeHeader compact={compact.compact} title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
+      <ScrollView testID="activity-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
         {events.length === 0 ? <EmptyState title={V.activityEmpty} testID="activity-empty" /> : (
           <>

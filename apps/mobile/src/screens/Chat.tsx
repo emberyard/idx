@@ -9,7 +9,7 @@ import { Sheet } from '../chat/Sheet';
 import { tapHaptic } from '../haptic';
 import { loadChat } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
-import { go, useApp } from '../store';
+import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { Bar, Btn, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
@@ -19,7 +19,6 @@ import { CodeBlock, Prose, splitFences } from './ChatParts';
 export { splitFences };
 
 const A = PHONE_REMOTE.app;
-const N = PHONE_REMOTE.native.copy;
 
 /** One chat: its messages (live), what waits on you (Allow / Deny), Stop while it works, and the message box. */
 export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
@@ -101,7 +100,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+        onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           scrollEventThrottle={32}

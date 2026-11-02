@@ -103,7 +103,8 @@ describe('v2 Inbox', () => {
     });
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
-    const cfg = created.mock.calls.at(-1)?.[0] as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
+    // The Sheet (IDX-808) also creates a PanResponder; the row swipe is the one with onPanResponderTerminate.
+    const cfg = created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
     await act(async () => { cfg.onPanResponderRelease?.({}, { dx: -240 }); });
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');

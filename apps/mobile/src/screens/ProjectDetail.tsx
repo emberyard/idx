@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView } from 'react-native';
 import { chatsOf, projectRows, type Connection } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { loadCards } from '../net';
-import { go, useApp } from '../store';
-import { Bar, Btn, EmptyState, Group, Row, Screen, SectionTitle, T, ago, statusWord } from '../ui';
+import { back, go, useApp } from '../store';
+import { Bar, Btn, EmptyState, Group, InfoRow, Row, Screen, SectionTitle, T, ago, statusWord } from '../ui';
 import { TYPE, SPACE, useTheme } from '../theme';
 import { statusLine } from './Projects';
 
@@ -37,14 +37,14 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   if (!project) {
     return (
       <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-        <Bar title="" onBack={() => go({ name: 'inbox' })} backLabel={P.back} />
+        <Bar title="" onBack={back} />
         <EmptyState title={P.empty} testID="project-missing" />
       </Screen>
     );
   }
   return (
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-      <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={() => go({ name: 'inbox' })} backLabel={P.back} />
+      <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} />
       <ScrollView testID="project-detail">
         <Btn big kind="tinted" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
         <SectionTitle title={P.chats} count={chats.length} />
@@ -58,7 +58,7 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
         )}
         <SectionTitle title={P.branch} />
         <Group testID="project-branch">
-          <Row testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} onPress={() => undefined} accessory={<View />} />
+          <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />
         </Group>
         <T style={[TYPE.footnote, { color: c['subtle-foreground'], marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm }]} testID="project-worktrees-note">{P.worktrees}</T>
         <SectionTitle title={P.results} />

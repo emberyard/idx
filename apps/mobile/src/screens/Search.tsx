@@ -6,7 +6,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chip, EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, T, ago } from '../ui';
+import { Btn, Chip, EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, T, ago, useCompactHeader } from '../ui';
 
 const S = PHONE_V2.copy.search;
 const CFG = PHONE_V2.search;
@@ -17,6 +17,7 @@ const CFG = PHONE_V2.search;
  */
 export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
   const { c } = useTheme();
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -54,11 +55,11 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
 
   return (
     <Screen testID="screen-search" edges={['top', 'left', 'right']}>
-      <LargeHeader title={S.title} />
+      <LargeHeader compact={compact.compact} title={S.title} />
       <View style={st.box}>
         <SearchField value={q} onChange={setQ} placeholder={S.placeholder} testID="search-input" onCancel={() => setQ('')} />
       </View>
-      <ScrollView style={st.scroll} testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list}>
+      <ScrollView style={st.scroll} testID="search-results" keyboardShouldPersistTaps="handled" contentContainerStyle={st.list} onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         <View style={st.pad}><Btn kind="plain" label={S.filters} onPress={() => setFiltersOpen((v) => !v)} testID="search-filters" /></View>
         {filtersOpen ? (
           <>

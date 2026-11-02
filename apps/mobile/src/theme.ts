@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Platform, useColorScheme, type TextStyle } from 'react-native';
-import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import * as SecureStore from 'expo-secure-store';
+import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
 
 /**
@@ -86,8 +88,50 @@ export const RADIUS = {
 export const HAIRLINE = pt(size.hairline);
 
 export interface Theme { name: ThemeName; c: Palette }
-/** Light or dark follows the iPhone's setting (dark when unknown: Rahul mostly uses dark). */
+
+export type ThemeChoice = 'system' | 'light' | 'dark';
+const THEME_KEY = PHONE_REMOTE.v2.settings.themeKey;
+let choice: ThemeChoice = 'system';
+const choiceSubs = new Set<() => void>();
+
+function isChoice(v: string | null): v is ThemeChoice {
+  return v === 'system' || v === 'light' || v === 'dark';
+}
+
+/** Read the saved appearance once (System default until the Keychain answers). */
+export async function loadThemeChoice(): Promise<void> {
+  try {
+    const v = await SecureStore.getItemAsync(THEME_KEY);
+    if (isChoice(v)) setThemeChoice(v);
+  } catch { /* the choice stays System default for this launch */ }
+}
+
+export function themeChoice(): ThemeChoice {
+  return choice;
+}
+
+/** System default follows the iPhone. Light and Dark stay put. Saved on this phone only. */
+export function setThemeChoice(next: ThemeChoice): void {
+  choice = next;
+  for (const fn of choiceSubs) fn();
+  const write = next === 'system' ? SecureStore.deleteItemAsync(THEME_KEY) : SecureStore.setItemAsync(THEME_KEY, next);
+  void write.catch(() => undefined);
+}
+
+export function useThemeChoice(): ThemeChoice {
+  const [cur, setCur] = useState(choice);
+  useEffect(() => {
+    const fn = () => setCur(themeChoice());
+    choiceSubs.add(fn);
+    return () => { choiceSubs.delete(fn); };
+  }, []);
+  return cur;
+}
+
+/** Light or dark: the saved choice, or the iPhone's setting when that choice is System default (dark when unknown). */
 export function useTheme(): Theme {
-  const name: ThemeName = useColorScheme() === 'light' ? 'light' : 'dark';
+  const picked = useThemeChoice();
+  const scheme = useColorScheme();
+  const name: ThemeName = picked === 'light' || picked === 'dark' ? picked : scheme === 'light' ? 'light' : 'dark';
   return { name, c: PALETTES[name] };
 }

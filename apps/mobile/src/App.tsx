@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from 'react';
+import { loadThemeChoice } from './theme';
+import { NavFrame } from './nav';
 import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -23,6 +25,7 @@ import { featureSince } from '@idx/protocol/config-compat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
 import { UsageScreen } from './screens/Usage';
+import { SettingsScreen } from './screens/Settings';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -31,7 +34,7 @@ import { UsageScreen } from './screens/Usage';
 export function App() {
   const hosts = useApp((x) => x.hosts);
   const { name } = useTheme();
-  useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); }, []);
+  useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); void loadThemeChoice(); }, []);
   const host = hosts?.[0] ?? null;
   return (
     <SafeAreaProvider>
@@ -51,15 +54,19 @@ function Paired({ host }: { host: PairedHost }) {
     return <UpdateNeededScreen kind={compat.verdict === 'mac-too-old' ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
       onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }} />;
   }
-  switch (route.name) {
-    case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
-    case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
-    case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
-    case 'results': return <ResultsScreen conn={conn} />;
-    case 'result': return <ResultDetailScreen conn={conn} id={route.id} />;
-    case 'usage': return <UsageScreen conn={conn} />;
-    default: return <Root conn={conn} />;
-  }
+  const screen = (() => {
+    switch (route.name) {
+      case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
+      case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
+      case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
+      case 'results': return <ResultsScreen conn={conn} />;
+      case 'result': return <ResultDetailScreen conn={conn} id={route.id} />;
+      case 'usage': return <UsageScreen conn={conn} />;
+      case 'settings': return <SettingsScreen conn={conn} origin={host.origin} />;
+      default: return <Root conn={conn} />;
+    }
+  })();
+  return <NavFrame>{screen}</NavFrame>;
 }
 
 /** IDX-746: with the Mac's Phone app v2 switch on, the four-tab shell; otherwise the single Inbox screen, as before. */

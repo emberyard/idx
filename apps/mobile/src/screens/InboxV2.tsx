@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Sheet } from '../chat/Sheet';
 import { tapHaptic } from '../haptic';
@@ -9,7 +9,7 @@ import { allowFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, ago, s, statusWord } from '../ui';
+import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, ago, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -49,6 +49,7 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const { c } = useTheme();
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -176,9 +177,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader title={PRODUCT_NAME} action={<Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />} />
+      <LargeHeader compact={compact.compact} title={N.inbox} action={(
+        <View style={{ flexDirection: 'row' }}>
+          <Btn kind="plain" label={PHONE_REMOTE.v2.settings.open} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+          <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />
+        </View>
+      )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
-      <ScrollView contentContainerStyle={st.list} testID="inbox-list"
+      <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {body}
       </ScrollView>

@@ -476,6 +476,10 @@ try {
   check('Settings opens from Home', await until('settings screen', () => has('[data-testid=settings-screen]'), 8000).catch(() => false));
   await P.eval(`location.hash = '#/'`);
   await shot('p7-v2-home');
+  await P.send('Page.navigate', { url: `${base}/#/settings` });
+  await until('phone settings', () => has('[data-testid=settings-screen]'), 15000);
+  check('phone Settings shows this Mac, alerts and appearance', await P.eval(`(() => { const t = document.querySelector('[data-testid=settings-screen]')?.innerText ?? ''; return t.includes('This Mac') && t.includes('Alerts') && t.includes('Appearance') && t.includes('System default'); })()`));
+  await shot('p7-settings');
 
   const C = await rendererFor(PORTS, first.id);
   await C.eval(`window.__idxTest?.setState({ view: 'settings', settingsSection: 'phone' })`);

@@ -4,8 +4,8 @@ import { projectRows, matches, type Connection, type ProjectRow } from '@idx/pho
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { loadCards } from '../net';
 import { go, useApp } from '../store';
-import { SPACE, TYPE, useTheme } from '../theme';
-import { EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, ago } from '../ui';
+import { SPACE, useTheme } from '../theme';
+import { EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, ago, useCompactHeader } from '../ui';
 
 const P = PHONE_V2.copy.projects;
 
@@ -20,6 +20,7 @@ export function statusLine(r: ProjectRow, branch: string | null | undefined): st
 /** IDX-746 P5 (lab screen 3, variant A): the project list with live status, a filter, pinned first. */
 export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   const { c } = useTheme();
+  const compact = useCompactHeader();
   const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
@@ -40,11 +41,11 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   );
   return (
     <Screen testID="screen-projects" edges={['top', 'left', 'right']}>
-      <LargeHeader title={P.title} />
+      <LargeHeader compact={compact.compact} title={P.title} />
       <View style={st.filter}>
         <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>
-      <ScrollView testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {pin.length + all.length === 0 ? <EmptyState title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
             {pin.length > 0 ? <><SectionTitle title={P.pinned} />{group(pin)}</> : null}

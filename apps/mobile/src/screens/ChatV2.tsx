@@ -8,13 +8,12 @@ import { RpcNote } from '../chat/RpcNote';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
-import { go, upsertSession, useApp } from '../store';
+import { back, go, upsertSession, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { Prose, copyText } from './ChatParts';
 
 const A = PHONE_REMOTE.app;
-const N = PHONE_REMOTE.native.copy;
 const C = PHONE_CHAT_V2.copy;
 
 /**
@@ -127,7 +126,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
+        onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
           <FlatList ref={list} style={s.fill} data={items} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}

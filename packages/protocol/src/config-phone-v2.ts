@@ -42,6 +42,13 @@ export const PHONE_V2 = {
     { id: 'search', label: 'Search' },
     { id: 'activity', label: 'Activity' },
   ] as const,
+  /** iOS tab bar content height, before the home-indicator inset. The icon sits above the label. */
+  tabBarPt: 49,
+  tabIconPt: 25,
+  /** A large title collapses to the inline bar once the list has moved this far. */
+  titleCollapsePt: 36,
+  /** Bottom sheet: a short detent, a tall detent (share of the screen), and how far a drag down must go to close. */
+  sheet: { mid: 0.55, tall: 0.9, dismissDy: 72 },
   /**
    * How the Mac's risk judge (`Permission.risk.level`) maps to the phone's chip. A swipe never approves: right snoozes (Later)
    * and can be undone. Low risk Allow waits on an Undo toast. Medium opens a confirm sheet. High opens the chat.
