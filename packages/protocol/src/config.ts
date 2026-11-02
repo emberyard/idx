@@ -1152,6 +1152,7 @@ export const PHONE_REMOTE = {
     copyCommand: 'Copy command',
     pairTitle: 'Pair a phone',
     pairButton: 'Show pairing code',
+    pairWhenOff: 'Turns phone access on. A code shows when this Mac has an address the phone can open.',
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
@@ -1250,6 +1251,7 @@ export const PHONE_REMOTE = {
     unreadCount: (n: number): string => `${n} new`,
     alerts: 'Alerts',
     alertsOn: 'Turn on alerts',
+    alertsLive: 'Alerts are on',
     alertsTurningOn: 'Turning on…',
     alertsOff: 'Turn off alerts on this phone',
     alertsTest: 'Send a test alert',

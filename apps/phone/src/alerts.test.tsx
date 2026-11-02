@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -152,7 +152,21 @@ describe('Alerts screen (IDX-624 S2)', () => {
     expect(await screen.findByTestId('alerts-support')).toHaveTextContent(PHONE_REMOTE.app.alertsNeedHomeScreen);
     expect(screen.queryByTestId('alerts-on')).toBeNull();
     unmount();
+    cleanup();
     render(<ConnContext.Provider value={conn(call)}><AlertsScreen support="ok" /></ConnContext.Provider>);
     expect(await screen.findByTestId('alerts-on')).toHaveTextContent(PHONE_REMOTE.app.alertsOn);
+    expect(screen.queryByTestId('alerts-kind-finished')).toBeNull();
+    expect(screen.queryByTestId('alerts-live')).toBeNull();
+  });
+
+  it('says alerts are on once this phone is subscribed, and only then lists the kinds', async () => {
+    cleanup();
+    usePhone.setState({ conn: 'online' });
+    const call = vi.fn().mockResolvedValue(base);
+    render(<ConnContext.Provider value={conn(call)}><AlertsScreen support="ok" /></ConnContext.Provider>);
+    expect(await screen.findByTestId('alerts-live')).toHaveTextContent(PHONE_REMOTE.app.alertsLive);
+    expect(screen.queryByTestId('alerts-on')).toBeNull();
+    expect(screen.getByTestId('alerts-kind-approval')).toBeInTheDocument();
   });
 });
+

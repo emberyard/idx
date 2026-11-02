@@ -78,8 +78,9 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
         {state && support === 'ok' && !state.subscribed ? (
           <button type="button" className="btn btn-primary btn-wide" data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</button>
         ) : null}
+        {state?.subscribed && support === 'ok' ? <p className="muted" role="status" data-testid="alerts-live">{A.alertsLive}</p> : null}
       </div>
-      {state ? (
+      {state?.subscribed ? (
         <Section title={A.alerts} action={state.custom ? <button type="button" className="btn btn-small" data-testid="alerts-reset" disabled={busy} onClick={() => void set({ reset: true })}>{A.alertsReset}</button> : undefined}>
           <ul className="list">
             <li><Toggle label={C.enabled} checked={state.enabled} disabled={busy} testId="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
