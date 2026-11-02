@@ -56,6 +56,14 @@ const grokProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding
   .split('\n').filter((l) => l.includes(`${BIN}/grok`) && !l.includes('--version') && !l.includes(' ps '));
 
 const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+// ticket 790: the text "New chat" row is only there while the project has no chats. Later chats use the header +.
+const newChatIn = (M, projectId) => M.eval(`(() => {
+  const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
+  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]');
+  const b = empty ?? plus;
+  if (b) b.click();
+  return { clicked: !!b, textRow: !!empty };
+})()`);
 async function menuRows(M, kind) {
   return M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400));
     const t = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
@@ -137,9 +145,9 @@ try {
   const dontAsk = modes.find((m) => /Don.t ask/.test(m.text));
   check('Grok mode menu: Ask first, Accept edits, Auto, Plan only, Bypass to pick; Don\'t ask listed but dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Auto', 'Plan only', 'Bypass'].every((m) => live.includes(m)) && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
   const models0 = await menuRows(M, 'model');
-  check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (nothing of Claude\'s, never "No models listed")', models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
+  check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const chipDraft = await chip(M, 'model');
-  check('IDX-470: the draft model chip reads "Model: Auto" (never "Model: default")', chipDraft === 'Model: Auto', chipDraft);
+  check('IDX-470: the draft model chip reads "Model: Default model" (never "Model: Auto" or "Model: default")', chipDraft === 'Model: Default model', chipDraft);
   check('IDX-532/499: the effort chip is live before the first send (the preloaded list carries the effort levels)', (await chip(M, 'effort')) === 'Thinking effort: Default', await chip(M, 'effort'));
   check('draft: no Grok process and no session yet', grokProcs().length === 0 && (await host.call('session.list', {})).filter((s) => s.kind === 'grok').length === 0);
   await sendText(M, 'hello grok');
@@ -155,7 +163,7 @@ try {
   const models1 = await menuRows(M, 'model');
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
   const chipStarted = await chip(M, 'model');
-  check('IDX-470: after the first send the chip still reads "Model: Auto" (same word before and after)', chipStarted === 'Model: Auto', chipStarted);
+  check('IDX-470: after the first send the chip still reads "Model: Default model" (same word before and after, never Auto)', chipStarted === 'Model: Default model' && chipStarted === chipDraft, chipStarted);
   const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
   check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
   const msgs = await host.call('session.messages', { id: s.id });
@@ -190,7 +198,7 @@ try {
   check('499: the model switch went through the typed model option, not session/set_model', modelCfg.shape === 'string' && !events().some((e) => e.event === 'set_model' && e.via === 'method'), modelCfg);
   const levelsB = await menuRows(M, 'effort');
   check('499: the fast model lists no Extra high, and the Medium choice is kept', !levelsB.includes('Extra high') && levelsB.includes('High') && (await chip(M, 'effort')) === 'Thinking effort: Medium', { levelsB, chip: await chip(M, 'effort') });
-  check('499: Auto goes back to the model Grok started on', await pick(M, 'model', '^Auto'));
+  check('499: Default model goes back to the model Grok started on (the Auto model row is gone)', await pick(M, 'model', '^Default model'));
   await until('model A again', () => events().filter((e) => e.event === 'set_model' && e.via === 'config').at(-1)?.modelId === 'fake-grok-a', 10000);
 
   check('IDX-503: no set_config_option ever carried the nested {value} object', events().filter((e) => e.event === 'set_config_option').every((e) => e.shape === 'string'), events().filter((e) => e.event === 'set_config_option').map((e) => e.shape));
@@ -421,7 +429,8 @@ try {
   // ---------- 6. signed out ----------
   writeFileSync(AUTH, 'none');
   const calls0 = events().filter((e) => e.event === 'authenticate').length;
-  await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
+  const again = await newChatIn(M, project.id);
+  check('signed out: the empty-project New chat text row is gone; the header + starts the next chat', again.clicked === true && again.textRow === false, again);
   await until('draft 2', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`));
   await pick(M, 'profile', '^Grok');
   await sendText(M, 'hi while signed out');
@@ -474,7 +483,7 @@ try {
   // ---------- 7b. the real capture, replayed ----------
   // The scrubbed grok 1.0.67 capture (packages/adapter-grok/src/fixtures): the fake answers with the recorded lines, noise included.
   writeFileSync(REPLAY, join(ROOT, 'packages/adapter-grok/src/fixtures/grok-1.0.67-acp.jsonl'));
-  await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
+  check('replay: header + starts another chat (the text New chat row stays gone)', (await newChatIn(M, project.id)).clicked === true);
   // ticket 472: the previous (signed-out) chat's composer is still on screen until the new draft replaces it; its setup notice going away is the sign.
   await until('draft 3', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !document.querySelector('[data-testid=grok-setup-notice]')`));
   await pick(M, 'profile', '^Grok');
