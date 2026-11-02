@@ -31,7 +31,8 @@ describe('Settings > Shared context (ticket 487)', () => {
     const box = await screen.findByRole('switch', { name: INTEL_POINTERS.masterLabel });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
-    expect(screen.getByRole('button', { name: `${U.previewButton}: site` })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: `${U.previewButton}: site` })).toBeNull();
+    expect(screen.queryByRole('button', { name: U.resetButton })).toBeNull();
     expect(calls(h.client, 'intel.apply')).toEqual([]);
   });
 

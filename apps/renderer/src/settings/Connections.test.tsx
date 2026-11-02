@@ -41,6 +41,6 @@ describe('Settings ▸ Connections (audit Later)', () => {
     expect(client.calls.find((c) => c.method === 'mcp.status')?.params).toEqual({});
     none = false;
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByText('No MCP servers are configured for this chat.')).toBeInTheDocument();
+    expect(await screen.findByText('No tool servers are set up for this chat.')).toBeInTheDocument();
   });
 });

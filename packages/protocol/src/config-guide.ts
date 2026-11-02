@@ -9,6 +9,7 @@ export const GUIDE = {
   menuLabel: 'Guide',
   menuCommand: 'in-app-guide',
   title: 'Guide',
+  close: 'Close',
   palette: 'Guide',
   openSettings: 'Open in Settings',
   settingsRow: 'Guide',

@@ -77,6 +77,7 @@ export function FoundFoldersDetail() {
   const [depth, setDepth] = useState<number>(FOUND_FOLDERS.depth.default);
   const [isDefault, setIsDefault] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [editExcludes, setEditExcludes] = useState(false);
   const fill = (c: { roots: string[]; excludes: string[]; depth: number; isDefault: boolean }) => { setRoots(c.roots.join('\n')); setExcludes(c.excludes.join('\n')); setDepth(c.depth); setIsDefault(c.isDefault); setLoaded(true); };
   useEffect(() => { let live = true; void client.call('found.config', {}).then((c) => { if (live) fill(c); }).catch(() => undefined); return () => { live = false; }; }, [client]);
   const lines = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -92,9 +93,16 @@ export function FoundFoldersDetail() {
       <label className="flex flex-col gap-1">{C.settingsRoots}
         <textarea data-found-roots value={roots} rows={Math.max(2, roots.split("\n").length)} disabled={!loaded} onChange={(e) => setRoots(e.target.value)} className={area} spellCheck={false} />
       </label>
-      <label className="flex flex-col gap-1">{C.settingsExcludes}
-        <textarea data-found-excludes value={excludes} rows={Math.max(4, excludes.split("\n").length)} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />
-      </label>
+      <div className="flex flex-col gap-1">
+        <button type="button" className="w-fit text-left font-medium text-foreground" data-found-excludes-toggle aria-expanded={editExcludes} onClick={() => setEditExcludes((v) => !v)}>
+          {C.editExcludes(lines(excludes).length)}
+        </button>
+        {editExcludes ? (
+          <label className="flex flex-col gap-1">{C.settingsExcludes}
+            <textarea data-found-excludes value={excludes} rows={Math.max(4, excludes.split('\n').length)} disabled={!loaded} onChange={(e) => setExcludes(e.target.value)} className={area} spellCheck={false} />
+          </label>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">{C.settingsDepth}
           <input data-found-depth type="number" min={FOUND_FOLDERS.depth.min} max={FOUND_FOLDERS.depth.max} value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value) || FOUND_FOLDERS.depth.default)}

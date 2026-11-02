@@ -1,0 +1,47 @@
+import type { ReactNode } from 'react';
+import { Button, Input } from '../ui';
+import { Row } from './parts';
+
+/**
+ * ticket 792 (S13): one path row for every CLI. Detect sits in the same place, and the status line is left-aligned,
+ * so a missing command does not jump to the right on one row and the left on another.
+ */
+export function CliPathField({
+  label, description, inputLabel, placeholder, maxLength, value, disabled, detecting, onChange, onBlur, onDetect, statusTestId, found, warn, status, extra,
+}: {
+  label: string;
+  description: string;
+  inputLabel: string;
+  placeholder: string;
+  maxLength: number;
+  value: string;
+  disabled: boolean;
+  detecting: boolean;
+  onChange(value: string): void;
+  onBlur(): void;
+  onDetect(): void;
+  statusTestId: string;
+  found: boolean | undefined;
+  warn: boolean;
+  status: string;
+  extra?: ReactNode;
+}) {
+  return (
+    <Row label={label} description={description}>
+      <div className="flex w-full max-w-settings-field flex-col items-start gap-1" data-cli-path={statusTestId}>
+        <div className="flex w-full items-center gap-2">
+          <Input aria-label={inputLabel} placeholder={placeholder} spellCheck={false} maxLength={maxLength}
+            className="min-w-0 flex-1 font-mono text-xs" disabled={disabled} value={value}
+            onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          <Button size="sm" variant="outline" disabled={detecting} onClick={onDetect}>{detecting ? 'Detecting…' : 'Detect'}</Button>
+        </div>
+        <p role="status" data-testid={statusTestId} data-found={found === undefined ? undefined : String(found)}
+          className={warn ? 'w-full text-left text-xs text-warning-foreground' : 'w-full text-left text-xs text-muted-foreground'}>
+          {status}
+        </p>
+        {extra}
+      </div>
+    </Row>
+  );
+}

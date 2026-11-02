@@ -2,7 +2,7 @@ import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS,
 import { Bot, Eye, Layers, SquareTerminal, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
-import { formatAge, formatDuration, formatDurationWords } from '../lib/format';
+import { formatAge, formatDuration } from '../lib/format';
 import { create } from 'zustand';
 import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
@@ -93,6 +93,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <span data-bg-name className="min-w-0 truncate text-foreground/90" title={hover}>{title}</span>
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
+          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
           <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
             {formatDuration(elapsed)}
             {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
@@ -108,15 +109,13 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
           </div>
         ) : null}
-        {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDurationWords(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
-        <div className="flex min-w-0 items-center justify-between gap-3 pt-0.5">
-          <div className="flex min-w-0 items-center gap-1">
-            {/* ticket 632: a sub-agent's output is its Details view (the same one its card in the thread opens). */}
+        {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+        {(agent && task.toolUseId) || file ? (
+          <div className="flex min-w-0 items-center gap-1 pt-0.5">
             {agent && task.toolUseId ? <Button size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
             {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
           </div>
-          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
-        </div>
+        ) : null}
       </div>
     </li>
   );
@@ -191,7 +190,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   if (jobs.length === 0 && failed.length === 0) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
   const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
-  const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDurationWords(oldest) : null, failed.length);
+  const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDuration(oldest) : null, failed.length);
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
       <button type="button" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left font-medium text-muted-foreground">

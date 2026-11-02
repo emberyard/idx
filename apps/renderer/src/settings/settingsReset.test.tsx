@@ -108,7 +108,7 @@ describe('IDX-589: Reset in Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Data' }));
-    await user.click(screen.getByRole('tab', { name: 'Archive' }));
+    expect(screen.queryByRole('tab', { name: 'Archive' })).toBeNull();
     expect(screen.queryByTestId('settings-reset')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'About' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();

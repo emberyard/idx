@@ -101,6 +101,7 @@ export const FOUND_FOLDERS = {
     // Where to look, on the Found folders tab of the Projects page.
     settingsRoots: 'Folders to look in (one per line, ~ is your home folder)',
     settingsExcludes: 'Never look inside (a folder name, or a whole path starting with / or ~)',
+    editExcludes: (n: number) => `Edit list (${n})`,
     settingsDepth: 'How many levels down',
     settingsSave: 'Save',
     settingsReset: 'Reset to default',

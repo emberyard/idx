@@ -25,7 +25,7 @@ export function PrefRow({ label, help, value, placeholder, onCommit, onReset, ch
         <div className="flex items-center gap-2">
           <Input aria-label={label} aria-invalid={bad} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
-          <Button size="xs" variant="outline" disabled={value === null} onClick={onReset}>{resetLabel}</Button>
+          {value !== null ? <Button size="xs" variant="outline" onClick={onReset}>{resetLabel}</Button> : null}
         </div>
         {bad ? <p role="alert" className="text-xs text-error-foreground">{invalid}</p> : null}
       </div>

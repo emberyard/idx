@@ -365,7 +365,7 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
     <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-card px-3 py-2">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className="text-lg font-semibold tabular-nums">{value}</span>
-      {hint ? <span className="truncate text-2xs text-subtle-foreground">{hint}</span> : null}
+      {hint ? <span className="line-clamp-2 text-2xs text-subtle-foreground" title={hint}>{hint}</span> : null}
     </div>
   );
   const split = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ');
@@ -385,8 +385,11 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
       <div className="flex flex-col gap-1">
         <div aria-label="Prompts per day" role="img" className="flex h-row-slim items-end gap-1">
           {perDay.map((d) => (
-            <div key={d.day} title={`${d.day}: ${d.n} prompts`} className="flex h-full flex-1 items-end rounded-sm bg-muted">
-              <div className="w-full rounded-sm bg-subtle-foreground" style={{ height: `${d.n > 0 ? Math.max(OBSERVABILITY.metrics.barMinPercent, (d.n / peak) * 100) : 0}%` }} />
+            <div key={d.day} title={`${d.day}: ${d.n} prompts`} className="flex h-full flex-1 flex-col items-center justify-end gap-0.5">
+              <span className="text-2xs tabular-nums text-subtle-foreground">{d.n}</span>
+              <div className="flex w-full flex-1 items-end rounded-sm bg-muted">
+                <div className="w-full rounded-sm bg-subtle-foreground" style={{ height: `${d.n > 0 ? Math.max(OBSERVABILITY.metrics.barMinPercent, (d.n / peak) * 100) : 0}%` }} />
+              </div>
             </div>
           ))}
         </div>

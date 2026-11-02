@@ -46,7 +46,6 @@ import { ChevronDown, CloudSun, Monitor, Moon, Sun, UserRound } from 'lucide-rea
 import { useNewLook } from '../look/look';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
-import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
@@ -614,7 +613,9 @@ function DisplaySize() {
           <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
         </Row>
         <Row label={DISPLAY.copy.thisWindow} description={`Only this window. ${formatShortcut(keysFor('view.zoomIn'))} and ${formatShortcut(keysFor('view.zoomOut'))} set it; ${formatShortcut(keysFor('view.zoomReset'))} clears it.`}>
-          <Segmented label="Display size, this window" value={own} onValueChange={setOwn} options={[{ value: 'same', label: DISPLAY.copy.sameEverywhere }, ...options]} />
+          <div className="shrink-0">
+            <Segmented label="Display size, this window" value={own === 'auto' ? 'same' : own} onValueChange={setOwn} options={[{ value: 'same', label: DISPLAY.copy.sameEverywhere }, ...options.filter((o) => o.value !== 'auto')]} />
+          </div>
         </Row>
       </Card>
     </section>
@@ -715,24 +716,24 @@ const SIMPLER_BODY: Partial<Record<keyof typeof BODY, ComponentType>> = { genera
 function GroupTabs({ section }: { section: keyof typeof BODY }) {
   const actions = useActions();
   const group = simplerGroupOf(section);
-  if (section === 'notices' || section === 'time' || group.holds.length < 2) return null;
   const usageOn = useLab(USAGE_PAGE.labId).state !== 'off';
+  if (section === 'notices' || section === 'time' || group.holds.length < 2) return null;
   const tabs = groupTabs(group).filter((t) => t.id !== 'usage' || usageOn);
   const current = section;
   return <Tabs label={group.label} value={current} onValueChange={(v) => actions.openSettings(v as keyof typeof BODY)} items={tabs.map((t) => ({ value: t.id, label: t.label }))} />;
 }
 
 export function SettingsView() {
-  const section = useIdx((s) => s.settingsSection);
+  const raw = useIdx((s) => s.settingsSection);
+  const section = raw === 'archive' ? 'data' : raw;
   const Body = SIMPLER_BODY[section] ?? BODY[section];
   const group = simplerGroupOf(section);
   const title = group.id === section ? group.label : TITLES[section];
   const page = useRef<HTMLDivElement>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
-  const width = useReadingWidth();
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto">
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', width)}>
+      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} className="mx-auto flex w-full max-w-settings-column flex-col gap-4 px-gutter py-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-semibold">{title}</h1>
           <SettingsReset section={section} title={title} />

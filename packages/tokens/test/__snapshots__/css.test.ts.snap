@@ -532,9 +532,11 @@ exports[`toCss > is stable 1`] = `
   --idx-size-page-side: 480px;
   --idx-size-palette: 560px;
   --idx-size-dialog: 480px;
+  --idx-size-dialog-wide: 720px;
   --idx-size-menu-max: 360px;
   --idx-size-toast: 320px;
   --idx-size-tooltip-max: 280px;
+  --idx-size-settings-column: 840px;
   --idx-size-tray: 380px;
   --idx-size-tray-list-max: 360px;
   --idx-size-scrollbar: 6px;
@@ -1371,9 +1373,11 @@ exports[`toCss > is stable 1`] = `
   --spacing-page-side: var(--idx-size-page-side);
   --spacing-palette: var(--idx-size-palette);
   --spacing-dialog: var(--idx-size-dialog);
+  --spacing-dialog-wide: var(--idx-size-dialog-wide);
   --spacing-menu-max: var(--idx-size-menu-max);
   --spacing-toast: var(--idx-size-toast);
   --spacing-tooltip-max: var(--idx-size-tooltip-max);
+  --spacing-settings-column: var(--idx-size-settings-column);
   --spacing-tray: var(--idx-size-tray);
   --spacing-tray-list-max: var(--idx-size-tray-list-max);
   --spacing-scrollbar: var(--idx-size-scrollbar);
