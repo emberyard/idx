@@ -1,7 +1,0 @@
-{
-  "headline": "A ring beside Send shows how full the context window is. Click it for what fills it.",
-  "behind": [
-    "The ring uses the used and limit the CLI already reports after a turn. Category rows appear only when the CLI sends them (Claude Code, the same names as /context, checked on 2.1.295). Other CLIs show used and limit only.",
-    "The open change that puts weekly and 5-hour beside the chat title also draws a context percent there. This ring is the place for that figure. The header should keep plan windows only. This change does not edit the header."
-  ]
-}

@@ -1,7 +1,0 @@
-{
-  "headline": "Answers draw diagrams, and tables, code and long lines stay readable on a wide window and on the phone.",
-  "behind": [
-    "A mermaid fence loads a bundled renderer only when one appears, draws inside a sandboxed frame, and stays a code block if drawing fails.",
-    "Tables scroll sideways with the first column stuck. Code scrolls on one line until Wrap lines is on. The phone web app draws the same kinds of blocks. The native phone app still shows fenced code as plain text."
-  ]
-}

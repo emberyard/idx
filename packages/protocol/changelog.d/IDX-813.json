@@ -1,9 +1,0 @@
-{
-  "headline": "Each CLI shows its company mark on chats, accounts, usage and the phone",
-  "improved": [
-    "Chats, accounts, usage, the model chip and the phone show the company mark. Claude and Cursor no longer share a C, and Gemini and Grok no longer share a G."
-  ],
-  "behind": [
-    "One icon registry in the protocol package. Marks are bundled. API key, subscription, MCP, terminal and browser use plain geometric marks."
-  ]
-}

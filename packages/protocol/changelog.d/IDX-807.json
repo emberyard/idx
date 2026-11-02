@@ -1,7 +1,0 @@
-{
-  "headline": "On the phone, a chat stays where you are reading, finished steps fold into one line, and Send says when the Mac cannot be reached.",
-  "behind": [
-    "The phone thread is a virtualised list. A 300-message fixture is covered by the phone core tests.",
-    "RPC failures show a plain sentence, with the raw text behind Details. The model chip uses the name from the Mac."
-  ]
-}

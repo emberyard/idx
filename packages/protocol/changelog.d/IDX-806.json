@@ -1,6 +1,0 @@
-{
-  "headline": "Phone chat shows real formatting: headings, lists, tables, and code you can copy.",
-  "behind": [
-    "Tables scroll sideways with the first column held in place. Diffs keep line numbers and a full-row tint. A code block that is still arriving stays a code block. Long-press an answer to copy or share it."
-  ]
-}
