@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 import { ACCOUNTS, PHONE_REMOTE, UNITS, usagePercent } from '@idx/protocol/config';
+import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
 import type { Connection } from './connection';
 
 /**
  * IDX-746 P7: state and pure helpers behind Labs ▸ Phone: new screens. Everything here is read-only against the Mac: the switch itself
- * (`labs.get`), each account's last reported usage, the Mac's version and the models an account offers. Until the Mac answers, or when
- * it cannot (an older Mac has no `labs.get`), the switch reads Off and the phone shows the v1 screens.
+ * (`labs.get`), each account's last reported usage, the Mac's version and the models an account offers. A current Mac omits the
+ * finished row, which means On. An older Mac that still says Off or Limited, or that has no `labs.get`, keeps the v1 screens.
  */
 const V = PHONE_REMOTE.v2;
 
@@ -45,9 +46,9 @@ export function setTheme(t: ThemeChoice): void {
 
 export async function loadV2(conn: Connection): Promise<void> {
   const labs = await conn.call('labs.get', {}).catch(() => null);
-  // An older Mac, or any odd answer, reads Off: this load never throws into Home.
-  const row = Array.isArray(labs?.features) ? labs.features.find((f) => f.id === V.labId) : undefined;
-  useV2.setState({ on: row?.state === 'on' });
+  // An older Mac, or any odd answer, reads Off: this load never throws into Home. A snapshot that omits the finished row is On.
+  const features = Array.isArray(labs?.features) ? labs.features : null;
+  useV2.setState({ on: phoneLabFromSnapshot(features, V.labId, { limited: 'off' }) });
   const host = await conn.call('host.version', {}).catch(() => null);
   if (host && typeof host.version === 'string' && typeof host.protocol === 'number') useV2.setState({ host });
 }

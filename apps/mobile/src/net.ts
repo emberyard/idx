@@ -6,7 +6,7 @@ import type { WebSocketLike } from '@idx/protocol/rpc';
 import type { PairedHost } from './hosts';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { phoneLabFromSnapshot, PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setChat, setHome, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
@@ -99,11 +99,24 @@ export async function loadChat(c: Connection, id: string): Promise<void> {
   setChat(id, messages, pendingPermissions);
 }
 
-/** IDX-746: is the v2 shell on? One read-only call; an older Mac (refuses `labs.get`), an unknown switch or any failure reads Off, so the old Inbox stays. */
+/**
+ * IDX-746: is the v2 shell on? A current Mac omits the finished row, which means On.
+ * An older Mac that still lists Off, or that refuses `labs.get`, keeps the old Inbox.
+ */
 export async function loadLabs(c: Connection): Promise<void> {
   const snap = await c.call('labs.get', {}).catch(() => null);
-  const row = snap?.features.find((f) => f.id === PHONE_V2.labId);
-  useApp.setState({ v2: !!row && row.state !== 'off' });
+  useApp.setState({ v2: phoneLabFromSnapshot(snap?.features, PHONE_V2.labId, { limited: 'on' }) });
+}
+
+/** IDX-746: Later on a Needs-you row. Same host snooze as the Mac, until the chat replies (`wakeAt: null`). A Mac without `snooze.set` leaves the row. */
+export async function laterFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+  try {
+    const items = await c.call('snooze.set', { sessionId, wakeAt: null });
+    if (Array.isArray(items)) useApp.setState({ snoozes: items });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The oldest waiting request of each given chat (for the risk chip). A chat that fails to answer is left without one ("Checking…"). */

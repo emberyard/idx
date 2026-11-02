@@ -1,13 +1,40 @@
 /**
  * IDX-746 P4/P5: the words and numbers of the phone app's v2 shell (tab bar, Inbox with Running and Done, swipe actions, Activity,
- * Projects, Search). Behind Settings ▸ Labs ▸ `phone.v2` (the Mac's switch, read by the phone through `labs.get`); Off or an older Mac
- * keeps the single-screen Inbox exactly as it was. One file (not config.ts) so parallel work does not collide. Browser-safe.
+ * Projects, Search). The four phone Labs are finished (`FINISHED_LABS`): a current Mac omits them from `labs.get`, and that omission
+ * means On. An older Mac that still lists a row uses that row. A Mac that cannot answer `labs.get` is Off, so the older screens stay
+ * and nothing throws. One file (not config.ts) so parallel work does not collide. Browser-safe.
  */
 import type { PermissionRisk } from './schemas/entities.js';
 
+/** Phone Labs that ship On. A current Mac does not list them. An older Mac may still send `off` or `limited`. */
+export const PHONE_LABS_SHIPPED = ['phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage'] as const;
+export type PhoneLabShipped = (typeof PHONE_LABS_SHIPPED)[number];
+
+/**
+ * What the phone should do with one of the four shipped Labs.
+ * `null` features = the read failed (older Mac): Off.
+ * A snapshot that omits the id = this Mac finished the switch: On.
+ * A listed row uses its state. `limited` is On for a whole-phone screen, Off when the caller says so, or only the named project.
+ */
+export function phoneLabFromSnapshot(
+  features: ReadonlyArray<{ id: string; state: string; projects?: readonly string[] }> | null | undefined,
+  id: PhoneLabShipped,
+  opts?: { limited?: 'on' | 'off' | 'projects'; projectId?: string | null },
+): boolean {
+  if (features == null) return false;
+  const row = features.find((f) => f.id === id);
+  if (!row) return true;
+  if (row.state === 'on') return true;
+  if (row.state === 'off') return false;
+  const limited = opts?.limited ?? 'on';
+  if (limited === 'off') return false;
+  if (limited === 'projects') return !!opts?.projectId && (row.projects ?? []).includes(opts.projectId);
+  return true;
+}
+
 export const PHONE_V2 = {
-  /** The Labs row that turns the new shell on (registered in `LABS.features`). */
-  labId: 'phone.v2',
+  /** The Labs id of the v2 shell. Finished: omitted from `labs.get` means On (`phoneLabFromSnapshot`). */
+  labId: 'phone.v2' as const satisfies PhoneLabShipped,
   /** Bottom tabs, in order. `testID` is `tab-<id>` (Maestro flows rely on it). */
   tabs: [
     { id: 'inbox', label: 'Inbox' },

@@ -972,8 +972,8 @@ export const PHONE_REMOTE = {
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
-    // IDX-698: the phone shows snoozed chats and can Wake one (snoozing itself stays on the Mac).
-    'snooze.list', 'snooze.wake',
+    // IDX-698: the phone shows snoozed chats and can Wake one. IDX-746: Later on a Needs-you row uses the same snooze (`wakeAt: null` = until it replies).
+    'snooze.list', 'snooze.wake', 'snooze.set',
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',

@@ -40,9 +40,9 @@ afterEach(() => {
 });
 
 describe('the switch', () => {
-  it('reads On only when the Mac says On; Off, Limited and an older Mac (no labs.get) keep the v1 screens', async () => {
+  it('reads On when the Mac says On or omits the finished row; Off, Limited and an older Mac (no labs.get) keep the v1 screens', async () => {
     const row = (state: string) => ({ features: [{ id: V.labId, state }] });
-    for (const [answer, on] of [[row('on'), true], [row('off'), false], [row('limited'), false], [null, false]] as const) {
+    for (const [answer, on] of [[row('on'), true], [row('off'), false], [row('limited'), false], [{ features: [] }, true], [null, false]] as const) {
       useV2.setState({ on: false });
       await loadV2({ call: async (m: string) => { if (m === 'labs.get') { if (!answer) throw new Error('not found'); return answer; } return { version: '0.1.60', protocol: 1 }; } } as unknown as Connection);
       expect(useV2.getState().on).toBe(on);

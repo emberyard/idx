@@ -332,8 +332,7 @@ try {
   const devNow = (await host.call('phone.status', {})).devices[0];
   check('S2: the reconnected phone is listed as connected again', devNow?.connected > 0, devNow?.connected);
 
-  // IDX-674 P0: the result card. The phone turns v2 on only when labs.get lists phone.new-screens.
-  // That finished id is omitted from labs.get, so Home and chat stay v1 and this card is the one on screen.
+  // IDX-674 P0: the result. Phone screens v2 is on, so the chat shows the detailed result. The spoken summary is still on that screen.
   await P.eval('location.reload()');
   await sleep(800);
   const sR = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Notes edit' });
@@ -341,8 +340,8 @@ try {
   const resR = await until('result on the Mac', async () => { const r = await host.call('session.result', { id: sR.id }); return r?.files.count > 0 && r.files.diff ? r : null; }, 15000).catch(() => null);
   check('P0: a finished answer has a spoken-length summary and its files on the Mac (session.result)', !!resR && typeof resR.spokenSummary === 'string' && resR.spokenSummary.length > 0 && resR.spokenSummary.length <= 240 && resR.files.count === 1, resR);
   await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sR.id)}` });
-  const card = await until('result card', () => P.eval(`document.querySelector('[data-testid=result-summary]')?.innerText ?? null`), 10000).catch(() => null);
-  check('P0: the chat shows the result card with that summary', !!card && card === resR?.spokenSummary, card);
+  const card = await until('result card', () => P.eval(`(() => { const old = document.querySelector('[data-testid=result-summary]')?.innerText ?? ''; const detail = document.querySelector('[data-testid=result-detail]')?.innerText ?? ''; return old || detail || null; })()`), 10000).catch(() => null);
+  check('P0: the chat shows the result card with that summary', typeof card === 'string' && card.includes(resR?.spokenSummary ?? '\u0000'), card);
   await shot('p0-1-result');
   await tap('[data-testid=see-changes]');
   const diffShown = await until('changes view', () => P.eval(`(() => { const f = document.querySelector('[data-testid=diff-file]'); if (!f) return null; f.open = true; return f.innerText; })()`), 10000).catch(() => null);
@@ -437,14 +436,11 @@ try {
 
   // 7. Settings > Phone on the Mac (hidden window), then Remove: the phone says it is not paired.
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
-  // IDX-746 P7: phone.new-screens is finished on the desktop, but apps/phone loadV2 sets on only when labs.get
-  // lists that id with state "on". labs.get omits finished labs, and labs.set does not add the row, so v2 links
-  // never appear. Do not wait on [data-testid=v2-usage]. Home stays v1.
+  // IDX-746: phone.new-screens is finished. labs.get omits it, and that omission means On, so Home shows the v2 links.
   await P.eval(`location.hash = '#/'; location.reload()`);
-  await until('p7 v1 home', () => has('[data-testid=open-alerts]'), 20000);
-  const v2Link = await has('[data-testid=v2-usage]');
-  check('P7: the phone stays on v1 (no New chat / Usage / Settings links) because labs.get omits phone.new-screens', !v2Link && (await has('[data-testid=open-alerts]')));
-  await shot('p7-v1-home');
+  await until('p7 v2 home', () => has('[data-testid=v2-usage]'), 20000);
+  check('P7: Home shows New chat, Usage and Settings because the finished phone Labs are on', (await has('[data-testid=v2-new-chat]')) && (await has('[data-testid=v2-usage]')) && (await has('[data-testid=v2-settings]')));
+  await shot('p7-v2-home');
 
   const C = await rendererFor(PORTS, first.id);
   await C.eval(`window.__idxTest?.setState({ view: 'settings', settingsSection: 'phone' })`);

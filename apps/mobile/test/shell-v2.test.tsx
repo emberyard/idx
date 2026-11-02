@@ -7,7 +7,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { ActivityScreen } from '../src/screens/Activity';
 import { InboxV2 } from '../src/screens/InboxV2';
 import { TabBar } from '../src/tabs';
-import { allowFromInbox, loadLabs } from '../src/net';
+import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
 import { useApp } from '../src/store';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
@@ -60,6 +60,31 @@ describe('v2 Inbox', () => {
   });
 });
 
+describe('laterFromInbox', () => {
+  it('snoozes until the chat replies and keeps the host list', async () => {
+    const items = [{ sessionId: 'a', projectId: 'p', wakeAt: null, since: 1 }];
+    const { conn, calls } = fakeConn({ 'snooze.set': (p) => { expect(p).toEqual({ sessionId: 'a', wakeAt: null }); return items; } });
+    expect(await laterFromInbox(conn, 'a')).toBe(true);
+    expect(calls[0]?.[0]).toBe('snooze.set');
+    expect(useApp.getState().snoozes).toEqual(items);
+  });
+  it('is false when the Mac has no snooze.set', async () => {
+    const { conn } = fakeConn({});
+    expect(await laterFromInbox(conn, 'a')).toBe(false);
+  });
+});
+
+describe('Later on a Needs-you row', () => {
+  it('shows Later beside Allow and calls snooze.set', async () => {
+    const { conn, calls } = fakeConn({ 'snooze.set': () => [] });
+    useApp.setState({ waiting: { a: perm() } });
+    await render(wrap(<InboxV2 conn={conn} />));
+    expect(screen.getByTestId('later-a')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('later-a'));
+    await waitFor(() => expect(calls.map((c) => c[0])).toContain('snooze.set'));
+  });
+});
+
 describe('allowFromInbox', () => {
   it('does not allow a high risk, a question or a request that changed meanwhile', async () => {
     for (const p of [perm({ risk: { level: 'serious', reason: 'x' } }), perm({ isQuestion: true }), perm({ risk: undefined as never })]) {
@@ -75,9 +100,9 @@ describe('allowFromInbox', () => {
 });
 
 describe('the switch', () => {
-  it('is on only when the Mac lists phone.v2 as on or limited; an older Mac or a failure reads off', async () => {
+  it('is on when the Mac lists phone.v2 as on or limited, or omits the finished row; an older Mac that says off, or a failure, reads off', async () => {
     const row = (state: string) => ({ features: [{ id: PHONE_V2.labId, state }] });
-    for (const [snap, on] of [[row('on'), true], [row('limited'), true], [row('off'), false], [{ features: [] }, false]] as const) {
+    for (const [snap, on] of [[row('on'), true], [row('limited'), true], [row('off'), false], [{ features: [] }, true]] as const) {
       useApp.setState({ v2: !on });
       await loadLabs(fakeConn({ 'labs.get': () => snap }).conn);
       expect(useApp.getState().v2).toBe(on);
