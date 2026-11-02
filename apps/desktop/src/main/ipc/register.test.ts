@@ -18,6 +18,8 @@ function setup() {
       getState: vi.fn(() => undefined),
       update: vi.fn(),
       moveProject: vi.fn(() => ({ ok: true as const, windowId: 'w2' })),
+      moveToOtherDisplay: vi.fn(() => ({ ok: true as const, windowId: 'w2' })),
+      displayFor: vi.fn(() => null),
       reattach: vi.fn(() => ({ ok: true as const, windowId: 'w1' })),
       openNew: vi.fn(() => 'w9'),
       reopenClosed: vi.fn(async () => 'w7'),

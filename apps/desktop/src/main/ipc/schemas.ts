@@ -71,6 +71,7 @@ export const IPC_ARGS = {
   [IPC.windowGetState]: z.tuple([]),
   [IPC.windowUpdate]: z.tuple([WindowPatchSchema]),
   [IPC.windowMoveProject]: z.tuple([ProjectId, z.union([z.literal('new'), Id.max(IPC_LIMITS.idChars)]), z.object({ unlock: z.boolean().optional() }).optional()]),
+  [IPC.windowMoveToDisplay]: z.tuple([ProjectId]),
   [IPC.windowReattach]: z.tuple([ProjectId]),
   [IPC.windowSetLocked]: z.tuple([z.boolean()]),
   [IPC.windowList]: z.tuple([]),

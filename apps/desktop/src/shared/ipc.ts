@@ -5,6 +5,8 @@ export const IPC = {
   windowGetState: 'idx:window:get-state',
   windowUpdate: 'idx:window:update',
   windowMoveProject: 'idx:window:move-project',
+  /** Ticket 519: open or focus this project's window on the other screen. */
+  windowMoveToDisplay: 'idx:window:move-to-display',
   /** Ticket 719: move a detached window's project back into the main window. */
   windowReattach: 'idx:window:reattach',
   windowOpenNew: 'idx:window:open-new',

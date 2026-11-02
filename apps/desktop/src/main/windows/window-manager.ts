@@ -1,4 +1,4 @@
-import { LAYOUT, LIFECYCLE, WINDOW_PLACE } from '@idx/protocol/config';
+import { LAYOUT, LIFECYCLE, TILE_LIMITS, WINDOW_PLACE } from '@idx/protocol/config';
 import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
@@ -281,6 +281,66 @@ export class WindowManager {
   }
 
   /** IDX-7 live check: every window's kind and native content area. Ticket 719: role is main or detached. */
+  /** Live checks: pretend the screens (primary first). Null uses the factory. Each window hears the screen it sits on. */
+  setTestDisplays(list: DisplayArea[]): void {
+    this.testDisplays = list;
+    for (const [id, h] of this.handles) {
+      if (h.isDestroyed()) continue;
+      const info = this.displayFor(h.getBounds());
+      if (info) h.send(IPC.displayChanged, info);
+    }
+  }
+
+  /** The screen a window sits on when a test override is set; otherwise null (the caller uses Electron). */
+  displayFor(bounds: Rect): { id: string; width: number; height: number } | null {
+    if (!this.testDisplays || this.testDisplays.length === 0) return null;
+    const home = this.displayOf(bounds);
+    if (!home) return null;
+    return { id: String(home.id), width: home.area.width, height: home.area.height };
+  }
+
+  /**
+   * Ticket 519: put this project on the other screen. One project in the window moves that window.
+   * Several projects open (or focus) a window on the other screen and move this project into it.
+   * The chat stays with the project. Each screen keeps the tile arrangement it already had.
+   */
+  moveToOtherDisplay(projectId: string, from: string): MoveOutcome {
+    const areas = this.displays();
+    const source = this.model.get(from);
+    const handle = this.handles.get(from);
+    if (!source || !handle || !source.projectIds.includes(projectId)) return { ok: false, reason: `project ${projectId} is not open in this window` };
+    const bounds = handle.getBounds();
+    const here = this.displayOf(bounds);
+    const other = areas.find((d) => d.id !== here?.id);
+    if (!other || areas.length < 2) return { ok: false, reason: 'only one screen' };
+    const placeOn = (b: Rect): Rect => ({
+      x: other.area.x + TILE_LIMITS.screenInset,
+      y: other.area.y + TILE_LIMITS.screenInset,
+      width: Math.min(b.width, Math.max(WINDOW_MIN_SIZE.width, other.area.width - TILE_LIMITS.screenPad)),
+      height: Math.min(b.height, Math.max(WINDOW_MIN_SIZE.height, other.area.height - TILE_LIMITS.screenPad)),
+    });
+    if (source.projectIds.length === 1) {
+      const next = placeOn(bounds);
+      handle.setBounds(next);
+      this.model.setBounds(from, handle.getBounds());
+      this.schedule(from);
+      const info = this.displayFor(handle.getBounds()) ?? this.d.factory.displayOf?.(handle.getBounds());
+      if (info) handle.send(IPC.displayChanged, info);
+      this.focus(from);
+      return { ok: true, windowId: from };
+    }
+    const onOther = this.model.all().find((w) => {
+      if (w.id === from || isViewWindow(w)) return false;
+      const b = this.handles.get(w.id)?.getBounds() ?? w.bounds;
+      return this.displayOf(b)?.id === other.id;
+    });
+    if (onOther) return this.moveProject(projectId, onOther.id);
+    const spot = placeOn(bounds);
+    return this.moveProject(projectId, 'new', { at: { x: spot.x + TEAR_OFF_GRAB.x, y: spot.y + TEAR_OFF_GRAB.y } });
+  }
+
+  private testDisplays: DisplayArea[] | null = null;
+
   /** Live checks set a frame without waiting for the OS move event. The roster is written now, before a crash. */
   noteBounds(windowId: string): void {
     const h = this.handles.get(windowId);
@@ -551,8 +611,13 @@ export class WindowManager {
     }
   }
 
+  private workAreas(): Rect[] {
+    if (this.testDisplays && this.testDisplays.length > 0) return this.testDisplays.map((d) => d.area);
+    return this.d.factory.workAreas();
+  }
+
   private freshRecord(projectIds: string[], bounds?: Rect): SavedWindow {
-    const areas = this.d.factory.workAreas();
+    const areas = this.workAreas();
     const b = bounds
       ? clampWindowBounds(bounds, areas, WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX)
       : defaultWindowBounds(areas[0] ?? FALLBACK_AREA, WINDOW_MIN_SIZE, LAYOUT.window.defaultFraction);
@@ -636,7 +701,7 @@ export class WindowManager {
       const bounds = h.getBounds();
       this.model.setBounds(w.id, bounds);
       this.schedule(w.id);
-      const screen = this.d.factory.displayOf?.(bounds);
+      const screen = this.displayFor(bounds) ?? this.d.factory.displayOf?.(bounds);
       if (screen) h.send(IPC.displayChanged, screen);
       this.emit({ type: 'resized', windowId: w.id });
     });
@@ -719,6 +784,7 @@ export class WindowManager {
   }
 
   private displays(): DisplayArea[] {
+    if (this.testDisplays && this.testDisplays.length > 0) return this.testDisplays;
     const listed = this.d.factory.displays?.();
     if (listed && listed.length > 0) return listed;
     return this.d.factory.workAreas().map((area, i) => ({ id: i, area }));
