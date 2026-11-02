@@ -239,6 +239,12 @@ Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubu
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
 vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
+CI minutes (IDX-784), 148 runs before this change: about 26 billed minutes per pull request (each job rounded up).
+Cancelled plus failed runs were 906 minutes; `concurrency` group `ci-${{ github.ref }}` already cancels a superseded run on that PR or branch.
+A pull request whose files are only `docs/*.md`, `docs/design/**`, `packages/protocol/changelog.d/**`, or nothing else (scripts keep the full run because unit tests cover them) skips `check` and the four renderer shards; `ticket-key` and `gate` still run and `gate` is green.
+The pnpm store is already restored by `actions/setup-node` (`cache: pnpm`); the four renderer shards all bill similar time, so the shard count stays 4.
+Pushes to `main` stay a full run: none of those 148 runs shared a commit between push and pull_request (squash merges are new commits), and Release skips its own tests when `gate` is green on that commit.
+
 ## Fake CLI drift check (IDX-730)
 
 `pnpm drift:fakes` (`scripts/drift-fakes.mjs`, logic in `scripts/drift-fakes-lib.mjs`, CI step "Fake CLIs match their captures", about 2 s, no network, no real CLI) keeps the fake CLIs honest. For Grok, Gemini and Cursor (old shape, signed out, new shape) it spawns the fake with `node`, runs a short ACP session (initialize, session/new, set mode/model/option, a plain prompt, `!edit`, `!permission`, session/load), reduces every message the fake sent to a shape and compares it with the newest real capture fixture of that CLI. Claude is compared on the `result` message's `usage` / `modelUsage` against `claude-2.1.295-result-usage.json`. Agy is not checked: its fake replays the capture file itself.
