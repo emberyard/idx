@@ -114,7 +114,8 @@ try {
     await until(`header of ${c.agent}`, () => C.eval(`!!document.querySelector('header[aria-label=Chat] button[aria-label^="Rename chat"]')?.getAttribute('aria-label')?.includes(${JSON.stringify(c.title.slice(0, 12))})`), 10000).catch(() => undefined);
     await sleep(300);
     const h = await header(C);
-    check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && h.mark.text === c.letters && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
+    // ticket 793: the header says the product name ("Claude"); lists keep the two letters. The mark still sits right after the title.
+    check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && h.mark.text === c.product && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
   }
 
   // 3. ⌘K

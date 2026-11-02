@@ -349,7 +349,8 @@ try {
   await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
   await until('settings popover', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-popover]')`), 4000);
   const ids = await M.eval(`[...document.querySelectorAll('[data-testid=chat-settings-popover] [data-testid^=chat-setting-]')].map((e) => e.dataset.testid.replace('chat-setting-', ''))`);
-  check('504: it lists CLI, account, model, effort, mode, fast mode, output style and context', JSON.stringify(ids) === JSON.stringify(['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']), ids);
+  // ticket 793: Remember for this project left the mode menu and sits with the other chat settings.
+  check('504: it lists CLI, account, model, effort, mode, remember, fast mode, output style and context', JSON.stringify(ids) === JSON.stringify(['cli', 'account', 'model', 'effort', 'mode', 'remember', 'fast', 'style', 'context']), ids);
   check('504: the CLI is marked fixed in a started chat', await M.eval(`/Fixed for this chat/.test(document.querySelector('[data-testid=chat-setting-cli]')?.innerText ?? '')`));
   await M.eval(`document.querySelector('[data-testid=chat-setting-effort] button').click()`);
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-effort] [role=radio]')].find((e) => /^Medium/.test(e.innerText.trim()))?.click()`);

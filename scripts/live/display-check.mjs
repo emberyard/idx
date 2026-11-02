@@ -489,8 +489,8 @@ try {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       check('narrow Settings: Data then Open the Archive leaves the drawer closed and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
-    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-    await click('^Back to chats', 'nav[aria-label=Settings] button'); await sleep(500);
+    // Archive is its own page (ticket 792). Its Back to chats is the page button, not a row in the Settings drawer.
+    await click('^Back to chats$'); await sleep(500);
     check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
     await reset();
   }
