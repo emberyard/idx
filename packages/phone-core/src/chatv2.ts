@@ -1,4 +1,5 @@
 import { PHONE_CHAT_V2, PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
+import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission } from '@idx/protocol/schemas';
 
 /** IDX-746 P6: pure helpers behind the phone's Chat v2 screen (no React, no platform). */
@@ -14,12 +15,12 @@ export function riskOf(p: Pick<Permission, 'risk'>): Risk {
 /** High risk is answered only by a press and hold; nothing else is. */
 export const needsHold = (p: Pick<Permission, 'risk'>): boolean => riskOf(p) === 'high';
 
-/** Whether the Labs switch (a row of `labs.get`) turns Chat v2 on for this chat's project. Limited = only the chosen projects. */
+/**
+ * Whether Chat v2 is on for this chat's project. No snapshot yet (or `labs.get` failed) stays Off.
+ * A snapshot that omits the finished row is On. Limited still means only the chosen projects.
+ */
 export function chatV2On(rows: ReadonlyArray<{ id: string; state: string; projects: readonly string[] }> | null | undefined, projectId: string | null | undefined): boolean {
-  const row = rows?.find((r) => r.id === PHONE_CHAT_LAB_ID);
-  if (!row) return false;
-  if (row.state === 'on') return true;
-  return row.state === 'limited' && !!projectId && row.projects.includes(projectId);
+  return phoneLabFromSnapshot(rows, PHONE_CHAT_LAB_ID, { limited: 'projects', projectId: projectId ?? null });
 }
 
 export interface DiffLine { kind: 'add' | 'del' | 'ctx'; text: string }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_CHAT_V2, PHONE_CHAT_LAB_ID, PHONE_REMOTE } from '@idx/protocol/config';
 import type { Message, Permission } from '@idx/protocol/schemas';
+import { finishedLab } from '@idx/protocol/config';
+import { PHONE_LABS_SHIPPED, phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import { chatV2On, diffOf, needsHold, riskOf, tail, toolCardsOf } from '../src/index.ts';
 
 const perm = (level?: 'safe' | 'caution' | 'serious'): Permission => ({ id: 'p', tool: 'Bash', input: {}, ...(level ? { risk: { level, reason: 'r' } } : {}) } as unknown as Permission);
@@ -30,11 +32,20 @@ describe('IDX-746 P6: risk on the phone', () => {
   });
 });
 
+describe('shipped phone labs', () => {
+  it('the four are finished, so a snapshot that omits them is On and a failed read is Off', () => {
+    for (const id of PHONE_LABS_SHIPPED) expect(finishedLab(id)).toBe(true);
+    expect(phoneLabFromSnapshot([], 'phone.v2')).toBe(true);
+    expect(phoneLabFromSnapshot(null, 'phone.usage')).toBe(false);
+    expect(phoneLabFromSnapshot([{ id: 'phone.chat-v2', state: 'off' }], 'phone.chat-v2')).toBe(false);
+  });
+});
+
 describe('Chat v2 Labs switch', () => {
   const row = (state: string, projects: string[] = []) => [{ id: PHONE_CHAT_LAB_ID, state, projects }];
-  it('is Off unless the Mac says On, or Limited to this project', () => {
+  it('is Off unless the Mac says On, or Limited to this project; a snapshot that omits the finished row is On', () => {
     expect(chatV2On(null, 'p')).toBe(false);
-    expect(chatV2On([], 'p')).toBe(false);
+    expect(chatV2On([], 'p')).toBe(true);
     expect(chatV2On(row('off', ['p']), 'p')).toBe(false);
     expect(chatV2On(row('on'), 'p')).toBe(true);
     expect(chatV2On(row('limited', ['p']), 'p')).toBe(true);

@@ -1,0 +1,9 @@
+{
+  "headline": "The phone opens on the newer inbox, chat, screens and usage.",
+  "new": [
+    "A Needs you row has Later. It snoozes that chat on the Mac until the chat replies. A Mac that cannot snooze yet leaves the row as it was."
+  ],
+  "improved": [
+    "The newer phone screens are on when the Mac no longer lists those Labs rows. An older Mac that still says Off, or that cannot answer, keeps the older screens."
+  ]
+}

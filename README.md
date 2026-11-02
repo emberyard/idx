@@ -158,7 +158,7 @@ Keyboard people: `⌘/` opens the shortcuts guide, which also lists the list and
 
 `scripts/report-kit` builds a single-file HTML report from a JSON spec (answer first, KPI tiles, sortable tables, charts,
 source and confidence on every table and chart). `gate.mjs` checks a finished report in headless Chrome at 3840x2160,
-1440 and 390 wide and prints a pass / fail table; `catalogue.mjs` writes an `index.html` listing a folder of reports newest
+1440 and 390 wide, saves a screenshot of each size, and prints a pass / fail table plus one verdict line; `catalogue.mjs` writes an `index.html` listing a folder of reports newest
 first, with frozen checkpoints; `publish-confluence.mjs` appends a summary to a Confluence page only when you run it
 yourself with `--send`. Instructions any CLI can follow: [docs/report-kit.md](docs/report-kit.md). No app screen is involved.
 

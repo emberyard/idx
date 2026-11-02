@@ -5,6 +5,7 @@ import { useActions, useIdxStore } from '../store/context';
 import { setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
 import { acceptTileDelta, resetTileStreamStats, tileStreamStats } from '../store/tileStream';
 import { useTerminalRegistry } from '../terminal';
+import { useAccountMeta } from '../accounts/meta';
 import { usePrefs } from '../theme/prefs';
 
 /**
@@ -19,7 +20,7 @@ export function DevTestHook() {
     if (!productName().endsWith(' Dev')) return undefined;
     const w = window as { __idxTest?: unknown; __idxTerm?: unknown };
     w.__idxTest = {
-      getState: store.getState, setState: store.setState, actions, prefs: usePrefs,
+      getState: store.getState, setState: store.setState, actions, prefs: usePrefs, accountMeta: useAccountMeta,
       bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
       setTileDisplay,
       tileActions,

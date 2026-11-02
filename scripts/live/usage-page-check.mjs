@@ -33,6 +33,26 @@ try {
   const cards = await C.eval(`document.querySelectorAll('[data-usage-card]').length`);
   check('one card per account', cards >= 1, `${cards} cards`);
   check('no 0% shown for an account that reports nothing', await C.eval(`![...document.querySelectorAll('[data-usage-card][data-kind=other]')].some((c) => /(^|\\s)0%/.test(c.innerText))`));
+  const accounts = await host.call('profile.list', {});
+  const grok = accounts.find((a) => a.kind === 'grok-default' || a.provider === 'grok');
+  if (grok?.id) {
+    await host.call('usage.recheck', { accountId: grok.id }).catch(() => undefined);
+    await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(grok.id)}: { accountId: ${JSON.stringify(grok.id)}, updatedAt: now, windows: [], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'no_reader', message: 'Grok CLI does not report a plan window. Run: grok usage <session id>' } } } } })); })()`);
+    await C.eval(`window.__idxTest.actions.openSettings('usage')`);
+    const card = await until('grok card', () => C.eval(`document.querySelector('[data-usage-card="${grok.id}"]')?.innerText ?? ''`), 8000).catch(() => '');
+    check('a CLI with no plan window says Not reported and the command, never check failed', /Not reported/.test(card) && /grok usage/.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card);
+    const bar = await until('bar names the command', () => C.eval(`(() => { const t = document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return /grok usage/.test(t) ? t : ''; })()`), 8000).catch(() => '');
+    check('the bottom bar says Not reported for that CLI and is not orange check failed', /Not reported/.test(bar) && /grok usage/.test(bar) && !/check failed/i.test(bar), bar);
+    const claude = accounts.find((a) => a.kind === 'claude-default');
+    if (claude) {
+      await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(claude.id)}: { accountId: ${JSON.stringify(claude.id)}, updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
+      await C.eval(`window.__idxTest.actions.openSettings('usage')`);
+      const five = await until('no 5-hour line', () => C.eval(`document.querySelector('[data-usage-card="${claude.id}"] [data-testid=usage-no-five-hour]')?.innerText ?? ''`), 8000).catch(() => '');
+      check('a Claude report with no 5-hour window says so', five === 'No 5-hour window reported', five);
+    }
+  } else {
+    check('the built-in account that cannot report a plan window is present', false, JSON.stringify(accounts.map((a) => a.kind)));
+  }
   for (const [w, h] of [[720, 480], [1440, 900], [3840, 2160]]) {
     await view(w, h);
     const m = await C.eval(`(() => { const d = document.documentElement; const page = document.querySelector('[data-usage-page]').getBoundingClientRect(); return { x: d.scrollWidth - d.clientWidth, over: page.right - d.clientWidth }; })()`);
