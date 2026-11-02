@@ -14,9 +14,11 @@ const C = PHONE_CHAT_V2.copy;
  * `session.setModel` is not a phone call). Mode uses the same call and the same Bypass confirmation as the web phone app; Auto and
  * Don't ask are not offered.
  */
-export function SettingsSheet({ visible, onClose, session, safety, working, onMode, onStop, onContinue, error }: {
+export function SettingsSheet({ visible, onClose, session, safety, working, onMode, onStop, onContinue, error, modelName }: {
   visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts; working: boolean;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void; onStop: () => void; onContinue: () => void; error: string | null;
+  /** The human name from the Mac's model list. Absent = the id the session stored. */
+  modelName?: string;
 }) {
   const { c } = useTheme();
   const [confirming, setConfirming] = useState(false);
@@ -45,7 +47,7 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
         <>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.model.toUpperCase()}</T>
           <View style={[st.model, { backgroundColor: c.card }]} testID="sheet-model">
-            <T style={[TYPE.body, { color: c.foreground }]}>{session?.model ?? C.modelUnknown}</T>
+            <T style={[TYPE.body, { color: c.foreground }]}>{modelName ?? session?.model ?? C.modelUnknown}</T>
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.modelNote}</T>
           <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading.toUpperCase()}</T>

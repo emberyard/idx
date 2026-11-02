@@ -11348,6 +11348,36 @@ export const PHONE_CHAT_V2 = {
   /** A diff shows at most this many lines before "Show N more"; a tool output tail shows the last lines. */
   diffMaxLines: 40,
   outputMaxLines: 12,
+  /** Stay with new output only when the reader is within this many pixels of the end (about one phone screen). */
+  followPx: 700,
+  /** Consecutive finished tool steps collapse once there are at least this many. */
+  foldMin: 2,
+  /** The model chip shows at most this many characters; the sheet shows the rest. */
+  modelChipChars: 22,
+  /** Messages kept to send when the Mac is not reachable. */
+  queueMax: 20,
+  /** Rows the thread paints on the first frame of a long chat. */
+  virtualInitial: 12,
+  /** How a tool reads inside a folded line ("Ran 2 commands"). Unknown tools say "step". */
+  foldKinds: {
+    Bash: { verb: 'Ran', one: 'command', many: 'commands' },
+    Read: { verb: 'Read', one: 'file', many: 'files' },
+    Edit: { verb: 'Edited', one: 'file', many: 'files' },
+    MultiEdit: { verb: 'Edited', one: 'file', many: 'files' },
+    Write: { verb: 'Wrote', one: 'file', many: 'files' },
+    NotebookEdit: { verb: 'Edited', one: 'file', many: 'files' },
+    Grep: { verb: 'Searched', one: 'time', many: 'times' },
+    Glob: { verb: 'Listed', one: 'time', many: 'times' },
+    WebFetch: { verb: 'Opened', one: 'page', many: 'pages' },
+    WebSearch: { verb: 'Searched the web', one: 'time', many: 'times' },
+  } as Readonly<Record<string, { verb: string; one: string; many: string }>>,
+  /** Substrings of a raw RPC error, matched in order, and the sentence shown instead. */
+  errorRules: [
+    { includes: ['forbidden'], text: 'This phone cannot do that.' },
+    { includes: ['unauthorized', 'not paired', 'revoked'], text: 'This phone is no longer paired. Pair it again from your Mac.' },
+    { includes: ['timeout', 'timed out'], text: 'The Mac took too long to answer. Try again.' },
+    { includes: ['unreachable', 'not reachable', 'offline', 'network', 'socket', 'econnrefused', 'failed to fetch'], text: 'Mac not reachable' },
+  ] as readonly { includes: readonly string[]; text: string }[],
   /** Tools whose input is a file change (read-only diff on the phone). */
   editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
   copy: {
@@ -11367,9 +11397,17 @@ export const PHONE_CHAT_V2 = {
     modelUnknown: 'Chosen by the CLI',
     bypassNote: 'Bypass asks once per project. Auto and Don\'t ask stay on the Mac.',
     stop: 'Stop', continue: 'Continue', continueText: 'Continue',
+    /** Kept for when voice input exists. The composer does not show it until then. */
     voice: 'Voice', voiceSoon: 'Voice input is not available yet.',
     settingsFailed: 'Could not change that. Nothing changed.',
     working: (s: string): string => `working · ${s}`,
+    jumpLatest: 'Jump to latest',
+    macUnreachable: 'Mac not reachable',
+    queuedSend: 'Will send when the Mac is back',
+    details: 'Details',
+    hideDetails: 'Hide details',
+    errorGeneric: 'That did not work. Try again.',
+    send: 'Send',
   },
 } as const;
 

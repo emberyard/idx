@@ -28,11 +28,15 @@ export function T({ style, children, ...rest }: ComponentProps<typeof Text> & { 
 }
 
 /** A thin left-pointing (or right-pointing) chevron drawn with two borders, so it is crisp at any size and needs no icon font. */
-export function Chevron({ color, dir = 'left', size = SPACE.md }: { color: string; dir?: 'left' | 'right'; size?: number }) {
+const CHEVRON_TURN = { left: '45deg', right: '-135deg', up: '135deg', down: '-45deg' } as const;
+
+/** A chevron drawn with two borders. `up` is the send mark; `down` opens a chip or a folded step. */
+export function Chevron({ color, dir = 'left', size = SPACE.md }: { color: string; dir?: 'left' | 'right' | 'up' | 'down'; size?: number }) {
   const w = HAIRLINE * 2.5;
+  const shift = dir === 'left' ? size * 0.25 : dir === 'right' ? -size * 0.25 : 0;
   return (
     <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={{ width: size * 0.62, height: size * 0.62, borderLeftWidth: w, borderBottomWidth: w, borderColor: color, transform: [{ rotate: dir === 'left' ? '45deg' : '-135deg' }], marginLeft: dir === 'left' ? size * 0.25 : -size * 0.25 }} />
+      <View style={{ width: size * 0.62, height: size * 0.62, borderLeftWidth: w, borderBottomWidth: w, borderColor: color, transform: [{ rotate: CHEVRON_TURN[dir] }], marginLeft: shift }} />
     </View>
   );
 }

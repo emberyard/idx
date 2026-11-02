@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { chatV2On, questionsOf, requestDetail, stepTitle, type Connection } from '@idx/phone-core';
-import { GLOSSARY, PERMISSION_ANSWER, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { chatV2On, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
+import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { loadChat } from '../net';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { RpcNote } from '../chat/RpcNote';
+import { Bar, Btn, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { ChatV2 } from './ChatV2';
 import { CodeBlock, Prose, splitFences } from './ChatParts';
 
@@ -35,6 +36,9 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [queued, setQueued] = useState<readonly string[]>([]);
+  const [showJump, setShowJump] = useState(false);
+  const stick = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
@@ -52,21 +56,42 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   }, [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const working = session?.status === 'working';
-  const canSend = online && !sending && !!text.trim();
+  const sendEnabled = !sending && !!text.trim();
+  const offline = !online;
 
   const send = async () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || sending) return;
+    if (!online) {
+      setQueued((q) => queueSend(q, t));
+      setText('');
+      return;
+    }
     setSending(true);
     setError(null);
     try {
       await conn.call('session.send', { id, input: { text: t } });
       setText('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const raw = e instanceof Error ? e.message : String(e);
+      if (isReachabilityError(raw)) setQueued((q) => queueSend(q, t));
+      else setError(raw);
     }
     setSending(false);
   };
+  const flushing = useRef(false);
+  useEffect(() => {
+    if (!online || queued.length === 0 || flushing.current) return;
+    const next = queued[0]!;
+    flushing.current = true;
+    setQueued((q) => q.slice(1));
+    setSending(true);
+    void conn.call('session.send', { id, input: { text: next } }).catch((e: unknown) => {
+      const raw = e instanceof Error ? e.message : String(e);
+      if (isReachabilityError(raw)) setQueued((q) => [next, ...q]);
+      else setError(raw);
+    }).finally(() => { flushing.current = false; setSending(false); });
+  }, [conn, id, online, queued.length]);
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   return (
@@ -75,7 +100,17 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
         onBack={() => go({ name: 'inbox' })} backLabel={N.backToInbox} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
-          onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })} testID="chat-thread">
+          scrollEventThrottle={32}
+          onScroll={(e) => {
+            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+            const near = sticksToEnd(pxFromEnd(contentSize.height, layoutMeasurement.height, contentOffset.y));
+            stick.current = near;
+            if (near) setShowJump(false);
+          }}
+          onContentSizeChange={() => {
+            if (stick.current) scroller.current?.scrollToEnd({ animated: false });
+            else setShowJump(true);
+          }} testID="chat-thread">
           {messages.map((m) => <MessageView key={m.id} m={m} failed={failed} />)}
           {streaming.map((t, i) => <View key={i} style={st.agent}><Prose text={t} /></View>)}
           {working && streaming.length === 0 ? (
@@ -86,8 +121,17 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
           ) : null}
           {(chat?.pending ?? []).map((p) => <PermissionCard key={p.id} p={p} sessionId={id} conn={conn} />)}
         </ScrollView>
+        {showJump ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.jumpLatest} testID="jump-latest"
+            onPress={() => { stick.current = true; setShowJump(false); scroller.current?.scrollToEnd({ animated: true }); }}
+            style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
+            <Chevron color={c.foreground} dir="down" size={SPACE.md} />
+            <T style={[TYPE.footnote, { color: c.foreground }]}>{PHONE_CHAT_V2.copy.jumpLatest}</T>
+          </Pressable>
+        ) : null}
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
-          {error ? <T style={[TYPE.footnote, st.composerError, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="chat-error">{error}</T> : null}
+          {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? PHONE_CHAT_V2.copy.queuedSend : PHONE_CHAT_V2.copy.macUnreachable}</T> : null}
+          {error ? <RpcNote raw={error} /> : null}
           <View style={st.composerRow}>
             <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
               maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
@@ -97,9 +141,11 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
                 <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={A.send} accessibilityState={{ disabled: !canSend }} disabled={!canSend} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
-              style={({ pressed }) => [st.round, { backgroundColor: canSend ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-              <T style={[TYPE.headline, { color: canSend ? c['on-accent'] : c['subtle-foreground'] }]} maxFontSizeMultiplier={1}>↑</T>
+            <Pressable accessibilityRole="button" accessibilityLabel={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
+              style={({ pressed }) => [offline ? st.reason : st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
+              {offline
+                ? <T style={[TYPE.caption, { color: sendEnabled ? c['on-accent'] : c['subtle-foreground'], textAlign: 'center' }]} maxFontSizeMultiplier={1}>{PHONE_CHAT_V2.copy.macUnreachable}</T>
+                : <Chevron color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} dir="up" size={SPACE.lg} />}
             </Pressable>
           </View>
         </View>
@@ -234,9 +280,10 @@ const st = StyleSheet.create({
   planWell: { padding: SPACE.md, borderRadius: RADIUS.control },
   actions: { flexDirection: 'row', gap: SPACE.md },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
-  composerError: { paddingHorizontal: SPACE.xs },
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
   input: { flex: 1, minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, borderWidth: HAIRLINE, borderRadius: ROUND / 2, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
   stopSquare: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
+  reason: { minHeight: ROUND, maxWidth: 120, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.sm },
+  jump: { position: 'absolute', alignSelf: 'center', bottom: 88, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
 });

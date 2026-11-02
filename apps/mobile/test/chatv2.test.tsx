@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -17,6 +17,7 @@ const perm = (id: string, level?: 'safe' | 'caution' | 'serious', over: Partial<
 function fakeConn() {
   const calls: Array<[string, unknown]> = [];
   const conn = { call: jest.fn(async (method: string, params: unknown) => { calls.push([method, params]); if (method === 'safety.get') return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
+    if (method === 'session.messages') { const chat = useApp.getState().chats.s; return { messages: chat?.messages ?? [], pendingPermissions: chat?.pending ?? [] }; }
     return method === 'session.setMode' ? session({ permissionMode: (params as { mode: never }).mode }) : {}; }) } as unknown as Connection;
   return { conn, calls };
 }
@@ -35,7 +36,7 @@ const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics
 describe('Phone chat v2 (IDX-746 P6)', () => {
   // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
   jest.setTimeout(30_000);
-  afterEach(() => { jest.useRealTimers(); });
+  afterEach(() => { cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
 
   it('Off (or unknown): the current screen, no cards, no chips, Allow / Deny as before', async () => {
     setup([perm('p1', 'safe')], null);
@@ -123,14 +124,75 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
   });
 
-  it('voice is a disabled placeholder; Continue sends a message when idle', async () => {
+  it('Continue sends a message when idle; the voice placeholder is not shown', async () => {
     setup([], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.getByTestId('voice').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.queryByTestId('voice')).toBeNull();
+    expect(screen.getByTestId('send')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chip-model'));
     expect(screen.getByTestId('sheet-stop').props.accessibilityState).toMatchObject({ disabled: true });
     await act(async () => { await fireEvent.press(screen.getByTestId('sheet-continue')); });
     expect(calls.at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.continueText } }]);
+  });
+
+  it('offline Send says why and keeps the message to retry', async () => {
+    setup([], on);
+    const { conn, calls } = fakeConn();
+    useApp.setState({ conn: 'offline' });
+    await view(conn);
+    expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_CHAT_V2.copy.macUnreachable);
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
+    await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
+    expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
+    expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_CHAT_V2.copy.queuedSend);
+    useApp.setState({ conn: 'online' });
+    await act(async () => { await Promise.resolve(); });
+    expect(calls.some(([k, p]) => k === 'session.send' && (p as { input: { text: string } }).input.text === 'hello')).toBe(true);
+  });
+
+  it('a raw RPC error is a plain sentence until Details', async () => {
+    setup([], on);
+    const conn = { call: jest.fn(async (method: string) => {
+      if (method === 'session.send') throw new Error('Forbidden');
+      if (method === 'session.messages') { const chat = useApp.getState().chats.s; return { messages: chat?.messages ?? [], pendingPermissions: chat?.pending ?? [] }; }
+      return {};
+    }) } as unknown as Connection;
+    await view(conn);
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
+    await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
+    expect(screen.getByTestId('chat-error')).toHaveTextContent(/This phone cannot do that/);
+    expect(screen.queryByTestId('chat-error-raw')).toBeNull();
+    await fireEvent.press(screen.getByTestId('chat-error-details'));
+    expect(screen.getByTestId('chat-error-raw')).toHaveTextContent('Forbidden');
+  });
+
+  it('the model chip uses the Mac display name and the sheet shows the full name', async () => {
+    const id = 'claude-opus-4-5-very-long-identifier';
+    setup([], on, { model: id, profileId: 'acct' });
+    const conn = { call: jest.fn(async (method: string) => {
+      if (method === 'account.models') return { models: [{ value: id, displayName: 'Opus 4.5' }], source: 'cli' };
+      if (method === 'safety.get') return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
+      if (method === 'session.messages') { const chat = useApp.getState().chats.s; return { messages: chat?.messages ?? [], pendingPermissions: chat?.pending ?? [] }; }
+      return {};
+    }) } as unknown as Connection;
+    await view(conn);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByTestId('chip-model')).toHaveTextContent('Opus 4.5');
+    await fireEvent.press(screen.getByTestId('chip-model'));
+    expect(screen.getByTestId('sheet-model')).toHaveTextContent('Opus 4.5');
+  });
+
+  it('a long chat paints a window of rows, not every message', async () => {
+    const messages = Array.from({ length: 300 }, (_, i) => m(`m${i}`, i % 2 === 0 ? 'user' : 'assistant', [{ type: 'text', text: `line ${i}` }]));
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session() }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages, pending: [], streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    const t0 = Date.now();
+    await view(fakeConn().conn);
+    const ms = Date.now() - t0;
+    const shown = screen.queryAllByTestId('msg-user').length + screen.queryAllByTestId('msg-agent').length;
+    expect(shown).toBeLessThan(80);
+    expect(shown).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(8000);
   });
 });
