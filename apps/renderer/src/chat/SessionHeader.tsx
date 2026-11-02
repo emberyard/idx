@@ -68,6 +68,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
+import { ChatHeaderMeter } from './ChatHeaderMeter';
 import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
@@ -296,6 +297,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             </button>
           </Tooltip>
         )}
+        {/* ticket 798: weekly, 5-hour and context left, beside the title. Hidden until a report exists. */}
+        {sessionId ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={noDrag} /> : null}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
         {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" words className="ml-0.5" />}

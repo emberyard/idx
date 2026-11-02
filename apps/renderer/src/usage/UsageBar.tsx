@@ -9,6 +9,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './barModel';
+import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
 
 const C = USAGE_BAR.copy;
@@ -106,7 +107,7 @@ export function UsageBar() {
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
   const now = useNow(USAGE_STRIP.tickMs);
-  const [open, setOpen] = useState(false);
+  const open = useUsagePanel((s) => s.open);
   const anchor = useRef<HTMLButtonElement>(null);
   const { busy, run } = useRecheck();
   const actions = useActions();
@@ -128,14 +129,14 @@ export function UsageBar() {
   }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-2xs text-muted-foreground">
-      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setOpen(!open)}
+      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} title={C.open} onClick={() => setUsagePanelOpen(!open)}
         className="flex h-control-xs min-w-0 flex-1 items-center gap-3.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-left hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
         {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={C.panelTitle} side="top" align="start">
+      <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
             <span>{C.panelTitle}</span>

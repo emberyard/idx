@@ -211,6 +211,21 @@ try {
     });
   }
 
+  await section('798 header meter', async () => {
+    await leaveSettings();
+    const a = await chat();
+    await openChat(a.id);
+    check('798: the meter stays hidden until a plan window or context is reported', await M.eval(`!document.querySelector('[data-testid=chat-header-meter]')`));
+    await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
+    await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
+    const meter = await until('header meter', () => q('[data-testid=chat-header-meter]'), 8000).catch(() => null);
+    const place = await M.eval(`(() => { const t = document.querySelector('button[aria-label^="Rename chat"]')?.getBoundingClientRect(); const b = document.querySelector('[data-testid=chat-header-meter]')?.getBoundingClientRect(); if (!t || !b) return null; return { titleLeft: t.left, meterLeft: b.left, h: b.height, sameRow: Math.abs(t.top - b.top) < 12 }; })()`);
+    check('798: weekly then 5-hour sit on one line beside the title', /Weekly/.test(meter ?? '') && /42%/.test(meter ?? '') && /5-hour/.test(meter ?? '') && /18%/.test(meter ?? '') && !/credit/i.test(meter ?? '') && place && place.meterLeft >= place.titleLeft && place.sameRow && place.h > 0 && place.h <= 32, { meter, place });
+    await M.eval(`document.querySelector('[data-testid=chat-header-meter]')?.click()`);
+    const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
+    check('798: clicking the meter opens the usage panel', panel !== null && /Usage/.test(panel ?? ''), panel);
+  });
+
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {
