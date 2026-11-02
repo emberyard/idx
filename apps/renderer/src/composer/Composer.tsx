@@ -66,7 +66,7 @@ import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
 import { applyVimKey, freshVim } from './vim';
-import { loadVimSettings, useVimSettings } from './vimSettings';
+import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
@@ -443,7 +443,6 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const vimOn = useVimSettings((s) => s.enabled);
   const [vimMode, setVimMode] = useState<'insert' | 'normal'>('insert');
   const vimMem = useRef(freshVim());
-  useEffect(() => { void loadVimSettings(client); }, [client]);
   useEffect(() => {
     if (vimOn) return;
     vimMem.current = freshVim();

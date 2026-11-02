@@ -1,10 +1,19 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
+import { useClient } from '../store/context';
 import type { HostClient } from '../host/rpc';
 
 /** Ticket 359: vim keys in the message box. Absent on the host means off. */
 export const useVimSettings = create<{ enabled: boolean; loaded: boolean }>(() => ({ enabled: false, loaded: false }));
 
 let saves = 0;
+
+/** Loads once per window, from the app shell. The message box itself does not call the host (its tests count every call). */
+export function VimSettingsLoad(): null {
+  const client = useClient();
+  useEffect(() => { void loadVimSettings(client); }, [client]);
+  return null;
+}
 
 export async function loadVimSettings(client: HostClient): Promise<void> {
   const mine = saves;

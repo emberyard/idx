@@ -2,6 +2,7 @@
  * Ticket 359: a small modal layer for the message box. Pure: the textarea applies the result.
  * Insert mode leaves every key to the box (Enter still follows the usual send rules). Normal mode never sends.
  */
+import { VIM_COMPOSER } from '@idx/protocol/config';
 
 export type VimMode = 'insert' | 'normal';
 
@@ -26,8 +27,6 @@ export interface VimKeyIn {
   altKey: boolean;
   isComposing: boolean;
 }
-
-const UNDO_CAP = 80;
 
 export const freshVim = (): VimMemory => ({ mode: 'insert', pending: '', yank: '', linewise: false, undo: [], insertBase: null });
 
@@ -94,7 +93,7 @@ function pushUndo(m: VimMemory, snap: VimSnap): void {
   const top = m.undo[m.undo.length - 1];
   if (top && top.text === snap.text && top.head === snap.head) return;
   m.undo.push(snap);
-  if (m.undo.length > UNDO_CAP) m.undo.shift();
+  if (m.undo.length > VIM_COMPOSER.undoCap) m.undo.shift();
 }
 
 function beginInsert(box: VimBox, head: number): VimBox {
