@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { BrandIcon } from '../parts/ui';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
@@ -93,7 +94,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {agents.length === 0 ? <p className="empty">{A.noAgents}</p> : (
           <fieldset className="pick">
             <legend>{N.cli}</legend>
-            {agents.map((k) => <button key={k} type="button" className="choice" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}>{AGENT_CHOICE_LABEL[k]}</button>)}
+            {agents.map((k) => <button key={k} type="button" className="choice" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>)}
           </fieldset>
         )}
         <label className="pick-row"><span className="pick-label">{N.model}</span>

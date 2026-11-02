@@ -1,4 +1,6 @@
 import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, MODEL_MENU, MODE_RISK, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { brandIconForAgent } from '@idx/protocol/brand-icons';
+import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -74,7 +76,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
 
   const entries: MenuEntry[] = [
-    { kind: 'label', id: 'provider', label: menu.providerLabel },
+    { kind: 'label', id: 'provider', label: menu.providerLabel, ...(brandIconForAgent(provider) ? { glyph: <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> } : {}) },
     {
       kind: 'item', id: `auto:${menu.auto.value}`, label: menu.auto.label, checked: isAutoChoice(current, menu),
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
@@ -119,7 +121,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const title = said ? `${name}. ${said}` : name;
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            <Cpu />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+            {brandIconForAgent(provider) ? <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> : <Cpu />}{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
           </Button>
         );
       }} />
@@ -314,7 +316,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
       const name = AGENT_CHOICE_LABEL[provider];
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
-      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name });
+      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
       for (const p of list) {
         const rest = [
           p.label !== name && list.length === 1 ? p.label : null,
@@ -323,7 +325,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
         ].filter(Boolean).join(' · ');
         entries.push({
-          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, checked: p.id === profileId,
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === profileId,
           ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
         });

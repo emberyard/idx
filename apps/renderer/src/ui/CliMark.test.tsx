@@ -58,7 +58,7 @@ describe('CLI identity mark (IDX-474)', () => {
     renderWithIdx(<CliMark session={makeSession({ profileId, kind })} />, { state: { profiles } });
     const name = `Runs on ${CLI_MARK.products[agent]} \u00b7 ${profiles.find((p) => p.id === profileId)!.label}`;
     const mark = screen.getByRole('img', { name });
-    expect(mark).toHaveTextContent(CLI_MARK.marks[agent]);
+    expect(mark.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', agent);
     expect(mark).toHaveAttribute('title', name);
     expect(mark).toHaveAttribute('data-cli-mark', agent);
   });
@@ -172,7 +172,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     act(() => usePrefs.setState({ cliMarkColour: true }));
     expect(mark()).toHaveAttribute('data-cli-tone', 'colour');
     expect(mark().className).toContain('text-cli-grok');
-    expect(mark()).toHaveTextContent('Gk'); // the letters still say it: never colour alone
+    expect(mark().querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon')).toBe('grok');
     expect(onCard()).toHaveAttribute('data-cli-tone', 'mono');
     expect(onCard().className).toContain('text-warning-foreground');
   });

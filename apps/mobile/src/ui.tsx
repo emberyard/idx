@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { AGENT_CHOICE_LABEL, PHONE_REMOTE } from '@idx/protocol/config';
+import { BrandMark, isBrandIcon } from './BrandMark';
 import type { Session } from '@idx/protocol/schemas';
 import { useApp } from './store';
 import { BIG, HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
@@ -99,11 +100,12 @@ export function Btn({ label, onPress, kind = 'secondary', big, disabled, testID,
 }
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = tinted accent with an accent edge. */
-export function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
+export function Chip({ label, on, onPress, testID, mark }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator }, pressed ? s.pressed : null]}>
+      {mark ? <BrandMark id={mark} size={14} /> : null}
       <T style={[TYPE.subhead, on ? SEMIBOLD : null, { color: on ? c.accent : c.foreground }]} numberOfLines={1}>{label}</T>
     </Pressable>
   );
@@ -162,16 +164,12 @@ export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines
   );
 }
 
-/** Which CLI a chat runs on: a small neutral letter badge (colour stays for Needs you and errors), with the name for VoiceOver. */
+/** Which CLI a chat runs on: the company mark (ticket 813), with the name for VoiceOver. */
 export function CliMark({ kind }: { kind: string }) {
   const { c } = useTheme();
-  const color = c['muted-foreground'];
   const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? kind;
-  return (
-    <View style={[s.mark, { borderColor: color }]} accessibilityLabel={name} accessible>
-      <T style={[TYPE.caption, SEMIBOLD, { color }]} maxFontSizeMultiplier={1}>{name.charAt(0).toUpperCase()}</T>
-    </View>
-  );
+  if (!isBrandIcon(kind)) return <T style={[TYPE.caption, { color: c['muted-foreground'] }]}>{name}</T>;
+  return <BrandMark id={kind} size={14} />;
 }
 
 /** A state in words (never colour alone). */
@@ -261,7 +259,7 @@ export const s = StyleSheet.create({
   btn: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   btnBig: { minHeight: BIG, borderRadius: RADIUS.button },
   btnBare: { paddingHorizontal: SPACE.sm },
-  chip: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.xs },
   section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.3 },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.sm, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },

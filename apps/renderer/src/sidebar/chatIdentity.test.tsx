@@ -66,8 +66,8 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('every chat names its CLI with a two-letter mark, the default CLI too', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Grok/ })).toHaveTextContent('Gk');
-    expect(within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Claude/ })).toHaveTextContent('Cc');
+    expect(within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
+    expect(within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Claude/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'claude');
   });
   it('Your turn names its cause in words and in the accessible name; a shape and a word, never colour alone', () => {
     renderWithIdx(<Sidebar />, { state: state() });

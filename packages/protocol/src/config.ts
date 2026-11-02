@@ -7986,14 +7986,12 @@ export const BILLED_MODEL_CONFIRM = {
  */
 /** IDX-609: marks never use I, l, 1, O or 0 (in the system font a capital I and a lower-case l look alike: 'Cl' read as 'CI'); a test pins it. */
 /**
- * IDX-712: one `CliMark` everywhere a chat is named (sidebar rows, Needs you, approvals rail, Projects page, chat header and column
- * headers, ⌘K chats, the chat browser, the phone app). Neutral monograms on purpose, not vendor logos (checked 31 Oct 2026 on each
- * vendor's brand page): Anthropic's trademark guidelines need written permission for its logo, Google's Partner Marketing Hub needs an
- * approval for a Gemini or Antigravity icon, and only xAI and Cursor publish logos for this; three letters and two logos would read as
- * two systems, and Claude's brand orange sits in the amber band that means Needs you. Anthropic's Agent SDK branding rules also forbid
- * labelling an SDK product "Claude Code", so a Claude chat is named "Claude" (the SDK's own allowed wording). The letters
- * always carry the meaning (never colour alone); the optional colour (Settings ▸ Appearance ▸ CLI marks, off by default) only tints
- * them with the `cli-*` tokens, which keep clear of amber, red and purple (packages/tokens).
+ * IDX-712, IDX-813: one `CliMark` everywhere a chat is named (sidebar rows, Needs you, approvals rail, Projects page, chat header and column
+ * headers, ⌘K chats, the chat browser, the phone app). The mark is the company logo from packages/protocol/src/brand-icons.ts
+ * (bundled SVGs; simple-icons is CC0 and @lobehub/icons is MIT; the marks stay the owners' trademarks and are used only to name
+ * the CLI). A mono mark takes currentColor. Colour (Settings ▸ Appearance ▸ CLI marks) tints the mark with the `cli-*` tokens,
+ * which keep clear of amber, red and purple. Never colour alone. Anthropic's Agent SDK branding rules forbid labelling an SDK
+ * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
   marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
@@ -8007,7 +8005,7 @@ export const CLI_MARK = {
     /** Settings ▸ Appearance. */
     section: 'CLI marks',
     colourLabel: 'Colour',
-    colourHelp: 'Two letters name the CLI a chat runs on (Cc Claude, Ge Gemini CLI, Ag Antigravity, Gk Grok Build, Cu Cursor CLI). Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
+    colourHelp: 'The company mark names the CLI a chat runs on. Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
     mono: 'Monochrome',
     colour: 'Colour',
   },

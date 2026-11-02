@@ -3,6 +3,7 @@ import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartM
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/protocol/config';
+import { BRAND_ICONS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 
@@ -129,13 +130,23 @@ export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: 
   return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
 }
 
-/** IDX-712: the same two-letter CLI mark as the desktop (monochrome, hairline box), named in words for VoiceOver. */
+/** Ticket 813: the company mark from the shared registry (same ids as the desktop). */
+export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
+  const icon = BRAND_ICONS[id];
+  return (
+    <svg data-brand-icon={id} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} className="brand-icon" fill="currentColor">
+      {icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
+    </svg>
+  );
+}
+
+/** IDX-712 / ticket 813: the company mark for the CLI a chat runs on, named in words for VoiceOver. */
 export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {
   const profiles = usePhone((s) => s.profiles);
   const agent = agentOf(session, profiles);
   if (!agent) return <span>{session.kind}</span>;
   const label = CLI_MARK.copy.label(CLI_MARK.products[agent]);
-  return <span className="cli-mark" data-cli-mark={agent} role="img" aria-label={label} title={label}>{CLI_MARK.marks[agent]}</span>;
+  return <span className="cli-mark" data-cli-mark={agent} role="img" aria-label={label} title={label}><BrandIcon id={agent} /></span>;
 }
 
 /** IDX-712: the CLI's product name for a header line ("Claude Code"). */

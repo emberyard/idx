@@ -491,6 +491,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-icon: 16px;
   --idx-size-icon-sm: 14px;
   --idx-size-icon-status: 12px;
+  --idx-size-icon-lg: 20px;
   --idx-size-chat: 736px;
   --idx-size-chat-share: 62cqw;
   --idx-size-chat-max: 960px;
@@ -1330,6 +1331,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-icon: var(--idx-size-icon);
   --spacing-icon-sm: var(--idx-size-icon-sm);
   --spacing-icon-status: var(--idx-size-icon-status);
+  --spacing-icon-lg: var(--idx-size-icon-lg);
   --spacing-chat: var(--idx-size-chat);
   --spacing-chat-share: var(--idx-size-chat-share);
   --spacing-chat-max: var(--idx-size-chat-max);
