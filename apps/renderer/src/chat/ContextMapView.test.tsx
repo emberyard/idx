@@ -49,7 +49,7 @@ describe('IDX-537: context map in the context meter', () => {
     expect(within(mcp).getByText('github')).toBeInTheDocument();
     expect(mcp).toHaveTextContent('and 2 more');
     expect(map.querySelector('[data-slice=other]')).toHaveTextContent('Plugin docs');
-    expect(map.querySelector('[data-slice=rules]')).toHaveTextContent('Rule and memory files');
+    expect(map.querySelector('[data-slice=rules]')).toHaveTextContent('Memory files');
     expect(map.querySelector('[data-slice=free]')).toHaveTextContent('Free space');
     expect(map).toHaveTextContent('tool descriptions Claude loads only when needed');
   });
