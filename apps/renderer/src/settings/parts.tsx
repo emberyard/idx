@@ -7,6 +7,21 @@ import { cn } from '../lib/cn';
 export const StackContext = createContext(false);
 
 /** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
+function Description({ text }: { text: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (typeof text !== 'string' || text.length <= SIMPLER.copy.descriptionClamp) {
+    return <p className="text-xs break-words text-muted-foreground">{text}</p>;
+  }
+  return (
+    <div className="text-xs break-words text-muted-foreground">
+      <p className={open ? undefined : 'line-clamp-1'}>{text}</p>
+      <button type="button" className="mt-0.5 font-medium text-foreground/80 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? SIMPLER.copy.less : SIMPLER.copy.more}
+      </button>
+    </div>
+  );
+}
+
 export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
   const stack = useContext(StackContext);
   return (
@@ -16,7 +31,7 @@ export function Row({ label, description, compact = false, children }: { label: 
       {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
       <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>
         <p className="text-sm font-medium">{label}</p>
-        {description ? <p className="text-xs break-words text-muted-foreground">{description}</p> : null}
+        {description ? <Description text={description} /> : null}
       </div>
       {children}
     </div>
