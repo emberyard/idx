@@ -119,10 +119,30 @@ it('searches message text across sessions after a pause and opens the matching s
   const group = await screen.findByRole('group', { name: 'Messages' });
   expect(group).toHaveTextContent('…use exponential backoff here…');
   expect(group).toHaveTextContent('Write launch post');
+  expect(group).toHaveTextContent('blog');
+  expect(screen.queryByTestId('palette-searching')).toBeNull();
   expect(client.calls.filter((c) => c.method === 'session.search')).toHaveLength(1);
   await user.click(screen.getByRole('option', { name: /use exponential backoff/ }));
   expect(store.getState().activeSessionByProject.p2).toBe('s1');
   expect(store.getState().paletteOpen).toBe(false);
+});
+
+it('says it is searching message text only when the host is slow, then lists the line', async () => {
+  const hit = { sessionId: 's1', projectId: 'p2', messageId: 'm9', role: 'assistant' as const, ts: 5, snippet: '…use exponential backoff here…', matchStart: 17, matchLength: 7, matches: [[17, 7]] as [number, number][], cli: 'claude' as const };
+  let release: (hits: typeof hit[]) => void = () => {};
+  const pending = new Promise<typeof hit[]>((r) => { release = r; });
+  const { user } = renderWithIdx(<CommandPalette />, {
+    state,
+    client: (await import('../test/fakeHost')).createFakeHost({
+      'session.search': () => pending,
+    }),
+  });
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'backoff');
+  expect(screen.queryByTestId('palette-searching')).toBeNull();
+  expect(await screen.findByTestId('palette-searching', {}, { timeout: 2000 })).toHaveTextContent('Searching messages');
+  await act(async () => { release([hit]); });
+  expect(await screen.findByRole('group', { name: 'Messages' })).toHaveTextContent('blog');
+  expect(screen.queryByTestId('palette-searching')).toBeNull();
 });
 
 it('lists a quick chat once: as its session, not also under Projects (ticket 58)', () => {
