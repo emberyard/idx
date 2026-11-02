@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { needsHold, toolCardsOf, type Connection, type ToolCardData } from '@idx/phone-core';
 import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -12,7 +12,7 @@ import { loadChat, loadSafety } from '../net';
 import { go, upsertSession, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
-import { Prose } from './ChatParts';
+import { Prose, copyText } from './ChatParts';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -96,7 +96,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })} testID="chat-thread">
           {messages.map((m) => <MessageV2 key={m.id} m={m} cards={cards} />)}
-          {streaming.map((t, i) => <View key={i} style={st.agent}><Prose text={t} /></View>)}
+          {Object.entries(chat?.streaming ?? {}).filter(([, t]) => t.trim()).map(([id, t]) => <View key={id} style={st.agent}><Prose text={t} /></View>)}
           {working && streaming.length === 0 ? (
             <View style={st.working} testID="chat-working">
               <ActivityIndicator size="small" color={c['muted-foreground']} />
@@ -176,7 +176,18 @@ function MessageV2({ m, cards }: { m: Message; cards: ReadonlyMap<string, ToolCa
     }
   });
   if (rows.length === 0) return null;
-  return <View style={st.agent} testID="msg-agent">{rows}</View>;
+  const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+  return (
+    <Pressable style={st.agent} testID="msg-agent" delayLongPress={400} onLongPress={answer ? () => {
+      Alert.alert(C.answerMenu, undefined, [
+        { text: C.copyAnswer, onPress: () => void copyText(answer) },
+        { text: C.share, onPress: () => void Share.share({ message: answer }) },
+        { text: C.close, style: 'cancel' },
+      ]);
+    } : undefined}>
+      {rows}
+    </Pressable>
+  );
 }
 
 const ROUND = HIT - SPACE.xs * 2;

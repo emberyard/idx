@@ -200,6 +200,7 @@ try {
   if (!alwaysBtn) await tap('[data-testid=allow]');
   await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
   check('Allow on the phone answers the request and the reply arrives live', true);
+  check('chat markdown styles are on the page (code block, sticky table column)', await P.eval(`!![...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => (r.selectorText || '').includes('.md-code') && [...s.cssRules].some((q) => (q.selectorText || '').includes('.md-sticky'))); } catch { return false; } })`));
   const logged = await until('approvals log', async () => (await host.call('approvals.log', {})).entries.find((e) => e.id === permId && e.outcome === 'you-allowed') ?? null, 10000).catch(() => null);
   check('the approvals log records the answer as from the phone', !!logged && logged.via === 'phone', logged);
   await shot('5-chat');

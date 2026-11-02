@@ -5,6 +5,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Attention, Message, Permission, Profile, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, parseRoute } from './app';
 import type { Connection } from './connection';
+import { MessageView } from './parts/Message';
 import { PermissionCard } from './parts/PermissionCard';
 import { accountFor, agentsOf } from './screens/NewChat';
 import { questionsOf, stepTitle } from './steps';
@@ -52,6 +53,18 @@ describe('phone store (IDX-624)', () => {
     const sessions = { s1: session(), s2: session({ id: 's2' }), s3: session({ id: 's3' }), s4: session({ id: 's4', archived: true }) };
     expect(needsYou({ attention: items, sessions, projects: [] }).map((r) => r.session.id)).toEqual(['s1', 's2']);
     expect(chatsOf({ sessions }, 'p1').map((x) => x.id)).not.toContain('s4');
+  });
+});
+
+describe('chat markdown', () => {
+  it('renders a heading, a table cell with code, and an unclosed fence as code', () => {
+    const text = '## Done\n\n| A | B |\n| --- | --- |\n| `ok` | apps/phone/src/parts/Message.tsx |\n\n```ts\nconst n = 1';
+    render(<MessageView m={msg('m', text)} results={new Map()} />);
+    expect(screen.getByRole('heading', { name: 'Done' })).toBeTruthy();
+    expect(screen.getByTestId('md-table').textContent).toContain('ok');
+    expect(screen.getByTestId('code-lang').textContent).toContain('ts');
+    expect(screen.getByTestId('code-block').textContent).toContain('const n = 1');
+    expect(screen.queryByText(/```ts/)).toBeNull();
   });
 });
 

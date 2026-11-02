@@ -17,7 +17,7 @@ export const ROLES = [
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */
-export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator';
+export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'diff-add' | 'diff-del';
 export type Palette = Readonly<Record<Role | Derived, string>>;
 
 const BYTE = 255;
@@ -40,6 +40,8 @@ const build = (name: ThemeName): Palette => {
     'on-accent': toRgbaString(resolveToken(name, ACCENT[name].text)),
     'accent-tint': toRgbaString(withAlpha(fill, ios.tintAlpha)),
     separator: toRgbaString(withAlpha(resolveToken(name, 'border'), ios.separatorAlpha)),
+    'diff-add': toRgbaString(withAlpha(resolveToken(name, 'success'), ios.tintAlpha)),
+    'diff-del': toRgbaString(withAlpha(resolveToken(name, 'error'), ios.tintAlpha)),
   };
   return { ...roles, ...derived };
 };
@@ -63,6 +65,7 @@ export const TYPE = {
   title3: style('title3', 'semibold'),
   headline: style('headline', 'semibold'),
   body: style('body'),
+  prose: style('prose'),
   callout: style('callout'),
   subhead: style('subhead'),
   footnote: style('footnote'),
