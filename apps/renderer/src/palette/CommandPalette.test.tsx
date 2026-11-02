@@ -150,6 +150,9 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(options.length).toBeLessThan(120);
   expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
   expect(screen.getByTestId('palette-more')).toHaveTextContent(/Type to search \d+ more/);
+  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('60vh');
+  expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-wrap/);
+  expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
   const chats = screen.getByRole('group', { name: 'Chats' });
   expect(chats).toHaveTextContent('Today'); // same-titled chats carry a time
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'billing');
