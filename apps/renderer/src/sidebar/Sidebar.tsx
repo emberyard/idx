@@ -138,7 +138,9 @@ export function Sidebar() {
         <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
-            <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
+            <Button size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+              <Settings aria-hidden />Settings
+            </Button>
           </Tooltip>
           {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
           {simpler ? null : (
@@ -181,6 +183,7 @@ function ArchivedEntry() {
     for (const e of entries) if (e.kind === 'session') byProject[e.projectId] = (byProject[e.projectId] ?? 0) + 1;
     store.setState({ archiveByProject: byProject });
   }, [entries, store]);
+  if (count === 0 && !current) return null;
   return (
     <div className="px-2 pb-1">
       <button type="button" data-archived-entry aria-current={current || undefined} onClick={() => actions.openArchive()}
