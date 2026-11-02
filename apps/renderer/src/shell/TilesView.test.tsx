@@ -23,6 +23,13 @@ const state = (extra: object = {}) => ({
 beforeEach(() => { localStorage.clear(); useTilesStore.setState({ windowId: null, display: null, layout: EMPTY_TILES, loaded: false }); installResizeObserver(); });
 
 describe('TilesView (IDX-519)', () => {
+  it('IDX-790 D38: a project that is open but not on the board is named, not only a plus', () => {
+    renderWithIdx(<TilesView />, { state: state() });
+    act(() => tileActions.remove('p3'));
+    expect(screen.getByTestId('tiles-more')).toHaveTextContent(TILES.copy.moreOffBoard(1));
+    expect(document.querySelector('[data-tile="p3"]')).toBeNull();
+  });
+
   it('lays three projects out as three tiles in one row and focuses the active project', () => {
     renderWithIdx(<TilesView />, { state: state() });
     const board = document.querySelector('[data-tiles-board]')!;
