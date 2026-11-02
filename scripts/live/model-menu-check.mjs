@@ -4,11 +4,12 @@
 //
 //   scripts/live/live-lock.sh modelmenu pnpm live:modelmenu [outDir]
 //
-// At 1440x900 and 3840x2160: the composer Model menu opens with the Latest group (each family's newest row) and one "More models (N)"
-// row; the box is inside the window and over its chip; keyboard End / ArrowRight opens More on its rows, ArrowLeft goes back, Escape closes
-// and the cursor returns to the message box; picking an older model from More sets the chat's model. A chat already on an older model names it on the
-// chip and shows it checked in the main list with the Older tag. Settings > General > Latest models first: Off gives one flat list.
-// The Mode menu lists Ask first, Accept edits, Plan only and Bypass. Auto (tagged Caution) and Don't ask are under More modes. Pictures of each menu go to outDir. Exit 0 only when all pass.
+// At 1440x900 and 3840x2160: the composer Model menu opens with a search box stuck to the top and every model in one list
+// (newest first, nothing under "More models"). Typing filters, Enter picks, Escape closes and focus returns to the chip.
+// A row the CLI gave no description for says "no description from Claude". A chat already on an older model names it on the
+// chip and shows it checked, tagged Older. Settings > General > Latest models first: Off gives the CLI's own order.
+// The Mode menu lists Ask first, Accept edits, Plan only and Bypass, each with an icon and a sentence. Bypass is amber.
+// Auto (tagged Caution) and Don't ask are under More modes. Approve for me is a row, not a mode. Pictures go to outDir. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,8 +37,10 @@ const menu = () => M.eval(`(() => {
   if (!m) return null;
   const r = m.getBoundingClientRect();
   const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
-  const labels = [...m.children].filter((e) => !e.getAttribute('role')).map((e) => e.innerText.trim()).filter(Boolean);
-  return { box: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, rows, labels, active: m.getAttribute('aria-activedescendant'), focusInMenu: m.contains(document.activeElement) };
+  const labels = [...m.querySelectorAll('div')].map((e) => e.childNodes.length === 1 ? e.textContent.trim() : '').filter((t) => t && t.length < 40);
+  const search = m.querySelector('[data-model-search]');
+  const sr = search?.getBoundingClientRect();
+  return { box: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, rows, labels, search: search ? { ph: search.placeholder, top: sr.top, boxTop: r.top } : null, active: m.getAttribute('aria-activedescendant') || document.activeElement?.getAttribute('aria-activedescendant'), focusInMenu: m.contains(document.activeElement) };
 })()`);
 const chip = (which) => M.eval(`(() => { const b = document.querySelector('[data-picker=${which}]'); if (!b) return null; const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), l: r.left, r: r.right, focused: document.activeElement === b }; })()`);
 const openMenu = async (which) => { await M.eval(`document.querySelector('[data-picker=${which}]')?.click()`); return until(`${which} menu`, menu, 5000); };
@@ -97,24 +100,17 @@ try {
     const c = await chip('model');
     const m = await openMenu('model');
     const live = m.rows.filter((r) => !r.disabled);
-    const more = m.rows.find((r) => /^More models \(\d+\)/.test(r.text));
-    check(`${size.name}: Model menu has the Latest group and one More models row`, m.labels.includes('Latest') && !!more, { labels: m.labels, rows: m.rows.map((r) => r.text.slice(0, 40)) });
-    check(`${size.name}: Latest holds only each family's newest (no older fake-pro-4 / fake-pro-3 there)`, !live.some((r) => /^fake-pro-(4|3)(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 30)));
+    check(`${size.name}: search box is stuck to the top of the model menu`, m.search?.ph === 'Search models...' && m.search.top <= m.box.t + 8, m.search);
+    check(`${size.name}: one list, newest first, no More models row, older rows still there`, m.labels.includes('Latest') && !live.some((r) => /^More models/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 40)));
+    check(`${size.name}: a model with no CLI description says so`, live.some((r) => /^fake-pro-5/.test(r.text) && /no description from Claude/.test(r.text)), live.find((r) => /^fake-pro-5/.test(r.text)));
     check(`${size.name}: the menu is inside the window and over its chip`, inside(m, c), { box: m.box, chip: c, vw: m.vw, vh: m.vh });
     await snap(`model-menu-latest-${size.name}.png`);
-    // keyboard: End lands on More, ArrowRight opens it, ArrowLeft back, Escape closes and focus returns to the chip
-    await key('End', 'End', 35);
-    const atEnd = await menu();
-    check(`${size.name}: End puts the keyboard on More models`, atEnd.active === more.id, { active: atEnd.active, more: more.id });
-    await key('ArrowRight', 'ArrowRight', 39);
-    const sub = await menu();
-    const subRows = sub.rows.filter((r) => !/^Latest|^Back|^More models/.test(r.text) && r.checked !== null);
-    check(`${size.name}: ArrowRight opens More in place with every older row`, subRows.some((r) => /^fake-pro-4(?![\d.-])/.test(r.text)) && subRows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), sub.rows.map((r) => r.text.slice(0, 30)));
-    check(`${size.name}: More is inside the window too`, inside(sub, c), { box: sub.box });
-    await snap(`model-menu-more-${size.name}.png`);
-    await key('ArrowLeft', 'ArrowLeft', 37);
-    const back = await menu();
-    check(`${size.name}: ArrowLeft goes back to the Latest list`, back.labels.includes('Latest'), back.labels);
+    await M.eval(`document.querySelector('[data-model-search]').focus()`);
+    await M.send('Input.insertText', { text: 'fake-pro-4' });
+    await sleep(200);
+    const filtered = await menu();
+    check(`${size.name}: typing filters the list to the matching model`, filtered.rows.filter((r) => r.checked !== null).every((r) => /fake-pro-4/.test(r.text)) && filtered.rows.some((r) => /fake-pro-4/.test(r.text)) && !filtered.rows.some((r) => /fake-pro-5/.test(r.text)), filtered.rows.map((r) => r.text.slice(0, 40)));
+    await snap(`model-menu-search-${size.name}.png`);
     await close();
     check(`${size.name}: Escape closes the menu and the cursor is back in the message box`, (await menu()) === null && await M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]')`), await M.eval(`document.activeElement?.getAttribute('aria-label')`));
 
@@ -124,7 +120,7 @@ try {
     check(`${size.name}: older-model chat: the chip names its model`, oc?.label === 'Model: fake-pro-3', oc);
     const om = await openMenu('model');
     const row = om.rows.find((r) => /^fake-pro-3/.test(r.text) && r.checked === 'true');
-    check(`${size.name}: older-model chat: its row is in the main list, checked, tagged Older`, !!row && /Older/.test(row.text) && om.labels.includes('Latest'), om.rows.map((r) => [r.text.slice(0, 30), r.checked]));
+    check(`${size.name}: older-model chat: its row is in the list, checked, tagged Older`, !!row && /Older/.test(row.text) && om.search?.ph === 'Search models...', om.rows.map((r) => [r.text.slice(0, 30), r.checked]));
     await snap(`model-menu-older-${size.name}.png`);
     await close();
 
@@ -152,11 +148,11 @@ try {
   await sleep(500);
   await openChat('chat-auto');
   await openMenu('model');
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^More models/.test(e.innerText))?.click()`);
+  await M.eval(`(() => { const s = document.querySelector('[data-model-search]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(s, 'fake-pro-4'); s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(300);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^fake-pro-4(?![\\d.-])/.test(e.innerText))?.click()`);
   const picked = await until('model stored', async () => { const s = await host.call('session.get', { id: 'chat-auto' }).catch(() => null); return s?.model === 'fake-pro-4' ? s : (await M.eval(`window.__idxTest.getState().sessions['chat-auto']?.model`)) === 'fake-pro-4'; }, 10000).catch(() => false);
-  check('picking an older model from More sets the chat\'s model', !!picked && (await chip('model'))?.label === 'Model: fake-pro-4', await chip('model'));
+  check('picking a filtered older model sets the chat\'s model', !!picked && (await chip('model'))?.label === 'Model: fake-pro-4', await chip('model'));
 
   // Settings off: one flat list
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') ?? '{}'); p.latestModelsFirst = false; localStorage.setItem('idx.prefs', JSON.stringify(p)); window.dispatchEvent(new StorageEvent('storage', { key: 'idx.prefs', newValue: JSON.stringify(p) })); return true; })()`);
@@ -164,7 +160,7 @@ try {
   await until('window ready again', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-picker=model]')`), LAUNCH_MS);
   await sleep(800);
   const flat = await openMenu('model');
-  check('Latest models first Off: one flat list, no Latest group, no More row, older rows in place', !flat.labels.includes('Latest') && !flat.rows.some((r) => /^More models/.test(r.text)) && flat.rows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), { labels: flat.labels, n: flat.rows.length });
+  check('Latest models first Off: one flat list, search still there, no More row, older rows in place', !flat.labels.includes('Latest') && flat.search?.ph === 'Search models...' && !flat.rows.some((r) => /^More models/.test(r.text)) && flat.rows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), { labels: flat.labels, n: flat.rows.length });
   await close();
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));

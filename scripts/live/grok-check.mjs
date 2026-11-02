@@ -146,6 +146,8 @@ try {
   check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', 'Bypass', 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
+  const modelSearch = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 300)); const m = document.querySelector('[role=menu]'); const s = m?.querySelector('[data-model-search]'); const effort = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].map((e) => e.innerText.split('\\n')[0].trim()).find((t) => /^Effort:/.test(t)) ?? null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { placeholder: s?.placeholder ?? null, effort }; })()`);
+  check('model menu has a search box and an Effort row (the model lists effort levels)', modelSearch.placeholder === 'Search models...' && /^Effort:/.test(modelSearch.effort ?? ''), modelSearch);
   const chipDraft = await chip(M, 'model');
   check('IDX-470: the draft model chip reads "Model: Default model" (never "Model: Auto" or "Model: default")', chipDraft === 'Model: Default model', chipDraft);
   check('IDX-532/499: the effort chip is live before the first send (the preloaded list carries the effort levels)', (await chip(M, 'effort')) === 'Thinking effort: Default', await chip(M, 'effort'));
@@ -497,7 +499,7 @@ try {
   const realMenu = await menuDetail(M, 'model', true);
   const realTop = realMenu.top.map((r) => r.text);
   const realAll = [...realTop, ...(realMenu.sub ?? []).map((r) => r.text)].filter((t) => /^Grok 4/.test(t));
-  check('real capture: Latest shows Grok 4.7 and Grok 4.7 Fast, More models (2) holds the other two, the four recorded models all there once', realTop.includes('Grok 4.7') && realTop.includes('Grok 4.7 Fast') && realTop.includes('More models (2)') && realMenu.sub?.filter((r) => /^Grok 4/.test(r.text)).length === 2 && new Set(realAll).size === 4 && realAll.length === 4, realMenu);
+  check('real capture: one list holds Grok 4.7, Grok 4.7 Fast and the two older models, each once, with search and no More models row', realTop.includes('Grok 4.7') && realTop.includes('Grok 4.7 Fast') && !realTop.some((t) => /^More models/.test(t)) && realTop.filter((t) => /^Grok 4/.test(t)).length === 4 && new Set(realAll).size === 4, realMenu);
   rmSync(REPLAY, { force: true });
 
   // ---------- 7c. IDX-660 / IDX-739: Bypass, answered by IDX with the held list ----------

@@ -194,29 +194,32 @@ try {
 
   const cursorChip = await until('Cursor model chip names the included model', () => M.eval(`(() => { const l = document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null; return l === 'Model: composer-2.5' ? l : null; })()`), 10_000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-label') ?? null`));
   check('IDX-470: the Cursor chat\'s model chip names the included model it resolves to ("Model: composer-2.5"), never "Model: Auto · included"', cursorChip === 'Model: composer-2.5', cursorChip);
-  // IDX-710: Latest first. The main list is Auto, a Latest group (each featured family's newest row; billed ones keep the Billed tag),
-  // then "More models (N)", which holds the rest in the IDX-470 groups: Included in your plan first, then Billed per token.
+  // Ticket 812: one searchable list. Newest first, then the rest in the same menu (Included, then Billed). No More models row.
   const cursorMenu = await M.eval(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim());
     document.querySelector('[data-picker=model]').click(); await wait(400);
-    const top = { text: document.querySelector('[role=menu]')?.textContent ?? '', rows: rows() };
-    const more = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => /^More models \\(\\d+\\)/.test(e.innerText));
-    more?.click(); await wait(300);
-    const sub = more ? { text: document.querySelector('[role=menu]')?.textContent ?? '', rows: rows() } : null;
+    const menu = document.querySelector('[role=menu]');
+    const top = { text: menu?.textContent ?? '', rows: rows(), search: menu?.querySelector('[data-model-search]')?.placeholder ?? null };
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200);
-    return { top, sub };
+    return { top };
   })()`);
   const G = { inc: 'Included in your plan', bill: 'Billed per token' };
   const billedTop = cursorMenu.top.rows.filter((r) => /^(claude|gpt|gemini)-/.test(r));
-  check('IDX-710: the Cursor model menu has Latest, a Default model row, no Auto row, billed rows there keep the Billed tag, included ones have none', /Latest/.test(cursorMenu.top.text) && cursorMenu.top.rows.some((r) => /^Default model/.test(r)) && !cursorMenu.top.rows.some((r) => /^Auto\b/.test(r)) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)), cursorMenu.top.rows);
-  check('IDX-470 + IDX-710: More models keeps the two groups, included first', !!cursorMenu.sub && cursorMenu.sub.text.includes(G.inc) && cursorMenu.sub.text.includes(G.bill) && cursorMenu.sub.text.indexOf(G.inc) < cursorMenu.sub.text.indexOf(G.bill) && cursorMenu.sub.rows.some((r) => /^gpt-5\.3-codex.*Billed/.test(r)), cursorMenu.sub);
-  // ticket 472: a billed model asks once per project; Cancel changes nothing. Both ways in: a Latest row and a row under More.
-  const billedAsk = (rowRe, viaMore) => M.eval(`(async () => {
+  check('model menu: search box, Latest, a Default model row, no Auto row, no More models row, billed rows keep the Billed tag', cursorMenu.top.search === 'Search models...' && /Latest/.test(cursorMenu.top.text) && cursorMenu.top.rows.some((r) => /^Default model/.test(r)) && !cursorMenu.top.rows.some((r) => /^Auto\b/.test(r)) && !cursorMenu.top.rows.some((r) => /^More models/.test(r)) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)), cursorMenu.top.rows);
+  check('Included in your plan comes before Billed per token, and a billed model is in the same list', cursorMenu.top.text.includes(G.inc) && cursorMenu.top.text.includes(G.bill) && cursorMenu.top.text.indexOf(G.inc) < cursorMenu.top.text.indexOf(G.bill) && cursorMenu.top.rows.some((r) => /^gpt-5\.3-codex.*Billed/.test(r)), cursorMenu.top.rows.filter((r) => /gpt-5/.test(r)).slice(0, 4));
+  // ticket 472: a billed model asks once per project; Cancel changes nothing. A newest row, and one found by search.
+  const billedAsk = (rowRe, viaSearch) => M.eval(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const find = (re) => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => re.test(e.innerText));
     document.querySelector('[data-picker=model]').click(); await wait(400);
-    if (${viaMore}) { find(/^More models \\(\\d+\\)/)?.click(); await wait(300); }
+    if (${viaSearch}) {
+      const s = document.querySelector('[data-model-search]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(s, ${JSON.stringify(rowRe)}.replace('^', '').replace('\\\\.', '.'));
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(200);
+    }
     const row = find(new RegExp(${JSON.stringify(rowRe)}));
     if (!row) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { error: 'no billed row' }; }
     row.click(); await wait(500);
@@ -230,7 +233,7 @@ try {
   const askLatest = await billedAsk('^claude-opus-5-thinking-high', false);
   check('ticket 472: picking a billed model in Latest asks first (per-token cost, included stays free); Cancel keeps the model', asked(askLatest), askLatest);
   const askMore = await billedAsk('^gpt-5\\.3-codex', true);
-  check('ticket 472: picking a billed model under More models asks first too; Cancel keeps the model', asked(askMore), askMore);
+  check('ticket 472: picking a billed model found by search asks first too; Cancel keeps the model', asked(askMore), askMore);
   M.close();
 
   // ---- signed out
