@@ -1,8 +1,9 @@
-import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, NEW_LOOK, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
+import { AGENT_ACTIVITY, ATTENTION, RESTART_RESUME, SHELL_MODE, VIM_COMPOSER, TERMINAL, TERMINAL_COPY_ON_SELECT, OPEN_MODE, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, QUIET_FILES, TRUST, SHORTCUT_LEARNING, shortcutInfo, type ShortcutId, type EditorChoice, PHONE_ACCESS, PHONE_REMOTE, type PhoneAccessDefault, LAYOUT, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, SIDEBAR_NAV, keysFor, WORKING_RULES, INTEL_POINTERS, TURN_USAGE, MODEL_MENU, CLI_MARK, KEEP_AWAKE, type KeepAwakeMode, LABS, TIME_LEDGER, type AgentChoice, NEW_LOOK, SIMPLER, RECAP, SUGGEST, resolveRecapMinutes, USAGE_PAGE } from '#config';
 import { CliMark } from '../ui/CliMark';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { muteShortcut, resetShortcutHints } from '../keys/hints';
 import { useLearn } from '../keys/learnStore';
+import { loadShellSettings, saveShellSettings, useShellSettings } from '../composer/shellMode';
 import { loadVimSettings, saveVimSettings, useVimSettings } from '../composer/vimSettings';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
@@ -99,6 +100,25 @@ function AgentProgressLines() {
         onChange={(e) => {
           void client.call('settings.set', { agentProgressSummaries: e.target.checked }).then(settings.retry, (err: unknown) => {
             toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
+          });
+        }} />
+    </Row>
+  );
+}
+
+/** ticket 357: `!` shell mode in the message box (on by default). The host refuses a command while it is off. */
+function ShellModeRow() {
+  const client = useClient();
+  const C = SHELL_MODE.copy;
+  const on = useShellSettings((s) => s.enabled);
+  const loaded = useShellSettings((s) => s.loaded);
+  useEffect(() => { void loadShellSettings(client); }, [client]);
+  return (
+    <Row label={C.settingLabel} description={C.settingDescription}>
+      <Switch aria-label={C.settingLabel} checked={on} disabled={!loaded}
+        onChange={(e) => {
+          void saveShellSettings(client, { shellMode: e.target.checked }).then((saved) => {
+            if (!saved) toast({ title: "Setting wasn't saved", tone: 'error' });
           });
         }} />
     </Row>
