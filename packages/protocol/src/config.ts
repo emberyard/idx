@@ -1951,25 +1951,51 @@ export function geminiReportedMode(id: string): PermissionModeId | null {
 
 /**
  * ticket 178: what a terminal screen (or a Gemini session file) says the CLI is in.
- * Bypass dialog labels are the installed Claude binary (`Yes, I accept` / `No, exit`): both on screen means the
- * question is still open, so the mode is not taken. Otherwise the last `[MODE_UPDATE] <id>` (ACP fixtures) wins,
- * then the last Gemini status line (`YOLO mode`, `Accepting edits`, `Plan mode` from the 0.65 interactive bundle).
+ *
+ * Gemini CLI 0.65.0 on this Mac (`gemini --version`, interactive bundle `interactiveCli-3OZSE6V3.js` and
+ * `policiesCommand.ts` in `chunk-4UC7ZWXL.js`):
+ * - Ctrl+Y (`app.toggleYolo`) sets the mode at once. There is no full-screen "are you sure" before YOLO.
+ *   The composer then prints `YOLO mode`; the indicator also prints `auto-accept edits` in auto-edit.
+ * - A tool question still on screen prints `Allow once`, `Allow for this session` (the Always allow choice) and
+ *   `No, suggest changes (esc)` together. That question is still open.
+ * - `/policies list` prints `**Active Policies**` and lines `1. **ALLOW** tool: \`name\``.
+ * Claude's bypass question is `Yes, I accept` and `No, exit` together.
+ * Those questions stay on screen until they are answered, so their labels mean the question is still open
+ * even when a mode word is also visible (the footer sits under the dialog).
  */
-export function modeFromCliSurface(text: string): { bypassPrompt: boolean; mode: PermissionModeId | null } {
-  if (text.includes('Yes, I accept') && text.includes('No, exit')) return { bypassPrompt: true, mode: null };
+const CLI_MODE_MARKS: readonly (readonly [string, PermissionModeId])[] = [
+  ['YOLO mode', 'bypass'],
+  ['Accepting edits', 'accept-edits'],
+  ['auto-accept edits', 'accept-edits'],
+  ['Plan mode', 'plan'],
+];
+
+/** Tools an on-screen `/policies list` names as ALLOW (Gemini 0.65.0 `formatRule`). */
+export function geminiPolicyAllows(text: string): string[] {
+  const allows: string[] = [];
+  for (const m of text.matchAll(/\*\*ALLOW\*\* tool: `([^`]+)`/g)) {
+    const name = m[1]?.trim();
+    if (name && !allows.includes(name)) allows.push(name);
+  }
+  return allows;
+}
+
+export function modeFromCliSurface(text: string): { bypassPrompt: boolean; mode: PermissionModeId | null; allows: readonly string[] } {
+  const claudeOpen = text.includes('Yes, I accept') && text.includes('No, exit');
+  const geminiChoiceOpen = text.includes('Allow once') && text.includes('Allow for this session') && text.includes('No, suggest changes (esc)');
+  if (claudeOpen || geminiChoiceOpen) return { bypassPrompt: true, mode: null, allows: [] };
   let reported: PermissionModeId | null = null;
   for (const m of text.matchAll(/\[MODE_UPDATE\]\s+([A-Za-z]+)/g)) {
     const mode = geminiReportedMode(m[1] ?? '');
     if (mode) reported = mode;
   }
-  const marks: readonly (readonly [string, PermissionModeId])[] = [['YOLO mode', 'bypass'], ['Accepting edits', 'accept-edits'], ['Plan mode', 'plan']];
   let at = -1;
   let word: PermissionModeId | null = null;
-  for (const [label, mode] of marks) {
+  for (const [label, mode] of CLI_MODE_MARKS) {
     const i = text.lastIndexOf(label);
     if (i > at) { at = i; word = mode; }
   }
-  return { bypassPrompt: false, mode: reported ?? word };
+  return { bypassPrompt: false, mode: reported ?? word, allows: geminiPolicyAllows(text) };
 }
 
 export interface PermissionModeInfo {

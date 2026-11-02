@@ -194,6 +194,25 @@ describe('IDX-178 Gemini mode on Return to chat', () => {
     expect(back.permissionMode).toBe('bypass');
   });
 
+  it('an Always allow question still on screen needs you and does not take Bypass', async () => {
+    env = makeTestEnv();
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const projects = new ProjectService(env.deps);
+    sessions = new SessionService({
+      ...env.deps, home: env.root, projects, profiles, attention: new AttentionService(env.deps),
+      drivers: { gemini: (id) => new FakeDriver(id, { now: env.deps.now, kind: 'gemini' }) },
+    });
+    const choice = 'Allow once\nAllow for this session\nNo, suggest changes (esc)\nYOLO mode';
+    sessions.setHandoffTerminals({ close: () => {}, has: () => true, text: () => choice });
+    const projectId = projects.create({ path: env.root }).id;
+    const s = await sessions.create({ projectId, kind: 'gemini', deferStart: true, permissionMode: 'ask' });
+    (sessions as unknown as { update(i: string, p: { providerSessionId: string }): unknown }).update(s.id, { providerSessionId: 'gemini:cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee' });
+    await sessions.pauseForHandoff(s.id, 'term-choice');
+    const back = await sessions.returnToChat(s.id);
+    expect(back.permissionMode).not.toBe('bypass');
+    expect(back.status).toBe('needs_you');
+  });
+
   it('a YOLO mode line on the screen is Bypass', async () => {
     env = makeTestEnv();
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
