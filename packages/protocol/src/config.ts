@@ -2692,6 +2692,24 @@ export const PROJECT_CLOSE = {
   },
 } as const;
 
+/**
+ * Ticket 803: hovering a project tab reads its chat list and the front chat's first page, and keeps one tab on each
+ * side ready, so a switch does not wait on that read. A pass-over (pointer gone before `delayMs`) is dropped and the
+ * answer is not kept. Nothing is written, and no agent is started. At most `maxProjects` hover-loaded pages stay.
+ */
+export const TAB_WARM = {
+  /** How long the pointer must rest on a tab before the read starts. */
+  delayMs: 120,
+  /** Tabs kept ready on each side of the one under the pointer. */
+  neighbours: 1,
+  /** Hover-loaded first pages kept at once. The project in front is never dropped to make room. */
+  maxProjects: 3,
+  /** How many times to wait for a list already being read before giving up. */
+  waitTries: 200,
+  /** Gap between those waits. */
+  waitMs: 16,
+} as const;
+
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
