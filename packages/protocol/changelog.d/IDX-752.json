@@ -1,9 +1,0 @@
-{
-  "headline": "What's new says what you will see, and what stayed behind the scenes.",
-  "new": [
-    "Each version in What's new has two groups: You will see this, and Behind the scenes."
-  ],
-  "behind": [
-    "A changelog fragment can mark a line as behind the scenes, and the check accepts that mark."
-  ]
-}
