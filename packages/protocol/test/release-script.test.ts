@@ -1,7 +1,12 @@
 // IDX-544: the pure parts of scripts/release/release.mjs (version bump, README line, changelog NEXT rewrite, knownSchemas row) and its dry run.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { CHANGELOG, nextPatchVersion, presentChangelog } from '../src/changelog.js';
+import { CHANGELOG_LIMITS } from '../src/config.js';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const lib = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
@@ -86,6 +91,60 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(onFile.match(/^export const CHANGELOG\b/gm)).toHaveLength(1);
   });
 
+  const bare = `export const CHANGELOG = [\n  {\n    version: '0.1.59', date: '2026-10-31',\n    headlines: ['old'],\n  },\n];\n`;
+
+  it('IDX-752: a folded entry keeps behind lines and strips the mark', () => {
+    const fragments = [
+      { key: 'IDX-1', fragment: { new: ['People see this.'], behind: ['Array form stays.'] } },
+      { key: 'IDX-2', fragment: { improved: ['[behind] Mark form stays.', 'Also seen.'] } },
+    ];
+    const out = lib.rewriteChangelogNext(bare, '0.1.68', '2026-11-02', fragments);
+    expect(out).toContain("behind: [\n      'Array form stays.',\n      'Mark form stays.',\n    ],");
+    expect(out).not.toContain('[behind]');
+    expect(out).toContain("'People see this.'");
+    expect(out).toContain("'Also seen.'");
+    const frozen = firstWrittenEntry(out);
+    expect(frozen.behind).toEqual(['Array form stays.', 'Mark form stays.']);
+    expect(frozen.new).toBeUndefined();
+    expect(frozen.improved).toEqual(['Also seen.']);
+  });
+
+  it('IDX-752: fragments without behind keep the previous entry bytes', () => {
+    const fragments = [
+      { key: 'IDX-3', fragment: { headline: 'Earlier', fixed: ['patched'] } },
+    ];
+    const out = lib.rewriteChangelogNext(bare, '0.1.63', '2026-11-02', fragments);
+    expect(out).toBe(`export const CHANGELOG = [\n  {\n    version: '0.1.63', date: '2026-11-02',\n    headlines: [\n      'Earlier',\n    ],\n    fixed: [\n      'patched',\n    ],\n  },\n  {\n    version: '0.1.59', date: '2026-10-31',\n    headlines: ['old'],\n  },\n];\n`);
+    expect(out).not.toContain('behind:');
+  });
+
+  it('IDX-752: folding the current fragments freezes the same visible and behind lines as the runtime next entry', async () => {
+    const src = `${ROOT}packages/protocol/src/changelog.ts`;
+    const dir = mkdtempSync(join(tmpdir(), 'idx-752-'));
+    const copy = join(dir, 'changelog.ts');
+    try {
+      copyFileSync(src, copy);
+      const { readFragments } = await import(new URL('../../../scripts/changelog-fragments.mjs', import.meta.url).href) as { readFragments: (dir: string) => { key: string; fragment: { headline?: string; new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; behind?: string[]; switches?: string[] } }[] };
+      const fragments = readFragments(`${ROOT}packages/protocol/changelog.d`);
+      const version = nextPatchVersion(CHANGELOG[0]!.version);
+      const date = '2026-11-02';
+      const runtime = presentChangelog(CHANGELOG, fragments, { hasNext: false, version, date, maxHeadlines: CHANGELOG_LIMITS.maxHeadlines })[0]!;
+      const folded = lib.rewriteChangelogNext(readFileSync(copy, 'utf8'), version, date, fragments);
+      writeFileSync(copy, folded);
+      const frozen = firstWrittenEntry(readFileSync(copy, 'utf8'));
+      expect(frozen.headlines).toEqual(runtime.headlines);
+      expect(frozen.new).toEqual(runtime.new);
+      expect(frozen.improved).toEqual(runtime.improved);
+      expect(frozen.fixed).toEqual(runtime.fixed);
+      expect(frozen.removed).toEqual(runtime.removed);
+      expect(frozen.behind).toEqual(runtime.behind);
+      expect(frozen.behind?.length).toBeGreaterThan(0);
+      expect(frozen.behind?.join('\n')).not.toContain('[behind]');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a changelog it cannot rewrite safely', () => {
     expect(() => lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08')).toThrow(/no "\/\/ NEXT/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry + nextEntry), '0.1.60', '2026-11-08')).toThrow(/more than one/);
@@ -129,6 +188,31 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(help.stderr).toContain('--parallel');
   });
 });
+
+function firstWrittenEntry(text: string): { headlines?: string[]; new?: string[]; improved?: string[]; fixed?: string[]; removed?: string[]; behind?: string[]; switches?: string[] } {
+  const marker = text.match(/^export const CHANGELOG\b[^=\n]*=\s*\[/m);
+  if (!marker || marker.index === undefined) throw new Error('changelog array not found');
+  const open = text.indexOf('{', marker.index + marker[0].length);
+  let depth = 0;
+  let quote = '';
+  let esc = false;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i]!;
+    if (quote) {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === quote) quote = '';
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') {
+      depth--;
+      if (depth === 0) return runInNewContext(`(${text.slice(open, i + 1)})`);
+    }
+  }
+  throw new Error('entry is not closed');
+}
 
 describe('release flags (IDX-771)', () => {
   it('keeps local typecheck, test and build off unless --local-tests, and --skip-gate forces them off', () => {
