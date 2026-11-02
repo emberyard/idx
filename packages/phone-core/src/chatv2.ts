@@ -6,14 +6,19 @@ import type { Message, Permission } from '@idx/protocol/schemas';
 
 export type Risk = 'low' | 'medium' | 'high';
 
-/** The Mac's judge level as the phone shows it. No level reads as medium: one tap, but never claimed to be low. */
+/** The Mac's judge level as the phone shows it. No level reads as medium: a confirm sheet, never claimed to be low. */
 export function riskOf(p: Pick<Permission, 'risk'>): Risk {
   const level = p.risk?.level;
   return level ? PHONE_CHAT_V2.riskOf[level] : 'medium';
 }
 
-/** High risk is answered only by a press and hold; nothing else is. */
+/** High risk used to be a press-and-hold. It now shares the confirm sheet with medium (`allowPath`). */
 export const needsHold = (p: Pick<Permission, 'risk'>): boolean => riskOf(p) === 'high';
+
+/** Low risk: Allow waits on an Undo toast. Medium, high, and an unrated request: a confirm sheet that shows the command. */
+export function allowPath(p: Pick<Permission, 'risk'>): 'undo' | 'confirm' {
+  return riskOf(p) === 'low' ? 'undo' : 'confirm';
+}
 
 /**
  * Whether Chat v2 is on for this chat's project. No snapshot yet (or `labs.get` failed) stays Off.

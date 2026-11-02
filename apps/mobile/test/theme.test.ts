@@ -9,6 +9,8 @@ describe('theme', () => {
   it('maps every role in both themes to a colour React Native can paint', () => {
     for (const t of ['light', 'dark'] as const) for (const r of ROLES) expect(PALETTES[t][r]).toMatch(/^rgba\(\d+, \d+, \d+, [\d.]+\)$/);
     expect(PALETTES.light.background).not.toBe(PALETTES.dark.background);
+    expect(PALETTES.dark.scrim).toMatch(/^rgba\(0, 0, 0, 0\.55\)$/);
+    expect(PALETTES.light.scrim).toMatch(/^rgba\(0, 0, 0, 0\.4\)$/);
   });
 
   it('has no purple anywhere (the tokens rule: hue 270-320 with chroma above the limit)', () => {

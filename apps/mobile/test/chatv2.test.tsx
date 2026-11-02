@@ -58,45 +58,41 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/fail 1/);
   });
 
-  it('low and medium risk: pinned above the box, one tap allows once, no always-allow', async () => {
+  it('low risk: pinned above the box, Allow waits on Undo, words are Allow then Deny, no always-allow', async () => {
+    jest.useFakeTimers();
     setup([perm('p1', 'safe'), perm('p2', 'caution')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.getByTestId('pinned-approval')).toBeTruthy();
+    const pin = screen.getByTestId('pinned-approval');
+    expect(pin).toBeTruthy();
+    expect(pin.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ maxHeight: PHONE_CHAT_V2.pinnedMaxPt })]));
     expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelLow);
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
+    expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
+    expect(screen.getByTestId('deny')).toHaveTextContent(PHONE_CHAT_V2.copy.deny);
     expect(screen.queryByText(/always/i)).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });
+    expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
+    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
     expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]);
   });
 
-  it('high risk: a tap or a short press never allows; a full hold does; Deny is one tap', async () => {
-    jest.useFakeTimers();
+  it('medium and high: Allow opens a sheet with the command; only that button sends; Deny is one tap', async () => {
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.queryByTestId('allow')).toBeNull();
-    await fireEvent.press(screen.getByTestId('review-approval'));
-    expect(screen.getAllByTestId('risk-pill').at(-1)).toHaveTextContent(PHONE_CHAT_V2.copy.labelHigh);
-    expect(screen.queryByTestId('allow')).toBeNull();
-    const hold = screen.getByTestId('allow-hold');
-    await fireEvent(hold, 'pressIn');
-    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.holdMs - 100); });
-    await fireEvent(hold, 'pressOut');
-    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.holdMs); });
+    expect(screen.getByTestId('allow')).toBeTruthy();
+    expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelHigh);
+    await fireEvent.press(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-confirm-command')).toHaveTextContent('pnpm -r test');
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
-    await fireEvent(hold, 'pressIn');
-    await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.holdMs + 10); });
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
-  });
-
-  it('high risk Deny answers at once', async () => {
-    setup([perm('p1', 'serious')], on);
-    const { conn, calls } = fakeConn();
-    await view(conn);
-    await fireEvent.press(screen.getByTestId('review-approval'));
-    await act(async () => { await fireEvent.press(screen.getByTestId('deny')); });
-    expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]);
+    setup([perm('p1', 'caution')], on);
+    const next = fakeConn();
+    await view(next.conn);
+    await act(async () => { await fireEvent.press(screen.getAllByTestId('deny').at(-1)!); });
+    expect(next.calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]);
   });
 
   it('Limited to other projects reads Off', async () => {

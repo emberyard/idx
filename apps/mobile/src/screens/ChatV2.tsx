@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isReachabilityError, modelLabel, needsHold, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
-import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, type PermissionModeId } from '@idx/protocol/config';
-import { Approval, PinnedHigh } from '../chat/Approval';
+import { isReachabilityError, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
+import { Approval } from '../chat/Approval';
 import { RpcNote } from '../chat/RpcNote';
 import { SettingsSheet } from '../chat/SettingsSheet';
-import { Sheet } from '../chat/Sheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { go, upsertSession, useApp } from '../store';
@@ -19,8 +18,8 @@ const N = PHONE_REMOTE.native.copy;
 const C = PHONE_CHAT_V2.copy;
 
 /**
- * IDX-746 P6, IDX-807: tool cards, a pinned approval, model and mode chips, Stop in place of Send while it works.
- * The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
+ * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
+ * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
@@ -37,7 +36,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [review, setReview] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
@@ -70,7 +68,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
   const pending = chat?.pending ?? [];
   const first = pending[0];
-  const highNow = first && needsHold(first) ? first : undefined;
   const offline = !online;
   const label = modelLabel(session?.model, names, C.modelUnknown);
 
@@ -158,11 +155,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           ) : null}
         </View>
         {first ? (
-          <View style={st.pinned} testID="pinned-approval">
-            {highNow
-              ? <PinnedHigh p={highNow} onReview={() => setReview(highNow.id)} more={pending.length - 1} />
-              : <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />}
-          </View>
+          <ScrollView style={[st.pinned, { maxHeight: PHONE_CHAT_V2.pinnedMaxPt }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
+            <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />
+          </ScrollView>
         ) : null}
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? C.queuedSend : C.macUnreachable}</T> : null}
@@ -200,9 +195,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           </View>
         </View>
       </KeyboardAvoidingView>
-      <Sheet visible={!!highNow && review === highNow.id} onClose={() => setReview(null)} testID="approval-sheet">
-        {highNow ? <Approval p={highNow} sessionId={id} conn={conn} sheet more={pending.length - 1} /> : null}
-      </Sheet>
       <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety} working={!!working}
         modelName={label.full}
         onMode={(m, ok) => void setMode(m, ok)} onStop={() => { stop(); setSettings(false); }} onContinue={() => { setSettings(false); void submit(C.continueText); }} error={sheetError} />
@@ -255,7 +247,8 @@ const st = StyleSheet.create({
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  pinned: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
+  pinned: { flexGrow: 0 },
+  pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
   meta: { flexDirection: 'row', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
   chip: { minHeight: HIT - SPACE.sm, maxWidth: '58%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE, flexShrink: 1 },

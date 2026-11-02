@@ -1,0 +1,482 @@
+[
+  {
+    "file": "01-pair-unpaired-light-se.png",
+    "screen": "pair",
+    "state": "unpaired",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Pairing: scan or type a code. No host."
+  },
+  {
+    "file": "02-search-hint-light-se.png",
+    "screen": "search",
+    "state": "hint",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Search filters and the hint before a query."
+  },
+  {
+    "file": "03-results-list-light-se.png",
+    "screen": "results",
+    "state": "list",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Finished chats with the reply summary and a raw markdown table."
+  },
+  {
+    "file": "04-result-detail-light-se.png",
+    "screen": "result",
+    "state": "detail",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Result detail: happened, why, not done, checks."
+  },
+  {
+    "file": "05-activity-feed-light-se.png",
+    "screen": "activity",
+    "state": "feed",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Activity today and earlier, plus the usage glance."
+  },
+  {
+    "file": "06-inbox-sections-light-se.png",
+    "screen": "inbox",
+    "state": "sections",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Inbox v2: needs you, running, done, and the tab bar."
+  },
+  {
+    "file": "07-chat-markdown-light-se.png",
+    "screen": "chat",
+    "state": "markdown",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Chat v2 with a long reply: table, lists, fenced diff and code."
+  },
+  {
+    "file": "08-parts-prose-light-se.png",
+    "screen": "parts",
+    "state": "prose",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "ChatParts: table, lists, fenced diff, code well, collapsed edit card."
+  },
+  {
+    "file": "09-update-app-old-light-se.png",
+    "screen": "update",
+    "state": "app-old",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Update needed: this app is older than the Mac."
+  },
+  {
+    "file": "10-soon-search-light-se.png",
+    "screen": "soon",
+    "state": "search",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Coming soon placeholder on the Search tab."
+  },
+  {
+    "file": "11-new-composer-light-se.png",
+    "screen": "new",
+    "state": "composer",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "New chat with a project and a model."
+  },
+  {
+    "file": "12-projects-list-light-se.png",
+    "screen": "projects",
+    "state": "list",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Pinned idx and marketing-site."
+  },
+  {
+    "file": "13-project-detail-light-se.png",
+    "screen": "project",
+    "state": "detail",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Project idx: branch, chats, recent result."
+  },
+  {
+    "file": "14-usage-accounts-light-se.png",
+    "screen": "usage",
+    "state": "accounts",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Claude and Codex usage windows."
+  },
+  {
+    "file": "15-tabs-inbox-light-se.png",
+    "screen": "tabs",
+    "state": "inbox",
+    "theme": "light",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "The four-tab bar on Inbox."
+  },
+  {
+    "file": "01-pair-unpaired-dark-se.png",
+    "screen": "pair",
+    "state": "unpaired",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Pairing: scan or type a code. No host."
+  },
+  {
+    "file": "02-search-hint-dark-se.png",
+    "screen": "search",
+    "state": "hint",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Search filters and the hint before a query."
+  },
+  {
+    "file": "03-results-list-dark-se.png",
+    "screen": "results",
+    "state": "list",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Finished chats with the reply summary and a raw markdown table."
+  },
+  {
+    "file": "04-result-detail-dark-se.png",
+    "screen": "result",
+    "state": "detail",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Result detail: happened, why, not done, checks."
+  },
+  {
+    "file": "05-activity-feed-dark-se.png",
+    "screen": "activity",
+    "state": "feed",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Activity today and earlier, plus the usage glance."
+  },
+  {
+    "file": "06-inbox-sections-dark-se.png",
+    "screen": "inbox",
+    "state": "sections",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Inbox v2: needs you, running, done, and the tab bar."
+  },
+  {
+    "file": "07-chat-markdown-dark-se.png",
+    "screen": "chat",
+    "state": "markdown",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Chat v2 with a long reply: table, lists, fenced diff and code."
+  },
+  {
+    "file": "08-parts-prose-dark-se.png",
+    "screen": "parts",
+    "state": "prose",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "ChatParts: table, lists, fenced diff, code well, collapsed edit card."
+  },
+  {
+    "file": "09-update-app-old-dark-se.png",
+    "screen": "update",
+    "state": "app-old",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Update needed: this app is older than the Mac."
+  },
+  {
+    "file": "10-soon-search-dark-se.png",
+    "screen": "soon",
+    "state": "search",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Coming soon placeholder on the Search tab."
+  },
+  {
+    "file": "11-new-composer-dark-se.png",
+    "screen": "new",
+    "state": "composer",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "New chat with a project and a model."
+  },
+  {
+    "file": "12-projects-list-dark-se.png",
+    "screen": "projects",
+    "state": "list",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Pinned idx and marketing-site."
+  },
+  {
+    "file": "13-project-detail-dark-se.png",
+    "screen": "project",
+    "state": "detail",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Project idx: branch, chats, recent result."
+  },
+  {
+    "file": "14-usage-accounts-dark-se.png",
+    "screen": "usage",
+    "state": "accounts",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "Claude and Codex usage windows."
+  },
+  {
+    "file": "15-tabs-inbox-dark-se.png",
+    "screen": "tabs",
+    "state": "inbox",
+    "theme": "dark",
+    "device": "iPhone SE (3rd generation), iOS 18.2",
+    "shows": "The four-tab bar on Inbox."
+  },
+  {
+    "file": "01-pair-unpaired-light-promax.png",
+    "screen": "pair",
+    "state": "unpaired",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Pairing: scan or type a code. No host."
+  },
+  {
+    "file": "02-search-hint-light-promax.png",
+    "screen": "search",
+    "state": "hint",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Search filters and the hint before a query."
+  },
+  {
+    "file": "03-results-list-light-promax.png",
+    "screen": "results",
+    "state": "list",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Finished chats with the reply summary and a raw markdown table."
+  },
+  {
+    "file": "04-result-detail-light-promax.png",
+    "screen": "result",
+    "state": "detail",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Result detail: happened, why, not done, checks."
+  },
+  {
+    "file": "05-activity-feed-light-promax.png",
+    "screen": "activity",
+    "state": "feed",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Activity today and earlier, plus the usage glance."
+  },
+  {
+    "file": "06-inbox-sections-light-promax.png",
+    "screen": "inbox",
+    "state": "sections",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Inbox v2: needs you, running, done, and the tab bar."
+  },
+  {
+    "file": "07-chat-markdown-light-promax.png",
+    "screen": "chat",
+    "state": "markdown",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Chat v2 with a long reply: table, lists, fenced diff and code."
+  },
+  {
+    "file": "08-parts-prose-light-promax.png",
+    "screen": "parts",
+    "state": "prose",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "ChatParts: table, lists, fenced diff, code well, collapsed edit card."
+  },
+  {
+    "file": "09-update-app-old-light-promax.png",
+    "screen": "update",
+    "state": "app-old",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Update needed: this app is older than the Mac."
+  },
+  {
+    "file": "10-soon-search-light-promax.png",
+    "screen": "soon",
+    "state": "search",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Coming soon placeholder on the Search tab."
+  },
+  {
+    "file": "11-new-composer-light-promax.png",
+    "screen": "new",
+    "state": "composer",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "New chat with a project and a model."
+  },
+  {
+    "file": "12-projects-list-light-promax.png",
+    "screen": "projects",
+    "state": "list",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Pinned idx and marketing-site."
+  },
+  {
+    "file": "13-project-detail-light-promax.png",
+    "screen": "project",
+    "state": "detail",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Project idx: branch, chats, recent result."
+  },
+  {
+    "file": "14-usage-accounts-light-promax.png",
+    "screen": "usage",
+    "state": "accounts",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Claude and Codex usage windows."
+  },
+  {
+    "file": "15-tabs-inbox-light-promax.png",
+    "screen": "tabs",
+    "state": "inbox",
+    "theme": "light",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "The four-tab bar on Inbox."
+  },
+  {
+    "file": "01-pair-unpaired-dark-promax.png",
+    "screen": "pair",
+    "state": "unpaired",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Pairing: scan or type a code. No host."
+  },
+  {
+    "file": "02-search-hint-dark-promax.png",
+    "screen": "search",
+    "state": "hint",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Search filters and the hint before a query."
+  },
+  {
+    "file": "03-results-list-dark-promax.png",
+    "screen": "results",
+    "state": "list",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Finished chats with the reply summary and a raw markdown table."
+  },
+  {
+    "file": "04-result-detail-dark-promax.png",
+    "screen": "result",
+    "state": "detail",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Result detail: happened, why, not done, checks."
+  },
+  {
+    "file": "05-activity-feed-dark-promax.png",
+    "screen": "activity",
+    "state": "feed",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Activity today and earlier, plus the usage glance."
+  },
+  {
+    "file": "06-inbox-sections-dark-promax.png",
+    "screen": "inbox",
+    "state": "sections",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Inbox v2: needs you, running, done, and the tab bar."
+  },
+  {
+    "file": "07-chat-markdown-dark-promax.png",
+    "screen": "chat",
+    "state": "markdown",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Chat v2 with a long reply: table, lists, fenced diff and code."
+  },
+  {
+    "file": "08-parts-prose-dark-promax.png",
+    "screen": "parts",
+    "state": "prose",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "ChatParts: table, lists, fenced diff, code well, collapsed edit card."
+  },
+  {
+    "file": "09-update-app-old-dark-promax.png",
+    "screen": "update",
+    "state": "app-old",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Update needed: this app is older than the Mac."
+  },
+  {
+    "file": "10-soon-search-dark-promax.png",
+    "screen": "soon",
+    "state": "search",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Coming soon placeholder on the Search tab."
+  },
+  {
+    "file": "11-new-composer-dark-promax.png",
+    "screen": "new",
+    "state": "composer",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "New chat with a project and a model."
+  },
+  {
+    "file": "12-projects-list-dark-promax.png",
+    "screen": "projects",
+    "state": "list",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Pinned idx and marketing-site."
+  },
+  {
+    "file": "13-project-detail-dark-promax.png",
+    "screen": "project",
+    "state": "detail",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Project idx: branch, chats, recent result."
+  },
+  {
+    "file": "14-usage-accounts-dark-promax.png",
+    "screen": "usage",
+    "state": "accounts",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "Claude and Codex usage windows."
+  },
+  {
+    "file": "15-tabs-inbox-dark-promax.png",
+    "screen": "tabs",
+    "state": "inbox",
+    "theme": "dark",
+    "device": "iPhone 17 Pro Max, iOS 26.5",
+    "shows": "The four-tab bar on Inbox."
+  }
+]

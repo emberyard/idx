@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { needsHold, questionsOf, requestDetail, riskOf, type Connection, type Risk } from '@idx/phone-core';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { allowPath, questionsOf, requestDetail, riskOf, type Connection, type Risk } from '@idx/phone-core';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
+import { tapHaptic } from '../haptic';
+import { UndoToast, useArmedAction } from '../safeAllow';
 import { CodeBlock } from '../screens/ChatParts';
-import { BIG, HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, T, s } from '../ui';
+import { Sheet } from './Sheet';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -14,7 +18,8 @@ const C = PHONE_CHAT_V2.copy;
 export function RiskPill({ risk, question }: { risk: Risk; question?: boolean }) {
   const { c } = useTheme();
   const text = question ? C.labelQuestion : risk === 'high' ? C.labelHigh : risk === 'medium' ? C.labelMedium : C.labelLow;
-  const look = question ? { bg: c.muted, fg: c['muted-foreground'] } : risk === 'high' ? { bg: c['error-surface'], fg: c['error-foreground'] } : risk === 'medium' ? { bg: c['warning-surface'], fg: c['warning-foreground'] } : { bg: c['info-surface'], fg: c['info-foreground'] };
+  const amber = risk === 'high' ? { bg: c['attn-needs'], fg: c['attn-needs-foreground'] } : { bg: c['warning-surface'], fg: c['warning-foreground'] };
+  const look = question ? { bg: c.muted, fg: c['muted-foreground'] } : risk === 'low' ? { bg: c['info-surface'], fg: c['info-foreground'] } : amber;
   return (
     <View style={[st.pill, { backgroundColor: look.bg }]} testID="risk-pill" accessibilityLabel={text}>
       <T style={[TYPE.footnote, SEMIBOLD, { color: look.fg }]}>{text}</T>
@@ -23,47 +28,16 @@ export function RiskPill({ risk, question }: { risk: Risk; question?: boolean })
 }
 
 /**
- * Press and hold to allow (high risk). Only a full hold of `PHONE_CHAT_V2.holdMs` confirms; a tap, or letting go early, does
- * nothing and the fill drains back. VoiceOver gets one named action instead of a gesture it cannot hold.
- */
-export function HoldButton({ label, onConfirm, disabled, testID }: { label: string; onConfirm: () => void; disabled?: boolean; testID: string }) {
-  const { c } = useTheme();
-  const fill = useRef(new Animated.Value(0)).current;
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [holding, setHolding] = useState(false);
-  const stop = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setHolding(false);
-    Animated.timing(fill, { toValue: 0, duration: 150, useNativeDriver: false }).start();
-  };
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const begin = () => {
-    if (disabled || timer.current) return;
-    setHolding(true);
-    Animated.timing(fill, { toValue: 1, duration: PHONE_CHAT_V2.holdMs, easing: Easing.linear, useNativeDriver: false }).start();
-    timer.current = setTimeout(() => { timer.current = null; setHolding(false); fill.setValue(0); onConfirm(); }, PHONE_CHAT_V2.holdMs);
-  };
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={C.holdHint} accessibilityState={{ disabled: !!disabled }}
-      accessibilityActions={[{ name: 'activate', label }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'activate' && !disabled) onConfirm(); }}
-      disabled={disabled} onPressIn={begin} onPressOut={stop} testID={testID}
-      style={[st.hold, { backgroundColor: c['error-surface'], borderColor: c.error, opacity: disabled ? 0.4 : 1 }]}>
-      <Animated.View style={[st.holdFill, { backgroundColor: c.error, width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} pointerEvents="none" />
-      <T style={[TYPE.headline, { color: c['error-foreground'] }]} numberOfLines={1}>{holding ? C.holding : label}</T>
-    </Pressable>
-  );
-}
-
-/**
- * One request waiting on you, pinned above the message box (low and medium) or in the sheet (high). Low and medium: Allow once /
- * Deny, one tap. High: Deny and Hold to allow. Questions and plans answer as before; a form is answered on the Mac. There is no
- * "always allow" here at any level. Nothing answers by itself.
+ * One request waiting on you, pinned above the message box. Allow then Deny, same words as the inbox.
+ * Low risk: Allow waits on an Undo toast. Medium and high: a confirm sheet shows the exact command, then Allow sends.
+ * Questions and plans answer as before; a form is answered on the Mac. There is no "always allow" here. Nothing answers by itself.
  */
 export function Approval({ p, sessionId, conn, more, sheet }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean }) {
   const { c } = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const armed = useArmedAction(PHONE_CHAT_V2.undoMs);
   const answer = async (decision: PermissionDecision, extra: { answers?: Record<string, string>; message?: string } = {}) => {
     setBusy(true);
     setError(null);
@@ -75,13 +49,12 @@ export function Approval({ p, sessionId, conn, more, sheet }: { p: Permission; s
     }
   };
   const risk = riskOf(p);
-  const hold = needsHold(p);
   const title = p.title ?? p.displayName ?? p.tool;
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const single = qs.length === 1 && !qs[0]!.multiSelect ? qs[0]! : null;
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation || (qs.length > 0 && !single);
-  const box = [st.card, { backgroundColor: c.card, borderColor: hold ? c.error : c['warning-border'] }, sheet ? st.flat : null];
+  const box = [st.card, { backgroundColor: c.card, borderColor: risk === 'high' ? c['attn-needs'] : c['warning-border'] }, sheet ? st.flat : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = (
     <View style={st.headRow}>
@@ -117,18 +90,25 @@ export function Approval({ p, sessionId, conn, more, sheet }: { p: Permission; s
     );
   } else {
     const detail = p.description ?? requestDetail(p.input);
+    const command = detail ?? title;
+    const sendAllow = () => { tapHaptic(); setConfirm(false); void answer('allow'); };
     body = (
       <>
         {detail ? <CodeBlock text={detail} /> : null}
-        {p.risk ? <T style={[TYPE.subhead, hold ? SEMIBOLD : null, { color: hold ? c.foreground : c['muted-foreground'] }]} testID="risk-reason">{p.risk.reason}</T> : null}
+        {p.risk ? <T style={[TYPE.subhead, risk === 'high' ? SEMIBOLD : null, { color: risk === 'high' ? c.foreground : c['muted-foreground'] }]} testID="risk-reason">{p.risk.reason}</T> : null}
         {err}
         <View style={st.actions}>
-          <Btn big label={C.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" style={s.grow} />
-          {hold
-            ? <HoldButton label={C.holdToAllow} disabled={busy} onConfirm={() => void answer('allow')} testID="allow-hold" />
-            : <Btn big kind="primary" label={C.allowOnce} disabled={busy} onPress={() => void answer('allow')} testID="allow" style={s.grow} />}
+          <Btn big kind="primary" label={C.allow} disabled={busy} onPress={() => { if (allowPath(p) === 'undo') armed.arm(PHONE_V2.copy.undoAllow, () => void answer('allow')); else setConfirm(true); }} testID="allow" style={s.grow} />
+          <Btn big label={C.deny} disabled={busy} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={s.grow} />
         </View>
-        {hold ? <T style={[TYPE.footnote, st.center, { color: c['muted-foreground'] }]}>{C.highNote}</T> : null}
+        <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
+        {risk === 'high' ? <T style={[TYPE.footnote, st.center, { color: c['muted-foreground'] }]}>{C.highNote}</T> : null}
+        <Sheet visible={confirm} onClose={() => setConfirm(false)} testID="allow-confirm">
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
+          <T style={[TYPE.subhead, { color: c.foreground }]} selectable testID="allow-confirm-command">{command}</T>
+          <Btn big kind="primary" label={C.allow} disabled={busy} onPress={sendAllow} testID="allow-confirm-send" />
+          <Btn big label={C.confirmCancel} onPress={() => setConfirm(false)} testID="allow-confirm-cancel" />
+        </Sheet>
       </>
     );
   }
@@ -141,21 +121,6 @@ export function Approval({ p, sessionId, conn, more, sheet }: { p: Permission; s
   );
 }
 
-/** The pinned stand-in for a high-risk request: the title and risk, and one button that opens its sheet. */
-export function PinnedHigh({ p, onReview, more }: { p: Permission; onReview: () => void; more?: number }) {
-  const { c } = useTheme();
-  return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.error }]} testID="permission-pinned-high">
-      <View style={st.headRow}>
-        <T style={[TYPE.headline, s.shrink, { color: c['foreground-strong'] }]} numberOfLines={2}>{p.title ?? p.displayName ?? p.tool}</T>
-        <RiskPill risk="high" />
-      </View>
-      <Btn big kind="primary" label={A.answerRequest} onPress={onReview} testID="review-approval" />
-      {more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null}
-    </View>
-  );
-}
-
 const st = StyleSheet.create({
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 3 },
   flat: { borderWidth: 0, padding: 0 },
@@ -164,6 +129,4 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', gap: SPACE.md },
   center: { textAlign: 'center' },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
-  hold: { flex: 1, minHeight: BIG, borderRadius: RADIUS.button, borderWidth: HAIRLINE * 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.lg },
-  holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.3 },
 });
