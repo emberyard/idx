@@ -1307,6 +1307,8 @@ export const HostSettings = z.object({
   agentProgressSummaries: z.boolean().optional(),
   /** IDX-357: `!` shell mode in the message box. Absent or true = on. */
   shellMode: z.boolean().optional(),
+  /** Ticket 359: vim keys in the message box. Absent or false = off. */
+  composerVim: z.boolean().optional(),
   /** IDX-357: the first-use explanation was accepted. */
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */

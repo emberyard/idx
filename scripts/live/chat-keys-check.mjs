@@ -148,6 +148,41 @@ try {
   check('9 Option+P opens the model list (the chip\'s own menu) and types nothing', (await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`)) === 'true' && (await val()) === '', { expanded: await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`), value: await val() });
   await pressNamed(M, 'Escape'); await sleep(200);
 
+  // 10. Vim keys (IDX-359): off until the Settings switch, then Esc / motions / dd / Enter.
+  await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
+  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'chats' })`);
+  const vimRow = await until('vim setting', () => M.eval(`!!document.querySelector('input[aria-label="Vim keys in the message box"]')`), 8000).catch(() => false);
+  const vimWasOff = vimRow && await M.eval(`document.querySelector('input[aria-label="Vim keys in the message box"]').checked === false`);
+  if (vimRow) await M.eval(`document.querySelector('input[aria-label="Vim keys in the message box"]').click()`);
+  await sleep(500);
+  const vimSaved = await host.call('settings.get', {});
+  check('10 Settings shows vim keys off, and turning the switch on is saved', vimWasOff === true && vimSaved.composerVim === true, { vimRow, vimWasOff, composerVim: vimSaved.composerVim });
+  await press(M, 'w', { mods: 4, code: 'KeyW', vk: 87 });
+  await sleep(400);
+  await focus();
+  await setBox('one two\nthree');
+  await focus();
+  check('10 the box says Insert while typing', (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'insert');
+  await pressNamed(M, 'Escape'); await sleep(150);
+  check('10 Esc is normal mode and does not clear the box', (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'normal' && (await val()) === 'one two\nthree', await val());
+  await M.eval(`(() => { const t = ${box}; t.setSelectionRange(0, 0); })()`);
+  await press(M, 'w'); await sleep(80);
+  await press(M, '$'); await sleep(80);
+  const moved = await M.eval(`${box}.selectionStart`);
+  check('10 w then $ lands on the end of the first line', moved === 6, moved);
+  await press(M, 'j'); await sleep(80);
+  await press(M, 'd'); await sleep(40);
+  await press(M, 'd'); await sleep(80);
+  check('10 dd deletes the second line', (await val()) === 'one two', await val());
+  await press(M, 'u'); await sleep(80);
+  check('10 u puts the line back', (await val()) === 'one two\nthree', await val());
+  const beforeEnter = await val();
+  await pressNamed(M, 'Enter'); await sleep(250);
+  check('10 Enter in normal mode does not send', (await val()) === beforeEnter, await val());
+  await press(M, 'i'); await sleep(80);
+  check('10 i is insert mode again', (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'insert');
+  await setBox('');
+
   await M.shot(join(OUT, 'keys-final.png'));
   const leaked = await run.screenGuard();
   console.log(JSON.stringify({ leaked: leaked.dialogs.length + leaked.visible.length }));

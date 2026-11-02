@@ -7320,6 +7320,21 @@ export const SHELL_MODE = {
 } as const;
 
 /**
+ * Ticket 359: vim keys in the message box. Off unless the person turns it on. It only changes typing in the box.
+ */
+export const VIM_COMPOSER = {
+  /** How many undo steps the message box keeps. */
+  undoCap: 80,
+  copy: {
+    settingLabel: 'Vim keys in the message box',
+    settingDescription: 'Off until you turn it on. Esc leaves typing and enters normal mode, so Esc no longer stops a turn or clears the box. i, a, A, I and o start typing again. h j k l move by character and line, w and b by word, 0 and $ to the ends of the line. x deletes a character, dd a line, yy copies a line, p pastes and u undoes. Enter sends only while you are typing, and does nothing in normal mode.',
+    reset: 'Reset',
+    insert: 'Insert',
+    normal: 'Normal',
+  },
+} as const;
+
+/**
  * IDX-358: Ctrl+G, the message box in the user's editor (the CLI's "open in default text editor"). The draft is written to a file in the
  * app's own data folder (`draft-edit/<id>.md`, owner-only), opened with the editor chosen in Settings ▸ General, and read back whenever the
  * file is saved. Nothing opens a native dialog; the file is deleted when editing ends and old ones are swept.
@@ -11027,7 +11042,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'CLI paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
     button: (section: string) => `Reset ${section} to default`,

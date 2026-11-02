@@ -1,4 +1,4 @@
-import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useChatLimit } from '../accounts/limit';
@@ -65,6 +65,8 @@ import { NextStepChips } from './NextStepChips';
 import { stashPop, stashPush, useStashed } from './stash';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
+import { applyVimKey, freshVim } from './vim';
+import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
@@ -437,6 +439,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
+  // Ticket 359: vim keys. Off until Settings says so. The memory is per composer; the switch is for the whole window.
+  const vimOn = useVimSettings((s) => s.enabled);
+  const [vimMode, setVimMode] = useState<'insert' | 'normal'>('insert');
+  const vimMem = useRef(freshVim());
+  useEffect(() => {
+    if (vimOn) return;
+    vimMem.current = freshVim();
+    setVimMode('insert');
+  }, [vimOn]);
   // ticket 507: Correct course (Labs, Limited): shown while a turn runs and something is typed. The method is the strongest SAFE one for this
   // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
   const correctLab = useLab(CORRECT_COURSE.labId);
@@ -619,6 +630,28 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       if (runningShell && sessionId) { e.preventDefault(); void actions.stopShell(sessionId, runningShell); return; }
       if (sessionId && working) { e.preventDefault(); askStop(sessionId); return; }
     }
+    // Ticket 359: when vim keys are on, Esc is normal mode (it does not stop a turn). Shell, history search and the @ / menu keep their keys.
+    if (vimOn && !shell && !search && !(menuOpen && trigger) && !e.nativeEvent.isComposing) {
+      const el = e.currentTarget;
+      const next = applyVimKey(
+        { text: el.value, head: el.selectionStart, memory: vimMem.current },
+        { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: false },
+      );
+      vimMem.current = next.box.memory;
+      if (next.handled) {
+        e.preventDefault();
+        setVimMode(next.box.memory.mode);
+        if (next.box.text !== el.value) {
+          setText(next.box.text);
+          textRef.current = next.box.text;
+          setHist(HISTORY_IDLE);
+          setTrigger(null);
+        }
+        const caret = next.box.head;
+        requestAnimationFrame(() => box.current?.setSelectionRange(caret, caret));
+        return;
+      }
+    }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
     // ticket 221 / ticket 665: Esc on a running turn sends the queued messages as one (no question), else asks "Stop this turn?"; with the confirm open it is "Keep going".
@@ -779,6 +812,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           </div>
         ) : null}
         {sizing.edge}
+        {vimOn && !shell ? (
+          <div data-vim-mode={vimMode} className="flex items-center px-4 pt-2 text-2xs font-medium tracking-wide text-muted-foreground">
+            <span aria-live="polite">{vimMode === 'normal' ? VIM_COMPOSER.copy.normal : VIM_COMPOSER.copy.insert}</span>
+          </div>
+        ) : null}
         {shell ? (
           <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground/80">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
