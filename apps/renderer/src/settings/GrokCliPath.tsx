@@ -1,4 +1,4 @@
-import { GROK_CLI, GROK_CONTEXT, GROK_START, grokContextWindow } from '#config';
+import { CLI_PATH, GROK_CLI, GROK_CONTEXT, GROK_START, grokContextWindow } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
 import type { GrokCheck } from '../host/rpc';
@@ -19,7 +19,7 @@ const AUTH: Record<GrokCheck['auth'], string> = { 'api-key': 'XAI_API_KEY is set
 
 /** One line under the field: what will run, or why it can't. */
 export function grokStatusLine(c: GrokCheck): string {
-  if (!c.found) return `${c.error ?? GROK_CLI.notFoundMessage}`;
+  if (!c.found) return CLI_PATH.onTheField(c.error, GROK_CLI.notFoundMessage);
   return `Grok ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'}) · ${AUTH[c.auth]}`;
 }
 

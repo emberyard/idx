@@ -43,7 +43,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         {kind === 'missing' ? (
           <>
             <Button size="xs" variant="primary" onClick={() => void preload().openExternal(CLAUDE_CLI.installDocsUrl)}>Install Claude Code</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('general')}>Set path in Settings</Button>
+            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : check?.path ? (
           <Button size="xs" variant="primary" onClick={() => void actions.signInToClaude(check.path!)}>Sign in</Button>

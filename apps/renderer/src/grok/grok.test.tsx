@@ -12,6 +12,7 @@ import { createActions } from '../store/actions';
 import { agentOf, modeForProject, modeKey, rememberMode } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { buildModelMenu, chipModel } from '../composer/models';
+import { CLI_PATH } from '#config';
 import { GrokClaudeSetupRow, GrokStartRows, grokStatusLine } from '../settings/GrokCliPath';
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
@@ -36,7 +37,7 @@ describe('Grok setup notice', () => {
     await user.click(within(notice).getByRole('button', { name: 'Copy install command' }));
     expect(await navigator.clipboard.readText()).toBe(GROK_CLI.installCommand);
     await user.click(within(notice).getByRole('button', { name: 'Set path in Settings' }));
-    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
   });
 
   it('signed out: tells the user to run `grok` once in a terminal and offers only a retry (no sign-in button)', async () => {
@@ -90,7 +91,8 @@ describe('Grok in the store and pickers', () => {
 
   it('settings line says what will run and how it is signed in', () => {
     expect(grokStatusLine(found)).toBe('Grok 0.2.99 at /Users/me/.grok/bin/grok (from a standard install location) · a saved Grok login was found');
-    expect(grokStatusLine(missing)).toContain(GROK_CLI.installCommand);
+    expect(grokStatusLine(missing)).toBe(CLI_PATH.missingHere);
+    expect(GROK_CLI.notFoundMessage).toContain(GROK_CLI.installCommand);
     expect(GROK_ERRORS.not_signed_in).toContain('grok');
   });
 

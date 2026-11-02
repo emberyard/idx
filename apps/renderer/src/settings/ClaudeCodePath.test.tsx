@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ClaudeCheck } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
+import { CLI_PATH } from '#config';
 import { ClaudeCodePath, claudeStatusLine, shellEnvLine } from './ClaudeCodePath';
 
 describe('Settings ▸ Claude Code path (IDX-47)', () => {
@@ -55,6 +56,8 @@ describe('verifier defect 4: a skipped path is named even when nothing is found'
   it('status line', () => {
     expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], ignoredPath: '/nope/claude', error: 'Claude Code not found — install it or set its path in Settings' }))
       .toBe('/nope/claude is set as the path but is not an executable, so it was skipped.');
+    expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], error: 'Claude Code not found — install it or set its path in Settings' }))
+      .toBe(CLI_PATH.missingHere);
   });
 });
 
