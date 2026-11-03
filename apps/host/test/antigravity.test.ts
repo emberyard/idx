@@ -42,9 +42,13 @@ describe('Antigravity account env', () => {
     expect(env('x', 'antigravity-google').unset).toEqual(['AGY_ADC_AUTH']);
   });
 
-  it('is terminal-only: the marker beats every chat-view switch (a business flag cannot turn it into a stream-json chat)', () => {
+  it('ticket 830: terminal-only by default; only a business flag, ADC or the personal account\'s own chat switch opens the chat view', () => {
     expect(isAntigravityAccount({ IDX_AGENT: 'antigravity' })).toBe(true);
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_ACCOUNT: 'business', AGY_ADC_AUTH: 'true' })).toBe(false);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity' })).toBe(false);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT: 'off' })).toBe(false);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_ACCOUNT: 'business' })).toBe(true);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', AGY_ADC_AUTH: 'true' })).toBe(true);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT: 'on' })).toBe(true);
   });
 
   it('is a consumer or Workspace Google account: both kinds are labels only, not metered, and never an API key', () => {

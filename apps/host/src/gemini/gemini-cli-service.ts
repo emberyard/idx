@@ -19,10 +19,11 @@ const AGY_SPEC: CliSpec = { binaryName: AGY_CHAT.binaryName, envPath: AGY_CHAT.e
  * sign-in (or uses agy's ADC enterprise sign-in); a personal Google login stays in the terminal.
  */
 export function agyChatAllowed(profileEnv: Readonly<Record<string, string | undefined>>): boolean {
-  if (isAntigravityAccount(profileEnv)) return false; // IDX-275: an Antigravity account is a terminal, whatever else the env says
+  // Ticket 830: an Antigravity account is a terminal unless it declares a business sign-in or opts in (personal chat switch, off by default).
   return AGY_CHAT.consumerChatAllowed
     || profileEnv[AGY_CHAT.accountEnv] === AGY_CHAT.businessValue
-    || profileEnv[AGY_CHAT.adcEnv] === 'true';
+    || profileEnv[AGY_CHAT.adcEnv] === 'true'
+    || profileEnv[AGY_CHAT.personalChatEnv] === AGY_CHAT.personalChatValue;
 }
 
 /** IDX-275: the account (an Antigravity kind) asked for the terminal; its env carries the routing marker. */
@@ -31,13 +32,14 @@ export function isAntigravityAccount(profileEnv: Readonly<Record<string, string 
 }
 
 export interface AgyRunResult { code: number | null; stdout: string; stderr: string }
-export type AgyRun = (file: string, args: readonly string[], timeoutMs: number) => Promise<AgyRunResult>;
+/** `env` (ticket 830): the account's own variables, so an account with its own HOME probes its own sign-in. */
+export type AgyRun = (file: string, args: readonly string[], timeoutMs: number, env?: Readonly<Record<string, string>>) => Promise<AgyRunResult>;
 /** One-shot agy runs (`--version`, `models`): stdin closed, so a signed-out agy can never wait for a sign-in code. */
 /** IDX-96: waits for the merged login env first, so the child never gets launchd's thin PATH. */
-export const agyRun: AgyRun = (file, args, timeoutMs) => loginEnvReady().then(() => agyRunNow(file, args, timeoutMs));
-const agyRunNow: AgyRun = (file, args, timeoutMs) =>
+export const agyRun: AgyRun = (file, args, timeoutMs, env) => loginEnvReady().then(() => agyRunNow(file, args, timeoutMs, env));
+const agyRunNow: AgyRun = (file, args, timeoutMs, extra) =>
   new Promise((resolve) => {
-    const env = { ...process.env, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
+    const env = { ...process.env, ...extra, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
     const child = execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env }, (err, stdout, stderr) => {
       const e = err as (NodeJS.ErrnoException & { code?: number | string }) | null;
       resolve({ code: e === null ? 0 : typeof e.code === 'number' ? e.code : null, stdout: String(stdout), stderr: String(stderr) });
@@ -130,8 +132,8 @@ export class GeminiCliService {
   }
 
   /** `agy models` for the chat's model picker (no prompt, no sign-in flow). */
-  async agyModels(): Promise<{ code: number | null; stdout: string }> {
-    return (this.deps.agyRun ?? agyRun)(await this.agyPath(), AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs);
+  async agyModels(env?: Readonly<Record<string, string>>): Promise<{ code: number | null; stdout: string }> {
+    return (this.deps.agyRun ?? agyRun)(await this.agyPath(), AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs, env);
   }
 
   /** The working `gemini` to spawn, or null (missing, or `--version` does not answer like Gemini CLI). */
@@ -166,7 +168,8 @@ export class GeminiCliService {
    * Otherwise ACP, so the chat says plainly how to sign in.
    */
   async choose(profileEnv: Record<string, string>): Promise<GeminiTransport> {
-    if (isAntigravityAccount(profileEnv)) return 'terminal'; // IDX-275: never ACP, never stream-json
+    // IDX-275 / ticket 830: an Antigravity account never uses ACP; stream-json only when it declares business or opted in.
+    if (isAntigravityAccount(profileEnv)) return agyChatAllowed(profileEnv) && await this.agyFound() ? 'agy-stream' : 'terminal';
     const path = await this.usablePath();
     const auth = path === null ? null : await detectGeminiAuth({ profileEnv, hostEnv: { ...this.env }, home: this.home, readText: this.deps.readText });
     if (auth?.auth === 'api-key' && (profileEnv[GEMINI_CLI.apiKeyEnv] ?? '') !== '') return 'acp';
@@ -187,7 +190,7 @@ export class GeminiCliService {
     const ver = await run(r.path, AGY_CHAT.versionArgs, AGY_CHAT.probeTimeoutMs);
     const version = ver.code === 0 ? parseAgyVersion(ver.stdout) : undefined;
     if (where === 'terminal') return { path: r.path, where, ...(version ? { version } : {}) };
-    const models = await run(r.path, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs);
+    const models = await run(r.path, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs, profileEnv);
     const said = `${models.stdout}\n${models.stderr}`;
     const signedIn = /sign in|signed in|log ?in|authenticat/i.test(said) && parseAgyModels(models.stdout).length === 0 ? false
       : models.code === 0 && parseAgyModels(models.stdout).length > 0 ? true : undefined;

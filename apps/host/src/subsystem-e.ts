@@ -194,7 +194,7 @@ export function subsystemEContextFrom(
     dataDir: host.deps.paths.root,
     ...(host.geminiCli ? { geminiAcp: {
       path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
-      agyPath: () => host.geminiCli!.agyPath(), agyModels: () => host.geminiCli!.agyModels(),
+      agyPath: () => host.geminiCli!.agyPath(), agyModels: (env) => host.geminiCli!.agyModels(env),
       customModelsFor: (sessionId: string) => accountCustomModels(host.profiles.get(host.sessions.get(sessionId).profileId)),
       // IDX-238: read per request, so the Labs switch works without a restart.
       terminalsAllowed: (sessionId: string) => host.labs?.allows(GEMINI_TERMINAL.labId, { projectId: host.sessions.get(sessionId).projectId }) ?? false,

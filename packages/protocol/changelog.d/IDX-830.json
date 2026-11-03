@@ -1,0 +1,5 @@
+{
+  "headline": "Several Antigravity accounts, each with its own chat setting",
+  "new": ["Add as many Antigravity accounts as you have, each signed in on its own. Personal accounts stay in the terminal; business accounts open in the chat view. A personal account has its own switch to open chats in the chat view, off by default."],
+  "improved": ["The Antigravity sign-in check now uses the account you picked, not the account on this Mac."]
+}
