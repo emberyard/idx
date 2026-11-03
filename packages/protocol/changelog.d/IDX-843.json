@@ -1,0 +1,6 @@
+{
+  "headline": "Changes are checked on this Mac before they go up, so fixes land faster.",
+  "behind": [
+    "pnpm check:pr runs the checks CI enforces on the files a branch changed, offline, so a pull request passes on the first CI round."
+  ]
+}

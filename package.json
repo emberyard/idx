@@ -9,6 +9,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
+    "check:pr": "node scripts/dev/check-pr.mjs",
     "test": "pnpm -r --if-present --workspace-concurrency=1 test",
     "test:faults": "pnpm --dir apps/host exec vitest run test/faults && pnpm --dir packages/acp exec vitest run src/connection.faults.test.ts",
     "build": "pnpm -r --if-present build",
