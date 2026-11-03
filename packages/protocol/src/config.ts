@@ -9824,6 +9824,8 @@ export const APPROVALS = {
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
   dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
+  /** ticket 838: device files that only swallow or show output (`2>/dev/null`); writing to them is never "outside your home folder". */
+  deviceSinks: ['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty', '/dev/zero', '/dev/urandom', '/dev/random'] as readonly string[],
   scratchRoots: ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/'],
   cliScratchDirs: ['.claude', '.gemini'],
   /** Commands that only read; their path arguments are checked for credentials. */

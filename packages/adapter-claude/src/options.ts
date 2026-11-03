@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { bypassVerdict } from '@idx/protocol/bypass-policy';
+import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatOptions, IdxPermissionMode } from '@idx/protocol/driver';
@@ -84,7 +85,7 @@ export interface BuildOptionsInput {
   waitGuard?: boolean | undefined;
   onWaitHeld?: ((command: string, verdict: WaitVerdict) => void) | undefined;
   /** IDX-739: the host's Bypass settings (read at each tool call). Absent = the defaults (secrets held, nothing always-asked). */
-  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined;
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
   agentProgressSummaries?: boolean | undefined;
   /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
@@ -159,9 +160,9 @@ export function realOrSelf(p: string): string {
 export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPolicy'], home: string = homedir(), resolvePath: (p: string) => string = realOrSelf): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== 'PreToolUse' || input.permission_mode !== 'bypassPermissions') return { continue: true };
-    let p: { askSecrets: boolean; alwaysAsk: readonly string[] } = { askSecrets: true, alwaysAsk: [] };
+    let p: { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined } = { askSecrets: true, alwaysAsk: [] };
     try { if (policy) p = policy(); } catch { /* defaults: the careful answer */ }
-    const v = bypassVerdict(input.tool_name, input.tool_input, { cwd: input.cwd || cwd, home, resolvePath, askSecrets: p.askSecrets, alwaysAsk: p.alwaysAsk });
+    const v = bypassVerdict(input.tool_name, input.tool_input, { cwd: input.cwd || cwd, home, resolvePath, askSecrets: p.askSecrets, alwaysAsk: p.alwaysAsk, heldCategories: p.heldCategories });
     if (!v.held) return { continue: true };
     return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: BYPASS_HELD.copy.heldLine(v.reason) } };
   };

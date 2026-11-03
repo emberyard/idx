@@ -23,6 +23,13 @@ export const BYPASS_HELD = {
     'pipe-to-shell': { label: 'Run a downloaded script', examples: 'curl … | sh, wget -qO- … | bash, bash <(curl …), curl -o i.sh … && bash i.sh', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
+  /**
+   * ticket 838: what Bypass holds BY DEFAULT: only damage that cannot be undone on this Mac (deleting outside the project, force-pushing main,
+   * admin rights, writing system paths, editing safeguards / start-up files). Publishing, spending, secrets, remote deletes and downloaded
+   * scripts act on other services or can be text inside a payload sent to one; they are off here and can be switched on in the setting
+   * `approvalBypassHeld`. "A kind you asked to always be asked for" is the person's own choice and is always held.
+   */
+  defaultHeld: ['delete-outside', 'force-push', 'system', 'write-outside', 'guardrail'] as readonly HeldCategory[],
   /** What stays allowed in Bypass, for the Settings list (plain words). */
   allowedExamples: 'Everything else: reads, edits and deletes inside the project, builds and tests, installs, local git, pushing a feature branch (also with --force), gh pr create / merge / comment, curl, ssh, MCP reads and writes, kill <PID>.',
   /** A force-push (or remote branch delete) to one of these is held; any other named branch is allowed. */

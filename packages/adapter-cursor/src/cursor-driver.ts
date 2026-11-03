@@ -402,7 +402,8 @@ export class CursorAcpDriver implements SessionDriver {
     return new Promise((resolve) => {
       this.#permissions.set(id, { options: req.options, key, resolve })
       this.events.emit('permission', permission)
-      this.#setStatus('needs_you')
+      // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
+      if (this.#permissions.has(id)) this.#setStatus('needs_you')
     })
   }
 
@@ -417,7 +418,7 @@ export class CursorAcpDriver implements SessionDriver {
     return new Promise((resolve) => {
       this.#plans.set(id, { resolve: (v) => resolve({ outcome: v === 'cancelled' ? 'cancelled' : v ? 'accepted' : 'rejected' }) })
       this.events.emit('permission', permission)
-      this.#setStatus('needs_you')
+      if (this.#plans.has(id)) this.#setStatus('needs_you')
     })
   }
 

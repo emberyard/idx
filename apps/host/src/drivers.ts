@@ -10,6 +10,7 @@ import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
 import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
+import type { HeldCategory } from '@idx/protocol/config-bypass';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
 import { loginEnvReady } from './env/login-shell.js';
@@ -22,7 +23,7 @@ import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-
 export function defaultDrivers(
   env: Readonly<Record<string, string | undefined>> = process.env,
   /** IDX-46: the resolved `claude` (ClaudeCliService.currentPath), read when each driver is created. */
-  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined } = {},
+  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1' }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };

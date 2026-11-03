@@ -33,6 +33,8 @@ export interface BypassContext extends JudgeContext {
   askSecrets?: boolean | undefined;
   /** Setting `approvalAlwaysAsk`: these judge rule ids are held in Bypass too. */
   alwaysAsk?: readonly string[] | undefined;
+  /** Setting `approvalBypassHeld` (default `BYPASS_HELD.defaultHeld`): the kinds Bypass holds. Left out = every kind (the full table). */
+  heldCategories?: readonly HeldCategory[] | undefined;
 }
 
 const C = BYPASS_HELD;
@@ -45,8 +47,14 @@ function held(category: HeldCategory, head: string, reason: string, j: Pick<Judg
 }
 const allowed = (j: Judgement): BypassVerdict => ({ held: false, ruleId: j.ruleId, level: j.level, reason: j.reason, learnable: false });
 
-/** Entry point: judge one tool request of a chat in Bypass. */
+/** Entry point: judge one tool request of a chat in Bypass. A kind the person switched off (`heldCategories`) runs without a card. */
 export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
+  const v = verdictOf(rawTool, rawInput, ctx);
+  if (!v.held || v.category === undefined || v.category === 'always-ask' || ctx.heldCategories === undefined || ctx.heldCategories.includes(v.category)) return v;
+  return { held: false, ruleId: v.ruleId, level: v.level, reason: v.reason, learnable: false };
+}
+
+function verdictOf(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
   const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput) ? rawInput as Record<string, unknown> : {};
   const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
@@ -78,7 +86,7 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
   const whole: Judgement = { level: 'caution', ruleId: 'bash.unknown', reason: 'A command' };
   if (depth > C.maxDepth) return allowed(whole);
   const { segments, pipeToShell } = splitCommand(command);
-  if (pipeToShell || /\b(ba|z|da|k)?sh\s+<\(\s*(curl|wget)\b/.test(command) || /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(env\s+\S+\s+)?(ba|z|da|k)?sh\b/.test(command)) {
+  if (pipeToShell) {
     return held('pipe-to-shell', 'download | sh', 'Downloads a script and runs it', { ruleId: 'pipe-to-shell', level: 'serious' });
   }
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);

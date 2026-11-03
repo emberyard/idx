@@ -1,5 +1,5 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
-import { cloudAction } from './command-steps.js';
+import { cloudAction, downloadsAndRuns } from './command-steps.js';
 
 /**
  * IDX-179: the risk judge. Pure: it reads a tool request and says how risky it is, with a rule id and a reason. Every
@@ -33,6 +33,7 @@ function normalize(p: string): string {
 }
 
 export function zoneOf(raw: string, ctx: JudgeContext): Zone {
+  if (APPROVALS.deviceSinks.includes(raw)) return 'scratch';
   if (/\$|`|\*|\?|\{/.test(raw.replace(/^\$HOME(?=\/|$)/, ''))) return raw.includes('*') || raw.includes('?') ? zoneOfGlob(raw, ctx) : 'unknown';
   let p = raw.replace(/^\$HOME(?=\/|$)/, ctx.home).replace(/^~(?=\/|$)/, ctx.home);
   if (p.startsWith('~')) return 'unknown';
@@ -123,11 +124,13 @@ export function splitCommand(cmd: string): { segments: Segment[]; substitution: 
       continue;
     }
     if (c === ' ' || c === '\t') { endWord(); continue; }
+    // ticket 838: `(cmd 2>/dev/null)`: the `)` closes the group, it is not part of the redirect target.
+    if (c === ')' && pendingRedirect && has && !/\$\(|`/.test(cur)) { endWord(); continue; }
     cur += c; has = true;
   }
   endSegment();
   // curl … | sh
-  const pipeToShell = /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(cmd);
+  const pipeToShell = downloadsAndRuns(cmd); // ticket 838: the steps the shell runs, not text inside a payload
   return { segments, substitution, pipeToShell };
 }
 

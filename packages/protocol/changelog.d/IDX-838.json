@@ -1,0 +1,12 @@
+{
+  "headline": "Bypass no longer asks about things that are not a risk on your Mac.",
+  "fixed": [
+    "A request that Bypass allowed no longer leaves the chat marked Needs you while it keeps working.",
+    "Sending output to /dev/null, even inside brackets, is no longer treated as writing outside your home folder.",
+    "Text that only mentions a download piped into a shell, inside a script or a message sent to a web service, no longer counts as running a download.",
+    "Always allow now names the real command (for example python3 heredoc) instead of pieces of the script, and the same kind of command is no longer asked about again."
+  ],
+  "improved": [
+    "Bypass now holds only damage that cannot be undone on this Mac by default: deleting outside the project, force-pushing main, admin rights, writing system folders and changing safeguards. The list can be changed in the setting approvalBypassHeld."
+  ]
+}

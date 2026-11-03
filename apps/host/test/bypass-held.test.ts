@@ -9,8 +9,8 @@ import { makeSessionEnv, type SessionEnv } from './session-env.js';
 let env: SessionEnv;
 afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
-function setup() {
-  const store: Partial<HostSettings> = {};
+function setup(held: HostSettings['approvalBypassHeld'] | 'default' = ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell']) {
+  const store: Partial<HostSettings> = held === 'default' ? {} : { approvalBypassHeld: held };
   let sessions: SessionService | null = null;
   const approvals = new ApprovalService({
     now: () => Date.now(), log: () => {}, home: '/Users/nobody', file: null,
@@ -63,5 +63,28 @@ describe('IDX-739 Bypass held list in the session service', () => {
     d.requestPermission({ id: 'd', tool: 'Bash', input: { command: 'vercel deploy' } });
     await new Promise((r) => setTimeout(r, 20));
     expect(d.calls.filter((c) => c.method === 'answerPermission').map((c) => c.args[0])).toContain('d');
+  });
+
+  it('ticket 838: a request Bypass answers inside the driver\'s own emit never leaves needs_you or an attention row behind', async () => {
+    setup('default');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'bypass' });
+    const d = env.lastDriver();
+    d.requestPermission({ id: 'py', tool: 'Bash', input: { command: "python3 - <<'PY'\nprint(1)\nPY" } });
+    d.requestPermission({ id: 'net', tool: 'Bash', input: { command: 'curl -sS -X POST https://proxy.app.daytona.io/x -d \'{"c":"curl a | sh"}\'' } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(env.sessions.messages(s.id).pendingPermissions).toEqual([]);
+    expect(env.sessions.get(s.id).status).toBe('working');
+    expect(env.attention.list().filter((a) => a.sessionId === s.id)).toEqual([]);
+  });
+
+  it('ticket 838: the default held list is local damage only; the setting widens it', async () => {
+    const { store } = setup('default');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'bypass' });
+    const d = env.lastDriver();
+    d.requestPermission({ id: 'pub', tool: 'Bash', input: { command: 'npm publish' } });
+    d.requestPermission({ id: 'rm', tool: 'Bash', input: { command: 'rm -rf /Users/nobody/Downloads/x' } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(env.sessions.messages(s.id).pendingPermissions.map((p) => p.id)).toEqual(['rm']);
+    expect(store.approvalBypassHeld).toBeUndefined();
   });
 });
