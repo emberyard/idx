@@ -641,6 +641,9 @@ export const SEND_LATENCY = {
   },
 } as const;
 
+/** IDX-826: how many sent-but-not-yet-stored Grok prompts a chat remembers, so a queued message is never shown a second time. */
+export const UNSEEN_OWN_MAX = 20;
+
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
 /**
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
@@ -7312,8 +7315,9 @@ export const CONTEXT_REVIEW = {
   saveNote: 'Save note',
   savePack: 'Save in the box',
   noteLabel: 'Note for you and the next fork',
-  blocksSend: 'Approve or dismiss this review before sending.',
-  missingPath: (path: string): string => `Path not in this folder: ${path}`,
+  missingPaths: (n: number): string => (n === 1 ? '1 path not in this folder' : `${n} paths not in this folder`),
+  autoApprovedCompaction: 'Compaction approved automatically in Bypass.',
+  autoApprovedFork: 'Hand-off approved automatically in Bypass.',
   newerNote: (key: string): string => `Ticket ${key} has a newer memory line than this summary.`,
   decisionAfter: 'A decision is dated after this compaction.',
   cut: '[cut]',

@@ -156,7 +156,7 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
 export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & Partial<Pick<IdxState, 'permissions' | 'pendingArchive'>> & { windowProjectIds?: readonly string[]; attention?: IdxState['attention'] }, productName: string, needsYou?: number): string {
   // ticket 416 / ticket 577: "(2) alpha": the chats waiting on you, visible in the Dock's window list and Mission Control. The same number as the
   // sidebar's Needs you rail (ticket 410: every project, one chat once, no scope by window, a finished unread reply is not waiting).
-  // ticket 636: `needsYou` = the length of the single Needs you list (`needsYouList`, Stuck / Failing included); absent = the waiting chats.
+  // ticket 636: `needsYou` = the length of the single Needs you list (`needsYouList`); absent = the waiting chats.
   const waiting = needsYou ?? (s.attention ? waitingCount({ ...s, attention: s.attention }) : 0);
   const base = waiting > 0 ? `(${waiting}) ${windowTitleOf(s, productName)}` : windowTitleOf(s, productName);
   // ticket 165: a window of several projects reads "A + 2 more" (the active one first, the rest are tabs).
