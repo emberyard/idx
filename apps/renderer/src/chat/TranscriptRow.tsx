@@ -307,10 +307,12 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'user':
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
-    case 'work':
-      return <>{item.lead ? <TurnAuthor sessionId={sessionId} lead={item.lead} /> : null}{item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />}</>;
+    case 'work': {
+      const row = item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{row}</div> : row;
+    }
     case 'text':
-      return <>{item.lead ? <TurnAuthor sessionId={sessionId} lead={item.lead} /> : null}<TextRow item={item} sessionId={sessionId} latest={latest} /></>;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} />;
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
     case 'summary':
