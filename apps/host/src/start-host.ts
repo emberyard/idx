@@ -7,6 +7,7 @@ import {
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, realRun } from './claude/cli-service.js';
@@ -82,6 +83,8 @@ import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
+import { CliBridge } from './cli-bridge/cli-bridge-service.js';
+import { cliBridgeCommand } from './cli-bridge/command.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { ContextChanges } from './context/context-changes.js';
@@ -103,7 +106,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -823,6 +826,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.status', (p) => sharedInstructions.status(p));
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
+  // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
+  const cliBridge = new CliBridge({
+    db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
+    spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
+  });
+  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args));
+  server.handle('mcp.state', () => cliBridge.state());
+  server.handle('mcp.undo', (p) => {
+    try { return cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
+  });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.

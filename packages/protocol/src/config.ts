@@ -11685,6 +11685,80 @@ export const FINISHED_LAB_NAMES = [
   'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
 ] as const;
 
+/**
+ * Ticket 831: Settings ▸ Connections ▸ "Let CLIs talk to IDX". A small MCP server (`@idx/mcp`, stdio) lets a CLI such as Claude Code
+ * read about the app and change a short allow-list of plain settings. The host decides everything (the Labs switch, the three
+ * switches below, the allow-list); the server only forwards. No tool answers an approval or question, sends a message or starts a
+ * chat. Every write is logged here with its old value so it can be undone from Settings.
+ */
+export const CLI_BRIDGE = {
+  labId: 'settings.cli-bridge',
+  /** The name the CLI registers the server under (`claude mcp add idx …`). */
+  serverName: 'idx',
+  /** Newest changes kept in the "recent changes by a CLI" list. */
+  changesMax: 50,
+  /** Longest tool name, key or id the host accepts. */
+  idMaxChars: 64,
+  /** Longest chat title returned in a Needs-you list. */
+  titleMaxChars: 80,
+  /** Most Needs-you rows returned. */
+  needsYouMax: 20,
+  /** The flag that tells the CLI server which data folder (and so which running app) to talk to. */
+  dataDirFlag: '--data-dir',
+  /** Where the host keeps the change log (one JSON row of the settings table). */
+  changesKey: 'cli-bridge:changes',
+  /** Default positions of the three switches (host settings `mcpReadTools`, `mcpWriteSettings`, `mcpReadChats`). */
+  defaults: { readTools: true, writeSettings: false, readChats: false },
+  /** A tool answer that matches one of these is withheld, whatever built it (a last guard; answers are built from allow-lists). */
+  secretPatterns: [/sk-[a-z0-9_-]{10,}/i, /gh[pousr]_[a-z0-9]{20,}/i, /xox[abprs]-[a-z0-9-]{10,}/i, /bearer\s+[a-z0-9._-]{16,}/i, /-----BEGIN [A-Z ]*PRIVATE KEY/, /[a-f0-9]{48,}/i] as readonly RegExp[],
+  tools: [
+    { name: 'idx_about', kind: 'read', help: `What ${PRODUCT_NAME} is: version, whether the background service is running, the Labs switches that are on, and these tools.` },
+    { name: 'idx_status', kind: 'read', help: 'Counts of projects and chats, which chats need you, and spend today and this month when usage is recorded.' },
+    { name: 'idx_settings_list', kind: 'read', help: 'Every setting a CLI may read or change, with its value, default and a one-line help.' },
+    { name: 'idx_settings_get', kind: 'read', help: 'One allowed setting: value, default, help.' },
+    { name: 'idx_settings_set', kind: 'write', help: 'Change one allowed setting. Needs the settings-write switch. Returns the old and the new value.' },
+  ] as readonly { name: string; kind: 'read' | 'write'; help: string }[],
+  /** Not built yet; Settings lists them as Later. */
+  later: ['Send a message to a chat', 'Start a chat', 'Read a chat\'s messages', 'Open a project or a window'] as readonly string[],
+  /** The only settings a CLI may touch: plain booleans and whole numbers. Never paths, accounts, keys, trust, approvals or anything that runs a program. Limits come from the host's own setting schema. */
+  settings: [
+    { key: 'sandboxCleanupDays', type: 'int', default: SANDBOX_CLEANUP_DEFAULT_DAYS, help: 'Archive scratch folders idle this many days when the app starts. 0 = never.' },
+    { key: 'tidyEmptyChats', type: 'boolean', default: false, help: 'Archive chats that never got a message after they sat idle.' },
+    { key: 'agentProgressSummaries', type: 'boolean', default: true, help: 'A running sub-agent shows a short progress line.' },
+    { key: 'chatIdleStopMinutes', type: 'int', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s CLI stops after this many idle minutes. 0 = never, -1 = automatic.' },
+    { key: 'dailyRealCliCheck', type: 'boolean', default: false, help: 'Once a day, send one tiny prompt to each installed CLI to see that it answers.' },
+    { key: 'usageTracking', type: 'boolean', default: true, help: 'Record each turn\'s usage on this Mac.' },
+    { key: 'readAgyUsage', type: 'boolean', default: true, help: 'Read Antigravity plan usage.' },
+    { key: 'readGrokUsage', type: 'boolean', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
+    { key: 'readCursorUsage', type: 'boolean', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
+    { key: 'notifyAttention', type: 'boolean', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
+    { key: 'notifySound', type: 'boolean', default: false, help: 'The notification plays a sound.' },
+    { key: 'notifyFinished', type: 'boolean', default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+    { key: 'composerVim', type: 'boolean', default: false, help: 'Vim keys in the message box.' },
+  ] as readonly { key: string; type: 'boolean' | 'int'; default: boolean | number; help: string }[],
+  copy: {
+    section: `Let CLIs talk to ${PRODUCT_NAME}`,
+    blurb: `Lets Claude Code (or another CLI) read about ${PRODUCT_NAME} and change a few plain settings, through a small local server. It never sees keys, tokens or accounts, and it cannot answer a permission request or a question.`,
+    master: 'Allow CLIs to connect',
+    masterOff: `Off. Turning it on lets a CLI you add the command to talk to ${PRODUCT_NAME} on this Mac only.`,
+    readTools: 'Read tools', readToolsHelp: `About ${PRODUCT_NAME}, status counts and the list of settings.`,
+    writeSettings: 'Settings-write tool', writeSettingsHelp: 'Lets a CLI change the allowed settings below. Every change shows under Recent changes, with Undo.',
+    readChats: 'Chat titles', readChatsHelp: 'Shows chat titles in the Needs-you list. Chat messages are never shared in this version.',
+    command: 'Add it to Claude Code', commandHelp: 'Run this in a terminal once. The same server works for any CLI that supports MCP.',
+    copyCommand: 'Copy command', copied: 'Command copied', copyFailed: 'Could not copy the command', saveFailed: 'Could not save that switch',
+    toolsTitle: 'Tools a CLI gets', laterTitle: 'Later', allowedTitle: 'Settings a CLI may change',
+    changesTitle: 'Recent changes by a CLI', noChanges: 'No changes yet.', undo: 'Undo', undone: 'Undone', undoFailed: 'Could not undo: the setting has changed since.',
+    off: 'The CLI connection is off. Turn it on in Settings > Connections.',
+    readOff: 'Read tools are off in Settings > Connections.',
+    writeOff: 'Settings-write is off in Settings > Connections.',
+    notAllowed: (key: string) => `"${key}" is not a setting a CLI may use. Call idx_settings_list for the allowed ones.`,
+    badValue: (key: string, why: string) => `"${key}" was not changed: ${why}`,
+    unknownTool: (name: string) => `Unknown tool "${name}".`,
+    withheld: 'Withheld: the answer looked like it held a secret.',
+    notRunning: `${PRODUCT_NAME} is not running on this Mac. Open it, then try again.`,
+  },
+} as const;
+
 export const LABS = {
   section: 'Labs',
   /**
@@ -11759,6 +11833,13 @@ export const LABS = {
       what: 'A new chat in a git project works in its own copy (a worktree on a new branch). The header and the sidebar show the branch, whether it has unsaved changes, and how far it is ahead or behind. Project settings keeps one setup command that runs once in a new copy. Removing a copy lists what is unsaved or unpushed, refuses while a chat in it is working, saves unsaved work onto the branch, and keeps the branch. Undo lasts 10 minutes.',
       writes: 'Makes a git worktree and a branch named idx/… under the data folder for each new chat in a git project, and may run the one setup command you wrote, in that copy. Your project folder is not the copy. Removing a copy commits unsaved work onto its branch and deletes only the copy. The branch is never deleted.',
       since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // Ticket 831: a local server other programs can call, so it is a Labs feature (Off).
+      id: 'settings.cli-bridge', name: `Let CLIs talk to ${PRODUCT_NAME}`,
+      what: `Claude Code or another CLI can ask ${PRODUCT_NAME} what it is, how many projects and chats there are and which need you, and (if you allow it) change a short list of plain settings. Settings > Connections shows the command to add, three switches and every change a CLI made, with Undo.`,
+      writes: 'Starts nothing and sends nothing. Reads counts and settings; changes one of the listed settings only when the settings-write switch is on, and logs the old value. Never keys, tokens, accounts, chat messages, approvals or questions.',
+      since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

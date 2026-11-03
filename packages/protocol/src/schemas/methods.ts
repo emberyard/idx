@@ -23,6 +23,7 @@ import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
+import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
@@ -951,6 +952,10 @@ export const methods = {
   'labs.get': { params: Empty, result: LabsSnapshot },
   /** IDX-708: move one switch (or its Limited choice); returns the full answer, every window gets `labs.changed`. Never deletes the feature's data. */
   'labs.set': { params: LabsSetParams, result: LabsSnapshot },
+  /** Ticket 831: the CLI server's one door (`mcp.call`), Settings' view (`mcp.state`) and Undo for a change a CLI made (`mcp.undo`). The host enforces the switches and the allow-list. */
+  'mcp.call': { params: CliBridgeCallParams, result: CliBridgeCallResult },
+  'mcp.state': { params: Empty, result: CliBridgeState },
+  'mcp.undo': { params: CliBridgeUndoParams, result: CliBridgeState },
   /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
   'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
