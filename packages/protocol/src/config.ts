@@ -3165,8 +3165,6 @@ export const CHAT_LABELS = {
     add: '+',
     del: '−',
     // Ticket 819: each tip says where the label came from and what a click does.
-    ticketOpenTip: (k: string) => `Ticket ${k}, found in this chat. Click to open it in Jira.`,
-    ticketCopyTip: (k: string) => `Ticket ${k}, found in this chat. Click to copy the key (add your Jira site in Settings to open it).`,
     branchTip: (b: string) => `Branch ${b}, read from git. Click to copy the name.`,
     areaTip: (a: string) => `Most of this chat's changes are in ${a}. Click to open the Changes tab.`,
     prOpenTip: (n: number) => `Pull request #${n}, seen in this chat. Click to open it.`,
