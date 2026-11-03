@@ -7,6 +7,7 @@ import type { NeedsYouEntry } from '../store/attention';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { installResizeObserver } from '../test/resizeObserver';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { Sidebar } from '../sidebar/Sidebar';
 import { resetRecapLines } from './recapLine';
@@ -144,5 +145,23 @@ describe('Sidebar: Home entry', () => {
     await user.click(screen.getByRole('button', { name: HOME_PAGE.copy.navLabel }));
     expect(store.getState().view).toBe('home');
     expect(screen.getByRole('button', { name: HOME_PAGE.copy.navLabel })).toHaveAttribute('aria-current', 'true');
+  });
+});
+
+describe('ticket 814: Home at 4K', () => {
+  it('from the wide breakpoint a Projects column shows each open project with its last line, and the columns fill the height', async () => {
+    const ro = installResizeObserver();
+    try {
+      renderWithIdx(<HomePage />, { state: {
+        windowProjectIds: ['p1', 'p2'], projects: P,
+        sessions: { a: makeSession({ id: 'a', projectId: 'p1', status: 'working', preview: 'compiling the parser', ...at(1) }) },
+      } });
+      ro.resizeAll(HOME_PAGE.projectsColumnMinPx + 100);
+      await waitFor(() => expect(document.querySelector('[data-home-wide]')).toBeTruthy());
+      expect(document.querySelector('[data-home-open="p1"] [data-home-last-line]')?.textContent).toContain('compiling the parser');
+      expect(document.querySelector('[data-home-open="p2"] [data-home-last-line]')?.textContent).toBe(HOME_PAGE.copy.noLastLine);
+      ro.resizeAll(HOME_PAGE.projectsColumnMinPx - 100);
+      await waitFor(() => expect(document.querySelector('[data-home-wide]')).toBeNull());
+    } finally { ro.restore(); }
   });
 });

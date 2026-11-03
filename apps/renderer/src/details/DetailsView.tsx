@@ -256,7 +256,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="ghost-muted" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
           </Tooltip>
         ) : null}
-        <span className="flex-1" />
+        {active ? <span className="flex-1" /> : null}
         {hasHistory ? (
           <>
             <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
@@ -315,7 +315,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : showLayers ? <LayersView sessionId={chat} projectId={projectId} />
                   : showTimeline ? <TimelineView sessionId={chat} />
-                  : !active ? <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
+                  : !active ? <EmptyState compact icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
                   : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>

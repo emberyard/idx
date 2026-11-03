@@ -29,11 +29,9 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 61: user-opened surfaces animate in; whatever the window restores at launch is simply there.
   useEffect(() => { const t = window.setTimeout(markMotionSettled, RENDERER.motionSettleMs); return () => window.clearTimeout(t); }, []);
   // Spec §9: the sidebar collapses under the `wide` breakpoint; its handle goes with it.
-  const view = useIdx((s) => s.view);
-  // Tiles keep the full width (three columns of the minimum tile width do not fit beside a docked sidebar at 1440).
-  // The sidebar still opens, over the board, or the project list is gone and its button does nothing.
-  const tiles = view === 'tiles';
-  const sidebarDocked = wide && sidebarOpen && !tiles;
+  // ticket 814: the sidebar stays docked in tiles too (the board starts after it and `planGrid` takes fewer columns when narrower);
+  // it never floats over a tile, so the focused tile's name and controls stay visible.
+  const sidebarDocked = wide && sidebarOpen;
   const sb = sidebarBounds();
   const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
   const docked = sidebarDocked ? sidebarWidth : 0;
@@ -60,11 +58,6 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
               onChange={(v) => actions.resize('sidebar', v)} onDragChange={actions.setResizing}
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
-          </div>
-        ) : null}
-        {tiles && wide && sidebarOpen ? (
-          <div data-testid="sidebar-column" className="absolute inset-y-0 left-0 z-40 flex w-sidebar flex-col shadow-menu">
-            <SidebarBody>{sidebar}</SidebarBody>
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">

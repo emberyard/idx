@@ -48,6 +48,15 @@ describe('shell: panel docks or floats by window width', () => {
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
   });
 
+  it('ticket 814: in tiles the sidebar stays docked beside the board, never floating over a tile', () => {
+    mockMatchMedia(() => true);
+    setWindow(1440);
+    renderWithIdx(shell, { state: { ...ready, view: 'tiles' as const, sidebarOpen: true } });
+    const col = screen.getByTestId('sidebar-column');
+    expect(col).toHaveClass('shrink-0');
+    expect(col).not.toHaveClass('absolute');
+  });
+
   it('half-screen window: sidebar collapsed, panel still docks while chat + panel fit their minimums', () => {
     mockMatchMedia(() => false);
     setWindow(LAYOUT.mainMin + LAYOUT.rightPanel.min);

@@ -1,9 +1,9 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TILES } from '@idx/protocol/config-tiles';
-import { installResizeObserver } from '../test/resizeObserver';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { installResizeObserver } from '../test/resizeObserver';
 import { TILE_DRAG_MIME as TILE_DRAG, loadTiles, setTileDisplay, tileActions, useTilesStore } from '../store/tiles';
 import { EMPTY_TILES } from '@idx/protocol/tiles';
 import { TilesView } from './TilesView';
@@ -38,6 +38,34 @@ describe('TilesView (IDX-519)', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(document.querySelector('[data-tile="p1"]')).toHaveAttribute('data-focused', 'true');
     expect(document.querySelectorAll('[data-focused]')).toHaveLength(1);
+  });
+
+  it('ticket 814: Compact stays a short track (capped, not one line) and Full fills the board', () => {
+    const preview = Array.from({ length: 20 }, (_, i) => `row ${i + 1}`).join('\n');
+    renderWithIdx(<TilesView />, { state: state({
+      sessions: { a: makeSession({ id: 'a', projectId: 'p2', title: 'Long', status: 'working' as const, preview }) },
+      activeSessionByProject: { p2: 'a' },
+    }) });
+    const rows = document.querySelector('[data-tile-rows]')!;
+    expect(rows).toHaveAttribute('data-tile-rows', 'short');
+    expect(Number(rows.getAttribute('data-short-track'))).toBeGreaterThanOrEqual(TILES.minTileHeight);
+    expect(Number(rows.getAttribute('data-short-track'))).toBeLessThanOrEqual(TILES.shortMaxHeight);
+    const tile = document.querySelector<HTMLElement>('[data-tile="p2"]')!;
+    expect(within(tile).getByText('row 20')).toBeInTheDocument();
+    act(() => tileActions.density('p1', 'full'));
+    expect(document.querySelector('[data-tile-rows]')).toHaveAttribute('data-tile-rows', 'fill');
+    expect(document.querySelector('[data-tile="p2"]')?.className).toContain('self-start');
+  });
+
+  it('ticket 814: the columns follow the measured board width (two columns when three do not fit), from the first paint', () => {
+    const ro = installResizeObserver();
+    try {
+      renderWithIdx(<TilesView />, { state: state() });
+      ro.resizeAll(TILES.minTileWidth * 3 - 1);
+      expect(document.querySelector('[data-tiles-board]')).toHaveAttribute('data-cols', '2');
+      ro.resizeAll(TILES.minTileWidth * 3 + 100);
+      expect(document.querySelector('[data-tiles-board]')).toHaveAttribute('data-cols', '3');
+    } finally { ro.restore(); }
   });
 
   it('Glance is a status dot and one line, Compact is the last lines read-only, Full pauses until focused', () => {

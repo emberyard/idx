@@ -12,9 +12,11 @@ export const HOME_PAGE = {
   sections: ['needsYou', 'review', 'working', 'pickUp', 'unsaved', 'tickets'] as const,
   /** Page width (CSS px) from which the sections sit in 2 or 3 columns, and which sections each column holds (top to bottom). */
   columns: [
-    { minPx: 2400, layout: [['needsYou', 'review'], ['working', 'pickUp'], ['unsaved', 'tickets']] },
+    { minPx: 2400, layout: [['needsYou', 'review', 'tickets'], ['working', 'pickUp', 'unsaved']] },
     { minPx: 1100, layout: [['needsYou', 'review', 'working'], ['pickUp', 'unsaved', 'tickets']] },
   ] as const,
+  /** IDX-814: from this page width (CSS px) the open projects sit in a third column, a grid with each project's last line, and the columns fill the page height and scroll inside. */
+  projectsColumnMinPx: 2400,
   /** Pick up where you left: this many chats you touched last (not already listed above). */
   pickUpMax: 5,
   /** Ready for review: a chat that names a pull request counts for this long after its last activity. */
@@ -60,6 +62,8 @@ export const HOME_PAGE = {
     /** IDX-790: projects already open in this window. */
     openProjects: 'Open projects',
     openChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
+    /** IDX-814: a project with no chat text yet, in the wide Projects grid. */
+    noLastLine: 'No chats yet',
   },
 } as const;
 
