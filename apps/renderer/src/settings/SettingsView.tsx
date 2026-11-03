@@ -622,9 +622,9 @@ function DisplaySize() {
   );
 }
 
-/** ticket 712: how the CLI marks draw: monochrome (default, calm) or each CLI tinted its own `cli-*` hue. The letters always name the CLI. */
+/** ticket 712 / ticket 837: how the CLI marks draw: each CLI in its vendor's own colours (default) or monochrome. The words always name the CLI. */
 function CliMarkStyle() {
-  const colour = usePrefs((p) => p.cliMarkColour === true);
+  const colour = usePrefs((p) => p.cliMarkColour !== false);
   const update = usePrefs((p) => p.update);
   const C = CLI_MARK.copy;
   return (
@@ -638,7 +638,7 @@ function CliMarkStyle() {
                 <CliMark key={a} agent={a} always surface="panel" />
               ))}
             </span>
-            <Segmented label={C.section} value={colour ? 'colour' : 'mono'} onValueChange={(v) => update({ cliMarkColour: v === 'colour' ? true : null })}
+            <Segmented label={C.section} value={colour ? 'colour' : 'mono'} onValueChange={(v) => update({ cliMarkColour: v === 'colour' ? null : false })}
               options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
           </div>
         </Row>

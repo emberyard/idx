@@ -68,6 +68,8 @@ a { color: inherit; text-decoration: none; }
 /* IDX-712: the desktop's CLI mark: two letters in a hairline box, monochrome, sitting on the row's sub line. */
 .cli-mark { display: inline-flex; align-items: center; vertical-align: middle; color: var(--idx-subtle-foreground); }
 .brand-icon { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); flex: none; }
+/* Ticket 837: a black-or-white vendor mark (Grok, Cursor) takes the foreground token: black on light, white on dark. */
+.brand-ink { color: var(--idx-foreground); }
 
 .tag { flex: none; font-size: var(--idx-text-code); font-weight: 600; padding: calc(var(--s) * 0.5) calc(var(--s) * 2); border-radius: var(--idx-size-phone-pill); border: var(--line); color: var(--idx-muted-foreground); }
 .tag-working { color: var(--idx-attn-running); border-color: currentColor; }

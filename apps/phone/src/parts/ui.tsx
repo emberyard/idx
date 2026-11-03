@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/protocol/config';
-import { BRAND_ICONS, type BrandIconId } from '@idx/protocol/brand-icons';
+import { BRAND_COLOUR, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 
@@ -130,12 +130,17 @@ export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: 
   return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
 }
 
-/** Ticket 813: the company mark from the shared registry (same ids as the desktop). */
+/** Ticket 813 / ticket 837: the company mark from the shared registry (same ids as the desktop), in the vendor's own colours, unaltered. */
 export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
   const icon = BRAND_ICONS[id];
+  const uid = useId();
+  const colour = BRAND_COLOUR[id];
   return (
-    <svg data-brand-icon={id} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} className="brand-icon" fill="currentColor">
-      {icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
+    <svg data-brand-icon={id} data-brand-tone={colour ? 'colour' : 'mono'} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      className={colour?.kind === 'ink' ? 'brand-icon brand-ink' : 'brand-icon'} fill={colour?.kind === 'flat' ? colour.fill : 'currentColor'}>
+      {colour?.kind === 'art'
+        ? <g dangerouslySetInnerHTML={{ __html: brandColourMarkup(colour.markup, uid) }} />
+        : icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
     </svg>
   );
 }
