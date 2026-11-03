@@ -93,8 +93,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const base = glyphFor(session.status, unread);
   const g = attn.state === 'needs_you' && attn.reason === 'approve' && worst ? { ...base, kind: glyphOfRisk(worst) }
     : session.status === 'error' && attn.state !== 'needs_you' ? { kind: 'error' as const, label: base.label }
-    : { kind: look.glyph, label: attn.state === 'needs_you' && (attn.reason === 'stuck' || attn.reason === 'failing') ? `${ATTENTION_STATE.states.needs_you.word}, ${ATTENTION_STATE.reasons[attn.reason].word}`
-      : attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label };
+    : { kind: look.glyph, label: attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label };
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.

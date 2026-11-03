@@ -38,7 +38,7 @@ describe('rollupOf / attentionByProject', () => {
   });
   it('reads the same facts as a chat row: a parked or working chat with an unread reply shows no dot, so neither does its project', () => {
     const s = { a: makeSession({ id: 'a', projectId: 'p1' }), w: makeSession({ id: 'w', projectId: 'p1', status: 'working' }), z: makeSession({ id: 'z', projectId: 'p1', archived: true }) };
-    const by = attentionByProject({ sessions: s, pendingArchive: {}, waiting: new Map(), findings: {}, unread: new Set(['a', 'w', 'z']), parked: { a: 1 } });
+    const by = attentionByProject({ sessions: s, pendingArchive: {}, waiting: new Map(), unread: new Set(['a', 'w', 'z']), parked: { a: 1 } });
     expect(by.get('p1')!.map((x) => x.state)).toEqual(['parked', 'running']);
     expect(chatAttention({ session: s.a, unread: true, parked: false }).state).toBe('new_reply');
   });

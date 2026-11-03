@@ -30,6 +30,13 @@ describe('what waits on you', () => {
     expect(waitingCount(state)).toBe(1);
     expect(waitingCount({ ...state, attention: [] })).toBe(0); // dismissed: status stays 'error', the count does not
   });
+  it('IDX-822: a working chat in Bypass with a failed step, a stale error item and no request is not waiting; a pending request still is', () => {
+    const sessions = { w: makeSession({ id: 'w', projectId: 'p1', status: 'working', permissionMode: 'bypass' }) };
+    const attention = [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'error' }), makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'permission' })];
+    expect(waitingCount({ ...base, sessions, attention })).toBe(0);
+    expect(waitingCount({ ...base, sessions, attention: [], permissions: { w: [makePermission({ id: 'r1', sessionId: 'w', ts: 5 })] } })).toBe(1);
+    expect(waitingCount({ ...base, sessions: { w: { ...sessions.w, status: 'error' } }, attention })).toBe(1); // stopped on the error: Dismiss / Retry are there
+  });
   it('a finished reply (done) never waits on you', () => {
     expect(waitingCount({ ...base, attention: [makeAttention({ sessionId: 'd', projectId: 'p2', kind: 'done' })] })).toBe(0);
   });

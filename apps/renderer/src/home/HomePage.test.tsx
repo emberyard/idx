@@ -24,7 +24,7 @@ const card = (o: Partial<ProjectCard>): ProjectCard => ({
   projectId: 'p2', description: null, descriptionSource: null, stack: [], monorepo: false, git: true, remote: null, branch: 'main', dirty: 3, unpushed: 0, chats: 0,
   lastActivityAt: NOW - 120 * DAY, lastActivitySource: 'commit', state: 'dormant', unsaved: true, unsavedReasons: ['dirty'], suggestArchive: false, folderMissing: false, sampled: false, computedAt: NOW, ...o,
 } as ProjectCard);
-const entry = (sessionId: string, since: number): NeedsYouEntry => ({ sessionId, projectId: 'p1', session: makeSession({ id: sessionId }), reason: 'approve', since, waiting: null, finding: null });
+const entry = (sessionId: string, since: number): NeedsYouEntry => ({ sessionId, projectId: 'p1', session: makeSession({ id: sessionId }), reason: 'approve', since, waiting: null as never });
 const facts = (o: Partial<HomeFacts> = {}): HomeFacts => ({ sessions: {}, projects: P, pendingArchive: {}, attention: [], needsYou: [], cards: {}, snoozed: {}, parked: {}, now: NOW, ...o });
 const at = (m: number) => ({ lastEventAt: NOW - m * MIN, lastActivityAt: NOW - m * MIN, createdAt: NOW - (m + 10) * MIN });
 

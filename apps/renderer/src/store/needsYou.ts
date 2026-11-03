@@ -8,8 +8,11 @@ import type { IdxState } from './store';
  * (`needsYouSites.test.ts`) fails when another file counts on its own.
  *
  * A chat waits on you when it is a live, listed chat (not archived, not mid-Undo, not a plain shell) AND either
- *   - the host holds an urgent attention item for it (permission, question, error: `URGENT_ATTENTION_KINDS`), or
- *   - a request (permission, question, plan, form) is pending for it in the store.
+ *   - a request (permission, question, plan, form) is pending for it in the store (its card is the action), or
+ *   - the host holds an urgent attention item for it (permission, question, error: `URGENT_ATTENTION_KINDS`) AND the chat is not working.
+ * IDX-822: a working chat never waits on an item. A turn that is running has nothing to act on, so a leftover or mid-turn item (a failed
+ * background job, an error flag from an earlier step, a stale permission) stays silent until the turn stops; only a pending request,
+ * which is on screen with its buttons, can make a running chat wait. Bypass chats get no requests, so they never wait mid-turn.
  * `session.status` alone never counts: the host derives the attention item from the status, so a status left behind with no
  * item is a dismissed error (or a stale flag) and must not stay in the count. A finished reply (`done`) never waits on you.
  * The unit is the chat: three requests in one chat are one waiting chat.
@@ -49,7 +52,7 @@ export function waitingChats(s: WaitFacts, projectIds?: readonly string[]): Wait
   const out: WaitingChat[] = [];
   for (const session of Object.values(s.sessions)) {
     if (!listed(session, s.pendingArchive ?? {}) || (projectIds && !projectIds.includes(session.projectId))) continue;
-    const items = urgent.get(session.id) ?? [];
+    const items = session.status === 'working' ? [] : (urgent.get(session.id) ?? []);
     const requests = [...(s.permissions?.[session.id] ?? [])].sort((a, b) => b.ts - a.ts);
     if (items.length === 0 && requests.length === 0) continue;
     const newest = [...items].sort((a, b) => b.since - a.since)[0];
