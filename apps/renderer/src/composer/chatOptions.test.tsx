@@ -61,7 +61,7 @@ describe('ticket 202: effort picker in the composer', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^High/ }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'high' }]));
     await waitFor(() => expect(store.getState().sessions.s1?.chatOptions).toEqual({ effort: 'high' }));
-    expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ p1: { effort: 'high' } });
+    expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ p1: { effort: 'high' }, '*last': { effort: 'high' } });
     expect(await screen.findByRole('button', { name: 'Thinking effort: High' })).toBeInTheDocument();
   });
 
@@ -159,7 +159,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Extra high/ }));
     await waitFor(() => expect(calls(client, 'session.setChatOptions')).toEqual([{ sessionId: 's1', effort: 'xhigh' }]));
     await waitFor(() => expect(store.getState().sessions.s1?.chatOptions).toEqual({ effort: 'xhigh' }));
-    expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ 'p1#grok': { effort: 'xhigh' } });
+    expect(JSON.parse(localStorage.getItem(CHAT_OPTIONS.prefsStorageKey) ?? '{}')).toEqual({ 'p1#grok': { effort: 'xhigh' }, '*last#grok': { effort: 'xhigh' } }); // IDX-827: also the CLI's last
     expect(chatOptionsForProject('p1')).toBeUndefined();
     expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'xhigh', contextWindow: 256_000 });
   });
@@ -196,7 +196,7 @@ describe('ticket 499: what a new Grok chat starts on (pin > last pick > Settings
     expect(preferredModel('p1', 'grok')).toBe('g-b-fast');
     setProjectGrokPin('p1', { model: 'g-plain', effort: 'high' });
     expect(preferredModel('p1', 'grok')).toBe('g-plain');
-    expect(preferredModel('p2', 'grok')).toBe('g-a'); // another project follows Settings
+    expect(preferredModel('p2', 'grok')).toBe('g-b-fast'); // IDX-827: another project follows the CLI's last pick, then Settings
     expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'high', contextWindow: 256_000 });
     usePrefs.getState().update({ grokContextWindow: 500_000 });
     expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'high', contextWindow: 500_000 });

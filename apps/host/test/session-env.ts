@@ -1,3 +1,4 @@
+import { LastUsedStore } from '../src/sessions/last-used.js';
 import { join } from 'node:path';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { HostSettings } from '@idx/protocol/schemas';
@@ -58,6 +59,8 @@ export function makeSessionEnv(opts: {
   labelBranch?: SessionServiceDeps['labelBranch'];
   /** IDX-460: the chat memory record (scheduled after each turn). */
   memory?: SessionServiceDeps['memory'];
+  /** IDX-827: remember what each CLI was last used with (a real store over the test db), and the account's model list. */
+  lastUsed?: boolean; accountModels?: SessionServiceDeps['accountModels'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -101,6 +104,8 @@ export function makeSessionEnv(opts: {
     ...(opts.approvals ? { approvals: opts.approvals } : {}),
     labelBranch: opts.labelBranch ?? (async () => undefined),
     ...(opts.memory ? { memory: opts.memory } : {}),
+    ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
+    ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
   });
   const project = projects.create({ path: env.root });
   return {
