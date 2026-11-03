@@ -30,7 +30,7 @@ function read(): Record<string, string> {
 const OWN_MEMORY: ReadonlySet<string> = new Set(['gemini', 'cursor', 'grok']);
 const keyFor = (projectId: string, provider?: string): string => (provider !== undefined && OWN_MEMORY.has(provider) ? `${projectId}#${provider}` : projectId);
 
-/** IDX-827: the model last used with this CLI in any project (a new chat anywhere starts on it). */
+/** ticket 827: the model last used with this CLI in any project (a new chat anywhere starts on it). */
 export const lastModelForCli = (provider?: string): string | null => read()[keyFor(LAST_USED.anyProjectKey, provider)] ?? null;
 
 export function modelForProject(projectId: string | null, provider?: string): string | null {
@@ -52,7 +52,7 @@ const subscribe = (cb: () => void) => {
 export function preferredModel(projectId: string | null, provider?: string): string | null {
   // ticket 499: Grok starts on the project's pin, else the project's last pick, else the Settings default (null = Grok's own default).
   if (provider === 'grok') return (projectId ? usePrefs.getState().grokStartByProject[projectId]?.model : undefined) ?? modelForProject(projectId, provider) ?? lastModelForCli(provider) ?? usePrefs.getState().grokStart.model;
-  // IDX-827: then the model last used with that CLI anywhere (Gemini, Cursor too), not only in this project.
+  // ticket 827: then the model last used with that CLI anywhere (Gemini, Cursor too), not only in this project.
   if (provider !== undefined && OWN_MEMORY.has(provider)) return modelForProject(projectId, provider) ?? lastModelForCli(provider);
   const last = usePrefs.getState().lastModel;
   return modelForProject(projectId) ?? (last !== null && looksGrok(last) ? null : last);

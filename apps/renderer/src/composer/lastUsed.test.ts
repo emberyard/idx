@@ -4,7 +4,7 @@ import { preferredModel, rememberModel } from './modelPrefs';
 
 afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
-describe('IDX-827: a new chat starts on what that CLI was last used with', () => {
+describe('ticket 827: a new chat starts on what that CLI was last used with', () => {
   it('remembers the model per CLI, in any project, and never across CLIs', () => {
     rememberModel('p1', 'gem-pro', 'gemini');
     rememberModel('p1', 'cur-a', 'cursor');

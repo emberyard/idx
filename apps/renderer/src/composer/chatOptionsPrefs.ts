@@ -25,7 +25,7 @@ export const chatOptionsForProject = (projectId: string | null, provider?: strin
   }
   const o = projectId ? read()[projectId] : undefined;
   if (o && Object.keys(o).length > 0) return o;
-  // IDX-827: no choice in this project yet: the effort last chosen with Claude anywhere.
+  // ticket 827: no choice in this project yet: the effort last chosen with Claude anywhere.
   const effort = read()[LAST_USED.anyProjectKey]?.effort;
   return effort === undefined ? undefined : { effort };
 };
@@ -35,7 +35,7 @@ export function rememberChatOptions(projectId: string | null, options: ChatOptio
   try {
     const all = read();
     const kept: ChatOptions = provider === 'grok' ? (options.effort === undefined ? {} : { effort: options.effort }) : options;
-    // IDX-827: also kept for the CLI as a whole (effort only), so a new chat in any project starts on it.
+    // ticket 827: also kept for the CLI as a whole (effort only), so a new chat in any project starts on it.
     const anyKey = keyFor(LAST_USED.anyProjectKey, provider);
     if (kept.effort === undefined) delete all[anyKey]; else all[anyKey] = { effort: kept.effort };
     if (projectId) {
