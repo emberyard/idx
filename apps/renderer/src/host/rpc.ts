@@ -18,7 +18,7 @@ export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
-import type { LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
+import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
@@ -319,6 +319,9 @@ export interface RpcMap {
   /** ticket 708: Settings ▸ Labs and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };
+  /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */
+  'mcp.state': { params: Empty; result: CliBridgeState };
+  'mcp.undo': { params: { id: string }; result: CliBridgeState };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };

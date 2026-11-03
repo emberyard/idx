@@ -12,6 +12,7 @@ export * from './found-folder.js';
 export * from './bg-agents.js';
 export * from './compare.js';
 export * from './labs.js';
+export * from './cli-bridge.js';
 export * from './snooze.js';
 export * from './health.js';
 export * from './annotation.js';

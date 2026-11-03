@@ -40,6 +40,7 @@
     "@idx/adapter-cursor": "workspace:*",
     "@idx/adapter-gemini": "workspace:*",
     "@idx/adapter-grok": "workspace:*",
+    "@idx/mcp": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/salvage-pty": "workspace:*",
     "better-sqlite3": "13.0.3",

@@ -1,0 +1,29 @@
+{
+  "name": "@idx/mcp",
+  "version": "0.1.72",
+  "private": true,
+  "description": "IDX CLI server (MCP over stdio): lets Claude Code and other CLIs read about the app and change a short allow-list of settings. A thin forwarder; the host decides.",
+  "type": "module",
+  "bin": { "idx-mcp": "./dist/bin.js" },
+  "exports": {
+    ".": { "@idx/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./bin": { "@idx/source": "./src/bin.ts", "types": "./dist/bin.d.ts", "default": "./dist/bin.js" }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@idx/protocol": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "8.22.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/ws": "8.18.2",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3"
+  }
+}

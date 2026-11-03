@@ -7,6 +7,7 @@ import { Button } from '../ui';
 import { Card } from './parts';
 import { McpServers } from './McpServers';
 import { JiraCard } from './JiraCard';
+import { CliBridge } from './CliBridge';
 import { ConnectionsOverview } from './ConnectionsOverview';
 
 /**
@@ -29,6 +30,7 @@ export function Connections() {
         <McpServers sessionId={kind === 'claude' ? sessionId : null} reload={reload} />
       </Card>
       <JiraCard />
+      <CliBridge />
     </div>
   );
 }

@@ -1248,6 +1248,10 @@ export const HostSettings = z.object({
   geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
   /** IDX-458: an explicit `grok` path (Settings). Empty or absent = find it automatically. */
   grokPath: z.string().max(GROK_CLI.pathMaxLength).optional(),
+  /** Ticket 831: the CLI server's switches (Settings > Connections). Read tools default on, settings-write and chat titles default off. Never in a CLI's own allow-list. */
+  mcpReadTools: z.boolean().optional(),
+  mcpWriteSettings: z.boolean().optional(),
+  mcpReadChats: z.boolean().optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
