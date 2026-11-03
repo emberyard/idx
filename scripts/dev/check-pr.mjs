@@ -4,7 +4,7 @@
 // prints one PASS/FAIL/SKIP line per check with the exact fix command, then the total time. Exit 1 on any FAIL.
 // It does not fetch: if origin/main is old, `git fetch origin main` first (the only network step, and yours).
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
@@ -45,7 +45,8 @@ const skip = (cond) => (cond ? null : 'skip');
 if (branch === 'main' || !files.length) add('changelog fragment for the ticket', 'skip');
 else if (!key) add('changelog fragment for the ticket', { fail: 'branch name has no ticket key like feat/IDX-12-name' }, 'rename the branch: git branch -m feat/IDX-<n>-<name>');
 else {
-  const has = files.some((f) => isFragmentFor(f, key)) || existsSync(join(root, `packages/protocol/changelog.d/${key}.json`));
+  const dir = 'packages/protocol/changelog.d';
+  const has = (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []).some((n) => isFragmentFor(`${dir}/${n}`, key));
   add('changelog fragment for the ticket', has ? 'skip-pass' : { fail: `no packages/protocol/changelog.d/${key}.json` }, `write packages/protocol/changelog.d/${key}.json, for tooling-only work {"behind":["one plain line"]} (docs/DEVELOPING.md "changelog")`);
 }
 add('changelog fragments valid', vitest('packages/protocol', ['run', 'test/changelog-fragments.test.ts']), 'fix the named fragment in packages/protocol/changelog.d/ (see the failure below)');
@@ -81,7 +82,7 @@ for (const dir of typecheck) {
 const TIMEOUT_MS = 10 * 60 * 1000;
 const run = (spec) => new Promise((resolve) => {
   const chunks = [];
-  const child = spawn(spec.cmd, spec.args, { cwd: spec.cwd, env: { ...process.env, FORCE_COLOR: '0', CI: '1' } });
+  const child = spawn(spec.cmd, spec.args, { cwd: spec.cwd, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', CI: '1' } });
   const timer = setTimeout(() => { child.kill('SIGTERM'); chunks.push('\n[check:pr] timed out after 10 min\n'); }, TIMEOUT_MS);
   child.stdout.on('data', (d) => chunks.push(String(d)));
   child.stderr.on('data', (d) => chunks.push(String(d)));
