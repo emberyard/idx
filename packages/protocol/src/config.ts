@@ -641,6 +641,9 @@ export const SEND_LATENCY = {
   },
 } as const;
 
+/** IDX-826: how many sent-but-not-yet-stored Grok prompts a chat remembers, so a queued message is never shown a second time. */
+export const UNSEEN_OWN_MAX = 20;
+
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
 /**
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.

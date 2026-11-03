@@ -20,7 +20,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -3636,7 +3636,7 @@ export class SessionService {
     const entry = this.live.get(id);
     if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
     // IDX-826: the turn end hands over the prompts IDX sent (its caller has already cleared them); keep them until the store shows each one.
-    if (o.ownPrompts && o.ownPrompts.length > 0) this.unseenOwn.set(id, [...(this.unseenOwn.get(id) ?? []), ...o.ownPrompts].slice(-20));
+    if (o.ownPrompts && o.ownPrompts.length > 0) this.unseenOwn.set(id, [...(this.unseenOwn.get(id) ?? []), ...o.ownPrompts].slice(-UNSEEN_OWN_MAX));
     try {
       const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
       const now = this.deps.now();
@@ -3650,7 +3650,7 @@ export class SessionService {
       if (own.length > 0) {
         const unmatched: string[] = [];
         fresh = withoutOwnTurn(fresh, own, unmatched);
-        this.unseenOwn.set(id, unmatched.slice(-20));
+        this.unseenOwn.set(id, unmatched.slice(-UNSEEN_OWN_MAX));
       }
       this.store.setTranscriptMark(id, snap.mark);
       this.sentSinceMark.delete(id);
