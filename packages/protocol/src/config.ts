@@ -3148,6 +3148,8 @@ export const CHAT_LABELS = {
   areasMax: 2,
   /** Longest branch / area / ticket text kept. */
   textMax: 80,
+  /** Ticket 819: an area with one of these names is a system folder outside the project ("Users", "tmp"), not a place in the code: no chip. Lower case. */
+  areaNotShown: ['users', 'home', 'var', 'tmp', 'private', 'opt', 'usr', 'library', 'volumes', 'etc', 'system', 'applications'] as readonly string[],
   /** Wait after the last message before labels are read again (one read per burst). */
   debounceMs: 1500,
   /** Longest git call. */
@@ -3162,10 +3164,18 @@ export const CHAT_LABELS = {
     sep: ' · ',
     add: '+',
     del: '−',
-    ticketTip: (k: string) => `Ticket ${k}`,
-    branchTip: (b: string) => `Branch ${b}`,
-    areaTip: (a: string) => `Most of the changes are in ${a}`,
-    prTip: (n: number) => `Pull request #${n}, seen in this chat`,
+    // Ticket 819: each tip says where the label came from and what a click does.
+    ticketOpenTip: (k: string) => `Ticket ${k}, found in this chat. Click to open it in Jira.`,
+    ticketCopyTip: (k: string) => `Ticket ${k}, found in this chat. Click to copy the key (add your Jira site in Settings to open it).`,
+    branchTip: (b: string) => `Branch ${b}, read from git. Click to copy the name.`,
+    areaTip: (a: string) => `Most of this chat's changes are in ${a}. Click to open the Changes tab.`,
+    prOpenTip: (n: number) => `Pull request #${n}, seen in this chat. Click to open it.`,
+    prCopyTip: (n: number) => `Pull request #${n}, seen in this chat. Click to copy the number.`,
+    copied: (what: string) => `Copied ${what}`,
+    copyFailed: "Couldn't copy",
+    settingsLabel: 'Chat header labels',
+    settingsHelp: 'Small chips beside the chat name: ticket, branch, area and pull request. Each one opens or copies what it names. Off hides them.',
+    reset: 'Reset',
     chipsLabel: 'Labels of this chat',
     derived: 'Read from this chat on this Mac. No AI.',
   },
