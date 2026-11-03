@@ -371,7 +371,7 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
-            {current ? <BrandIcon id={cli} size="icon-sm" className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
+            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
           </Button>
         )} />

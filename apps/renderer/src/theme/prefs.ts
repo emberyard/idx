@@ -191,7 +191,7 @@ export interface Prefs {
   /** ticket 599: Settings ▸ General ▸ Sidebar chats: the about line on a chat row (null = on, the CHAT_IDENTITY default) and its length (null = CHAT_IDENTITY.aboutChars). */
   chatAboutLine: boolean | null;
   chatAboutChars: number | null;
-  /** ticket 712: Settings ▸ Appearance ▸ CLI marks: tint each CLI mark its own `cli-*` hue. null = monochrome (the calm default). */
+  /** ticket 712 / ticket 837: Settings ▸ Appearance ▸ CLI marks: false = monochrome; null or true = each CLI in its vendor's own colours (the default). */
   cliMarkColour: boolean | null;
   /** ticket 402: Settings ▸ General ▸ End-of-turn summary: seconds and steps before a turn ends with a summary card. null = the END_OF_TURN default. */
   endOfTurnSeconds: number | null;

@@ -4815,7 +4815,7 @@ export const ABOUT = {
   issuesUrl: 'https://github.com/emberyard/idx-releases/issues',
   bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,
   gemini: `Gemini: use a Gemini API key (recommended by Google). ${PRODUCT_NAME} also includes a built-in terminal for any CLI you have installed.`,
-  independence: `${PRODUCT_NAME} is an independent product by emberyard, not affiliated with, endorsed by, or sponsored by Anthropic or Google. Claude is a trademark of Anthropic PBC; Gemini and Antigravity are trademarks of Google LLC.`,
+  independence: `${PRODUCT_NAME} is an independent product by emberyard, not affiliated with, endorsed by, or sponsored by Anthropic or Google. Claude is a trademark of Anthropic PBC; Gemini and Antigravity are trademarks of Google LLC. Grok (xAI) and Cursor are trademarks of their owners, who do not endorse or sponsor it either.`,
   /** Electron's Chromium + Node.js notices; packaging copies it into Contents/Resources (scripts/after-pack.ts). */
   runtimeLicencesFile: 'LICENSES.chromium.html',
   /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
@@ -8210,7 +8210,7 @@ export const CLI_MARK = {
     /** Settings ▸ Appearance. */
     section: 'CLI marks',
     colourLabel: 'Colour',
-    colourHelp: 'The company mark names the CLI a chat runs on. Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
+    colourHelp: 'The company mark names the CLI a chat runs on. Colour draws each in its own company colours, unaltered; Monochrome follows the text colour.',
     mono: 'Monochrome',
     colour: 'Colour',
   },

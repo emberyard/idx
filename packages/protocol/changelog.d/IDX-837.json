@@ -1,0 +1,8 @@
+{
+  "headline": "The CLI logos are in colour.",
+  "improved": [
+    "Claude, Gemini, Antigravity, Grok and Cursor now show their own company colours, unaltered, in chat headers, the sidebar, accounts, the usage bar, New chat and the phone app.",
+    "Grok and Cursor are black on light and white on dark, as their companies supply them.",
+    "Settings, Appearance, CLI marks has a Monochrome choice if you prefer the calm look."
+  ]
+}

@@ -162,19 +162,30 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(cliMarkLabel('grok', s, profiles, models)).toBe('Runs on Grok Build');
   });
 
-  it('monochrome by default; Colour tints it with its own cli-* token; an amber or red card keeps its own colour', () => {
+  it('vendor colours by default; Monochrome follows the text colour; an amber or red card keeps its own colour', () => {
     const s = makeSession({ profileId: 'grk', kind: 'grok' });
-    renderWithIdx(<><CliMark session={s} /><span data-card><CliMark session={s} surface="warning" /></span></>, { state: { profiles } });
+    renderWithIdx(<><CliMark session={s} /><span data-card><CliMark session={s} surface="warning" /></span><CliMark agent="claude" always /></>, { state: { profiles } });
     const mark = () => document.querySelector('[data-cli-mark="grok"]')!;
     const onCard = () => document.querySelector('[data-card] [data-cli-mark]')!;
-    expect(mark()).toHaveAttribute('data-cli-tone', 'mono');
-    expect(mark().className).toContain('text-sidebar-subtle-foreground');
-    act(() => usePrefs.setState({ cliMarkColour: true }));
     expect(mark()).toHaveAttribute('data-cli-tone', 'colour');
-    expect(mark().className).toContain('text-cli-grok');
+    expect(mark().className).toContain('text-sidebar-subtle-foreground');
     expect(mark().querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon')).toBe('grok');
+    expect(mark().querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'colour');
+    expect(mark().querySelector('svg')!.getAttribute('class')).toContain('text-foreground');
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', '#D97757');
     expect(onCard()).toHaveAttribute('data-cli-tone', 'mono');
     expect(onCard().className).toContain('text-warning-foreground');
+    act(() => usePrefs.setState({ cliMarkColour: false }));
+    expect(mark()).toHaveAttribute('data-cli-tone', 'mono');
+    expect(mark().querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+  });
+
+  it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy', () => {
+    renderWithIdx(<><CliMark agent="gemini" always /><CliMark agent="gemini" always size="md" /><CliMark agent="antigravity" always /></>, { state: { profiles } });
+    const ids = [...document.querySelectorAll('[data-cli-mark] linearGradient, [data-cli-mark] filter')].map((n) => n.id);
+    expect(ids.length).toBeGreaterThan(8);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(document.querySelectorAll('[data-brand-icon="gemini"] path').length).toBeGreaterThan(1);
   });
 
   it('two sizes: lists sm (18 px box), the chat header md (20 px box)', () => {
@@ -216,13 +227,13 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(marks[0]!.closest('[role="option"]')).toHaveTextContent('Grok work');
   });
 
-  it('Settings ▸ Appearance ▸ CLI marks: preview of all five, Monochrome / Colour sets the pref', async () => {
+  it('Settings ▸ Appearance ▸ CLI marks: preview of all five, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
     expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(5);
-    await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
-    expect(usePrefs.getState().cliMarkColour).toBe(true);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.mono }));
+    expect(usePrefs.getState().cliMarkColour).toBe(false);
+    await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
     expect(usePrefs.getState().cliMarkColour).toBeNull();
   });
 });

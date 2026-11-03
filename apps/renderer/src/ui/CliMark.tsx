@@ -35,21 +35,13 @@ export function cliMarkLabel(agent: AgentChoice, session: MarkSession, profiles:
   return CLI_MARK.copy.tooltip(CLI_MARK.products[agent], model, profile?.label ?? null);
 }
 
-/** Where a mark sits: its monochrome ink follows the surface. On an amber / red Needs you card the card's own colour wins over the optional CLI colour. */
+/** Where a mark sits: its monochrome ink follows the surface. On an amber / red Needs you card the card's own colour wins over the vendor colours. */
 export type CliMarkSurface = 'sidebar' | 'panel' | 'warning' | 'error';
 const MONO: Record<CliMarkSurface, string> = {
   sidebar: 'border-sidebar-border text-sidebar-subtle-foreground',
   panel: 'border-border text-subtle-foreground',
   warning: 'border-warning-border text-warning-foreground',
   error: 'border-error text-error-foreground',
-};
-/** ticket 712: the optional colours (`cli-*` tokens: no amber, red or purple). Static class names so Tailwind sees them. */
-const COLOUR: Record<AgentChoice, string> = {
-  claude: 'border-cli-claude/50 text-cli-claude',
-  gemini: 'border-cli-gemini/50 text-cli-gemini',
-  antigravity: 'border-cli-antigravity/50 text-cli-antigravity',
-  grok: 'border-cli-grok/50 text-cli-grok',
-  cursor: 'border-cli-cursor/50 text-cli-cursor',
 };
 /** `sm` = lists (18 px box, the row's small text); `md` = the chat header (20 px box). */
 const SIZE = { sm: 'h-badge px-1 text-2xs', md: 'h-kbd px-1.5 text-xs' } as const;
@@ -58,8 +50,8 @@ export type CliMarkSize = keyof typeof SIZE;
 /**
  * ticket 474 / ticket 712 / ticket 813: the ONE mark naming the CLI a chat runs on, used everywhere a chat is named (sidebar rows, Needs you, approvals
  * rail, Projects page, chat header and column headers, ⌘K, the chat browser). The company mark from the shared registry (the words still
- * carry the name; colour is never the only cue). Same place in every list, never shrinks (the title gives way). Monochrome by default;
- * Settings ▸ Appearance ▸ CLI marks ▸ Colour tints the mark. In a list it is left out for the default CLI unless `always`;
+ * carry the name; colour is never the only cue). Same place in every list, never shrinks (the title gives way). Ticket 837: drawn in the vendor's own colours by default;
+ * Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. In a list it is left out for the default CLI unless `always`;
  * the chat header always shows it. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
 export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false }: {
@@ -77,15 +69,15 @@ export function CliMark({ session, agent: given, className, always = false, size
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
   const defaultId = usePrefs((s) => s.defaultProfileId);
-  const colourOn = usePrefs((s) => s.cliMarkColour === true);
+  const colourOn = usePrefs((s) => s.cliMarkColour !== false);
   const agent = given ?? (session ? agentOfSession(session, profiles) : null);
   if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
   const label = session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
-      className={cn('inline-flex shrink-0 select-none items-center gap-1 rounded-sm border font-medium leading-none tracking-normal', SIZE[size], coloured ? COLOUR[agent] : MONO[surface], className)}>
-      {words ? <><BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} />{CLI_MARK.products[agent]}</> : <BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} />}
+      className={cn('inline-flex shrink-0 select-none items-center gap-1 rounded-sm border font-medium leading-none tracking-normal', SIZE[size], MONO[surface], className)}>
+      {(() => { const icon = <BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
     </span>
   );
 }
