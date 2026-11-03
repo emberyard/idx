@@ -7,7 +7,7 @@ import { useLab } from '../store/labs';
 
 /**
  * Ticket 757 slice 2. A card above Send when a new compaction summary or a fork pack is about to be used.
- * IDX-818: information only. It never blocks sending. Approve and Dismiss only close the card. Edit writes a note (compaction) or back into the box (fork).
+ * ticket 818: information only. It never blocks sending. Approve and Dismiss only close the card. Edit writes a note (compaction) or back into the box (fork).
  * In Bypass mode it is approved without asking and shows one quiet line.
  */
 
