@@ -216,6 +216,41 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.73', date: '2026-11-03',
+    headlines: [
+      'Several Antigravity accounts, each with its own chat setting',
+      'The CLI logos are in colour.',
+    ],
+    new: [
+      'Add as many Antigravity accounts as you have, each signed in on its own. Personal accounts stay in the terminal; business accounts open in the chat view. A personal account has its own switch to open chats in the chat view, off by default.',
+      'Claude Code and other CLIs can talk to the app. Turn it on in Settings, Connections, copy the one command, and a CLI can ask what the app is, how many projects and chats there are and which need you, and (only if you allow it) change a short list of plain settings. Every change it makes is listed with Undo.',
+      'Bypass no longer asks about things that are not a risk on your Mac.',
+    ],
+    improved: [
+      'The small labels beside a chat name now do something: the ticket opens in Jira or copies its key, the branch copies its name, the area opens the Changes tab, and the pull request opens its page. Folders like Users are no longer shown as areas, and a new Chats setting hides the labels.',
+      'Each reply now says which CLI and model wrote it, and a turn the CLI began by itself says it continued on its own.',
+      'Your own messages say where they were typed: this window, or the phone.',
+      'An approval Bypass allowed now shows its risk, the reason and the first line of the command, and opens to the whole command.',
+      'The Antigravity sign-in check now uses the account you picked, not the account on this Mac.',
+      'Claude, Gemini, Antigravity, Grok and Cursor now show their own company colours, unaltered, in chat headers, the sidebar, accounts, the usage bar, New chat and the phone app.',
+      'Grok and Cursor are black on light and white on dark, as their companies supply them.',
+      'Settings, Appearance, CLI marks has a Monochrome choice if you prefer the calm look.',
+      'Settings has a checklist of what Bypass still asks about (publishing, spending, secrets, deleting, force-push, admin rights and more). All are on by default; untick one to stop being asked.',
+    ],
+    fixed: [
+      'A request that Bypass allowed no longer leaves the chat marked Needs you while it keeps working.',
+      'Sending output to /dev/null, even inside brackets, is no longer treated as writing outside your home folder.',
+      'Text that only mentions a download piped into a shell, inside a script or a message sent to a web service, no longer counts as running a download.',
+      'Always allow now names the real command (for example python3 heredoc) instead of pieces of the script, and the same kind of command is no longer asked about again.',
+    ],
+    behind: [
+      'A small server (a new package) forwards five tools to the background service, which checks the switches and the allow-list. No tool answers a permission request or a question, sends a message or starts a chat.',
+    ],
+    switches: [
+      'Let CLIs talk to IDX',
+    ],
+  },
+  {
     version: '0.1.72', date: '2026-11-03',
     headlines: [
       'Tiles, Home and Settings use the whole screen at 4K.',
