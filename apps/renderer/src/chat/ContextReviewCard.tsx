@@ -1,20 +1,17 @@
 import { CONTEXT_CHANGES, CONTEXT_REVIEW } from '#config';
 import type { ContextReviewFlag, ContextSnapshot } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
-import { create } from 'zustand';
 import { Button } from '../ui';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
 /**
  * Ticket 757 slice 2. A card above Send when a new compaction summary or a fork pack is about to be used.
- * Approve and Dismiss only close the card. They never send. Edit writes a note (compaction) or back into the box (fork).
+ * IDX-818: information only. It never blocks sending. Approve and Dismiss only close the card. Edit writes a note (compaction) or back into the box (fork).
+ * In Bypass mode it is approved without asking and shows one quiet line.
  */
 
-export const useContextReviewGate = create<{ open: boolean }>(() => ({ open: false }));
-
 const flagLine = (f: ContextReviewFlag): string => {
-  if (f.kind === 'missing-path') return CONTEXT_REVIEW.missingPath(f.detail);
   if (f.kind === 'newer-note') return CONTEXT_REVIEW.newerNote(f.detail);
   return CONTEXT_REVIEW.decisionAfter;
 };
@@ -36,17 +33,33 @@ export function ContextReviewCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [showMissing, setShowMissing] = useState(false);
   const C = CONTEXT_REVIEW;
+  const missing = flags.filter((f) => f.kind === 'missing-path');
+  const otherFlags = flags.filter((f) => f.kind !== 'missing-path');
   return (
     <section role="region" aria-label={kind === 'compaction' ? C.titleCompaction : C.titleFork} data-testid="context-review" data-review-kind={kind}
-      className="mb-2 flex flex-col gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm text-foreground">
-      <p className="font-medium">{kind === 'compaction' ? C.titleCompaction : C.titleFork}</p>
+      className="mb-1 flex flex-col gap-1 rounded-lg border border-border bg-muted/60 px-2.5 py-1.5 text-xs text-foreground">
+      <p className="text-xs font-medium">{kind === 'compaction' ? C.titleCompaction : C.titleFork}</p>
       {kind === 'compaction' ? <p className="text-xs text-muted-foreground">{C.applied}</p> : null}
-      <p data-testid="context-review-summary" className="max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">{shownText(text)}</p>
-      {flags.length > 0 ? (
+      <p data-testid="context-review-summary" className="max-h-20 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">{shownText(text)}</p>
+      {otherFlags.length > 0 ? (
         <ul data-testid="context-review-flags" className="list-disc pl-4 text-xs">
-          {flags.map((f) => <li key={`${f.kind}:${f.detail}`}>{flagLine(f)}</li>)}
+          {otherFlags.map((f) => <li key={`${f.kind}:${f.detail}`}>{flagLine(f)}</li>)}
         </ul>
+      ) : null}
+      {missing.length > 0 ? (
+        <div data-testid="context-review-missing" className="text-xs">
+          <button type="button" data-testid="context-review-missing-toggle" aria-expanded={showMissing}
+            className="underline underline-offset-2" onClick={() => setShowMissing((v) => !v)}>
+            {C.missingPaths(missing.length)}
+          </button>
+          {showMissing ? (
+            <ul className="mt-1 list-disc pl-4">
+              {missing.map((f) => <li key={f.detail}>{f.detail}</li>)}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
       {editing ? (
         <label className="flex flex-col gap-1 text-xs">
@@ -85,6 +98,7 @@ export function ContextReviewAboveSend({
   const review = useLab(CONTEXT_REVIEW.labId);
   const changes = useLab(CONTEXT_CHANGES.labId);
   const fork = useIdx((s) => s.forkPending);
+  const bypass = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode) === 'bypass';
   const allowed = !!projectId && review.allows({ projectId }) && changes.allows({ projectId });
   const [snap, setSnap] = useState<ContextSnapshot | null>(null);
   const [flags, setFlags] = useState<ContextReviewFlag[]>([]);
@@ -111,12 +125,7 @@ export function ContextReviewAboveSend({
   const kind: 'compaction' | 'fork' | null = openKey?.startsWith('c:') ? 'compaction' : openKey ? 'fork' : null;
 
   useEffect(() => {
-    useContextReviewGate.setState({ open: openKey !== null });
-    return () => { useContextReviewGate.setState({ open: false }); };
-  }, [openKey]);
-
-  useEffect(() => {
-    if (!openKey || !projectId || !kind) { setFlags([]); return; }
+    if (bypass || !openKey || !projectId || !kind) { setFlags([]); return; }
     let live = true;
     const text = kind === 'compaction' ? (summary ?? '') : draftText;
     const at = kind === 'compaction' ? (snap?.at ?? 0) : Date.now();
@@ -128,7 +137,7 @@ export function ContextReviewAboveSend({
     return () => { live = false; };
     // The fork text is read when the card opens. Typing in the box must not re-flag on every key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKey, projectId, client, kind]);
+  }, [openKey, projectId, client, kind, bypass]);
 
   const noteKey = compactKey ?? (fork ? `f:${fork.parentId}` : null);
   const note = noteKey ? notes[noteKey] : undefined;
@@ -136,7 +145,8 @@ export function ContextReviewAboveSend({
   if (!allowed) return null;
   return (
     <>
-      {kind && openKey ? (
+      {bypass && kind && openKey ? <p data-testid="context-review-auto" className="mb-1 px-1 text-xs text-muted-foreground">{kind === 'compaction' ? CONTEXT_REVIEW.autoApprovedCompaction : CONTEXT_REVIEW.autoApprovedFork}</p> : null}
+      {!bypass && kind && openKey ? (
         <ContextReviewCard
           kind={kind}
           text={kind === 'compaction' ? (summary ?? '') : draftText}

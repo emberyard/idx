@@ -9,7 +9,7 @@ import { foldersOf, readDrop } from '../lib/dropModel';
 import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
-import { ContextReviewAboveSend, useContextReviewGate } from '../chat/ContextReviewCard';
+import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -171,7 +171,6 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
-  const reviewOpen = useContextReviewGate((s) => s.open);
   // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
   const midTurn = working || pending;
   // ticket 401: the CLI's predicted next messages (Labs ▸ Next-step chips); shown only for an idle chat with an empty box.
@@ -468,11 +467,6 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         profileId: chatLimit.account?.id ?? sessionId, accountLabel: chatLimit.account?.label ?? LIMIT_REACHED.fallbackAccount,
         windowName: held.name, resetsAt: held.resetsAt, projectId, sessionId,
       });
-      return;
-    }
-    // Ticket 757: a compaction or a fork pack waits for Approve or Dismiss. Nothing is sent by the card.
-    if (useContextReviewGate.getState().open) {
-      toast({ title: CONTEXT_REVIEW.blocksSend, tone: 'warning' });
       return;
     }
     // ticket 224: a picture that could not be read is never silently left out of the message: fix it (Retry) or remove it first.
@@ -937,7 +931,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (
             <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || reviewOpen || (!text.trim() && att.items.length === 0)}>
+              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
                 <ArrowUp />
               </IconButton>
             </Tooltip>
