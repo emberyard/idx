@@ -23,7 +23,7 @@ export interface AgyStreamDeps {
   agyPath: () => string | Promise<string>
   spawn?: AcpSpawn | undefined
   /** Short one-shot runs (`agy models`); never a prompt. */
-  run?: ((file: string, args: readonly string[], timeoutMs: number) => Promise<AgyRunResult>) | undefined
+  run?: ((file: string, args: readonly string[], timeoutMs: number, env?: Readonly<Record<string, string>>) => Promise<AgyRunResult>) | undefined
   baseEnv?: Record<string, string | undefined> | undefined
   newId?: (() => string) | undefined
   now?: (() => number) | undefined
@@ -204,7 +204,7 @@ export class AgyStreamDriver implements SessionDriver {
     const run = this.#d.run
     if (!run) return []
     try {
-      const r = await run(await this.#d.agyPath(), AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs)
+      const r = await run(await this.#d.agyPath(), AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs, this.#env)
       if (r.code !== 0) return []
       this.#models = parseAgyModels(r.stdout).map((m) => ({ ...m, supportsAutoMode: false }))
       return this.#models
@@ -267,7 +267,7 @@ export class AgyStreamDriver implements SessionDriver {
   async #ensureSignedIn(file: string): Promise<void> {
     if (this.#signedIn || !this.#d.run) return
     let r: AgyRunResult
-    try { r = await this.#d.run(file, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs) } catch { throw new AgySignedOutError(GEMINI_ERRORS.agy_not_signed_in) }
+    try { r = await this.#d.run(file, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs, this.#env) } catch { throw new AgySignedOutError(GEMINI_ERRORS.agy_not_signed_in) }
     const models = r.code === 0 ? parseAgyModels(r.stdout) : []
     if (models.length === 0) throw new AgySignedOutError(GEMINI_ERRORS.agy_not_signed_in)
     this.#signedIn = true

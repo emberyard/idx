@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
+import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, agyChatDeclared, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
 import type { Profile } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
@@ -6,8 +6,9 @@ import { usePrefs } from '../theme/prefs';
 export function kindInfo(p: Pick<Profile, 'kind' | 'provider'>): AccountKindInfo {
   return ACCOUNT_KIND_INFO[p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : 'claude-default')];
 }
-/** ticket 275: an Antigravity account (a terminal-only agent: nothing is typed or read for the user). */
-export const isAntigravity = (p: Pick<Profile, 'kind' | 'provider'> | undefined): boolean => p !== undefined && kindInfo(p).agent === 'antigravity';
+/** ticket 275: an Antigravity account whose chats open in the terminal (nothing is typed or read for the user). Ticket 830: a business account, or a personal one that opted in, opens in the chat view instead. */
+export const isAntigravity = (p: (Pick<Profile, 'kind' | 'provider'> & { env?: Profile['env'] | undefined }) | undefined): boolean =>
+  p !== undefined && kindInfo(p).agent === 'antigravity' && !agyChatDeclared(Object.keys(p.env ?? {}));
 /** Billed per token: never auto-selected, never a fallback, one confirm per project. */
 export const isMetered = (p: Pick<Profile, 'kind' | 'provider' | 'metered'>): boolean => p.metered ?? kindInfo(p).metered;
 /** The user confirmed this metered account for this project (always true for a non-metered one). */

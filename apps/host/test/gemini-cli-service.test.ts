@@ -61,6 +61,29 @@ describe('GeminiCliService (IDX-38)', () => {
     expect(await machine(['/nvm/bin/gemini']).svc().choose({ IDX_AGY_ACCOUNT: 'business' })).toBe('acp');
   });
 
+  it('ticket 830: an Antigravity account opens the chat view only when business or opted in; a personal one is the terminal by default', async () => {
+    const agy = ['/nvm/bin/agy'];
+    const mk = (extra: Record<string, string>) => ({ IDX_AGENT: 'antigravity', ...extra });
+    expect(await machine(agy).svc().choose(mk({}))).toBe('terminal');
+    expect(await machine(agy).svc().choose(mk({ IDX_AGY_PERSONAL_CHAT: 'on' }))).toBe('agy-stream');
+    expect(await machine(agy).svc().choose(mk({ IDX_AGY_ACCOUNT: 'business' }))).toBe('agy-stream');
+    // A Gemini key in the account never turns an Antigravity account into ACP.
+    expect(await machine(['/nvm/bin/gemini', ...agy]).svc().choose(mk({ IDX_AGY_ACCOUNT: 'business', GEMINI_API_KEY: 'k' }))).toBe('agy-stream');
+    expect(await machine([]).svc().choose(mk({ IDX_AGY_ACCOUNT: 'business' }))).toBe('terminal');
+  });
+
+  it('ticket 830: the sign-in probe runs with the account\'s own variables (its own HOME), not the host\'s', async () => {
+    const seen: Array<Readonly<Record<string, string>> | undefined> = [];
+    const io: ResolverIo = { isExecutable: async (p) => p === '/nvm/bin/agy', listDir: async () => [], loginShellPath: async () => ({ path: '/nvm/bin', timedOut: false }) };
+    const svc = new GeminiCliService({
+      setting: () => undefined, env: { SHELL: '/bin/zsh' }, home: '/h', io,
+      run: async () => ({ code: 0, stdout: '', timedOut: false }), readText: async () => { throw new Error('ENOENT'); },
+      agyRun: async (_f, args, _t, env) => { if (args[0] === 'models') seen.push(env); return { code: 0, stdout: args[0] === '--version' ? '1.4.12\n' : '[{"slug":"m1"}]', stderr: '' }; },
+    });
+    await svc.check({ profileEnv: { IDX_AGENT: 'antigravity', IDX_AGY_ACCOUNT: 'business', HOME: '/data/accounts/a/agy-home' } });
+    expect(seen).toEqual([{ IDX_AGENT: 'antigravity', IDX_AGY_ACCOUNT: 'business', HOME: '/data/accounts/a/agy-home' }]);
+  });
+
   it('IDX-70 pre-flight reports agy version, where its chats open, and sign-in (via `agy models`, never a sign-in flow)', async () => {
     const m = machine(['/nvm/bin/agy'], {}, false);
     // IDX-275: a terminal-hosted agy is checked locally (`--version` only): `agy models` talks to Google, so it runs for a business chat only.
