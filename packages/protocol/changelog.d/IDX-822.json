@@ -1,0 +1,7 @@
+{
+  "headline": "A chat only says Needs you when there is something for you to do.",
+  "fixed": [
+    "A chat that is still working no longer shows Needs you because of an old error or request left behind.",
+    "Stuck and Failing are a quiet mark on the chat row. They no longer raise Needs you."
+  ]
+}
