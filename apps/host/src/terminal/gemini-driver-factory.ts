@@ -16,7 +16,7 @@ export interface GeminiAcpWiring {
   /** IDX-238: Labs ▸ Gemini runs commands through IDX, for this chat's project. */
   terminalsAllowed?: ((sessionId: string) => boolean) | undefined
   /** `agy models` for the model picker. */
-  agyModels?: (() => Promise<{ code: number | null; stdout: string }>) | undefined
+  agyModels?: ((env?: Readonly<Record<string, string>>) => Promise<{ code: number | null; stdout: string }>) | undefined
 }
 
 /** The 'gemini' entry of the host's DriverRegistry: ACP chat by default, the PTY driver (agy) as the terminal fallback. */
@@ -38,7 +38,7 @@ export function createGeminiDriverFactory(
   const agyModels = acp?.agyModels
   const agyDeps: AgyStreamDeps | undefined = agyPath ? {
     agyPath,
-    ...(agyModels ? { run: () => agyModels() } : {}),
+    ...(agyModels ? { run: (_f: string, _a: readonly string[], _t: number, env?: Readonly<Record<string, string>>) => agyModels(env) } : {}),
     baseEnv: acp?.baseEnv ?? process.env,
     profileModelFor: overrides.profileModelFor,
   } : undefined
