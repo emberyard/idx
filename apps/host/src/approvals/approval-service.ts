@@ -129,7 +129,7 @@ export class ApprovalService {
   /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the secret switch and "Always ask for this kind"). */
   bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict {
     const s = this.d.settings.get();
-    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: s.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: s.approvalAlwaysAsk ?? [] });
+    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: s.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld });
   }
 
   /**

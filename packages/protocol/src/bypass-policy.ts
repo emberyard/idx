@@ -33,6 +33,8 @@ export interface BypassContext extends JudgeContext {
   askSecrets?: boolean | undefined;
   /** Setting `approvalAlwaysAsk`: these judge rule ids are held in Bypass too. */
   alwaysAsk?: readonly string[] | undefined;
+  /** Setting `approvalBypassHeld` (default `BYPASS_HELD.defaultHeld`): the kinds Bypass holds. Left out = every kind (the full table). */
+  heldCategories?: readonly HeldCategory[] | undefined;
 }
 
 const C = BYPASS_HELD;
@@ -45,8 +47,14 @@ function held(category: HeldCategory, head: string, reason: string, j: Pick<Judg
 }
 const allowed = (j: Judgement): BypassVerdict => ({ held: false, ruleId: j.ruleId, level: j.level, reason: j.reason, learnable: false });
 
-/** Entry point: judge one tool request of a chat in Bypass. */
+/** Entry point: judge one tool request of a chat in Bypass. A kind the person switched off (`heldCategories`) runs without a card. */
 export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
+  const v = verdictOf(rawTool, rawInput, ctx);
+  if (!v.held || v.category === undefined || v.category === 'always-ask' || ctx.heldCategories === undefined || ctx.heldCategories.includes(v.category)) return v;
+  return { held: false, ruleId: v.ruleId, level: v.level, reason: v.reason, learnable: false };
+}
+
+function verdictOf(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
   const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput) ? rawInput as Record<string, unknown> : {};
   const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
@@ -78,7 +86,7 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
   const whole: Judgement = { level: 'caution', ruleId: 'bash.unknown', reason: 'A command' };
   if (depth > C.maxDepth) return allowed(whole);
   const { segments, pipeToShell } = splitCommand(command);
-  if (pipeToShell || /\b(ba|z|da|k)?sh\s+<\(\s*(curl|wget)\b/.test(command) || /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(env\s+\S+\s+)?(ba|z|da|k)?sh\b/.test(command)) {
+  if (pipeToShell) {
     return held('pipe-to-shell', 'download | sh', 'Downloads a script and runs it', { ruleId: 'pipe-to-shell', level: 'serious' });
   }
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
@@ -350,6 +358,11 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   if (cmd === 'twine' && pos[0] === 'upload') return held('publish', 'twine upload', 'Uploads a Python package', { ruleId: 'publish', level: 'serious' });
   if ((cmd === 'docker' || cmd === 'podman') && (pos[0] === 'push' || (pos.includes('push') && pos[0] === 'image') || (pos[0] === 'buildx' && rest.includes('--push')))) {
     return held('publish', `${cmd} push`, `${cmd} push: publishes an image`, { ruleId: 'publish', level: 'serious' });
+  }
+  if (cmd === 'curl' || cmd === 'wget' || cmd === 'http' || cmd === 'https') {
+    // ticket 838: an HTTP DELETE sent from this shell removes something in another service (the words are real arguments, never payload text).
+    const m = rest.findIndex((w) => /^(-X|--request|--method)$/i.test(w) && /^DELETE$/i.test(rest[rest.indexOf(w) + 1] ?? ''));
+    if (m >= 0 || rest.some((w) => /^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w))) return held('remote-delete', `${cmd} delete`, `${cmd} DELETE: deletes in another service`, { ruleId: 'publish', level: 'serious' });
   }
   if (cmd === 'gh') { const g = ghVerdict(rest, j); if (g) return g; }
   if ((C.deployClis as readonly string[]).includes(cmd)) {

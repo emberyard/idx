@@ -463,7 +463,7 @@ export class FakeDriver implements SessionDriver {
     };
     this.pending.add(p.id);
     this.events.emit('permission', permission);
-    this.setStatus({ status: 'needs_you', attention: 'permission' });
+    if (this.pending.has(p.id)) this.setStatus({ status: 'needs_you', attention: 'permission' }); // ticket 838: not when Bypass answered it inside the emit
     return permission;
   }
 

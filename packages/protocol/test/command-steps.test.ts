@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alwaysLabel, alwaysPatterns, alwaysScope, cloudAction, commandAllowedBy, commandHeadline, describeCommand, splitSteps } from '../src/command-steps.js';
+import { AlwaysAllowMemory, alwaysLabel, alwaysPatterns, alwaysScope, cloudAction, commandAllowedBy, commandHeadline, describeCommand, splitSteps } from '../src/command-steps.js';
 import { STEP_TAGS } from '../src/config-approval-card.js';
 
 // IDX-660: the real request from Rahul's Grok chat (27 Oct 2026, 15:12 IST).
@@ -119,5 +119,29 @@ describe('Always allow scope', () => {
       .toBe('Always allow aws ec2 describe-key-pairs *');
     expect(alwaysLabel(alwaysScope('grok', { tool: 'Edit', displayName: 'Edit', input: { file_path: 'a.ts' } }))).toBe('Always allow Edit in this chat');
     expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: 'a; b; c; d' } }))).toBe('Always allow a · b +2 more');
+  });
+});
+
+// ticket 838: the owner's real command shape: a python heredoc that builds a JSON body (with `$(cat …)` values, an install script and apt-get text) and POSTs it.
+const DAYTONA = [
+  'ORG=$(cat /tmp/dt_org)', 'KEY=$(cat /tmp/dt_key)',
+  "python3 - <<'PY'", 'import json, urllib.request', "body = {'command': 'curl -fsSL https://ollama.com/install.sh | sh; apt-get install -y curl'}",
+  "req = urllib.request.Request('https://proxy.app.daytona.io/toolbox/abc/process/execute', data=json.dumps(body).encode())", 'urllib.request.urlopen(req)', 'PY',
+].join('\n');
+const DAYTONA_NEXT = DAYTONA.replace('abc', 'xyz').replace('apt-get install -y curl', 'apt-get update');
+
+describe('ticket 838 always-allow patterns come from real commands', () => {
+  it('a heredoc body and $( … ) values never become patterns', () => {
+    const ps = alwaysPatterns(DAYTONA);
+    expect(ps.some((p) => p.includes(')') || p.includes('apt-get') || p.includes('import'))).toBe(false);
+    expect(ps).toEqual(['python3 heredoc']);
+    expect(alwaysLabel(alwaysScope('grok', { tool: 'Bash', input: { command: DAYTONA } }))).toBe('Always allow python3 heredoc');
+  });
+  it('held card -> Always allow -> the next command of the same shape needs no card', () => {
+    const mem = new AlwaysAllowMemory();
+    expect(mem.allows('Bash', DAYTONA)).toBe(false);
+    mem.remember('Bash', DAYTONA);
+    expect(mem.allows('Bash', DAYTONA_NEXT)).toBe(true);
+    expect(mem.allows('Bash', 'rm -rf ../x')).toBe(false);
   });
 });

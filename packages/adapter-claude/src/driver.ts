@@ -5,6 +5,7 @@ import { AsyncQueue } from './async-queue.js';
 import type { CliLoaded, ContextMap } from '@idx/protocol/schemas';
 import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY, MID_RUN } from '@idx/protocol/config';
+import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
 import { claudeContextMap } from '@idx/protocol/context-map';
@@ -39,7 +40,7 @@ export interface ClaudeDriverConfig {
   /** IDX-401: read when a chat's CLI starts; true = the CLI predicts a next message after each turn (one extra, cached model call). */
   promptSuggestions?: (() => boolean) | undefined;
   /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
-  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[] }) | undefined;
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined;
   /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
   saveImage?: SaveImage | undefined;
 }
@@ -120,7 +121,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#broker = new PermissionBroker(cfg.sessionId, {
       onRequest: (p) => {
         this.events.emit('permission', p);
-        this.#setStatus({ status: 'needs_you', attention: p.isQuestion ? 'question' : 'permission' });
+        // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
+        if (this.#broker.pendingCount > 0) this.#setStatus({ status: 'needs_you', attention: p.isQuestion ? 'question' : 'permission' });
       },
       onResolved: (id, resolvedAs) => {
         this.events.emit('permissionResolved', { id, resolvedAs });

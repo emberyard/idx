@@ -9852,6 +9852,9 @@ export const APPROVALS = {
     /** A command up to this long shows whole on the row itself; a longer one opens. */
     inlineChars: 80,
     bypassSecretsLabel: 'Still ask before sending a secret off this Mac',
+    bypassHeldTitle: 'Bypass still asks for',
+    bypassHeldHelp: 'In Bypass everything else runs without asking. Untick a kind to stop being asked about it, in every project.',
+    bypassHeldOn: (label: string) => `Ask before: ${label}`,
     bypassSecretsHelp: 'In Bypass everything else runs without asking. A command that uploads a token, key or credentials file still waits for you.',
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
@@ -9877,6 +9880,8 @@ export const APPROVALS = {
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
   dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
+  /** ticket 838: device files that only swallow or show output (`2>/dev/null`); writing to them is never "outside your home folder". */
+  deviceSinks: ['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty', '/dev/zero', '/dev/urandom', '/dev/random'] as readonly string[],
   scratchRoots: ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/'],
   cliScratchDirs: ['.claude', '.gemini'],
   /** Commands that only read; their path arguments are checked for credentials. */

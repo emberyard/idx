@@ -1278,6 +1278,8 @@ export const HostSettings = z.object({
   approvalAwayMinutes: z.number().min(AWAY_ANSWER.offMinutes).max(AWAY_ANSWER.maxMinutes).optional(),
   /** IDX-660: in Bypass, still ask before a command sends a secret file off this Mac (default on). */
   approvalBypassAskSecrets: z.boolean().optional(),
+  /** ticket 838: the kinds Bypass holds (default: BYPASS_HELD.defaultHeld). */
+  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'])).max(10).optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */

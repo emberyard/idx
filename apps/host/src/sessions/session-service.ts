@@ -3338,7 +3338,19 @@ export class SessionService {
     if (resolution === 'deny') this.deps.metrics?.count('denials');
     else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
     this.emit(sessionId, { type: 'permission', permission: resolved });
+    // ticket 838: reconcile. A request answered (by Bypass inside the driver's own emit, or by the person) leaves nothing to wait on: a
+    // needs_you left behind with no pending request and a live, running turn goes back to working at once.
+    queueMicrotask(() => this.guard(sessionId, 'needs_you reconcile', () => this.reconcileNeedsYou(sessionId)));
     return resolved;
+  }
+
+  /** ticket 838: needs_you with no unresolved request, while the chat's CLI is live and mid-turn, is a stale flag: back to working. */
+  private reconcileNeedsYou(id: string): void {
+    const s = this.store.getSession(id);
+    if (!s || s.status !== 'needs_you' || s.kind === 'shell') return;
+    const entry = this.live.get(id);
+    if (!entry || entry.paused || entry.driver.status !== 'working' || this.store.pendingPermissions(id).length > 0) return;
+    this.setStatus(id, 'working');
   }
 
   /** A driver event that fails to apply is logged and never crashes the host. */

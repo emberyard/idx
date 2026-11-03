@@ -25,7 +25,7 @@ const OPEN_BLOCK = new Set(['for', 'while', 'until', 'if', 'case', 'select']);
 const CLOSE_BLOCK = new Set(['done', 'fi', 'esac']);
 
 /** Splits at the shell's list and pipe operators; never inside quotes, `$( )`, backticks, `( )`, here-docs or a loop/if block. */
-export function splitSteps(cmd: string): RawStep[] {
+export function splitSteps(cmd: string, deep = false): RawStep[] {
   const out: RawStep[] = [];
   let cur = '';
   let op: StepOp | null = null;
@@ -48,7 +48,7 @@ export function splitSteps(cmd: string): RawStep[] {
         // The delimiter line ends the here-doc, and its new line ends the step.
         if (line === heredoc) { heredoc = null; flush('\n'); continue; }
       }
-      cur += c;
+      if (!deep) cur += c; // ticket 838: `deep` (simple commands) leaves a here-doc body out: it is text for the program, not commands
       continue;
     }
     if (quote) {
@@ -60,7 +60,7 @@ export function splitSteps(cmd: string): RawStep[] {
     if (c === '\\' && i + 1 < cmd.length) { cur += c + cmd[++i]; continue; }
     if (c === '\'' || c === '"') { quote = c; cur += c; continue; }
     if (c === '`') { tick = !tick; cur += c; continue; }
-    if (c === '(') { paren++; cur += c; continue; }
+    if (c === '(') { if (!deep || (i > 0 && '$<>'.includes(cmd[i - 1]!))) paren++; cur += c; continue; }
     if (c === ')' && paren > 0) { paren--; cur += c; continue; }
     if (c === '<' && cmd[i + 1] === '<' && cmd[i + 2] !== '<') {
       const m = /^<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(cmd.slice(i));
@@ -88,7 +88,7 @@ export function splitSteps(cmd: string): RawStep[] {
   }
   const t = cur.trim();
   if (t !== '') out.push({ text: t, op });
-  return mergeBlocks(out);
+  return deep ? out : mergeBlocks(out);
 }
 
 /** A block opened inside a step that only closes in a later one (`for x in a; do echo $x; done`) is joined back into one step. */
@@ -116,6 +116,8 @@ export function wordsOf(text: string): { words: string[]; redirects: string[] } 
   let has = false;
   let quote: string | null = null;
   let pending = false;
+  let sub = 0; // ticket 838: depth of `$( … )`: its spaces do not cut words
+  let tick = false;
   const end = (): void => {
     if (!has) return;
     if (pending) { redirects.push(cur); pending = false; } else words.push(cur);
@@ -134,6 +136,11 @@ export function wordsOf(text: string): { words: string[]; redirects: string[] } 
       continue;
     }
     if (c === '&' && text[i + 1] === '>') { end(); pending = true; i++; continue; }
+    if (c === '$' && text[i + 1] === '(') { sub++; cur += '$('; i++; has = true; continue; }
+    if (c === '`') { tick = !tick; cur += c; has = true; continue; }
+    if (sub > 0 && c === '(') { sub++; cur += c; continue; }
+    if (sub > 0 && c === ')') { sub--; cur += c; continue; }
+    if ((sub > 0 || tick) && c !== '\n') { cur += c; has = true; continue; }
     if (c === ' ' || c === '\t' || c === '\n') { end(); continue; }
     cur += c; has = true;
   }
@@ -183,7 +190,8 @@ function verbOf(action: string): CloudAction['verb'] {
 /** The simple commands inside a step (a loop or `if` holds several). Keywords and `for x in …` headers are dropped. */
 function simpleCommands(text: string): string[][] {
   const out: string[][] = [];
-  for (const part of text.split(/;|&&|\|\||\||\n|&(?!>)/)) {
+  // ticket 838: split like the shell does (quotes, `$( )` and here-doc bodies stay whole), never inside a payload string.
+  for (const part of splitSteps(text, true).map((s) => s.text)) {
     let { words } = wordsOf(part);
     const { redirects } = wordsOf(part);
     while (words.length > 0 && STEP_KEYWORDS.includes(words[0]!)) words = words.slice(1);
@@ -223,7 +231,7 @@ function tagWords(raw: readonly string[]): { tag: StepTag; provider: string | nu
   if (cmd === 'rsync' || cmd === 'gh') return at('network', null, `${cmd} ${sub}`.trim());
   if (STEP_NETWORK.includes(cmd)) return at('network', null, cmd);
   if (STEP_PACKAGERS.includes(cmd)) return at(STEP_PACKAGE_INSTALL.includes(sub) ? 'files' : 'runs', null, `${cmd} ${sub}`.trim());
-  if (STEP_RUNS.includes(cmd) || words[0]!.startsWith('./') || words[0]!.startsWith('/')) return at('runs', null, `${cmd} ${sub}`.trim());
+  if (STEP_RUNS.includes(cmd) || words[0]!.startsWith('./') || words[0]!.startsWith('/')) return at('runs', null, `${cmd} ${sub === '-' || sub.startsWith('<<') || sub === '' ? (words.some((w) => w.startsWith('<<') || w === '-') ? 'heredoc' : '') : sub}`.trim());
   if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || STEP_READ_EXTRA.includes(cmd) || cmd === '[' || cmd === '[[') return at('read', null, cmd);
   return at('unknown', null, cmd);
 }
@@ -274,6 +282,29 @@ export function commandHeadline(d: CommandDescription, agent: string, heldTexts?
   }
   const parts = STEP_TAG_ORDER.map((t) => [t, counted.filter((s) => s.tag === t).length] as const).filter(([, n]) => n > 0).map(([t, n]) => STEP_TAGS[t].count(n));
   return c.mixed(agent, counted.length, parts.join(', '));
+}
+
+/**
+ * ticket 838: true when the line really pipes a download into a shell (`curl … | sh`, `bash <(curl …)`): read off the steps the shell
+ * will run, never off text inside a quoted string, a here-doc body or a JSON payload sent to an API.
+ */
+export function downloadsAndRuns(cmd: string): boolean {
+  const SHELL = /^(ba|z|da|k)?sh$/;
+  const headOf = (text: string): { head: string; words: string[] } => {
+    let words = wordsOf(text).words;
+    while (words.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!)) words = words.slice(1);
+    while (words.length > 0 && ['sudo', 'doas', 'env', 'exec', 'command', 'nohup'].includes(words[0]!)) { words = words.slice(1); while (words.length > 0 && (isFlag(words[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!))) words = words.slice(1); }
+    return { head: (words[0] ?? '').split('/').pop() ?? '', words };
+  };
+  const steps = splitSteps(cmd, true);
+  for (let i = 0; i < steps.length; i++) {
+    const { head, words } = headOf(steps[i]!.text);
+    if (!SHELL.test(head)) continue;
+    if (words.slice(1).some((w) => /^<\(\s*(curl|wget)$/.test(w))) return true;
+    const prev = steps[i - 1];
+    if (steps[i]!.op === '|' && prev && ['curl', 'wget'].includes(headOf(prev.text).head)) return true;
+  }
+  return false;
 }
 
 /** "Always allow" patterns for a command: one per non-trivial simple command ("aws ec2 describe-*", "test", "git status"). */

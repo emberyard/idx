@@ -1,5 +1,6 @@
 import { APPROVALS, PHONE_REMOTE } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
+import { BYPASS_HELD, type HeldCategory, type SettableHeld } from '@idx/protocol/config-bypass';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
@@ -22,7 +23,8 @@ export function ApprovalRows() {
   const secrets = settings.data?.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets;
   const stored = settings.data?.approvalAwayMinutes;
   const awayMin = stored ?? AWAY_ANSWER.offMinutes;
-  const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean }) => {
+  const held = settings.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
+  const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean; approvalBypassHeld?: SettableHeld[] }) => {
     void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   return (
@@ -47,6 +49,18 @@ export function ApprovalRows() {
         <div className="flex items-center gap-2">
           {secrets !== APPROVALS.bypassAskSecrets ? <Button size="xs" variant="ghost-muted" onClick={() => save({ approvalBypassAskSecrets: APPROVALS.bypassAskSecrets })}>{C.reset}</Button> : null}
           <Switch aria-label={C.bypassSecretsLabel} checked={secrets} onChange={(e) => save({ approvalBypassAskSecrets: e.target.checked })} />
+        </div>
+      </Row>
+      <Row label={C.bypassHeldTitle} description={C.bypassHeldHelp}>
+        <div className="flex flex-col gap-1.5" data-bypass-held>
+          {(Object.keys(BYPASS_HELD.categories) as HeldCategory[]).filter((k): k is SettableHeld => k !== 'always-ask').map((k) => (
+            <label key={k} className="flex items-center justify-between gap-3 text-sm" title={BYPASS_HELD.categories[k].examples}>
+              <span>{BYPASS_HELD.categories[k].label}</span>
+              <Switch aria-label={C.bypassHeldOn(BYPASS_HELD.categories[k].label)} checked={held.includes(k)}
+                onChange={(e) => save({ approvalBypassHeld: e.target.checked ? [...held.filter((x) => x !== k), k] : held.filter((x) => x !== k) })} />
+            </label>
+          ))}
+          {BYPASS_HELD.defaultHeld.some((k) => !held.includes(k)) || held.some((k) => !BYPASS_HELD.defaultHeld.includes(k)) ? <Button size="xs" variant="ghost-muted" onClick={() => save({ approvalBypassHeld: [...BYPASS_HELD.defaultHeld] })}>{C.reset}</Button> : null}
         </div>
       </Row>
     </>
