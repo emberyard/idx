@@ -359,6 +359,11 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   if ((cmd === 'docker' || cmd === 'podman') && (pos[0] === 'push' || (pos.includes('push') && pos[0] === 'image') || (pos[0] === 'buildx' && rest.includes('--push')))) {
     return held('publish', `${cmd} push`, `${cmd} push: publishes an image`, { ruleId: 'publish', level: 'serious' });
   }
+  if (cmd === 'curl' || cmd === 'wget' || cmd === 'http' || cmd === 'https') {
+    // ticket 838: an HTTP DELETE sent from this shell removes something in another service (the words are real arguments, never payload text).
+    const m = rest.findIndex((w) => /^(-X|--request|--method)$/i.test(w) && /^DELETE$/i.test(rest[rest.indexOf(w) + 1] ?? ''));
+    if (m >= 0 || rest.some((w) => /^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w))) return held('remote-delete', `${cmd} delete`, `${cmd} DELETE: deletes in another service`, { ruleId: 'publish', level: 'serious' });
+  }
   if (cmd === 'gh') { const g = ghVerdict(rest, j); if (g) return g; }
   if ((C.deployClis as readonly string[]).includes(cmd)) {
     const sub = pos[0] ?? '';

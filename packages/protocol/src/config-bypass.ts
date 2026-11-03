@@ -8,6 +8,9 @@
 /** What a held request is, in one word. `learnable` = "Stop asking for this in this project" may be offered after enough Allows. */
 export type HeldCategory = 'publish' | 'secret' | 'spend' | 'force-push' | 'delete-outside' | 'remote-delete' | 'system' | 'guardrail' | 'write-outside' | 'pipe-to-shell' | 'always-ask';
 
+/** The kinds the setting `approvalBypassHeld` can switch ("always ask" is the person's own list and is always held). */
+export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
+
 export const BYPASS_HELD = {
   /** The rows Settings ▸ Trust & permissions lists (in this order), and whether the person can teach IDX to stop asking for one. */
   categories: {
@@ -24,12 +27,11 @@ export const BYPASS_HELD = {
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
-   * ticket 838: what Bypass holds BY DEFAULT: only damage that cannot be undone on this Mac (deleting outside the project, force-pushing main,
-   * admin rights, writing system paths, editing safeguards / start-up files). Publishing, spending, secrets, remote deletes and downloaded
-   * scripts act on other services or can be text inside a payload sent to one; they are off here and can be switched on in the setting
-   * `approvalBypassHeld`. "A kind you asked to always be asked for" is the person's own choice and is always held.
+   * ticket 838: the kinds Bypass holds BY DEFAULT: everything that can spend money, leak a secret, act on another service or do damage that
+   * cannot be undone here. The person can untick a kind in Settings (`approvalBypassHeld`). "A kind you asked to always be asked for" is
+   * always held.
    */
-  defaultHeld: ['delete-outside', 'force-push', 'system', 'write-outside', 'guardrail'] as readonly HeldCategory[],
+  defaultHeld: ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] as readonly SettableHeld[],
   /** What stays allowed in Bypass, for the Settings list (plain words). */
   allowedExamples: 'Everything else: reads, edits and deletes inside the project, builds and tests, installs, local git, pushing a feature branch (also with --force), gh pr create / merge / comment, curl, ssh, MCP reads and writes, kill <PID>.',
   /** A force-push (or remote branch delete) to one of these is held; any other named branch is allowed. */

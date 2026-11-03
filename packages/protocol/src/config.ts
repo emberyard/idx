@@ -9799,6 +9799,9 @@ export const APPROVALS = {
     /** IDX-660: the quiet line in the turn when a Bypass chat's CLI asked anyway and IDX allowed it. */
     bypassAllowed: 'Allowed by Bypass',
     bypassSecretsLabel: 'Still ask before sending a secret off this Mac',
+    bypassHeldTitle: 'Bypass still asks for',
+    bypassHeldHelp: 'In Bypass everything else runs without asking. Untick a kind to stop being asked about it, in every project.',
+    bypassHeldOn: (label: string) => `Ask before: ${label}`,
     bypassSecretsHelp: 'In Bypass everything else runs without asking. A command that uploads a token, key or credentials file still waits for you.',
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
