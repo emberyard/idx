@@ -1,6 +1,0 @@
-{
-  "improved": [
-    "Each reply now says which CLI and model wrote it, and a turn the CLI began by itself says it continued on its own.",
-    "Your own messages say where they were typed: this window, or the phone."
-  ]
-}

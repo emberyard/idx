@@ -1,9 +1,0 @@
-{
-  "new": [
-    "Claude Code and other CLIs can talk to the app. Turn it on in Settings, Connections, copy the one command, and a CLI can ask what the app is, how many projects and chats there are and which need you, and (only if you allow it) change a short list of plain settings. Every change it makes is listed with Undo."
-  ],
-  "behind": [
-    "A small server (a new package) forwards five tools to the background service, which checks the switches and the allow-list. No tool answers a permission request or a question, sends a message or starts a chat."
-  ],
-  "switches": ["Let CLIs talk to IDX"]
-}
