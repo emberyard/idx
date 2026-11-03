@@ -7,11 +7,15 @@
 //   3 bump        the 12 package.json files the release flow bumps (BUMPED), README header line, changelog NEXT -> <version>, previous version into ROLLBACK.knownSchemas
 //   4 check       check-readme-version, check-rollback-schemas, release-notes --check, phone protocol snapshot. pnpm typecheck / test / build only with --local-tests (CI runs them on the PR). --skip-gate forces those three off.
 //   5 pull request  one commit "IDX-n Release v<version>: version bump", push, `gh pr create`
-//   6 wait        all required CI checks (RELEASE.requiredChecks, 7) green on the PR head
+//   6 wait        the PR's required checks green (RELEASE.requiredChecks: `gate` and `ticket-key`; `gate` already needs every other job). IDX-844: a version-bump PR takes
+//                 the CI fast lane (scripts/ci/classify-changes.mjs), so `check` and the renderer shards show SKIPPED and `release-bump-fast` runs instead. Any failed or cancelled check stops the script.
+//                 IDX-845: the PR's checks ran the same code main will have, so nothing waits for a CI run on main before this step.
 //   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass)
 //   8 tag         default: wait for `gate` on the merge commit (scripts/release-gate-status.sh), then `git tag v<version> <merge sha>` and push it.
 //                 --parallel: tag and push immediately. The build uploads a DRAFT while that gate runs. The live feed stays put until the gate is green.
-//   9 watch       exec scripts/release/release-watch.sh <version> [--parallel]. --parallel promotes only after the gate is green, then the same feed checks.
+//   9 watch       scripts/release/release-watch.sh <version> [--parallel]. --parallel promotes only after the gate is green, then the same feed checks.
+// IDX-845: at the end (also after a failure) it prints one `phase-time <phase> <seconds>s (<m>m<ss>s)` line per finished phase: checks-wait, merge, tag, build (the watch).
+//   The time ledger (IDX-847) reads those lines.
 // `--dry-run` prints every step and changes nothing: it reads (git, tags) and runs the pure rewrites in memory, never writes a file, branch, PR or tag.
 // Only when Rahul says release (CLAUDE.md). Needs: git, gh (authenticated), pnpm, node 22+.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -32,8 +36,12 @@ export const RELEASE = {
     'packages/acp/package.json', 'packages/adapter-claude/package.json', 'packages/adapter-cursor/package.json', 'packages/adapter-gemini/package.json',
     'packages/adapter-grok/package.json', 'packages/protocol/package.json', 'packages/tokens/package.json',
   ],
-  /** The CI checks a PR must have green: check, gate, renderer-test 1-4, ticket-key. */
-  requiredChecks: ['check', 'gate', 'renderer-test (1)', 'renderer-test (2)', 'renderer-test (3)', 'renderer-test (4)', 'ticket-key'],
+  /**
+   * The CI checks a PR must have green: `gate` (the branch-protection check; it needs check + renderer-test, or release-bump-fast on the fast lane,
+   * and fails on any other skip) and `ticket-key`. check, renderer-test 1-4 and release-bump-fast are not named here because a bump PR skips some of
+   * them by design (IDX-844); a failed or cancelled check of ANY name still stops the release (see waitForChecks).
+   */
+  requiredChecks: ['gate', 'ticket-key'],
   nextMarker: /^[ \t]*\/\/ NEXT \(not yet released\)[ \t]*$/m,
   changelog: 'packages/protocol/src/changelog.ts',
   /** IDX-751: one JSON file per PR. The release commit folds these into the version entry and deletes them. */
@@ -185,10 +193,24 @@ export const names = (version, ticket) => ({
 export function prBody({ version, previous, schema, ticket, sessionUrl }) {
   return [
     '## Built', `Version bump ${previous} -> ${version} by scripts/release/release.mjs (${ticket}): ${RELEASE.bumped.length} package.json files, README header line, changelog NEXT entry turned into ${version}, ROLLBACK.knownSchemas gains ${previous}: ${schema}.`,
-    '', '## Tested (CI)', 'check, gate, renderer-test 1-4 and ticket-key. The script waits for all of them before it merges.',
+    '', '## Tested (CI)', 'gate and ticket-key (the CI fast lane for version bumps: release-bump-fast runs the bump guard tests). The script waits for both, and stops on any failed check, before it merges.',
     '', '## Left', `The script squash-merges this PR, tags the merge commit v${version} and starts scripts/release/release-watch.sh ${version}.`,
     ...(sessionUrl ? ['', sessionUrl] : []),
   ].join('\n');
+}
+
+/** Pure: a phase timer. `start(name)` ends the open phase; `end()` closes it. `list()` returns [{ name, seconds }] of finished phases (whole seconds, rounded). */
+export function createPhaseTimer(now = Date.now) {
+  const done = [];
+  let open = null;
+  const end = () => { if (open) { done.push({ name: open.name, seconds: Math.round((now() - open.at) / 1000) }); open = null; } };
+  return { start(name) { end(); open = { name, at: now() }; }, end, list: () => done.map((d) => ({ ...d })) };
+}
+
+/** Pure: the lines the time ledger (IDX-847) reads: `phase-time <phase> <seconds>s (<m>m<ss>s)`, one per phase, in order. Empty list -> a line saying so. */
+export function formatPhaseTimes(phases) {
+  if (phases.length === 0) return ['phase-time none (no phase finished)'];
+  return phases.map(({ name, seconds }) => `phase-time ${name} ${seconds}s (${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s)`);
 }
 
 // ---------------------------------------------------------------- impure part
@@ -236,6 +258,8 @@ export async function main(argv) {
   const git = (...a) => sh('git', a);
   const step = (n, title) => console.log(`\n== ${n}. ${title}`);
   const nm = names(o.version, o.ticket);
+  const timer = createPhaseTimer();
+  const printTimes = () => { if (!o.dry) { timer.end(); console.log('\n== phase times'); for (const l of formatPhaseTimes(timer.list())) console.log(l); } };
   const rd = (f) => readFileSync(join(root, f), 'utf8');
   const wr = (f, t) => { if (o.dry) say(`would write ${f}`); else writeFileSync(join(root, f), t); };
 
@@ -305,10 +329,12 @@ export async function main(argv) {
     }
 
     step(6, `wait for ${RELEASE.requiredChecks.length} checks: ${RELEASE.requiredChecks.join(', ')}`);
+    timer.start('checks-wait');
     say(`poll gh pr checks ${pr} every ${o.interval}s until all pass (a failure stops the script; nothing is merged)`);
     if (!o.dry) await waitForChecks(pr, o.interval, sh);
 
     step(7, 'squash-merge');
+    timer.start('merge');
     say(`gh pr merge ${pr} --squash --delete-branch   (never --admin)`);
     let sha = '<merge commit>';
     if (!o.dry) {
@@ -318,6 +344,7 @@ export async function main(argv) {
     }
 
     step(8, `tag ${nm.tag}`);
+    timer.start('tag');
     if (o.parallel) {
       say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}   (parallel: tag immediately, do not wait for the post-merge gate; the build stays a draft)`);
       if (!o.dry) { git('tag', nm.tag, sha); git('push', 'origin', nm.tag); }
@@ -333,6 +360,7 @@ export async function main(argv) {
     }
 
     step(9, 'watch');
+    timer.start('build');
     const watch = watchArguments(o.version, { parallel: o.parallel });
     say(watch.join(' '));
     if (o.dry) {
@@ -340,11 +368,25 @@ export async function main(argv) {
       console.log('\n[dry-run] nothing was changed.');
       return 0;
     }
-    return spawnSync('bash', watch, { cwd: root, stdio: 'inherit' }).status ?? 1;
+    const status = spawnSync('bash', watch, { cwd: root, stdio: 'inherit' }).status ?? 1;
+    printTimes();
+    return status;
   } catch (e) {
     console.error(`\nrelease: ${e.message}`);
+    printTimes();
     return 1;
   }
+}
+
+/**
+ * Pure: what the PR's check rows say. `failed` = any row (of any name) that failed or was cancelled; `waiting` = required names not yet passed.
+ * Rows are { name, bucket } as `gh pr checks --json name,bucket` prints them. A skipped row (bucket `skipping`) is neither: the fast lane skips check and renderer-test.
+ */
+export function checkVerdict(rows, required = RELEASE.requiredChecks) {
+  const by = new Map(rows.map((r) => [r.name, r.bucket]));
+  const failed = rows.filter((r) => ['fail', 'cancel'].includes(r.bucket)).map((r) => r.name);
+  const waiting = required.filter((n) => by.get(n) !== 'pass');
+  return { failed, waiting };
 }
 
 /** Polls the PR's checks until every required one passed; throws on a failure or after 90 minutes. */
@@ -353,10 +395,8 @@ async function waitForChecks(pr, intervalS, sh) {
   for (;;) {
     let rows = [];
     try { rows = JSON.parse(sh('gh', ['pr', 'checks', pr, '--repo', RELEASE.repo, '--json', 'name,bucket'])); } catch { /* none yet, or gh exits non-zero while pending */ }
-    const by = new Map(rows.map((r) => [r.name, r.bucket]));
-    const failed = RELEASE.requiredChecks.filter((n) => ['fail', 'cancel'].includes(by.get(n)));
+    const { failed, waiting } = checkVerdict(rows);
     if (failed.length > 0) throw new Error(`checks failed on PR ${pr}: ${failed.join(', ')} (nothing merged)`);
-    const waiting = RELEASE.requiredChecks.filter((n) => by.get(n) !== 'pass');
     console.log(`checks: ${RELEASE.requiredChecks.length - waiting.length}/${RELEASE.requiredChecks.length} passed${waiting.length ? `, waiting for ${waiting.join(', ')}` : ''}`);
     if (waiting.length === 0) return;
     if (Date.now() > deadline) throw new Error(`timed out waiting for checks on PR ${pr}`);

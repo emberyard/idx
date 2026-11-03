@@ -1,0 +1,228 @@
+// IDX-844: the CI lane classifier (scripts/ci/classify-changes.mjs) and the shipped `gate` script in .github/workflows/ci.yml.
+// A mistake here lets untested code merge, so every "must stay full" shape is pinned.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = new URL('../../../', import.meta.url).pathname;
+const lib = (await import(new URL('../../../scripts/ci/classify-changes.mjs', import.meta.url).href)) as any;
+const release = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
+const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+
+const V = '0.1.73';
+const PREV = '0.1.72';
+const BRANCH = `feat/IDX-900-release-v${V}`;
+const TITLE = `IDX-900 Release v${V}: version bump`;
+
+const pkgDiff = (f: string) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -3 +3 @@\n-  "version": "${PREV}",\n+  "version": "${V}",\n`;
+const readmeDiff = `diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -9 +9 @@\n-&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v${PREV}&nbsp;·&nbsp;private beta\n+&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v${V}&nbsp;·&nbsp;private beta\n`;
+const configDiff = (extra = '') => `diff --git a/packages/protocol/src/config.ts b/packages/protocol/src/config.ts\n--- a/packages/protocol/src/config.ts\n+++ b/packages/protocol/src/config.ts\n@@ -11890 +11890 @@ export const ROLLBACK = {\n-    '0.1.70': 49,\n+    '0.1.70': 49, '${PREV}': 49,${extra}\n`;
+
+function bump(overrides: { drop?: string[]; add?: { status: string; path: string }[]; diff?: string; branch?: string; title?: string; sameRepo?: boolean } = {}) {
+  const rows = [
+    ...lib.BUMPED_PACKAGE_JSON.map((path: string) => ({ status: 'M', path })),
+    { status: 'M', path: 'README.md' },
+    { status: 'M', path: 'packages/protocol/src/config.ts' },
+    { status: 'M', path: 'packages/protocol/src/changelog.ts' },
+    { status: 'D', path: 'packages/protocol/changelog.d/IDX-899.json' },
+    { status: 'A', path: `packages/protocol/fixtures/host/${PREV}.json` },
+  ].filter((r) => !(overrides.drop ?? []).includes(r.path)).concat(overrides.add ?? []);
+  const diff = overrides.diff ?? [...lib.BUMPED_PACKAGE_JSON.map(pkgDiff), readmeDiff, configDiff()].join('');
+  return {
+    branch: overrides.branch ?? BRANCH,
+    title: overrides.title ?? TITLE,
+    sameRepo: overrides.sameRepo ?? true,
+    nameStatus: rows.map((r) => `${r.status}\t${r.path}`).join('\n') + '\n',
+    diff,
+  };
+}
+const lane = (i: any) => lib.classify(i).lane;
+
+describe('classify-changes lanes (IDX-844)', () => {
+  it('bump only -> release-bump fast lane (heavy off, fast on)', () => {
+    const r = lib.classify(bump());
+    expect(r).toMatchObject({ lane: 'release-bump', heavy: false, fast: true });
+  });
+
+  it('bump plus one extra file -> full, whatever the file is', () => {
+    for (const path of ['apps/host/src/index.ts', 'pnpm-lock.yaml', '.github/workflows/ci.yml', 'scripts/ci/classify-changes.mjs', 'docs/NOTES.md', 'packages/protocol/changelog.d/x/y.json', 'apps/desktop/package.json.bak']) {
+      expect(lane(bump({ add: [{ status: 'M', path }] }))).toBe('full');
+    }
+  });
+
+  it('notes-only -> notes lane, normal PR -> full, empty -> full', () => {
+    const ns = (...p: string[]) => ({ branch: 'feat/IDX-1-x', title: 'IDX-1 x', sameRepo: true, nameStatus: p.map((f) => `M\t${f}`).join('\n'), diff: '' });
+    expect(lib.classify(ns('docs/DEVELOPING.md', 'docs/design/a.html', 'packages/protocol/changelog.d/IDX-1.json'))).toMatchObject({ lane: 'notes', heavy: false, fast: false });
+    expect(lib.classify(ns('docs/DEVELOPING.md', 'apps/host/src/a.ts'))).toMatchObject({ lane: 'full', heavy: true, fast: false });
+    expect(lane(ns('docs/sub/dir.md'))).toBe('full');
+    expect(lane(ns('scripts/check-readme-version.mjs'))).toBe('full');
+    expect(lane(ns('scripts/compat/snapshot.mjs'))).toBe('full');
+    expect(lane(ns('README.md'))).toBe('full');
+    expect(lane(ns())).toBe('full');
+    expect(lane({ ...ns('apps/host/src/a.ts'), nameStatus: '' })).toBe('full');
+  });
+
+  it('a notes-only PR on a release-looking branch is still notes, and never a fast lane', () => {
+    expect(lib.classify({ ...bump(), nameStatus: 'M\tdocs/a.md\n' })).toMatchObject({ lane: 'notes', fast: false });
+  });
+
+  it('branch, title, repo must all match exactly', () => {
+    expect(lane(bump({ branch: `feat/IDX-900-release-v${V}-x` }))).toBe('full');
+    expect(lane(bump({ branch: `fix/IDX-900-release-v${V}` }))).toBe('full');
+    expect(lane(bump({ branch: `feat/IDX-901-release-v${V}` }))).toBe('full'); // key differs from the title
+    expect(lane(bump({ branch: 'feat/IDX-900-release-v0.1.74' }))).toBe('full'); // version differs from the title
+    expect(lane(bump({ title: `IDX-900 Release v${V}: version bump (#1)` }))).toBe('full');
+    expect(lane(bump({ title: `IDX-900 release v${V}: version bump` }))).toBe('full');
+    expect(lane(bump({ title: `Release v${V}: version bump` }))).toBe('full');
+    expect(lane(bump({ title: '' }))).toBe('full');
+    expect(lane(bump({ branch: '' }))).toBe('full');
+    expect(lane(bump({ sameRepo: false }))).toBe('full');
+  });
+
+  it('every file in the bump set must keep its expected status', () => {
+    const rows = (mut: (r: string) => string) => ({ ...bump(), nameStatus: mut(bump().nameStatus) });
+    expect(lane(rows((t) => t.replace('M\tapps/host/package.json', 'D\tapps/host/package.json')))).toBe('full');
+    expect(lane(rows((t) => t.replace('D\tpackages/protocol/changelog.d/IDX-899.json', 'M\tpackages/protocol/changelog.d/IDX-899.json')))).toBe('full');
+    expect(lane(rows((t) => t.replace(`A\tpackages/protocol/fixtures/host/${PREV}.json`, `M\tpackages/protocol/fixtures/host/${PREV}.json`)))).toBe('full');
+    expect(lane(rows((t) => t.replace('M\tREADME.md', 'R100\tREADME.md')))).toBe('full');
+    expect(lane(rows((t) => t + `A\tpackages/protocol/fixtures/host/${PREV}.json\n`))).toBe('full'); // duplicated path
+    expect(lane(rows((t) => t.replace(/\n$/, '\ngarbage line\n')))).toBe('full');
+  });
+
+  it('a bump missing a file it always changes is not a bump', () => {
+    for (const p of ['package.json', 'apps/desktop/package.json', 'README.md', 'packages/protocol/src/config.ts', 'packages/protocol/src/changelog.ts']) {
+      expect(lane(bump({ drop: [p] }))).toBe('full');
+    }
+  });
+
+  it('the changed lines of the version files must be the bump lines and nothing else', () => {
+    const base = lib.BUMPED_PACKAGE_JSON.map(pkgDiff);
+    const swap = (i: number, text: string) => [...base.slice(0, i), text, ...base.slice(i + 1)];
+    // dependency or script edited in a package.json
+    const sneaky = `diff --git a/apps/host/package.json b/apps/host/package.json\n--- a/apps/host/package.json\n+++ b/apps/host/package.json\n@@ -3 +3 @@\n-  "version": "${PREV}",\n+  "version": "${V}",\n@@ -9 +9 @@\n-    "test": "vitest run",\n+    "test": "true",\n`;
+    const i = lib.BUMPED_PACKAGE_JSON.indexOf('apps/host/package.json');
+    expect(lane(bump({ diff: [...swap(i, sneaky), readmeDiff, configDiff()].join('') }))).toBe('full');
+    // wrong target version
+    const wrong = pkgDiff('apps/host/package.json').replace(`+  "version": "${V}"`, '+  "version": "9.9.9"');
+    expect(lane(bump({ diff: [...swap(i, wrong), readmeDiff, configDiff()].join('') }))).toBe('full');
+    // a package.json section missing from the diff
+    expect(lane(bump({ diff: [...base.slice(1), readmeDiff, configDiff()].join('') }))).toBe('full');
+    // README: other text changed
+    expect(lane(bump({ diff: [...base, readmeDiff + '@@ -20 +20 @@\n-old\n+new\n', configDiff()].join('') }))).toBe('full');
+    // config.ts: anything but a knownSchemas row
+    const cfg = configDiff() + '@@ -5 +5 @@\n-export const A = 1;\n+export const A = 2;\n';
+    expect(lane(bump({ diff: [...base, readmeDiff, cfg].join('') }))).toBe('full');
+    const cfg2 = configDiff().replace("+    '0.1.70': 49, '0.1.72': 49,", '+    process.exit(0), \'0.1.72\': 49,');
+    expect(lane(bump({ diff: [...base, readmeDiff, cfg2].join('') }))).toBe('full');
+    // a diff section for a file that is not version-bearing
+    expect(lane(bump({ diff: [...base, readmeDiff, configDiff(), 'diff --git a/x.ts b/x.ts\n+++ b/x.ts\n+a\n'].join('') }))).toBe('full');
+    // empty / garbled diff
+    expect(lane(bump({ diff: '' }))).toBe('full');
+    expect(lane(bump({ diff: 'not a diff' }))).toBe('full');
+  });
+
+  it('bad input never throws and never yields a fast lane', () => {
+    expect(lib.classify()).toMatchObject({ lane: 'full', fast: false });
+    expect(lib.classify({ nameStatus: null, diff: null, branch: null, title: null })).toMatchObject({ lane: 'full' });
+  });
+
+  it('the bump file list equals what release.mjs bumps', () => {
+    expect(lib.BUMPED_PACKAGE_JSON).toEqual(release.RELEASE.bumped);
+  });
+
+  it('the CLI prints the four outputs and fails closed on a missing file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-classify-'));
+    const i = bump();
+    writeFileSync(join(dir, 'ns.txt'), i.nameStatus);
+    writeFileSync(join(dir, 'd.txt'), i.diff);
+    const run = (args: string[]) => spawnSync('node', [join(ROOT, 'scripts/ci/classify-changes.mjs'), ...args], { encoding: 'utf8' });
+    const ok = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'ns.txt'), '--diff', join(dir, 'd.txt')]);
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nreason=.+\n$/);
+    const bad = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'missing.txt'), '--diff', join(dir, 'd.txt')]);
+    expect(bad.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
+    const none = run([]);
+    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
+  });
+});
+
+// The gate script as shipped in ci.yml, run for real with each combination of job results.
+describe('ci.yml gate script (IDX-844)', () => {
+  const gate = (() => {
+    const at = workflow.indexOf('\n  gate:');
+    const run = workflow.indexOf('        run: |\n', at);
+    const body = workflow.slice(run + '        run: |\n'.length);
+    return body.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  })();
+  const results = ['success', 'failure', 'cancelled', 'skipped'];
+  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8' }).status;
+  const pass = (e: { CHANGES: string; HEAVY: string; FAST: string; CHECK: string; RENDER: string; FAST_JOB: string }) => run(e) === 0;
+
+  it('passes in exactly four shapes and fails every other combination', () => {
+    const allowed = (e: any) => {
+      if (e.CHANGES !== 'success') return e.CHECK === 'success' && e.RENDER === 'success' && e.FAST_JOB === 'skipped';
+      if (e.HEAVY === 'true' && e.FAST === 'false') return e.CHECK === 'success' && e.RENDER === 'success' && e.FAST_JOB === 'skipped';
+      if (e.HEAVY === 'false' && e.FAST === 'false') return e.CHECK === 'skipped' && e.RENDER === 'skipped' && e.FAST_JOB === 'skipped';
+      if (e.HEAVY === 'false' && e.FAST === 'true') return e.CHECK === 'skipped' && e.RENDER === 'skipped' && e.FAST_JOB === 'success';
+      return false;
+    };
+    let passes = 0;
+    for (const CHANGES of ['success', 'failure', 'skipped'])
+      for (const HEAVY of ['true', 'false', ''])
+        for (const FAST of ['true', 'false', ''])
+          for (const CHECK of results)
+            for (const RENDER of results)
+              for (const FAST_JOB of results) {
+                const e = { CHANGES, HEAVY, FAST, CHECK, RENDER, FAST_JOB };
+                const got = pass(e);
+                if (got !== allowed(e)) throw new Error(`gate ${got ? 'passed' : 'failed'} for ${JSON.stringify(e)}`);
+                if (got) passes++;
+              }
+    expect(passes).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('the named dangerous cases', () => {
+    const fastLane = { CHANGES: 'success', HEAVY: 'false', FAST: 'true', CHECK: 'skipped', RENDER: 'skipped' };
+    expect(pass({ ...fastLane, FAST_JOB: 'success' })).toBe(true);
+    expect(pass({ ...fastLane, FAST_JOB: 'failure' })).toBe(false);
+    expect(pass({ ...fastLane, FAST_JOB: 'skipped' })).toBe(false); // fast job skipped by accident
+    expect(pass({ ...fastLane, FAST_JOB: 'cancelled' })).toBe(false);
+    expect(pass({ ...fastLane, FAST_JOB: '' })).toBe(false);
+    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'success' })).toBe(false); // contradictory outputs
+    expect(pass({ CHANGES: 'failure', HEAVY: '', FAST: '', CHECK: 'skipped', RENDER: 'skipped', FAST_JOB: 'skipped' })).toBe(false);
+  });
+});
+
+describe('ci.yml wiring (IDX-844)', () => {
+  it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
+    expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
+    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast\]\n/);
+  });
+
+  it('heavy jobs still run whenever changes did not succeed or said heavy', () => {
+    const cond = "if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')";
+    expect(workflow.split(cond).length - 1).toBe(2);
+  });
+
+  it('the changes job calls the classifier and exports heavy and fast', () => {
+    expect(workflow).toContain('node scripts/ci/classify-changes.mjs');
+    expect(workflow).toContain('fast: ${{ steps.paths.outputs.fast }}');
+    expect(workflow).toContain('heavy: ${{ steps.paths.outputs.heavy }}');
+  });
+
+  it('the fast job runs the guard tests, and they exist', () => {
+    const files = [
+      'changelog', 'changelog-fragments', 'release-script', 'release-scripts', 'release-speed', 'config', 'compat', 'compat-fixtures', 'compat-snapshot', 'ci-classify',
+    ].map((n) => `test/${n}.test.ts`);
+    for (const f of files) {
+      expect(workflow).toContain(f);
+      expect(readFileSync(join(ROOT, 'packages/protocol', f), 'utf8').length).toBeGreaterThan(0);
+    }
+    for (const f of ['src/notices/notices.test.ts', 'src/main/packaging.test.ts']) {
+      expect(workflow).toContain(f);
+      expect(readFileSync(join(ROOT, 'apps/desktop', f), 'utf8').length).toBeGreaterThan(0);
+    }
+  });
+});
