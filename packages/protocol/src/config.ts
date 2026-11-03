@@ -12227,3 +12227,16 @@ export const ACCOUNT_DIAGNOSE = {
     },
   },
 } as const;
+
+/**
+ * IDX-827: each CLI starts a new chat on the model, effort and mode last used with that CLI (any project, any surface, the phone too).
+ * The host keeps one row per CLI in its `settings` table (`lastUsed:<cli>`); the renderer keeps the same memory beside its per-project one.
+ */
+export const LAST_USED = {
+  /** Host `settings` table row for one CLI. */
+  rowPrefix: 'lastUsed:',
+  /** Renderer localStorage entry (inside the model / chat-options maps) that holds the CLI's last pick for any project. */
+  anyProjectKey: '*last',
+  /** How long a new chat waits for the account's model list before it trusts the remembered model. */
+  listWaitMs: 2500,
+} as const;

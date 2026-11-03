@@ -20,7 +20,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -45,6 +45,7 @@ import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/cha
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
+import { modelIfListed, type LastUsedStore } from './last-used.js';
 import { geminiModelName } from '@idx/protocol/model-names';
 import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
@@ -135,6 +136,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeDefaults?: (() => ClaudeDefaults) | undefined;
   /** Warn in a chat whose transcript Claude Code is not writing (real CLI only; a fake driver writes none). */
   readonly checkTranscripts?: boolean | undefined;
+  /** IDX-827: the model, effort and mode each CLI was last used with; a new chat starts on them. Absent in tests that do not use it. */
+  readonly lastUsed?: Pick<LastUsedStore, 'get' | 'put'> | undefined;
   /** IDX-63: host settings (phone access default). */
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
@@ -561,6 +564,25 @@ export class SessionService {
     return this.live.has(id);
   }
 
+  /** IDX-827: records what a CLI was last used with. Memory only: a failed write never blocks a chat. */
+  private rememberLastUsed(kind: string, patch: Parameters<LastUsedStore['put']>[1]): void {
+    if (kind === 'shell' || Object.keys(patch).length === 0) return;
+    try { this.deps.lastUsed?.put(kind, patch); } catch (err) { this.deps.log('remembering the last model failed', err); }
+  }
+
+  /** IDX-827: the remembered model if the account's current list still has it (else undefined = the CLI's own default). */
+  private async rememberedModel(kind: string, profileId: string, model: string | undefined): Promise<string | undefined> {
+    if (model === undefined) return undefined;
+    let ids: string[] = [];
+    try {
+      const wait = new Promise<undefined>((r) => { setTimeout(() => r(undefined), LAST_USED.listWaitMs).unref?.(); });
+      const list = await Promise.race([this.deps.accountModels?.(profileId), wait]);
+      ids = (list ?? []).map((m) => m.id);
+    } catch { ids = []; }
+    if (ids.length === 0 && kind === 'claude') ids = this.modelCache.read().map((m) => m.value);
+    return modelIfListed(model, ids, [MODELS.defaultAlias, MODELS.autoAlias]);
+  }
+
   async create(raw: CreateSessionInput): Promise<Session> {
     const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
     this.factoryFor(input.kind);
@@ -574,16 +596,21 @@ export class SessionService {
     const spendStop = this.deps.profiles.isMetered(profile.id) ? this.deps.spendGate?.() ?? null : null;
     if (spendStop !== null) throw conflict(spendStop);
     const now = this.deps.now();
+    // IDX-827: nothing chosen for this chat (a phone, a plain "new chat") = what this CLI was last used with.
+    const last = input.kind === 'shell' ? {} : this.deps.lastUsed?.get(input.kind) ?? {};
+    const model = input.model ?? await this.rememberedModel(input.kind, profile.id, last.model);
+    const chatOptions = input.chatOptions?.effort === undefined && last.effort && (input.kind === 'claude' || input.kind === 'grok') ? { ...(input.chatOptions ?? {}), effort: last.effort } : input.chatOptions;
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
       title: input.title?.trim() || this.antigravityTitle(profile.id, project.name, now) || DEFAULT_SESSION_TITLE, status: 'idle',
-      ...(input.model === undefined ? {} : { model: input.model }),
-      // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
-      permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
-      ...(chatOptionsFor(input.kind, input.chatOptions) ? { chatOptions: chatOptionsFor(input.kind, input.chatOptions)! } : {}),
+      ...(model === undefined ? {} : { model }),
+      // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`. IDX-827: else the CLI's last mode (never Bypass: that is asked for, not inherited).
+      permissionMode: input.permissionMode ?? (last.mode !== undefined && last.mode !== 'bypass' ? last.mode : null) ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
+      ...(chatOptionsFor(input.kind, chatOptions) ? { chatOptions: chatOptionsFor(input.kind, chatOptions)! } : {}),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    this.rememberLastUsed(session.kind, { ...(input.model !== undefined && session.model ? { model: session.model } : {}), ...(input.permissionMode !== undefined ? { mode: session.permissionMode } : {}), ...(input.chatOptions?.effort ? { effort: input.chatOptions.effort } : {}) });
     this.graduateIfMany(project.id, session.kind);
     this.deps.metrics?.count(`chats.started.${session.kind}`);
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
@@ -1511,6 +1538,7 @@ export class SessionService {
     if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
     const driver = this.usableDriver(id);
     if (driver && (isClaude(driver) || (session.kind === 'grok' && driver.setChatOptions))) await driver.setChatOptions!(o);
+    if (o.effort !== undefined) this.rememberLastUsed(session.kind, { effort: o.effort });
     return this.update(id, { chatOptions: Object.keys(next).length > 0 ? next : undefined });
   }
 
@@ -1527,6 +1555,7 @@ export class SessionService {
     const before = this.get(id);
     await this.usableDriver(id)?.setModel(model);
     const after = this.update(id, { model });
+    if (!isAgentDefault(model)) this.rememberLastUsed(before.kind, { model });
     return after;
   }
 
@@ -1871,6 +1900,7 @@ export class SessionService {
   async setMode(id: string, mode: PermissionMode): Promise<Session> {
     this.get(id);
     await this.usableDriver(id)?.setMode(mode);
+    this.rememberLastUsed(this.get(id).kind, { mode });
     return this.update(id, { permissionMode: mode });
   }
 

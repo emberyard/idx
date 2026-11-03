@@ -38,6 +38,7 @@ import { SharedInstructionsService } from './instructions/shared-instructions-se
 import { ApprovalService } from './approvals/approval-service.js';
 import { realpathSync } from 'node:fs';
 import { SessionService, type AnswerExtra } from './sessions/session-service.js';
+import { LastUsedStore } from './sessions/last-used.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { SPEND_ALERTS, formatUsd, monthStopApplies, resolveSpendLimits } from '@idx/protocol/config-spend';
 import { SettingsService } from './settings/settings-service.js';
@@ -496,6 +497,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
     prepareCopy: (session) => copies?.prepare(session) ?? Promise.resolve(),
     afterLaunch: (session) => copies?.maybeSetup(session),
+    lastUsed: new LastUsedStore(db),
     ...deps, spendGate: () => {
       if (!labs.allows(SPEND_ALERTS.labId)) return null;
       try {

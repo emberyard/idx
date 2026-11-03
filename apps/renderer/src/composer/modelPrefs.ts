@@ -1,4 +1,4 @@
-import { MODELS } from '#config';
+import { LAST_USED, MODELS } from '#config';
 import { useSyncExternalStore } from 'react';
 import { usePrefs } from '../theme/prefs';
 
@@ -30,6 +30,9 @@ function read(): Record<string, string> {
 const OWN_MEMORY: ReadonlySet<string> = new Set(['gemini', 'cursor', 'grok']);
 const keyFor = (projectId: string, provider?: string): string => (provider !== undefined && OWN_MEMORY.has(provider) ? `${projectId}#${provider}` : projectId);
 
+/** ticket 827: the model last used with this CLI in any project (a new chat anywhere starts on it). */
+export const lastModelForCli = (provider?: string): string | null => read()[keyFor(LAST_USED.anyProjectKey, provider)] ?? null;
+
 export function modelForProject(projectId: string | null, provider?: string): string | null {
   return projectId ? read()[keyFor(projectId, provider)] ?? null : null;
 }
@@ -48,8 +51,9 @@ const subscribe = (cb: () => void) => {
  */
 export function preferredModel(projectId: string | null, provider?: string): string | null {
   // ticket 499: Grok starts on the project's pin, else the project's last pick, else the Settings default (null = Grok's own default).
-  if (provider === 'grok') return (projectId ? usePrefs.getState().grokStartByProject[projectId]?.model : undefined) ?? modelForProject(projectId, provider) ?? usePrefs.getState().grokStart.model;
-  if (provider !== undefined && OWN_MEMORY.has(provider)) return modelForProject(projectId, provider);
+  if (provider === 'grok') return (projectId ? usePrefs.getState().grokStartByProject[projectId]?.model : undefined) ?? modelForProject(projectId, provider) ?? lastModelForCli(provider) ?? usePrefs.getState().grokStart.model;
+  // ticket 827: then the model last used with that CLI anywhere (Gemini, Cursor too), not only in this project.
+  if (provider !== undefined && OWN_MEMORY.has(provider)) return modelForProject(projectId, provider) ?? lastModelForCli(provider);
   const last = usePrefs.getState().lastModel;
   return modelForProject(projectId) ?? (last !== null && looksGrok(last) ? null : last);
 }
@@ -57,9 +61,8 @@ export function preferredModel(projectId: string | null, provider?: string): str
 /** Records a pick (or a session started with an explicit model): globally, and for the project when there is one. */
 export function rememberModel(projectId: string | null, model: string, provider?: string): void {
   if (!(provider !== undefined && OWN_MEMORY.has(provider)) && usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
-  if (!projectId) { for (const cb of listeners) cb(); return; }
   try {
-    localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), [keyFor(projectId, provider)]: model }));
+    localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), ...(projectId ? { [keyFor(projectId, provider)]: model } : {}), [keyFor(LAST_USED.anyProjectKey, provider)]: model }));
   } catch {
     // storage unavailable: the choice still applies to this window's draft
   }
