@@ -33,12 +33,12 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone' }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
-  | { kind: 'work'; id: string; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
+  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-files card count, when it has one (the row then says the same number). */ fileCount?: number; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
-  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
+  | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
@@ -51,6 +51,9 @@ export type TimelineItem =
 
 /** ticket 693: what the agent said it expected (its words) and the turn's time on the app's clock. */
 export interface TurnExpected { label: string; actualMs: number; over: boolean; /** ticket 739: the turn still runs; there is no measured time to set against it yet. */ live?: true }
+
+/** ticket 823: the first agent row of a turn names who wrote it: the usage of the turn (its model), and `self` when no prompt began the turn. */
+export interface Lead { usage?: Usage; self?: true }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -300,6 +303,7 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
+    ...(m.parts.some((p) => p.type === 'text' && p.via === 'phone') ? { via: 'phone' as const } : {}),
   };
 }
 
@@ -463,7 +467,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits));
+    else out.push(...withLead(groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits), grp.prompt === null));
   });
   foldCompactions(out);
   foldHookNotices(out);
@@ -475,6 +479,26 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
     if (!item) { item = userItem(m, names); queuedCache.set(m, item); }
     out.push(item);
   }
+  return out;
+}
+
+/**
+ * ticket 823: marks the first work or prose row of a turn as its lead, with the turn's usage (the model that answered) when it is known.
+ * Copied once per source row and lead (the turn memo hands back the same rows), so an unchanged turn stays the same objects.
+ */
+const leadCache = new WeakMap<TimelineItem, Map<string, TimelineItem>>();
+function withLead(items: TimelineItem[], self: boolean): TimelineItem[] {
+  const at = items.findIndex((i) => i.kind === 'work' || i.kind === 'text');
+  if (at < 0) return items;
+  const usage = items.map(footerUsage).find((u): u is Usage => u !== undefined);
+  const src = items[at]!;
+  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}`;
+  let per = leadCache.get(src);
+  if (!per) { per = new Map(); leadCache.set(src, per); }
+  let lead = per.get(key);
+  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
+  const out = items.slice();
+  out[at] = lead;
   return out;
 }
 

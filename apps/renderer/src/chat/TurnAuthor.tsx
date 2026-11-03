@@ -1,0 +1,29 @@
+import { PROVENANCE } from '#config';
+import { isUnresolvedModelId, modelLabel, useTurnModelLabel } from '../composer/models';
+import { CliMark, agentOfSession } from '../ui/CliMark';
+import { useIdx } from '../store/context';
+import type { Lead } from './timeline';
+
+const C = PROVENANCE.copy;
+
+/**
+ * ticket 823: the quiet line above the first reply of a turn: which CLI wrote it (its mark) and the model that answered, or
+ * "Continued on its own" when no prompt began the turn. One per turn, never repeated on the rows that follow.
+ */
+export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead }) {
+  const session = useIdx((s) => s.sessions[sessionId]);
+  const profiles = useIdx((s) => s.profiles);
+  const models = useIdx((s) => s.models);
+  const fromTurn = useTurnModelLabel(lead.usage);
+  const agent = session ? agentOfSession(session, profiles) : null;
+  const chatModel = session?.model && !isUnresolvedModelId(session.model, models) ? modelLabel(session.model, models) : undefined;
+  const model = fromTurn ?? chatModel;
+  if (!agent && !lead.self) return null;
+  return (
+    <div data-turn-author data-self={lead.self || undefined} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      {session && agent ? <CliMark session={session} agent={agent} always words surface="panel" /> : null}
+      {model ? <span data-turn-model className="min-w-0 truncate">{model}</span> : null}
+      {lead.self ? <span data-turn-self className="shrink-0">{agent && model ? '· ' : ''}{C.onItsOwn}</span> : null}
+    </div>
+  );
+}

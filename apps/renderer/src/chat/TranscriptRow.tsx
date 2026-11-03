@@ -1,4 +1,4 @@
-import { CHAT_SYNC, LONG_REPLY, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, LONG_REPLY, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -14,6 +14,8 @@ import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { AwayChoiceRow } from './AwayChoiceRow';
+import { ApprovalRow } from './ApprovalRow';
+import { TurnAuthor } from './TurnAuthor';
 import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
 import { SubagentCard } from '../details/AgentChip';
@@ -283,6 +285,9 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
         </div>
+        <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
+          {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
+        </span>
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
           : seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
       </div>
@@ -303,9 +308,9 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
     case 'work':
-      return item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
+      return <>{item.lead ? <TurnAuthor sessionId={sessionId} lead={item.lead} /> : null}{item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />}</>;
     case 'text':
-      return <TextRow item={item} sessionId={sessionId} latest={latest} />;
+      return <>{item.lead ? <TurnAuthor sessionId={sessionId} lead={item.lead} /> : null}<TextRow item={item} sessionId={sessionId} latest={latest} /></>;
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
     case 'summary':
@@ -316,6 +321,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
+      if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} />;
       if (item.part.awayChoice) return <AwayChoiceRow part={{ ...item.part, awayChoice: item.part.awayChoice }} sessionId={sessionId} />;
       if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;
       if (item.part.kind === 'restarted') return <RestartedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} detail={item.part.detail} />;
@@ -376,9 +382,9 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
   if (a.kind === 'text' && b.kind === 'text') {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming && a.interim === b.interim
-      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent;
+      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent && a.lead === b.lead;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;

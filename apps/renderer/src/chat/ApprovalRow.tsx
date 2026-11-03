@@ -1,0 +1,37 @@
+import { APPROVALS } from '#config';
+import type { NoticePart } from '@idx/protocol/schemas';
+import { ShieldCheck } from 'lucide-react';
+import { cn } from '../lib/cn';
+import { FOLD_HEADER, FoldChevron, useFold } from '../ui';
+
+const C = APPROVALS.copy;
+const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
+
+/**
+ * ticket 824: the line after a Bypass chat's request was allowed. It reads without opening anything: who allowed it, how risky it was, why,
+ * and the first line of what was asked. Opening it shows the whole command and the rule that judged it.
+ */
+export function ApprovalRow({ part, id }: { part: NoticePart & { approval: NonNullable<NoticePart['approval']> }; id?: string | undefined }) {
+  const a = part.approval;
+  const more = a.command.includes('\n') || a.command.length > APPROVALS.copy.inlineChars;
+  const fold = useFold(id ?? null, false, { disabled: !more });
+  return (
+    <div data-approval-row data-level={a.level} className="text-xs text-muted-foreground">
+      <button {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} title={more ? (fold.open ? C.hideCommand : C.showCommand) : undefined}
+        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
+        {more ? <FoldChevron open={fold.open} /> : <span aria-hidden className="size-icon shrink-0" />}
+        <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
+        <span className="shrink-0">{part.title}</span>
+        <span data-approval-level className={cn('shrink-0 rounded-full border px-1.5', a.level === 'safe' ? 'border-border' : a.level === 'caution' ? 'border-warning-border text-warning-foreground' : 'border-error text-error-foreground')}>{C.levelWords[a.level]}</span>
+        <span data-approval-reason className="min-w-0 truncate">· {a.reason}</span>
+      </button>
+      {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate font-mono text-code-inline">{firstLine(a.command)}</p>}
+      {fold.open ? (
+        <div {...fold.panelProps} className="mb-1 ml-6">
+          <p className="mb-0.5">{C.commandLabel}{a.ruleId ? ` · ${C.ruleLabel(a.ruleId)}` : ''}</p>
+          <pre data-approval-full className="max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{a.command}</pre>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -426,6 +426,8 @@ export class SessionService {
   private readonly waking = new Set<string>();
   /** IDX-650: the marker the current run of self-started turns adds to (one divider between two of Rahul's messages). */
   private readonly wakeKeys = new Map<string, string>();
+  /** ticket 823: chats whose next user message was typed on the paired phone (the phone gateway marks the input). */
+  private readonly phonePrompt = new Set<string>();
   readonly snapshots: TurnSnapshots;
   /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Labs ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
@@ -908,6 +910,7 @@ export class SessionService {
     if (redirecting) this.holdDispatch.add(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
+      if (input.via === 'phone') this.phonePrompt.add(id);
       if (session.kind === 'gemini' || session.kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
       this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
       const shellContext = this.takeShellContext(id, driver);
@@ -928,6 +931,7 @@ export class SessionService {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
       throw err;
     } finally {
+      this.phonePrompt.delete(id);
       if (redirecting) this.holdDispatch.delete(id);
     }
   }
@@ -3074,8 +3078,10 @@ export class SessionService {
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, m: DriverMessage): void {
+    // ticket 823: the prompt this send created says it came from the phone.
+    const fromPhone = m.role === 'user' && !m.partial && this.phonePrompt.delete(sessionId);
     const message: Message = {
-      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, m.parts), ts: m.ts,
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone ? m.parts.map((p) => (p.type === 'text' ? { ...p, via: 'phone' as const } : p)) : m.parts), ts: m.ts,
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
@@ -3246,7 +3252,7 @@ export class SessionService {
       if (bypass === 'noted') {
         const message: Message = {
           id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
-          parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input) }],
+          parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input), ...this.approvalFact(sessionId, permission) }],
         };
         this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
       }
@@ -3261,6 +3267,14 @@ export class SessionService {
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
     try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /** ticket 824: the whole command and the verdict the app recorded for this request, for the "Allowed by Bypass" row. Never a failure for the row. */
+  private approvalFact(sessionId: string, p: Permission): { approval?: { command: string; level: 'safe' | 'caution' | 'serious'; reason: string; ruleId?: string } } {
+    const risk = this.riskOf(p);
+    if (!risk) return {};
+    const cmd = typeof (p.input as { command?: unknown } | null)?.command === 'string' ? (p.input as { command: string }).command : summarizeTool(p.tool, p.input);
+    return { approval: { command: cmd.slice(0, APPROVALS.copy.commandMax), level: risk.level, reason: risk.reason.slice(0, APPROVALS.copy.reasonMax), ...(risk.ruleId ? { ruleId: risk.ruleId } : {}) } };
   }
 
   /** IDX-742: the visible note after IDX answered a question or plan while the person was away. */
