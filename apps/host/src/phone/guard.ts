@@ -90,7 +90,7 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       const input = record(p.input);
       if (Array.isArray(input.images) && input.images.length > 0) return refuse(GUARD_COPY.images);
       const { images: _none, ...inputRest } = input;
-      return { ok: true, params: { ...p, input: inputRest } };
+      return { ok: true, params: { ...p, input: { ...inputRest, via: 'phone' } } };
     }
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);

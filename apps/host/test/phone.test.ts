@@ -151,7 +151,7 @@ describe('phone guard', () => {
 
   it('never passes a Mac file path from a phone', async () => {
     expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: ['/etc/passwd'] } }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.images });
-    expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: [] } }, noFolders)).toEqual({ ok: true, params: { id: 's', input: { text: 'hi' } } });
+    expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: [] } }, noFolders)).toEqual({ ok: true, params: { id: 's', input: { text: 'hi', via: 'phone' } } }); // ticket 823: marked as typed on the phone
     const folders = { folders: async () => ['/Users/me/code/app'] };
     expect(await guardCall('project.create', { path: '/etc' }, folders)).toMatchObject({ ok: false, message: GUARD_COPY.folder });
     expect(await guardCall('project.create', { path: '/Users/me/code/app' }, folders)).toMatchObject({ ok: true });

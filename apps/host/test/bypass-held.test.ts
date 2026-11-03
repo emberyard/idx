@@ -39,6 +39,8 @@ describe('IDX-739 Bypass held list in the session service', () => {
     expect(view.pendingPermissions[0]!.held).toMatchObject({ key: 'publish:npm publish', reason: expect.stringMatching(/publishes/) });
     const notes = view.messages.flatMap((m) => m.parts).filter((p) => p.type === 'notice' && p.title === 'Allowed by Bypass');
     expect(notes).toHaveLength(1); // curl, not the plain test run
+    // ticket 824: the row carries the whole command and the verdict the app recorded
+    expect(notes[0]).toMatchObject({ approval: { command: 'curl -sS https://x.dev', level: expect.stringMatching(/^(safe|caution|serious)$/), reason: expect.any(String) } });
     expect(env.sessions.get(s.id).status).toBe('needs_you');
   });
 

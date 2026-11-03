@@ -562,7 +562,9 @@ export const ClaudeDefaults = z.object({
 });
 export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 
-export const TextPart = z.object({ type: z.literal('text'), text: z.string() });
+export const TextPart = z.object({ type: z.literal('text'), text: z.string(),
+  /** ticket 823: a prompt typed on the paired phone (absent = typed in this window). */
+  via: z.enum(['phone']).optional() });
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
@@ -739,6 +741,8 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /** ticket 824: what a Bypass chat's request was for: the whole command, the verdict and the rule the app already recorded. */
+  approval: z.object({ command: z.string().max(4000), level: z.enum(['safe', 'caution', 'serious']), reason: z.string().max(500), ruleId: z.string().max(100).optional() }).optional(),
   /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
   childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
@@ -933,6 +937,8 @@ export const UserInput = z.object({
   images: z.array(z.string().min(1)).optional(),
   /** IDX-199: 'queue' = Send (folded in at the agent's next step), 'now' = Send now (cuts the response being written), 'redirect' = stop and send. */
   delivery: z.enum(['queue', 'now', 'redirect']).optional(),
+  /** ticket 823: set by the phone gateway; the prompt is then marked as typed on the phone. */
+  via: z.enum(['phone']).optional(),
 });
 export type UserInput = z.infer<typeof UserInput>;
 

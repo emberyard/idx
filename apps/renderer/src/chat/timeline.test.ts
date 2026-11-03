@@ -206,3 +206,23 @@ describe('IDX-661: the agent\'s words between steps stay in the flow', () => {
     expect(items[3]).toMatchObject({ answer: { markdown: 'All green.', timeShown: true } });
   });
 });
+
+it('ticket 823: only the first agent row of a turn is the lead; a turn with no prompt says it went on by itself', () => {
+  const items = buildTimeline([
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('Looking.'), tool('t1')], ts: 2 }),
+    makeMessage({ id: 'r1', role: 'user', parts: [result('t1')], ts: 3 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Done.')], ts: 4 }),
+    makeMessage({ id: 'w1', role: 'system', parts: [{ type: 'worked', durationMs: 1000, toolCount: 1 }], ts: 4 }),
+    makeMessage({ id: 'a3', role: 'assistant', parts: [textPart('A timer fired.')], ts: 5 }),
+  ], false);
+  const leads = items.flatMap((i, n) => ((i.kind === 'work' || i.kind === 'text') && i.lead ? [{ n, self: i.lead.self === true }] : []));
+  expect(leads).toHaveLength(2);
+  expect(leads[0]).toEqual({ n: 1, self: false });
+  expect(leads[1]!.self).toBe(true);
+});
+
+it('ticket 823: a prompt typed on the phone carries its origin', () => {
+  const items = buildTimeline([makeMessage({ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi', via: 'phone' }], ts: 1 })], false);
+  expect(items[0]).toMatchObject({ kind: 'user', via: 'phone' });
+});

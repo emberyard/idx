@@ -8229,6 +8229,23 @@ export const CLI_MARK = {
 } as const;
 
 /**
+ * ticket 823: who wrote each message. The first reply of a turn names the CLI (its mark) and the model that answered; a reply the CLI began
+ * on its own (a timer or background job, no prompt from the person) says so. Your own prompt says where it was typed. Quiet text, no repeat
+ * within a turn; the window label shows on hover, the phone label always.
+ */
+export const PROVENANCE = {
+  copy: {
+    window: 'This window',
+    phone: 'Phone',
+    you: 'You',
+    onItsOwn: 'Continued on its own',
+    /** The tooltip of the line above a reply: who answered. */
+    answeredBy: (cli: string, model: string | null): string => (model ? `Written by ${cli} · ${model}` : `Written by ${cli}`),
+    sentFrom: (where: string): string => `You · ${where}`,
+  },
+} as const;
+
+/**
  * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
  * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
  * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
@@ -9823,6 +9840,17 @@ export const APPROVALS = {
     alwaysAsk: 'Always ask for this kind',
     /** IDX-660: the quiet line in the turn when a Bypass chat's CLI asked anyway and IDX allowed it. */
     bypassAllowed: 'Allowed by Bypass',
+    /** ticket 824: the request behind an "Allowed by Bypass" row: its risk word, the whole command on demand, and the rule that judged it. */
+    levelWords: { safe: 'Safe', caution: 'Caution', serious: 'Serious' } as Readonly<Record<'safe' | 'caution' | 'serious', string>>,
+    commandLabel: 'Asked to run',
+    showCommand: 'Show the whole command',
+    hideCommand: 'Hide the command',
+    ruleLabel: (ruleId: string): string => `Rule ${ruleId}`,
+    /** The longest command kept on the row; the log keeps its own shorter summary. */
+    commandMax: 4000,
+    reasonMax: 500,
+    /** A command up to this long shows whole on the row itself; a longer one opens. */
+    inlineChars: 80,
     bypassSecretsLabel: 'Still ask before sending a secret off this Mac',
     bypassSecretsHelp: 'In Bypass everything else runs without asking. A command that uploads a token, key or credentials file still waits for you.',
     reset: 'Reset',
