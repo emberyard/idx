@@ -80,14 +80,39 @@ describe('header chips', () => {
   it('shows ticket, branch, area and PR; the did line is on the group tooltip; none when nothing is known', () => {
     const { unmount } = renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
     const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
-    expect(within(group).getByText('IDX-123')).toBeInTheDocument();
+    expect(within(group).queryByText('IDX-123')).toBeNull();
     expect(within(group).getByText('feat/IDX-123-sidebar')).toBeInTheDocument();
     expect(within(group).getByText('apps/host')).toBeInTheDocument();
-    expect(within(group).getByText('PR #9')).toBeInTheDocument();
+    expect(within(group).queryByText('PR #9')).toBeNull();
     expect(group.getAttribute('title')).toContain('7 files · +210 −40 · PR #9');
     unmount();
     renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { cli: 'claude' } }) } } });
     expect(screen.queryByTestId('label-chips')).toBeNull();
+  });
+
+  it('ticket 819: every chip is a button with a tooltip that says what a click does; system folders are not areas; PR opens its page when known', async () => {
+    const labels = { ...LABELS, areas: ['Users', 'apps/host'] };
+    const { user } = renderWithIdx(<LabelChips sessionId="a" pr={{ number: 9, url: 'https://example.test/pull/9', state: 'OPEN', draft: false, checks: 'none' } as never} />, { state: { sessions: { a: makeSession({ id: 'a', labels }) } } });
+    const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
+    expect(within(group).queryByText('Users')).toBeNull();
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('data-label'))).toEqual(['branch', 'area', 'pr']);
+    for (const b of buttons) expect(b.getAttribute('title')).toMatch(/Click to/);
+    expect(buttons[2]!.getAttribute('title')).toBe(CHAT_LABELS.copy.prOpenTip(9));
+    await user.click(buttons[0]!);
+    expect(await navigator.clipboard.readText()).toBe('feat/IDX-123-sidebar');
+  });
+
+  it('ticket 819: a PR number read from chat text with no lookup result shows no PR chip, and no ticket chip', () => {
+    renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { ticket: 'ABC-1', pr: 123 } }) } } });
+    expect(screen.queryByTestId('label-chips')).toBeNull();
+  });
+
+  it('ticket 819: the Settings switch hides all chips', () => {
+    usePrefs.getState().update({ chatHeaderLabels: false });
+    renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
+    expect(screen.queryByTestId('label-chips')).toBeNull();
+    usePrefs.getState().update({ chatHeaderLabels: null });
   });
 });
 

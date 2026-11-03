@@ -1,4 +1,4 @@
-import { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '#config';
+import { CHAT_IDENTITY, CHAT_LABELS, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { PrefRow } from './BrowserSettings';
 import { Button, Segmented, Switch } from '../ui';
@@ -13,6 +13,7 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
   const aboutLine = usePrefs((p) => p.chatAboutLine);
   const chatOrder = usePrefs((p) => p.chatOrder);
   const aboutChars = usePrefs((p) => p.chatAboutChars);
+  const headerLabels = usePrefs((p) => p.chatHeaderLabels);
   const update = usePrefs((p) => p.update);
   const I = CHAT_IDENTITY.copy;
   const ac = CHAT_IDENTITY.limits.aboutChars;
@@ -27,6 +28,13 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
           <Button size="xs" variant="outline" disabled={chatOrder === null} onClick={() => update({ chatOrder: null })}>{C.reset}</Button>
           <Segmented label={C.orderLabel} value={chatOrder ?? CHAT_LIST.defaultSort} onValueChange={(v) => update({ chatOrder: v === CHAT_LIST.defaultSort ? null : v })}
             options={CHAT_LIST.settingsSorts.map((v) => ({ value: v, label: C.orderChoices[v] }))} />
+        </div>
+      </Row>
+      {/* ticket 819: the chips beside the chat name (ticket, branch, area, PR). */}
+      <Row label={CHAT_LABELS.copy.settingsLabel} description={CHAT_LABELS.copy.settingsHelp}>
+        <div className="flex items-center gap-2">
+          <Button size="xs" variant="outline" disabled={headerLabels === null} onClick={() => update({ chatHeaderLabels: null })}>{CHAT_LABELS.copy.reset}</Button>
+          <Switch aria-label={CHAT_LABELS.copy.settingsLabel} checked={headerLabels !== false} onChange={(e) => update({ chatHeaderLabels: e.target.checked ? null : false })} />
         </div>
       </Row>
       {/* ticket 599 */}

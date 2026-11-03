@@ -1,37 +1,54 @@
 import { useMemo } from 'react';
 import { CHAT_LABELS, chatDidLine } from '#config';
-import type { ChatLabels } from '../host/rpc';
+import { preload } from '../host/preload';
+import type { ChatLabels, PrInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useIdx } from '../store/context';
+import { useActions, useIdx } from '../store/context';
+import { usePrefs } from '../theme/prefs';
+import { toast } from '../ui';
 
 /** The labels as a stable string, so a header re-renders only when a fact changed (the session object is replaced on every event). */
 const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : '');
 
 /**
- * ticket 702: small chips for what the host read from this chat by rules: ticket, branch, area, PR. Nothing shows until there is a fact.
+ * ticket 702 / 819: small chips for what the host read from this chat by rules: ticket, branch, area, PR. Nothing shows until there is a fact.
+ * Every chip is a button: branch copies its name, area opens the Changes tab, PR (only when the host found it) opens
+ * its page. The tooltip says where the label came from and what a click does. Settings can hide them all.
  * The "did" line sits in the tooltip of the group. CLI and model are not repeated here (the composer shows both).
  */
-export function LabelChips({ sessionId, className, hideTicket }: { sessionId: string; className?: string | undefined; hideTicket?: string | undefined }) {
+export function LabelChips({ sessionId, className, hideTicket, pr }: { sessionId: string; className?: string | undefined; hideTicket?: string | undefined; pr?: PrInfo | null | undefined }) {
+  const actions = useActions();
+  const on = usePrefs((p) => p.chatHeaderLabels !== false);
   const key = useIdx((s) => keyOf(s.sessions[sessionId]?.labels));
   const labels = useMemo<ChatLabels | undefined>(() => (key ? (JSON.parse(key) as ChatLabels) : undefined), [key]);
-  if (!labels) return null;
+  if (!on || !labels) return null;
   const c = CHAT_LABELS.copy;
-  const chips: Array<{ id: string; text: string; tip: string }> = [];
-  // ticket 726: a ticket the chat is tagged with has its own clickable chip beside this group.
-  if (labels.ticket && labels.ticket !== hideTicket) chips.push({ id: 'ticket', text: labels.ticket, tip: c.ticketTip(labels.ticket) });
-  if (labels.branch) chips.push({ id: 'branch', text: labels.branch, tip: c.branchTip(labels.branch) });
-  for (const a of labels.areas ?? []) chips.push({ id: `area:${a}`, text: a, tip: c.areaTip(a) });
-  if (labels.pr !== undefined) chips.push({ id: 'pr', text: c.pr(labels.pr), tip: c.prTip(labels.pr) });
+  const copy = (text: string, what: string): void => {
+    void navigator.clipboard?.writeText(text).then(() => toast({ title: c.copied(what) }), () => toast({ title: c.copyFailed, tone: 'error' }));
+  };
+  const open = (url: string): void => { void preload().openExternal(url); };
+  const chips: Array<{ id: string; text: string; tip: string; act: () => void }> = [];
+  // ticket 819: no ticket chip here. A key read from chat text is a guess (an example, a quote); the chat's own verified ticket has its chip beside this group.
+  if (labels.branch) {
+    const b = labels.branch;
+    chips.push({ id: 'branch', text: b, tip: c.branchTip(b), act: () => copy(b, b) });
+  }
+  for (const a of labels.areas ?? []) {
+    if (CHAT_LABELS.areaNotShown.includes(a.split('/')[0]!.toLowerCase())) continue;
+    chips.push({ id: `area:${a}`, text: a, tip: c.areaTip(a), act: () => actions.openPanel('diff') });
+  }
+  // ticket 819: the PR chip only shows a PR the host's lookup returned for this chat's branch; a number read from chat text is never shown.
+  if (pr) chips.push({ id: 'pr', text: c.pr(pr.number), tip: pr.url ? c.prOpenTip(pr.number) : c.prCopyTip(pr.number), act: () => (pr.url ? open(pr.url) : copy(c.pr(pr.number), c.pr(pr.number))) });
   if (chips.length === 0) return null;
   const did = chatDidLine(labels);
   return (
     <span data-testid="label-chips" role="group" aria-label={c.chipsLabel} title={[did, c.derived].filter(Boolean).join(' · ')}
       className={cn('flex min-w-0 shrink items-center gap-1 overflow-hidden', className)}>
       {chips.map((x) => (
-        <span key={x.id} data-label={x.id.split(':')[0]} title={x.tip}
-          className="inline-flex h-control-xs min-w-0 max-w-40 shrink items-center rounded-md bg-hover px-1.5 text-xs text-muted-foreground">
+        <button key={x.id} type="button" data-label={x.id.split(':')[0]} title={x.tip} aria-label={`${x.text}. ${x.tip}`} onClick={x.act}
+          className="inline-flex h-control-xs min-w-0 max-w-40 shrink items-center rounded-md bg-hover px-1.5 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="truncate">{x.text}</span>
-        </span>
+        </button>
       ))}
     </span>
   );
