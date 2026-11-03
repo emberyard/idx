@@ -42,19 +42,15 @@ function seed() {
 describe('ticket 636 attention surfaces read the one Needs you list', () => {
   it('seed: 45 finished + 5 working + 1 approval -> the list holds the approval only; title (1); one project counted', () => {
     const s = seed();
-    const list = needsYouList(waitingChats(s), [], s.sessions);
+    const list = needsYouList(waitingChats(s));
     expect(list.map((e) => e.sessionId)).toEqual(['ask']);
     expect(windowTitle(s, 'App', list.length)).toBe('(1) proj-0 + 12 more');
     expect([...needsYouByProject(list)]).toEqual([['p7', 1]]);
   });
 
-  it('a Stuck / Failing chat (Observer) counts in the title and the project count like a request', () => {
+  it('ticket 822: a Stuck / Failing chat (Observer) adds nothing: there is nothing to act on', () => {
     const s = seed();
-    const stuck: Finding = { rule: 'stuck', sessionId: 'c60', since: 2, from: 1, text: 'Stuck' };
-    const list = needsYouList(waitingChats(s), [stuck], s.sessions);
-    expect(list).toHaveLength(2);
-    expect(windowTitle(s, 'App', list.length)).toMatch(/^\(2\) /);
-    expect(needsYouByProject(list).get(`p${60 % 13}`)).toBe(1);
+    expect(needsYouList(waitingChats(s))).toHaveLength(1);
   });
 
   it('project tabs: exactly one tab marked (a quiet number), no spinner or check on any tab', () => {
@@ -74,8 +70,9 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     await waitFor(() => expect(report).toHaveBeenLastCalledWith(['ask']));
     act(() => store.setState({ attention: store.getState().attention.filter((a) => a.kind === 'done') }));
     await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
+    // ticket 822: an Observer finding (Failing) is not something to act on: the Dock badge list stays empty.
     act(() => useObserverStore.getState().set(new Map([['c60', [{ rule: 'loop', sessionId: 'c60', since: 2, from: 1, text: 'Failing' } satisfies Finding]]])));
-    await waitFor(() => expect(report).toHaveBeenLastCalledWith(['c60']));
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
     act(() => useObserverStore.getState().set(new Map()));
   });
 
