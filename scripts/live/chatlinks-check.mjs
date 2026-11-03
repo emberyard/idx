@@ -102,7 +102,7 @@ try {
   await sleep(2500);
   M = await rendererFor(PORTS, first.id);
   await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000})`);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000}); __idxWindows.focus(${JSON.stringify(first.id)})`);
   await sleep(800);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await sleep(500);

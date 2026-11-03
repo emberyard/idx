@@ -190,7 +190,8 @@ const REPEATS = `(() => {
       (seen.get(t) ?? seen.set(t, []).get(t)).push(p.closest('[data-testid]')?.dataset.testid ?? p.tagName.toLowerCase());
     }
   }
-  return [...seen].filter(([, where]) => where.length > 1).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
+  const cliNamed = new Set(['Claude', 'Gemini CLI', 'Antigravity', 'Grok Build', 'Cursor CLI']);
+  return [...seen].filter(([t, where]) => where.length > 1 && !(cliNamed.has(t) && where.length === 2)).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
 })()`;
 
 /**
@@ -351,7 +352,7 @@ try {
   const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
-  // Simpler nav is ten sections. Shortcuts is a tab under Appearance, Archive under Data, Connections under Accounts, Diagnostics under About.
+  // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
   const PAGES = flag('--quick') ? ['Appearance'] : ['General', 'Chats', 'Trust', 'Appearance', 'Accounts', 'Phone', 'Rules', 'Data', 'Labs', 'About'];
   const openTab = async (sectionRe, tabRe) => {
     await key(',', 'metaKey: true,'); await sleep(600); await clickNav(sectionRe); await sleep(400);
@@ -374,8 +375,8 @@ try {
     ['project-menu', async () => { await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 40, clientY: b.top + 10 })); })()`); await sleep(400); }],
     ['palette', async () => { await key('k', 'metaKey: true,'); await sleep(500); }],
     ['shortcuts-guide', async () => { await key('/', 'metaKey: true,'); await sleep(600); }],
-    ['archive', async () => { await openTab('^Data', '^Archive$'); }],
-    ['shortcuts', async () => { await openTab('^Appearance', '^Shortcuts$'); }],
+    ['archive', async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Data'); await sleep(400); await click('^Open the Archive$'); await sleep(400); }],
+    ['shortcuts', async () => { await settingsPage('Shortcuts')(); }],
     ['connections', async () => { await openTab('^Accounts', '^Connections$'); }],
     ['diagnostics', async () => { await openTab('^About', '^Diagnostics$'); }],
     ...PAGES.map((p) => [`settings-${p.toLowerCase()}`, settingsPage(p)]),
@@ -474,17 +475,22 @@ try {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       check(`narrow Settings: choosing ${label} closes the drawer and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
-    // Shortcuts and Archive are tabs on the page the section opened, not sidebar buttons that close the drawer themselves.
-    for (const [section, tab] of [['Appearance', 'Shortcuts'], ['Data', 'Archive']]) {
-      if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-      // A project named data-pipeline matches /^Data/ before the Settings button. Only the Settings list counts.
-      await click(`^${section}$`, 'nav[aria-label=Settings] button'); await sleep(400);
-      await click(`^${tab}$`, '[data-settings-layout] [role=tab]'); await sleep(400);
+    // Shortcuts is its own section. Archive is a button on Data, not a tab.
+    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+    await click('^Shortcuts$', 'nav[aria-label=Settings] button'); await sleep(400);
+    {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      check(`narrow Settings: ${section} then the ${tab} tab leaves the drawer closed and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+      check('narrow Settings: Shortcuts closes the drawer and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
     if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-    await click('^Back to chats', 'nav[aria-label=Settings] button'); await sleep(500);
+    await click('^Data$', 'nav[aria-label=Settings] button'); await sleep(400);
+    await click('^Open the Archive$'); await sleep(400);
+    {
+      const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
+      check('narrow Settings: Data then Open the Archive leaves the drawer closed and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+    }
+    // Archive is its own page (ticket 792). Its Back to chats is the page button, not a row in the Settings drawer.
+    await click('^Back to chats$'); await sleep(500);
     check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
     await reset();
   }

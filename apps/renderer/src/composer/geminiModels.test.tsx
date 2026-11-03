@@ -1,4 +1,4 @@
-import { MODELS, PERMISSION_MODE_IDS, geminiPermissionModes, permissionModeInfo } from '#config';
+import { MODELS, geminiPermissionModes, permissionModeInfo } from '#config';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Profile } from '../host/rpc';
@@ -54,8 +54,9 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
       'Gemini 3.1 Pro · Preview', 'Gemini 2.5 Pro', 'Gemini 3.8 Flash', 'Gemini 3 Flash · Preview', 'Gemini 3.5 Flash-Lite',
       ...MODELS.early.gemini.map((e) => e.name), // IDX-153: built-in early models follow the CLI's list
     ].map((n) => expect.stringContaining(n) as unknown as string));
-    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).toHaveTextContent('Most capable');
-    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 2\.5 Pro/ })).not.toHaveTextContent('Most capable');
+    const none = MODELS.noCliDescription(MODELS.providerLabel.gemini);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).toHaveTextContent(none);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).not.toHaveTextContent(MODELS.gemini.topHint);
     expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 2\.5 Pro/ })).toHaveTextContent(`${B}-2.5-pro`);
   });
 
@@ -117,8 +118,8 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     } });
     const chip = await screen.findByRole('button', { name: /^CLI: Gemini/ });
     expect(chip).toBeDisabled();
-    // IDX-632: a started chat's CLI chip is icon only; the account is in its accessible name and title.
-    expect(chip.querySelector('[data-picker-label]')).toBeNull();
+    // ticket 793: a started chat still shows the CLI name.
+    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Gemini');
     expect(chip).toHaveAccessibleName(/^CLI: Gemini/);
   });
 
@@ -191,7 +192,8 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(screen.queryByRole('menuitemcheckbox', { name: /Gemini 3\.1/ })).toBeNull();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
-    expect(modeLabels()).toHaveLength(PERMISSION_MODE_IDS.length);
+    expect(modeLabels()).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
+    expect(screen.getByRole('menuitem', { name: 'More modes' })).toBeInTheDocument();
   });
 
   it('plan is offered only when the CLI reports it', async () => {

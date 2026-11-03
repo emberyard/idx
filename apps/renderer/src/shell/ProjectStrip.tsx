@@ -10,7 +10,8 @@ import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { createTabWarmer } from '../store/tabWarm';
 import { needsYouByProject, rollupFor, useAttentionByProject, useNeedsYouList } from '../store/attention';
 import { RollupDot } from '../sidebar/RollupMark';
 import { projectLabel } from '../store/selectors';
@@ -41,9 +42,14 @@ export function ProjectStrip() {
   // ticket 652: no chat needs you there, but one has a reply you have not read: the chat row's ink dot, on the tab (clears with the row's dot).
   const byProject = useAttentionByProject();
   const actions = useActions();
+  const client = useClient();
   const openIn = useOpenInEntries();
   const store = useIdxStore();
   const tabs = useRef<Record<string, HTMLElement | null>>({});
+  // ticket 803: resting on a tab reads that project's chat list and front chat, plus the neighbour on each side.
+  const warm = useRef<ReturnType<typeof createTabWarmer> | null>(null);
+  if (!warm.current) warm.current = createTabWarmer(client, store);
+  useEffect(() => () => warm.current?.stop(), []);
   const menuAnchor = useRef<HTMLElement | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -197,6 +203,7 @@ export function ProjectStrip() {
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
             onDragStart={(e) => {
               dragSlop.begin(e); // ticket 600 / ticket 603: a press that wobbled into a drag is the click it was meant to be
+              warm.current?.leave();
               e.dataTransfer.setData(PROJECT_MIME, id);
               e.dataTransfer.effectAllowed = 'move';
               preload().drag.start(id);
@@ -241,7 +248,10 @@ export function ProjectStrip() {
             ) : (
             // ticket 611: the item reserves PROJECT_CLOSE.endSlot px at its right end for every tab; the menu button (front tab only) and the × sit
             // over that slot, so focus changes toggle visibility only, never width. Middle-click closes too.
-            <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }} className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
+            <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
+              onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
+              onMouseLeave={() => warm.current?.leave()}
+              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-xs ring-1 ring-border' : 'hover:bg-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).

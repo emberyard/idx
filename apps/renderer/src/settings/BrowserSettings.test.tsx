@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { BROWSER_ATTACH, BROWSER_PREFS } from '#config';
@@ -46,7 +46,7 @@ describe('ticket 527: Settings ▸ Browser', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(BROWSER_ATTACH.copy.settingInvalid(BROWSER_ATTACH.maxErrorsLimit));
     await userEvent.tab();
     expect(usePrefs.getState().browserAttachErrors).toBe(3);
-    await userEvent.click(screen.getAllByRole('button', { name: BROWSER_ATTACH.copy.reset })[2]!);
+    await userEvent.click(within(field.closest('[data-settings-row]') as HTMLElement).getByRole('button', { name: BROWSER_ATTACH.copy.reset }));
     expect(usePrefs.getState().browserAttachErrors).toBeNull();
   });
 });

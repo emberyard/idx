@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli } from './cliFeatures';
@@ -169,10 +169,30 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
           {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">{TASKS_CHIP.inTurn}</p> : null}
           <ul>{inTurn.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
           {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Finished</p> : null}
-          <ul>{finished.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
+          <FinishedTray tasks={finished} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />
         </div>
       </Popover>
     </>
+  );
+}
+
+/** ticket 802: finished sub-agents in the background list share one row. Other finished jobs stay one row each. Running rows are above this. */
+function FinishedTray({ tasks, sessionId, messages, now, onOpened }: { tasks: readonly TaskPart[]; sessionId: string; messages: readonly Message[]; now: number; onOpened: () => void }) {
+  const [open, setOpen] = useState(false);
+  const agents = tasks.filter((t) => t.taskType === 'local_agent' && t.status !== 'failed');
+  const rest = tasks.filter((t) => !(t.taskType === 'local_agent' && t.status !== 'failed'));
+  const folded = agents.length >= LONG_CHAT.foldAt;
+  const rows = folded ? rest : tasks;
+  return (
+    <ul>
+      {folded ? (
+        <li data-bg-finished-agents={agents.length} className="px-2 py-1">
+          <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-xs text-muted-foreground hover:text-foreground">{LONG_CHAT.finishedAgents(agents.length)}</button>
+          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-150 motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
+        </li>
+      ) : null}
+      {rows.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}
+    </ul>
   );
 }
 

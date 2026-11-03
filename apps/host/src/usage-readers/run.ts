@@ -8,7 +8,7 @@ export const defaultRun: CliRun = (bin, args, timeoutMs) => new Promise((resolve
     timeout: timeoutMs,
     killSignal: 'SIGKILL',
     maxBuffer: USAGE_READERS.maxOutputBytes,
-    env: { ...process.env, NO_COLOR: '1', NO_OPEN_BROWSER: '1' },
+    env: { ...process.env, NO_COLOR: '1', NO_OPEN_BROWSER: '1', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
   }, (err, stdout, stderr) => {
     const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
     resolve({

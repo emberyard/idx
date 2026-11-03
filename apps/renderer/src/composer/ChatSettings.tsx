@@ -1,9 +1,10 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
 import { useAccountMeta, planOf } from '../accounts/meta';
 import { Popover } from '../chat/ChatStatus';
+import { modeIcon } from './modeIcons';
 import { chatCli, featureState } from '../chat/cliFeatures';
 import { latestContext } from '../chat/timeline';
 import { cn } from '../lib/cn';
@@ -13,6 +14,7 @@ import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
+import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
 import { Button } from '../ui';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
@@ -42,6 +44,8 @@ interface Row {
   tone?: 'warning' | 'error' | undefined;
   /** Context fill, 0 to 100. */
   meter?: number | undefined;
+  /** A yes/no row (Remember for this project). */
+  toggle?: { on: boolean; onSelect: () => void } | undefined;
 }
 
 /** Every row of the popover, from the same state the toolbar chips and the chat menu read. */
@@ -108,13 +112,25 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   {
     const info = permissionModeInfo(mode);
     rows.push({
-      id: 'mode', label: R.mode, icon: info.dangerous ? ShieldOff : ShieldCheck, tone: info.dangerous ? 'error' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
+      id: 'mode', label: R.mode, icon: modeIcon(info.icon), tone: info.dangerous ? 'warning' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
       ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent), checked: m.id === mode,
         // Bypass asks once per project: the toolbar chip owns that question.
         onSelect: () => { if (m.dangerous && m.id !== mode && !bypassConfirmed(projectId)) openChip('mode'); else void actions.setMode(m.id); },
       })),
+    });
+  }
+
+  // ticket 793: Remember for this project left the mode menu. It lives here, with the other chat settings.
+  const rememberChoice = usePrefs((p) => p.rememberModeChoice);
+  const alwaysBypass = usePrefs((p) => p.alwaysBypass);
+  if (projectId && !alwaysBypass && cli !== 'antigravity') {
+    rows.push({
+      id: 'remember', label: TRUST.rememberChoice, icon: ShieldCheck,
+      value: rememberChoice ? CHAT_SETTINGS.on : CHAT_SETTINGS.off,
+      note: rememberChoice ? 'New chats here start in this mode' : 'This chat only',
+      toggle: { on: rememberChoice, onSelect: () => usePrefs.getState().update({ rememberModeChoice: !rememberChoice }) },
     });
   }
 
@@ -191,7 +207,10 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
   const look = 'flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left';
   return (
     <li data-testid={`chat-setting-${row.id}`} data-dimmed={row.dimmed !== undefined ? '' : undefined} data-tone={row.tone} className={cn(row.dimmed !== undefined && 'opacity-(--idx-effect-disabled-opacity)')}>
-      {row.options || row.chip ? (
+      {row.toggle ? (
+        <button type="button" aria-pressed={row.toggle.on} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+          onClick={() => row.toggle?.onSelect()}>{body}</button>
+      ) : row.options || row.chip ? (
         <button type="button" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
           onClick={() => { if (row.options) onToggle(); else if (row.chip) { onClose(); openChip(row.chip); } }}>{body}</button>
       ) : (

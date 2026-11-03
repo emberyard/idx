@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { has, inboxOf, usageGlance, type Connection } from '@idx/phone-core';
+import { has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
-import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME, SNOOZE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
 import { forgetHost } from '../hosts';
 import { loadHome } from '../net';
 import { go, resetData, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chevron, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, T, ago, s, statusWord } from '../ui';
+import { Btn, Chevron, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -22,6 +22,7 @@ const when = (wakeAt: number | null): string => (wakeAt === null ? SNOOZE.copy.u
  */
 export function InboxScreen({ conn }: { conn?: Connection }) {
   const { c } = useTheme();
+  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -31,7 +32,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   // IDX-747 P6: the Usage entry shows only when the Mac says Labs ▸ Phone usage is on.
   const usage = useApp((x) => x.usage);
   const usageOn = usage?.enabled === true;
-  const glance = useMemo(() => usageGlance(usage), [usage]);
+  const glance = useMemo(() => usageGlanceMeter(usage), [usage]);
   const inbox = useMemo(() => inboxOf({ sessions, attention, projects, snoozes }), [sessions, attention, projects, snoozes]);
   const [showAway, setShowAway] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -60,10 +61,10 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   let body;
   if (!loaded && total === 0) {
     body = state === 'offline'
-      ? <EmptyState title={N.offlineTitle} hint={N.offlineHint} testID="inbox-offline" />
-      : <EmptyState title={N.loading} busy testID="inbox-loading" />;
+      ? <EmptyState title={N.offlineTitle} hint={N.offlineHint} actionLabel={N.retry} onAction={() => void refresh()} testID="inbox-offline" />
+      : <SkeletonRows testID="inbox-loading" />;
   } else if (total === 0) {
-    body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} testID="inbox-empty" />;
+    body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
     body = (
       <>
@@ -124,20 +125,17 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox">
-      <LargeHeader title={PRODUCT_NAME} action={(
+      <LargeHeader compact={compact.compact} title={N.inbox} action={(
         <View style={st.actions}>
+          <Btn kind="plain" label={PHONE_REMOTE.v2.settings.open} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           {usageOn ? <Btn kind="plain" label={N.usage} onPress={() => go({ name: 'usage' })} testID="open-usage" /> : null}
           <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
         </View>
       )} />
-      {glance ? (
-        <Pressable accessibilityRole="button" onPress={() => go({ name: 'usage' })} testID="usage-glance" style={st.glance}>
-          <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{glance}</T>
-        </Pressable>
-      ) : null}
+      {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
       {hasResults ? null : <T style={[TYPE.footnote, st.needs, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
       {unpaired ? <View style={s.pad}><Btn big kind="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
-      <ScrollView contentContainerStyle={st.list} testID="inbox-list"
+      <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {body}
       </ScrollView>

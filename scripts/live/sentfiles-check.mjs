@@ -74,7 +74,7 @@ try {
   await openProject(M, proj.id);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   const setSize = async (w, h, dpr) => {
-    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}}); __idxWindows.focus(${JSON.stringify(first.id)})`);
     await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
     await sleep(900);
   };

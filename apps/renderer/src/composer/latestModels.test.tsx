@@ -107,22 +107,25 @@ const state = (model: string | null, kind: 'claude' | 'cursor' = 'claude') => ({
 });
 const host = (list: ModelInfo[] = claudeList) => createFakeHost({ 'session.models': () => list });
 
-describe('Latest first model menu (ticket 710)', () => {
-  it('Latest group first, then one More models row that opens every older model in place; picking one there sets it', async () => {
+describe('Searchable model menu (ticket 812)', () => {
+  const names = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.getAttribute('aria-labelledby') ? within(e).getByText(/./, { selector: 'span.truncate' }).textContent : e.textContent);
+  it('search stays on top, newest models come first, typing filters, Enter picks', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state('default') });
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
     const menu = screen.getByRole('menu', { name: 'Model' });
+    const box = within(menu).getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel });
+    expect(box).toHaveAttribute('placeholder', MODEL_MENU.copy.searchPlaceholder);
     expect(within(menu).getByText(MODEL_MENU.copy.latest)).toBeInTheDocument();
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent?.split(/(?=Everyday|Toughest|Efficient|Fastest|Claude Code)/)[0])).toEqual(['Default model', 'Fam A 5.5', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
-    const more = screen.getByRole('menuitem', { name: MODEL_MENU.copy.more(6) });
-    expect(more).toHaveAccessibleDescription(MODEL_MENU.copy.moreHint);
-    await user.click(more);
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent?.replace(/(Everyday|Toughest|Efficient|Fastest|Routine|Hard).*$/, ''))).toEqual(['Fam A 5', 'Fam A 4.8', 'Fam A 4.7', 'Fam F 5', 'Fam S 5', 'Fam H 4.5']);
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 4.8' }));
+    expect(screen.queryByRole('menuitem', { name: /More models/ })).toBeNull();
+    expect(names().slice(0, 5)).toEqual(['Default model', 'Fam A 5.5', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
+    expect(names()).toContain('Fam A 4.8');
+    await user.type(box, '4.8');
+    expect(names()).toEqual(['Fam A 4.8']);
+    await user.keyboard('{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-4-8' } });
   });
-  it('a chat already on an older model: the chip names it, the main list shows it checked with the Older tag', async () => {
+  it('a chat already on an older model: the chip names it and the row is checked with the Older tag', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state('fam-a-4-7') });
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 4.7' }));
     const row = screen.getByRole('menuitemcheckbox', { name: /^Fam A 4\.7/ });
@@ -130,27 +133,36 @@ describe('Latest first model menu (ticket 710)', () => {
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('menuitemcheckbox', { name: 'Default model' })).toHaveAttribute('aria-checked', 'false');
   });
-  it('keyboard: ArrowRight on More opens it on its checked row, ArrowLeft goes back', async () => {
+  it('arrow keys move through the filtered rows', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state('fam-a-5') });
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5' }));
     const menu = screen.getByRole('menu', { name: 'Model' });
-    await user.keyboard('{End}');
-    expect(menu.getAttribute('aria-activedescendant')).toBe(screen.getByRole('menuitem', { name: MODEL_MENU.copy.more(6) }).id);
-    await user.keyboard('{ArrowRight}');
-    const checked = screen.getAllByRole('menuitemcheckbox').find((e) => e.getAttribute('aria-checked') === 'true')!;
-    expect(checked).toHaveAccessibleName('Fam A 5');
-    expect(menu.getAttribute('aria-activedescendant')).toBe(checked.id);
-    await user.keyboard('{ArrowLeft}');
-    expect(screen.getByRole('menuitem', { name: MODEL_MENU.copy.more(6) })).toBeInTheDocument();
+    const box = within(menu).getByRole('searchbox');
+    await user.type(box, '4.');
+    await user.keyboard('{ArrowDown}');
+    const marked = menu.querySelector('[data-active]');
+    expect(marked?.textContent).toMatch(/Fam A 4\.7/);
   });
-  it('Settings off: one flat list with every model, no More row', async () => {
+  it('Settings off: one flat list with every model, search still there, no More row', async () => {
     usePrefs.getState().update({ latestModelsFirst: false });
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state('default') });
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
     expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(claudeList.length);
+    expect(screen.getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /More models/ })).toBeNull();
   });
-  it('Cursor: billed rows keep their Billed tag in Latest; More keeps the Included / Billed groups', async () => {
+  it('Claude: an effort row sits at the bottom and opens the same levels', async () => {
+    const list: ModelInfo[] = claudeList.map((m, i) => i === 1 ? { ...m, supportsEffort: true, effortLevels: ['low', 'medium', 'high'] } : m);
+    const client = host(list);
+    const { user } = renderWithIdx(<Composer />, { client, state: state('fam-a') });
+    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
+    const effort = screen.getByRole('menuitem', { name: MODEL_MENU.copy.effort('Default') });
+    expect(effort).toHaveAttribute('data-pin', 'end');
+    await user.click(effort);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'High' }));
+    expect(client.calls.some((c) => c.method === 'session.setChatOptions' && (c.params as { effort?: string }).effort === 'high')).toBe(true);
+  });
+  it('Cursor: billed rows keep their Billed tag; Included and Billed groups are in the same list', async () => {
     const list: ModelInfo[] = [
       { value: 'composer-9[fast=true]', displayName: 'composer-9', description: CURSOR_CLI.copy.includedBadge },
       { value: 'composer-8', displayName: 'composer-8', description: CURSOR_CLI.copy.includedBadge },
@@ -162,10 +174,10 @@ describe('Latest first model menu (ticket 710)', () => {
     await user.click(await screen.findByRole('button', { name: 'Model: composer-8' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /^claude-opus-9-1/ })).toHaveTextContent(`claude-opus-9-1${MODELS.cursorGroups.billedTag}`);
     expect(screen.getByRole('menuitemcheckbox', { name: /^composer-9/ })).not.toHaveTextContent(MODELS.cursorGroups.billedTag);
-    await user.click(screen.getByRole('menuitem', { name: MODEL_MENU.copy.more(3) }));
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(within(menu).getByText(MODELS.cursorGroups.included)).toBeInTheDocument();
     expect(within(menu).getByText(MODELS.cursorGroups.billed)).toBeInTheDocument();
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.getAttribute('aria-labelledby') && within(e).getAllByText(/./)[0]!.textContent)).toEqual(['composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
+    expect(screen.queryByRole('menuitem', { name: /^Effort:/ })).toBeNull();
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => within(e).getAllByText(/./)[0]!.textContent)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
   });
 });

@@ -181,8 +181,9 @@ try {
   const addr = await M.eval(`(() => { const d = document.querySelector('[data-address-display]'); const name = d.lastElementChild.lastElementChild; const r = d.getBoundingClientRect(), n = name.getBoundingClientRect(); return { text: d.innerText.replace(/\\s+/g, ' '), nameFits: n.right <= r.right + 1 && n.left >= r.left, panel: Math.round(document.querySelector('[data-testid=browser-view]').getBoundingClientRect().width), chips: [...document.querySelectorAll('[data-address-tag]')].map((t) => t.dataset.addressTag) }; })()`);
   check('6 a file address reads folder (relative to the project) + full file name at the side-by-side width', addr.text.includes('research/gpu-cost-ledger/') && addr.text.includes('report.html') && addr.nameFits && !addr.text.includes(proj.path), addr);
   check('6 no "Local file" word chip, only the page icon in the field', JSON.stringify(addr.chips) === JSON.stringify(['file']), addr.chips);
-  const attach = await M.eval(`document.querySelector('button[aria-label="Attach page to chat"]')?.innerText ?? null`);
-  check('6 Attach shows its word', attach === 'Attach', attach);
+  await M.eval(`document.querySelector('button[aria-label="More browser actions"]')?.click()`);
+  const attach = await M.eval(`([...document.querySelectorAll('[role=menuitem]')].find((el) => (el.innerText || '').includes('Attach page to chat'))?.innerText ?? '').replace(/\\s+/g, ' ').trim()`);
+  check('6 Attach is in More, named in full', attach.startsWith('Attach page to chat'), attach);
   await M.shot(join(OUT, '6-address.png'));
 
   step('layout');

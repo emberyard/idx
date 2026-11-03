@@ -1,3 +1,4 @@
+import { MODEL_MENU, MODELS } from '#config';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -87,8 +88,11 @@ describe('composer menus', () => {
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(menu).toHaveTextContent(/^Claude/);
     expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual(['Default modelClaude Code picks (now Fam A 5.5)', 'Fam A 5.5', 'Fam B 4.6']);
-    await user.click(screen.getByRole('menuitem', { name: 'More models (1)' }));
+    const none = MODELS.noCliDescription(MODELS.providerLabel.claude);
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
+      'Default modelClaude Code picks (now Fam A 5.5)', `Fam A 5.5${none}`, `Fam B 4.6${none}`, `Fam A 5.1${none}`,
+    ]);
+    expect(screen.getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
@@ -97,8 +101,8 @@ describe('composer menus', () => {
     const profile = screen.getByRole('button', { name: /CLI: Claude/ });
     // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
     // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
-    // IDX-632: icon only (no word to truncate); the account is still in the accessible name.
-    expect(profile).toHaveTextContent('');
+    // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
+    expect(profile).toHaveTextContent('Claude');
     expect(profile).toHaveAccessibleName(/Personal/);
     expect(profile).toHaveAttribute('data-locked', 'true');
     expect(profile).toBeEnabled();

@@ -107,6 +107,17 @@ try {
     const s1 = await until('strip', strip, 6000).catch(() => null);
     const hint = await placeholder();
     check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Action needed from you: Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /^Waits until /.test(hint) && !/You can still send/.test(hint) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
+    const beforePrompts = clog().length;
+    const tick0 = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled } : null })()`);
+    check('800: the box starts unticked', tick0?.checked === false && tick0?.disabled === false, tick0);
+    await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.click()`);
+    const armedLine = await until('armed', () => q('[data-testid=limit-resume-armed]'), 8000).catch(() => null);
+    const armed = await host.call('limitResume.list', {});
+    check('800: a tick schedules one continue at the reset and sends nothing yet', /Will continue at /.test(armedLine ?? '') && armed.length === 1 && armed[0].sessionId === a.id && armed[0].at > Date.now() && clog().length === beforePrompts, { armedLine, armed, prompts: clog().length });
+    await M.eval(`document.querySelector('[data-testid=limit-resume-undo]')?.click()`);
+    await sleep(400);
+    const after = await host.call('limitResume.list', {});
+    check('800: Undo leaves nothing scheduled and the box unticked', after.length === 0 && (await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.checked === false`)) === true, after);
     const last = (await diag())[0]?.last;
     check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
     // sending stays possible and a newer allowed event clears the strip at once
@@ -210,6 +221,23 @@ try {
       check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? '') || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
     });
   }
+
+  // The 370 sections leave a reported plan window on the account. Ticket 798 shows that meter beside the title once a window exists, so the "hidden until reported" check needs an account with no window.
+  await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
+  await section('798 header meter', async () => {
+    await leaveSettings();
+    const a = await chat();
+    await openChat(a.id);
+    check('798: the meter stays hidden until a plan window or context is reported', await M.eval(`!document.querySelector('[data-testid=chat-header-meter]')`));
+    await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
+    await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
+    const meter = await until('header meter', () => q('[data-testid=chat-header-meter]'), 8000).catch(() => null);
+    const place = await M.eval(`(() => { const t = document.querySelector('button[aria-label^="Rename chat"]')?.getBoundingClientRect(); const b = document.querySelector('[data-testid=chat-header-meter]')?.getBoundingClientRect(); if (!t || !b) return null; return { titleLeft: t.left, meterLeft: b.left, h: b.height, sameRow: Math.abs(t.top - b.top) < 12 }; })()`);
+    check('798: weekly then 5-hour sit on one line beside the title', /Weekly/.test(meter ?? '') && /42%/.test(meter ?? '') && /5-hour/.test(meter ?? '') && /18%/.test(meter ?? '') && !/credit/i.test(meter ?? '') && place && place.meterLeft >= place.titleLeft && place.sameRow && place.h > 0 && place.h <= 32, { meter, place });
+    await M.eval(`document.querySelector('[data-testid=chat-header-meter]')?.click()`);
+    const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
+    check('798: clicking the meter opens the usage panel', panel !== null && /Usage/.test(panel ?? ''), panel);
+  });
 
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

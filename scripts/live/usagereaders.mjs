@@ -11,10 +11,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = readFileSync(join(root, 'apps/host/src/usage-readers/fixtures/agy-1.4.12-usage.json'), 'utf8');
 const dir = mkdtempSync(join(tmpdir(), 'idx-fake-cli-'));
 const agy = join(dir, 'agy');
-writeFileSync(agy, `#!/bin/sh\nprintf '%s' '${fixture.replace(/'/g, `'\\''`)}'\n`);
+writeFileSync(agy, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "1.4.12"; exit 0; fi\nprintf '%s' '${fixture.replace(/'/g, `'\\''`)}'\n`);
 chmodSync(agy, 0o755);
-writeFileSync(join(dir, 'grok'), '#!/bin/sh\nif [ "$1" = "usage" ]; then echo "tokens 0"; exit 0; fi\necho "grok 0.0.0-fake"; exit 0\n');
+writeFileSync(join(dir, 'grok'), '#!/bin/sh\necho "grok 1.0.70-fake"; exit 0\n');
 chmodSync(join(dir, 'grok'), 0o755);
+writeFileSync(join(dir, 'cursor-agent'), '#!/bin/sh\necho "cursor-agent fake"; exit 0\n');
+chmodSync(join(dir, 'cursor-agent'), 0o755);
 
 function run(bin, args) {
   return new Promise((resolve) => {
@@ -31,9 +33,19 @@ if (parsed.command?.name !== 'usage') {
   console.error('fake agy did not print a usage command');
   process.exit(1);
 }
-const grok = await run('grok', ['usage']);
-if (!grok.out.includes('tokens')) {
-  console.error('fake grok usage did not answer');
+const ver = await run('agy', ['--version']);
+if (!ver.out.includes('1.4.12')) {
+  console.error('fake agy version missing');
   process.exit(1);
 }
-console.log('usagereaders: fake agy usage JSON and fake grok usage answered. No window opened.');
+const grok = await run('grok', ['--version']);
+if (!grok.out.includes('1.0.70')) {
+  console.error('fake grok did not answer');
+  process.exit(1);
+}
+const cursor = await run('cursor-agent', ['--version']);
+if (!cursor.out.includes('fake')) {
+  console.error('fake cursor did not answer');
+  process.exit(1);
+}
+console.log('usagereaders: fake agy, grok and cursor answered. No window opened. No vendor was called.');

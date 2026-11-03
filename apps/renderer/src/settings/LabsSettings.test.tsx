@@ -84,6 +84,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', projects: { p1: { id: 'p1', name: 'Alpha', path: '/a', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as never } } });
     const item = await screen.findByText('Test switch');
     const li = item.closest('li')!;
+    expect(within(li).getByText(LABS.copy.limitedHintProjects)).toBeInTheDocument();
     expect(within(li).getByText('Nothing.')).toBeInTheDocument();
     expect(within(li).getByText(new RegExp(LABS.copy.since('0.1.56')))).toBeInTheDocument();
     await user.click(within(li).getByRole('tab', { name: 'Limited' }));

@@ -6,7 +6,7 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, ExternalLink, FileText, PanelLeft, PanelTop, Paperclip, PictureInPicture2, Plus, RotateCw, Square, X,
+  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PanelLeft, PanelTop, PictureInPicture2, Plus, RotateCw, Square, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -310,6 +310,8 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     { kind: 'item', id: 'shot-full', label: BROWSER_ATTACH.copy.shotFull, disabled: !page, onSelect: () => void attach(true) },
     ...(annotateLab ? [{ kind: 'item' as const, id: 'annotate-list', label: ANNOTATE.copy.openList, ...(annotateOpen > 0 ? { description: ANNOTATE.copy.countBadge(annotateOpen) } : {}), checked: annotate.listOpen, disabled: !annotate.pageKey, onSelect: annotate.toggleList }] : []),
     { kind: 'separator', id: 's4' },
+    { kind: 'item', id: 'open-default', label: OPEN_LINKS.copy.panelOpenButton, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'default' }) },
+    { kind: 'item', id: 'attach', label: BROWSER_ATTACH.copy.action, disabled: !page, onSelect: () => void attachPage() },
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
     // ticket 639 (ticket 530): Pop out is the panel header's, the same place on every tab.
@@ -443,13 +445,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           ) : null}
         </div>
         {addressMenu ? <DropdownMenu label="Address" entries={addressEntries} anchorRef={addressRef} open={addressMenu} onOpenChange={setAddressMenu} /> : null}
-        <Tooltip label={OPEN_LINKS.copy.panelOpenButton}>
-          <IconButton label={OPEN_LINKS.copy.panelOpenButton} size="sm" variant="ghost-muted" disabled={!page} onClick={() => cmd({ type: 'openIn', app: 'default' })}><ExternalLink /></IconButton>
-        </Tooltip>
-        {/* ticket 657: the action used most has its word (the tooltip still explains what goes in). */}
-        <Tooltip label={BROWSER_ATTACH.copy.actionHelp}>
-          <Button aria-label={BROWSER_ATTACH.copy.action} size="sm" variant="ghost-muted" className="shrink-0 gap-1 px-1.5" disabled={!page} onClick={() => void attachPage()}><Paperclip />{bar.attachShort}</Button>
-        </Tooltip>
+
         {annotateLab ? (
           <Tooltip label={ANNOTATE.copy.help} keys={keysFor('browser.annotate')}>
             <IconButton label={annotate.on ? ANNOTATE.copy.actionOn : ANNOTATE.copy.action} size="sm" className="relative" aria-pressed={annotate.on}

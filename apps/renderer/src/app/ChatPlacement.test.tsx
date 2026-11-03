@@ -22,6 +22,7 @@ describe('new-chat placement (IDX-15)', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('center');
     expect(screen.getByRole('heading', { name: 'This chat has no messages yet' })).toBeInTheDocument();
+    expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
     expect(screen.queryByRole('log', { name: 'Transcript' })).toBeNull();

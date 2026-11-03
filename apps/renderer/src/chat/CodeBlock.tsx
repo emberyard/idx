@@ -1,4 +1,4 @@
-import { CODE_FOLD } from '#config';
+import { ANSWER_MARKUP, CODE_FOLD } from '#config';
 import { Check, Copy, WrapText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -44,8 +44,8 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const html = highlighted?.of === shown ? highlighted.html : null;
   const run = useRunShell(code, lang, runnable);
   const [copied, setCopied] = useState(false);
-  /** Soft-wrap by default; the header toggle turns it off for wide code. */
-  const [wrap, setWrap] = useState(true);
+  /** ticket 801: one line stays one line. Wrap lines in the header turns wrapping on. */
+  const [wrap, setWrap] = useState(false);
   useEffect(() => {
     let live = true;
     loadHighlighter().then((highlight) => highlight(shown, lang ?? 'text')).then(
@@ -72,12 +72,12 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
         <span className="flex-1">{lang ?? 'text'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
-        <IconButton label={wrap ? 'Disable line wrap' : 'Wrap lines'} aria-pressed={wrap} size="xs" variant="ghost-muted"
+        <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="ghost-muted"
           className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
           onClick={() => setWrap(!wrap)}>
           <WrapText />
         </IconButton>
-        <IconButton label={copied ? 'Copied' : 'Copy code'} size="xs" variant="ghost-muted" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
+        <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="ghost-muted" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
           onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
           {copied ? <Check /> : <Copy />}
         </IconButton>

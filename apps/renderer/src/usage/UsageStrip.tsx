@@ -1,4 +1,6 @@
 import { ACCOUNTS, USAGE_BAR, USAGE_STRIP } from '#config';
+import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { BrandIcon } from '../ui/BrandIcon';
 import { Gauge } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
@@ -26,16 +28,22 @@ export function Bar({ w, className }: { w: StripWindow; className?: string }) {
   );
 }
 
+const iconOf = (profiles: readonly { id: string; kind?: string | undefined; provider: string }[], id: string) => {
+  const p = profiles.find((x) => x.id === id);
+  return brandIconForAccountKind(p?.kind ?? p?.provider);
+};
+
 const paceText = (w: StripWindow): string =>
   w.pace === 'ahead' ? C.ahead(Math.abs(w.paceGap ?? 0)) : w.pace === 'under' ? C.behind(Math.abs(w.paceGap ?? 0)) : w.pace === 'on' ? C.onPace : C.noPace;
 
 /** One line of the strip: account, the weekly limit (or the 5-hour window) as a bar with its tick, the percentage and when it resets. */
-function Line({ a, now, bar }: { a: StripAccount; now: number; bar: boolean }) {
+function Line({ a, now, bar, icon }: { a: StripAccount; now: number; bar: boolean; icon: ReturnType<typeof brandIconForAccountKind> }) {
   const w = headlineWindow(a);
   if (!w) return null;
   const reset = resetText(w.resetsAt, now);
   return (
     <span data-strip-account={a.id} className="flex min-w-0 items-center gap-1.5">
+      {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
       <span className="min-w-0 max-w-[40%] shrink truncate text-sidebar-foreground/90" title={a.label}>{a.label}</span>
       <span className="shrink-0 text-sidebar-subtle-foreground">{w.short}</span>
       {bar ? <Bar w={w} /> : null}
@@ -80,12 +88,12 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
           <>
             <Gauge aria-hidden className="size-icon-sm shrink-0" />
             {/* The top bar is one line: the first account in full, the rest counted. */}
-            <Line a={shown[0]!} now={now} bar />
+            <Line a={shown[0]!} now={now} bar icon={iconOf(profiles, shown[0]!.id)} />
             {more > 0 ? <span className="shrink-0 tabular-nums">+{more}</span> : null}
           </>
         ) : (
           <>
-            {shown.map((a) => <Line key={a.id} a={a} now={now} bar />)}
+            {shown.map((a) => <Line key={a.id} a={a} now={now} bar icon={iconOf(profiles, a.id)} />)}
             {more > 0 ? <span className="text-sidebar-subtle-foreground">+{more} more</span> : null}
           </>
         )}
@@ -95,7 +103,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
           <p className="text-sm font-medium text-foreground">{C.popoverTitle}</p>
           {accounts.map((a) => (
             <section key={a.id} data-strip-detail={a.id} className="flex flex-col gap-1.5">
-              <p className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate font-medium text-foreground">{a.label}</span><span className="shrink-0 text-muted-foreground">{a.cli}</span></p>
+              <p className="flex items-baseline justify-between gap-2 text-xs"><span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">{(() => { const mark = iconOf(profiles, a.id); return mark ? <BrandIcon id={mark} size="icon-sm" /> : null; })()}<span className="truncate">{a.label}</span></span><span className="shrink-0 text-muted-foreground">{a.cli}</span></p>
               {!a.reported ? <p className="text-xs text-muted-foreground" data-testid="strip-not-reported">{a.planWindows ? C.notReported : C.notReportedBy(a.cli)}</p> : (
                 <ul className="flex flex-col gap-2">
                   {a.windows.map((w) => (

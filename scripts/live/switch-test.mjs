@@ -371,7 +371,7 @@ try {
     const inPage = (c, init) => c.eval(`window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ bubbles: true, cancelable: true, ...init })}))`);
     // New sandbox from the sidebar (main window at Home).
     const before = new Set((await projectsNow()).map((p) => p.id));
-    check('New sandbox: the sidebar offers it', await clickButton(M, '^New sandbox$'));
+    check('New sandbox: the sidebar offers it in Project list options', await clickButton(M, '^Project list options$') && await M.eval(`(() => { const b = [...document.querySelectorAll('[role=menuitem]')].find((el) => /^New sandbox/.test((el.innerText || '').trim())); if (b) b.click(); return !!b; })()`));
     const sb = await until('new sandbox', async () => (await projectsNow()).find((p) => !before.has(p.id) && p.kind === 'sandbox') ?? null);
     check('New sandbox: an empty sandbox project (not a quick chat), git-initialised', sb.quick === false && existsSync(join(sb.path, '.git')), sb);
     await sleep(800);
@@ -424,7 +424,7 @@ try {
     const qc = await host.call('session.quickStart', { firstPrompt: 'Quick to sandbox', permissionMode: 'ask' });
     await host.call('session.send', { id: qc.session.id, input: { text: 'Quick to sandbox', attachments: [] } });
     await sleep(800);
-    const inQuick = await M.eval(`!!document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]') || /Quick to sandbox/.test(document.querySelector('section[aria-label="Chats"]')?.innerText ?? '')`);
+    const inQuick = await M.eval(`!!document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]') || /Quick to sandbox/.test(document.querySelector('section[aria-label="No project"]')?.innerText ?? '')`);
     check('quick chat: starts as a quick chat', qc.project.quick === true, { inQuick });
     await host.call('session.create', { projectId: qc.project.id, kind: 'claude', profileId: 'personal' });
     const qp = (await projectsNow()).find((p) => p.id === qc.project.id);

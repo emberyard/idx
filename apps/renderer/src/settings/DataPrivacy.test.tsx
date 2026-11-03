@@ -94,4 +94,13 @@ describe('Settings ▸ Data & privacy (IDX-51)', () => {
     await waitFor(() => expect(store.getState().view).toBe('settings'));
     expect(store.getState().settingsSection).toBe('data');
   });
+
+  it('a folder the app cannot list says what to do next, not the raw path', async () => {
+    vi.spyOn(pm(), 'dataPlan').mockRejectedValueOnce(new Error('not an IDX Dev path: /private/tmp/scratch'));
+    renderWithIdx(ui, data);
+    expect(await screen.findByText(DATA_REMOVAL.copy.listFailedTitle)).toBeInTheDocument();
+    expect(screen.getByText(DATA_REMOVAL.copy.listFailedBody)).toBeInTheDocument();
+    expect(screen.queryByText(/not an IDX Dev path/)).toBeNull();
+    expect(screen.queryByText(/\/private\/tmp/)).toBeNull();
+  });
 });

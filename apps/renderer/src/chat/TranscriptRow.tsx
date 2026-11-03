@@ -338,13 +338,13 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
   return item.answer ? (
     // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
     // reshaped in place (which the browser counted as a layout shift of the whole reply).
-    <div key="answer" data-answer className="group/answer relative">
+    <div key="answer" data-answer className="group/answer relative min-w-0 max-w-full">
       {split ? <LongReplyFold id={`${item.id}:rest`} head={split.head} rest={split.rest} lines={split.restLines} /> : <Markdown text={text} />}
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
     </div>
   ) : (
-    <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn(item.streaming && 'stream-in')}>
+    <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>
       {item.streaming ? <StreamingMarkdown text={text} /> : <Markdown text={text} />}
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows

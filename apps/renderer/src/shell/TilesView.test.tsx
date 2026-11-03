@@ -40,16 +40,21 @@ describe('TilesView (IDX-519)', () => {
     expect(document.querySelectorAll('[data-focused]')).toHaveLength(1);
   });
 
-  it('ticket 814: the board grid stretches to the board height and a Compact tile keeps more than the old 6 lines', () => {
+  it('ticket 814: Compact stays a short track (capped, not one line) and Full fills the board', () => {
     const preview = Array.from({ length: 20 }, (_, i) => `row ${i + 1}`).join('\n');
     renderWithIdx(<TilesView />, { state: state({
       sessions: { a: makeSession({ id: 'a', projectId: 'p2', title: 'Long', status: 'working' as const, preview }) },
       activeSessionByProject: { p2: 'a' },
     }) });
-    expect(document.querySelector('[data-tile-rows]')).toHaveAttribute('data-tile-rows', 'fill');
+    const rows = document.querySelector('[data-tile-rows]')!;
+    expect(rows).toHaveAttribute('data-tile-rows', 'short');
+    expect(Number(rows.getAttribute('data-short-track'))).toBeGreaterThanOrEqual(TILES.minTileHeight);
+    expect(Number(rows.getAttribute('data-short-track'))).toBeLessThanOrEqual(TILES.shortMaxHeight);
     const tile = document.querySelector<HTMLElement>('[data-tile="p2"]')!;
-    expect(within(tile).getByText('row 1')).toBeInTheDocument();
     expect(within(tile).getByText('row 20')).toBeInTheDocument();
+    act(() => tileActions.density('p1', 'full'));
+    expect(document.querySelector('[data-tile-rows]')).toHaveAttribute('data-tile-rows', 'fill');
+    expect(document.querySelector('[data-tile="p2"]')?.className).toContain('self-start');
   });
 
   it('ticket 814: the columns follow the measured board width (two columns when three do not fit), from the first paint', () => {
@@ -143,7 +148,8 @@ describe('TilesView (IDX-519)', () => {
     renderWithIdx(<TilesView />, { state: state() });
     fireEvent.click(screen.getByRole('button', { name: TILES.copy.remove('beta') }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: TILES.copy.add })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TILES.copy.addProject })).toBeInTheDocument();
+    expect(document.querySelector('[data-tile-rows]')).toHaveAttribute('data-tile-rows', 'short');
   });
 
   it('a drop swaps the two tiles, an edge snap widens, and Escape restores a maximised tile', () => {

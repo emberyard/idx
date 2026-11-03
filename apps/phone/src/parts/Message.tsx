@@ -1,21 +1,18 @@
 import { memo, type ReactNode } from 'react';
-import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
+import { RichText } from './rich';
 
 const A = PHONE_REMOTE.app;
+const C = PHONE_CHAT_V2.copy;
 
-/** Plain text with ``` fenced blocks as code; nothing is rendered as HTML. */
-export function RichText({ text }: { text: string }) {
-  const chunks = text.split(/```[^\n]*\n?/);
-  return (
-    <div className="rich">
-      {chunks.map((c, i) => (i % 2 === 1
-        ? <pre key={i}><code>{c.replace(/\n$/, '')}</code></pre>
-        : c.trim() ? <p key={i}>{c.trim()}</p> : null))}
-    </div>
-  );
+function copyText(text: string): void {
+  const clip = navigator.clipboard;
+  if (clip?.writeText) void clip.writeText(text).catch(() => undefined);
 }
+
+export { RichText };
 
 function partView(p: Part, results: Map<string, { isError: boolean }>, key: number): ReactNode {
   switch (p.type) {
@@ -57,7 +54,28 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
   }
   const body = m.parts.map((p, i) => partView(p, results, i)).filter(Boolean);
   if (body.length === 0) return null;
-  return <div className="msg msg-agent" data-testid="msg-agent">{body}</div>;
+  const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+  return (
+    <div className="msg msg-agent" data-testid="msg-agent" onContextMenu={(e) => {
+      if (!answer) return;
+      e.preventDefault();
+      const menu = document.createElement('div');
+      menu.className = 'md-menu';
+      menu.setAttribute('data-testid', 'answer-menu');
+      const add = (label: string, run: () => void) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.addEventListener('click', () => { run(); menu.remove(); });
+        menu.append(b);
+      };
+      add(C.copyAnswer, () => copyText(answer));
+      add(C.share, () => { if (navigator.share) void navigator.share({ text: answer }).catch(() => undefined); else copyText(answer); });
+      document.body.append(menu);
+      const close = () => { menu.remove(); document.removeEventListener('pointerdown', close); };
+      setTimeout(() => document.addEventListener('pointerdown', close), 0);
+    }}>{body}</div>
+  );
 });
 
 /** Every tool result in the chat, by its tool call's id (a step shows "failed" when its result was an error). */

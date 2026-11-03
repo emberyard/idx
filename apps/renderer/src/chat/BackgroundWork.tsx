@@ -1,8 +1,8 @@
-import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, LONG_CHAT, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
 import { Bot, Eye, Layers, SquareTerminal, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
-import { formatAge, formatDuration, formatDurationWords } from '../lib/format';
+import { formatAge, formatDuration } from '../lib/format';
 import { create } from 'zustand';
 import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
@@ -15,6 +15,7 @@ import { useDetails } from '../details/useDetails';
 import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
 import { failedJobs, jobTitle, parseProgress, runningWork, stuckVerdict } from './jobs';
+import { chatTasks } from './timeline';
 import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
 
@@ -93,6 +94,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <span data-bg-name className="min-w-0 truncate text-foreground/90" title={hover}>{title}</span>
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-warning-foreground">{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
+          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
           <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
             {formatDuration(elapsed)}
             {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
@@ -108,15 +110,13 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />
           </div>
         ) : null}
-        {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDurationWords(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
-        <div className="flex min-w-0 items-center justify-between gap-3 pt-0.5">
-          <div className="flex min-w-0 items-center gap-1">
-            {/* ticket 632: a sub-agent's output is its Details view (the same one its card in the thread opens). */}
+        {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+        {(agent && task.toolUseId) || file ? (
+          <div className="flex min-w-0 items-center gap-1 pt-0.5">
             {agent && task.toolUseId ? <Button size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
             {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
           </div>
-          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
-        </div>
+        ) : null}
       </div>
     </li>
   );
@@ -163,6 +163,23 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
   );
 }
 
+/** ticket 802: finished sub-agents in this list, one row. Running jobs above are untouched. */
+function FinishedAgentJobs({ tasks }: { tasks: readonly TaskPart[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li data-bg-finished-agents={tasks.length} className="px-2 py-1.5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground hover:text-foreground">
+        {LONG_CHAT.finishedAgents(tasks.length)}
+      </button>
+      {open ? (
+        <ul className="mt-1 flex flex-col gap-0.5 pl-4 motion-safe:transition-opacity motion-safe:duration-150 motion-reduce:transition-none">
+          {tasks.map((t) => <li key={t.taskId} data-bg-job={t.taskId} className="truncate text-muted-foreground">{t.description || t.subagentType || BACKGROUND_WORK.untitled}</li>)}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 /**
  * ticket 393: what the agent left running, in plain sight at the foot of the chat: each job's name, how long, its last reported line (and a
  * bar when that line carries a percentage), Stop and its output. Present exactly while a job runs (SDK task events), gone when it ends.
@@ -175,6 +192,17 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   // ticket 644: failed jobs stay here (with their last lines) until dismissed, so the chat that started one keeps its trace.
   const dismissed = useDismissedJobs((s) => s.ids);
   const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)); }, [messages, dismissed]);
+  // ticket 802: finished sub-agents share one row. Running rows above stay as they are. The list still hides when nothing is running or failed.
+  const finishedAgents = useMemo(() => {
+    const seen = new Set<string>();
+    const out: TaskPart[] = [];
+    for (const t of chatTasks(messages)) {
+      if (seen.has(t.taskId) || t.taskType !== 'local_agent' || t.status === 'running' || t.status === 'failed') continue;
+      seen.add(t.taskId);
+      out.push(t);
+    }
+    return out;
+  }, [messages]);
   const now = useNow(jobs.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const ref = useRef<HTMLElement>(null);
   const shownNow = jobs.length > 0;
@@ -191,7 +219,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   if (jobs.length === 0 && failed.length === 0) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
   const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
-  const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDurationWords(oldest) : null, failed.length);
+  const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDuration(oldest) : null, failed.length);
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="min-w-0 rounded-md border border-border/60 text-xs">
       <button type="button" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left font-medium text-muted-foreground">
@@ -204,6 +232,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
         <ul>
           {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
           {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
+          {finishedAgents.length >= LONG_CHAT.foldAt ? <FinishedAgentJobs tasks={finishedAgents} /> : null}
         </ul>
       ) : null}
       {open && jobs.length > shown.length ? <p className="px-2 pb-1.5 text-muted-foreground">{BACKGROUND_WORK.more(jobs.length - shown.length)}</p> : null}

@@ -94,7 +94,7 @@ describe('IDX-470: Cursor model menu, two groups', () => {
   });
   it('a model the CLI gives a name for keeps that name; its id stays in the second line', () => {
     const menu = buildModelMenu([{ value: 'composer-2.5', displayName: 'Composer 2.5', description: CURSOR_CLI.copy.includedBadge }], 'cursor');
-    expect(menu.rows[0]).toMatchObject({ label: 'Composer 2.5', billing: 'included', description: '`composer-2.5`' });
+    expect(menu.rows[0]).toMatchObject({ label: 'Composer 2.5', billing: 'included', description: `\`composer-2.5\` · ${MODELS.noCliDescription(MODELS.providerLabel.cursor)}`, unsourced: true });
   });
   it('a row without the adapter badge is never presented as included', () => {
     expect(buildModelMenu([{ value: 'x-1', displayName: 'X', description: '' }], 'cursor').rows[0]!.billing).toBe('billed');
@@ -122,6 +122,7 @@ describe('IDX-470: mode copy per CLI', () => {
   it('the Grok mode menu shows Grok\'s Auto line', async () => {
     const { user } = render('grok', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More modes' }));
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
     expect(auto).not.toHaveTextContent(/classifier/i);

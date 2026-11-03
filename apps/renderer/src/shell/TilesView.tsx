@@ -1,13 +1,33 @@
 import { TILES, type TileDensity } from '@idx/protocol/config-tiles';
 import { densityOf, glanceLine, packTiles, planGrid, spanOf, tailLines, type TileDisplay, type TileSpan } from '@idx/protocol/tiles';
 import { MoreHorizontal, Plus, X } from 'lucide-react';
-import { type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Session } from '../host/rpc';
 import { ChatColumns } from '../app/ChatColumns';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
+
+/** Board box. Width drives columns. Height sizes short tiles up to `TILES.shortMaxHeight`. */
+function useBoardBox(ref: RefObject<HTMLElement | null>): { width: number | null; height: number | null } {
+  const width = useElementWidth(ref);
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const apply = (h: number): void => { if (h > 0) setHeight(Math.round(h)); };
+    apply(el.clientHeight);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect.height;
+      apply(box && box > 0 ? box : el.clientHeight);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return { width, height };
+}
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { activityAt, projectLabel, sessionLabel } from '../store/selectors';
 import { tileActions, TILE_DRAG_MIME, runTileCommand, setTileDisplay, syncTiles, useTilesStore } from '../store/tiles';
@@ -46,11 +66,14 @@ export function TilesView() {
     return () => { stop = true; off(); };
   }, []);
   const box = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(box);
-  const plan = planGrid(width ?? TILES.fallbackWidth, 0, layout.projects.length);
+  const { width, height } = useBoardBox(box);
+  const plan = planGrid(width ?? TILES.fallbackWidth, height ?? 0, layout.projects.length);
   const pack = packTiles(layout.projects, (id) => spanOf(layout, id), plan.cols);
   const addable = tileable.filter((id) => !layout.projects.includes(id));
   const maxId = layout.maximized && layout.projects.includes(layout.maximized) ? layout.maximized : null;
+  // Full fills the window. Glance and Compact stay at most `shortMaxHeight`, and grow toward the board so a tall window is not a one-line strip.
+  const fills = layout.projects.some((id) => densityOf(layout, id) === 'full');
+  const shortTrack = Math.min(TILES.shortMaxHeight, Math.max(TILES.minTileHeight, height && pack.rows > 0 ? Math.floor(height / pack.rows) : TILES.minTileHeight));
   useEffect(() => {
     if (!maxId) return undefined;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -68,10 +91,10 @@ export function TilesView() {
         {!ready ? null : layout.projects.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{TILES.copy.empty}</p> : maxId ? (
           <Tile id={maxId} index={layout.projects.indexOf(maxId)} focused density={densityOf(layout, maxId)} span={spanOf(layout, maxId)} place={null} cellWidth={TILES.minTileWidth} cellHeight={TILES.minTileHeight} />
         ) : (
-          <div role="group" data-tile-rows="fill" className="grid h-full min-h-0 flex-1 gap-2"
-            style={{ gridTemplateColumns: `repeat(${pack.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${pack.rows}, minmax(${TILES.minTileHeight}px, 1fr))` }}>
+          <div role="group" data-tile-rows={fills ? 'fill' : 'short'} data-short-track={fills ? undefined : shortTrack} className="grid h-full min-h-0 flex-1 content-start gap-2"
+            style={{ gridTemplateColumns: `repeat(${pack.cols}, minmax(0, 1fr))`, gridTemplateRows: fills ? `repeat(${pack.rows}, minmax(${TILES.minTileHeight}px, 1fr))` : `repeat(${pack.rows}, ${shortTrack}px)` }}>
             {pack.cells.map((cell) => (
-              <Tile key={cell.id} id={cell.id} index={layout.projects.indexOf(cell.id)} focused={layout.focus === cell.id} density={densityOf(layout, cell.id)} span={spanOf(layout, cell.id)} place={cell} cellWidth={Math.max(1, Math.floor((width ?? TILES.fallbackWidth) / pack.cols))} cellHeight={TILES.minTileHeight} />
+              <Tile key={cell.id} id={cell.id} index={layout.projects.indexOf(cell.id)} focused={layout.focus === cell.id} density={densityOf(layout, cell.id)} span={spanOf(layout, cell.id)} place={cell} cellWidth={Math.max(1, Math.floor((width ?? TILES.fallbackWidth) / pack.cols))} cellHeight={fills ? TILES.minTileHeight : shortTrack} hugShort={fills} />
             ))}
           </div>
         )}
@@ -87,13 +110,13 @@ function AddTile({ ids, full }: { ids: string[]; full: boolean }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1">
       <DropdownMenu label={TILES.copy.add} entries={full ? [] : entries}
-        trigger={(p) => <IconButton {...p} label={TILES.copy.add} size="sm" variant="ghost-muted" disabled={full} data-tiles-add><Plus /></IconButton>} />
+        trigger={(p) => <button {...p} type="button" disabled={full} data-tiles-add className="inline-flex h-control-sm items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"><Plus aria-hidden className="size-icon-sm" />{TILES.copy.addProject}</button>} />
       <span data-testid="tiles-more" className="text-xs text-muted-foreground">{full ? TILES.copy.full(TILES.max) : TILES.copy.moreOffBoard(ids.length)}</span>
     </div>
   );
 }
 
-function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight }: { id: string; index: number; focused: boolean; density: TileDensity; span: TileSpan; place: { col: number; row: number; colSpan: number; rowSpan: number } | null; cellWidth: number; cellHeight: number }) {
+function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight, hugShort = false }: { id: string; index: number; focused: boolean; density: TileDensity; span: TileSpan; place: { col: number; row: number; colSpan: number; rowSpan: number } | null; cellWidth: number; cellHeight: number; hugShort?: boolean }) {
   const actions = useActions();
   const store = useIdxStore();
   const project = useIdx((s) => s.projects[id]);
@@ -127,11 +150,11 @@ function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight 
     <article aria-label={name} data-tile={id} data-focused={focused || undefined} data-density={density} data-span={span}
       data-stream={density === 'full' ? (focused ? 'live' : 'paused') : density === 'compact' ? 'readonly' : 'off'}
       data-over={over || undefined}
-      style={place ? { gridColumn: `${place.col} / span ${place.colSpan}`, gridRow: `${place.row} / span ${place.rowSpan}` } : undefined}
+      style={place ? { gridColumn: `${place.col} / span ${place.colSpan}`, gridRow: `${place.row} / span ${place.rowSpan}`, ...(density !== 'full' && hugShort ? { height: TILES.shortMaxHeight, maxHeight: TILES.shortMaxHeight } : {}) } : undefined}
       onPointerDownCapture={take} onFocusCapture={take}
       onDragOver={(e) => { if (e.dataTransfer.types.includes(TILE_DRAG_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={onDrop}
-      className={cn('relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-background', focused ? 'border-ring' : 'border-border', over && 'ring-2 ring-ring/60', !place && 'h-full')}>
+      className={cn('relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-background', focused ? 'border-ring' : 'border-border', over && 'ring-2 ring-ring/60', !place && 'h-full', place && density !== 'full' && hugShort && 'self-start', place && density !== 'full' && !hugShort && 'h-full')}>
       <header draggable tabIndex={0} data-tile-header aria-label={TILES.copy.reorder(name)} onKeyDown={onKey}
         onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('button')) return; tileActions.maximise(id); }}
         onDragStart={(e) => { draggingTile = id; e.dataTransfer.setData(TILE_DRAG_MIME, id); e.dataTransfer.effectAllowed = 'move'; }}

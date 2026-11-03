@@ -49,7 +49,7 @@ describe('ticket 504: Chat settings', () => {
   it('Claude chat: every setting is listed with its value, the CLI is fixed, the foot names what applies from the next reply', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);
-    for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id)).toBeInTheDocument();
+    for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'remember', 'fast', 'style', 'context']) expect(row(id)).toBeInTheDocument();
     expect(row('cli')).toHaveTextContent('Claude');
     expect(row('cli')).toHaveTextContent(CHAT_SETTINGS.fixed);
     expect(row('effort')).toHaveTextContent(CHAT_OPTIONS.effortDefault);
@@ -118,10 +118,10 @@ describe('ticket 504: Chat settings', () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
-    expect(row('mode')).toHaveAttribute('data-tone', 'error');
+    expect(row('mode')).toHaveAttribute('data-tone', 'warning');
     expect(row('fast')).toHaveAttribute('data-tone', 'warning');
     expect(row('model')).not.toHaveAttribute('data-tone');
-    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).toHaveClass('text-error-foreground');
+    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).toHaveClass('text-warning-foreground');
   });
 
   it('an Antigravity chat has no composer: the header carries the chip, and every CLI-owned setting says so', async () => {

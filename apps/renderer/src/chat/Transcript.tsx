@@ -1,6 +1,6 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
-import { HISTORY, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -28,6 +28,8 @@ import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
+import { FinishedAgentsRow } from './FinishedAgents';
+import { foldFinishedAgents, itemOwnsMessage, leaveMemory, markDividerScrolled } from './longChat';
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -50,6 +52,36 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSeconds = usePrefs((p) => p.endOfTurnSeconds);
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps)), [messages, working, endSeconds, endSteps]);
+  const shown = useMemo(() => foldFinishedAgents(items), [items]);
+  // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
+  const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
+  useEffect(() => {
+    const onBlur = (): void => setWinFocus(false);
+    const onFocus = (): void => setWinFocus(true);
+    const onVis = (): void => setWinFocus(document.visibilityState === 'visible' && document.hasFocus());
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVis); };
+  }, []);
+  const idKey = messages.map((m) => m.id).join('\n');
+  const present = focused && winFocus;
+  const [mark, setMark] = useState<{ dividerId: string | null; scrolled: boolean } | null>(null);
+  useEffect(() => {
+    if (!sessionId) return;
+    const next = leaveMemory(sessionId, present, idKey === '' ? [] : idKey.split('\n'));
+    setMark({ dividerId: next.dividerId, scrolled: next.scrolled });
+  }, [sessionId, present, idKey]);
+  useEffect(() => {
+    if (!sessionId || !mark?.dividerId || mark.scrolled) return;
+    const row = logRef.current?.querySelector<HTMLElement>('[data-new-since]');
+    const scroller = logRef.current?.closest<HTMLElement>('[data-transcript-scroller]');
+    if (!row || !scroller) return;
+    const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = Math.max(0, top - RENDERER.promptJumpMarginPx);
+    markDividerScrolled(sessionId);
+    setMark((m) => (m ? { ...m, scrolled: true } : m));
+  }, [sessionId, mark?.dividerId, mark?.scrolled, shown.length]);
   const logRef = useRef<HTMLDivElement>(null);
   // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
@@ -141,7 +173,14 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+          {shown.map((item) => (
+            <Fragment key={item.id}>
+              {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
+              {item.kind === 'finished-agents'
+                ? <FinishedAgentsRow group={item} sessionId={sessionId} />
+                : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
+            </Fragment>
+          ))}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -159,5 +198,16 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       </FoldScopeContext.Provider>
       </ProjectRootContext.Provider>
     </AsyncBoundary>
+  );
+}
+
+/** ticket 802: a quiet line above the first message that arrived while you were away. It does not move. */
+function NewSinceDivider() {
+  return (
+    <div data-new-since role="separator" className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+      <span aria-hidden className="h-px min-w-0 flex-1 bg-border" />
+      <span>{LONG_CHAT.newSince}</span>
+      <span aria-hidden className="h-px min-w-0 flex-1 bg-border" />
+    </div>
   );
 }

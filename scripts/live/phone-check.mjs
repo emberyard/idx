@@ -200,6 +200,7 @@ try {
   if (!alwaysBtn) await tap('[data-testid=allow]');
   await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
   check('Allow on the phone answers the request and the reply arrives live', true);
+  check('chat markdown styles are on the page (code block, sticky table column)', await P.eval(`!![...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => (r.selectorText || '').includes('.md-code') && [...s.cssRules].some((q) => (q.selectorText || '').includes('.md-sticky'))); } catch { return false; } })`));
   const logged = await until('approvals log', async () => (await host.call('approvals.log', {})).entries.find((e) => e.id === permId && e.outcome === 'you-allowed') ?? null, 10000).catch(() => null);
   check('the approvals log records the answer as from the phone', !!logged && logged.via === 'phone', logged);
   await shot('5-chat');
@@ -429,6 +430,34 @@ try {
   await P.send('Page.navigate', { url: `${base}/${chatHash}` });
   await sleep(900);
   await shot('8-chat-dark');
+  // IDX-801: answer tables at phone width, light and dark. The probe is the built stylesheet (a sample table, removed after).
+  for (const scheme of ['dark', 'light']) {
+    await P.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await sleep(300);
+    const probe = await P.eval(`(() => {
+      const host = document.createElement('div');
+      host.className = 'rich';
+      host.style.cssText = 'width:320px;max-width:100%';
+      host.innerHTML = '<div class="md-table" role="region"><table><tbody><tr><td>alpha</td><td>${'w'.repeat(80)}</td></tr><tr><td>beta</td><td>b</td></tr></tbody></table></div><div class="md-code"><pre><code>${'const '.repeat(40)}</code></pre></div>';
+      document.body.appendChild(host);
+      const wrap = host.querySelector('.md-table');
+      const cell = host.querySelector('td');
+      const odd = host.querySelector('tr:nth-child(odd) td');
+      const even = host.querySelector('tr:nth-child(even) td');
+      const pre = host.querySelector('pre');
+      const out = {
+        width: innerWidth,
+        scroll: getComputedStyle(wrap).overflowX,
+        sticky: getComputedStyle(cell).position,
+        zebra: getComputedStyle(odd).backgroundColor !== getComputedStyle(even).backgroundColor,
+        pre: getComputedStyle(pre).whiteSpace,
+        fits: host.scrollWidth <= document.documentElement.clientWidth + 2,
+      };
+      host.remove();
+      return out;
+    })()`);
+    check(`IDX-801 phone answer styling @ ${probe.width} ${scheme}`, probe.width === 390 && probe.scroll === 'auto' && probe.sticky === 'sticky' && probe.zebra && probe.pre === 'pre' && probe.fits, probe);
+  }
   await P.send('Page.navigate', { url: `${base}/#/` });
   await sleep(700);
   await shot('9-home-dark');
@@ -440,7 +469,17 @@ try {
   await P.eval(`location.hash = '#/'; location.reload()`);
   await until('p7 v2 home', () => has('[data-testid=v2-usage]'), 20000);
   check('P7: Home shows New chat, Usage and Settings because the finished phone Labs are on', (await has('[data-testid=v2-new-chat]')) && (await has('[data-testid=v2-usage]')) && (await has('[data-testid=v2-settings]')));
+  await P.eval(`document.querySelector('[data-testid=v2-usage]')?.click()`);
+  check('Usage opens from Home (the review captures that stayed on Home were from before this)', await until('usage screen', () => has('[data-testid=usage-screen]'), 8000).catch(() => false));
+  await P.eval(`history.back()`);
+  await P.eval(`document.querySelector('[data-testid=v2-settings]')?.click()`);
+  check('Settings opens from Home', await until('settings screen', () => has('[data-testid=settings-screen]'), 8000).catch(() => false));
+  await P.eval(`location.hash = '#/'`);
   await shot('p7-v2-home');
+  await P.send('Page.navigate', { url: `${base}/#/settings` });
+  await until('phone settings', () => has('[data-testid=settings-screen]'), 15000);
+  check('phone Settings shows this Mac, alerts and appearance', await P.eval(`(() => { const t = document.querySelector('[data-testid=settings-screen]')?.innerText ?? ''; return t.includes('This Mac') && t.includes('Alerts') && t.includes('Appearance') && t.includes('System default'); })()`));
+  await shot('p7-settings');
 
   const C = await rendererFor(PORTS, first.id);
   await C.eval(`window.__idxTest?.setState({ view: 'settings', settingsSection: 'phone' })`);

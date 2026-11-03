@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { CHAT_SETTINGS, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_SETTINGS, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
@@ -27,7 +27,7 @@ import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { LabelChips } from './LabelChips';
 import { LinkChips, useChatLinks } from './LinkChips';
-import { BranchBadge, useBranchBadge } from './branchBadge';
+import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -68,6 +68,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
+import { ChatHeaderMeter } from './ChatHeaderMeter';
 import { CacheWarmChip } from './CacheWarmChip';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
@@ -277,10 +278,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
+      className={embedded ? 'flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
-      <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+      <div className="flex min-w-48 max-w-full flex-1 flex-wrap items-center gap-1 text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
@@ -290,16 +291,19 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-xs min-w-12 max-w-full flex-1 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
             </button>
           </Tooltip>
         )}
+        {/* ticket 798: weekly, 5-hour and context left, beside the title. Hidden until a report exists. */}
+        {sessionId ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={noDrag} /> : null}
         {/* ticket 632 (menus audit): the title's ⌄ opened the same menu as ⋯; one way in is enough. */}
         {/* ticket 712: which CLI this chat runs on, right after its name (every CLI, the default one too); a narrow header drops it (the composer's CLI chip still says it). */}
-        {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" className="ml-0.5" />}
+        {rowW !== null && rowW < CLI_MARK.headerHideBelow ? null : <CliMark session={session} always size="md" surface="panel" words className="ml-0.5" />}
         {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={noDrag ?? ''} /> : null}
+        {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
       </div>
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}

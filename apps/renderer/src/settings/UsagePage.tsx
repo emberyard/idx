@@ -2,7 +2,9 @@ import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { USAGE_ABSENT, USAGE_PAGE, USAGE_SAMPLES, usageAbsentCommand } from '#config';
 import type { UsageRangeId } from '@idx/protocol/config';
+import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
+import { BrandIcon } from '../ui/BrandIcon';
 import { capabilitiesOf } from '../accounts/capabilities';
 import { resetText, startAccountMetaFeed, useAccountMeta, whenText } from '../accounts/meta';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
@@ -19,6 +21,30 @@ import type { Profile } from '../host/rpc';
 import type { UsageSample } from '@idx/protocol/schemas';
 
 const C = USAGE_PAGE.copy;
+
+/** Per-CLI reading. Absent in settings means on. */
+function ReaderSwitches() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), [client]);
+  const s = settings.data;
+  const on = (key: 'readGrokUsage' | 'readCursorUsage' | 'readAgyUsage', checked: boolean) => {
+    void client.call('settings.set', { [key]: checked }).then(() => settings.retry(), () => undefined);
+  };
+  if (!s) return null;
+  const row = (key: 'readGrokUsage' | 'readCursorUsage' | 'readAgyUsage', label: string) => (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground" data-usage-switch={key}>
+      <input type="checkbox" checked={s[key] !== false} onChange={(e) => on(key, e.target.checked)} />
+      {label}
+    </label>
+  );
+  return (
+    <div className="flex w-full flex-wrap gap-3">
+      {row('readGrokUsage', C.readSwitch.grok)}
+      {row('readCursorUsage', C.readSwitch.cursor)}
+      {row('readAgyUsage', C.readSwitch.antigravity)}
+    </div>
+  );
+}
 
 /** Small "Reported" / "Estimated" tag: every number says who worked it out. */
 const Tag = ({ estimated }: { estimated?: boolean }) => (
@@ -64,8 +90,10 @@ function AbsentNote({ cli, style }: { cli: string; style: string }) {
 function Header({ a, p, kind, busy, onCheck }: { a?: StripAccount | undefined; p: Profile; kind: string; busy: boolean; onCheck?: (() => void) | undefined }) {
   const sub = (a?.cli ?? kind).trim();
   const showSub = sub !== '' && sub.toLowerCase() !== p.label.trim().toLowerCase();
+  const icon = brandIconForAccountKind(p.kind ?? p.provider);
   return (
     <header className="flex items-center gap-2">
+      {icon ? <BrandIcon id={icon} size="icon" /> : null}
       <b className="min-w-0 truncate text-sm" title={p.label}>{p.label}</b>
       {showSub ? <span data-usage-cli className="shrink-0 text-xs text-muted-foreground">{sub}</span> : null}
       <span className="flex-1" />
@@ -145,6 +173,8 @@ export function UsagePage() {
     <div className="flex flex-col gap-5" data-usage-page>
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{C.lead}</p>
+        <p className="w-full text-xs text-muted-foreground" data-testid="usage-readers-note">{C.readersNote}</p>
+        <ReaderSwitches />
         {planCount > 0 ? <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void recheck()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === '*' ? C.rechecking : C.recheckAll}</Button> : null}
       </div>
       {profiles.length === 0 ? <p className="text-sm text-muted-foreground">{C.nothing}</p> : (
@@ -163,7 +193,7 @@ export function UsagePage() {
                   <Header a={a} p={p} kind="Claude" busy={busy === p.id || busy === '*'} onCheck={() => void recheck(p.id)} />
                   {hasFigures ? (
                     <ul className="flex flex-col gap-3">
-                      {!a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
+                      {a!.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a!.windows.some((w) => w.role === 'session') ? <li data-testid="usage-no-five-hour" className="text-sm text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
                       {a!.windows.map((w) => <WindowRow key={w.id} w={w} accountId={p.id} samples={samples.data ?? []} now={now} />)}
                     </ul>
                   ) : failedWhy ? <p className="text-sm text-attn-needs" data-testid="usage-failed">{C.cannotRead(failedWhy)}</p> : <p className="text-sm text-muted-foreground">{C.neverRead}</p>}

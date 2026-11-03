@@ -221,6 +221,7 @@ export const text = {
 export const ios = {
   text: {
     largeTitle: ['34px', '41px'], title: ['28px', '34px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
+    prose: ['17px', '25px'],
     callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['12px', '16px'], code: ['14px', '20px'],
   },
   weight: { bold: '700', semibold: '600', regular: '400' },
@@ -249,7 +250,7 @@ export const size = {
   'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
-  icon: '16px', 'icon-sm': '14px', 'icon-status': '12px',
+  icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
   /**
    * Reading width (IDX-18, IDX-231). `chat` is the floor and the Narrow width; in a wide chat column the transcript and composer
    * grow to `chat-share` of the column (a container-query width) up to `chat-max` (Medium), centred. `chat-wide` is Wide.
@@ -288,7 +289,9 @@ export const size = {
    * `page-side` the side column (Recent chats); it shows from pane width `RENDERER.projects.recentChatsMinWidth`.
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
-  palette: '560px', dialog: '480px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
+  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
+  /** IDX-792: Settings stays a readable column on a 4K window. */
+  'settings-column': '840px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',

@@ -42,6 +42,13 @@ export const PHONE_V2 = {
     { id: 'search', label: 'Search' },
     { id: 'activity', label: 'Activity' },
   ] as const,
+  /** iOS tab bar content height, before the home-indicator inset. The icon sits above the label. */
+  tabBarPt: 49,
+  tabIconPt: 25,
+  /** A large title collapses to the inline bar once the list has moved this far. */
+  titleCollapsePt: 36,
+  /** Bottom sheet: a short detent, a tall detent (share of the screen), and how far a drag down must go to close. */
+  sheet: { mid: 0.55, tall: 0.9, dismissDy: 72 },
   /**
    * How the Mac's risk judge (`Permission.risk.level`) maps to the phone's chip. A swipe never approves: right snoozes (Later)
    * and can be undone. Low risk Allow waits on an Undo toast. Medium opens a confirm sheet. High opens the chat.
@@ -104,11 +111,11 @@ export const PHONE_V2 = {
       quiet: 'Quiet', needs: (n: number) => `${n} needs you`, running: (n: number) => `${n} running`, newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
       branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
         dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
-      worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', back: 'Projects',
+      worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', resultsEmpty: 'Finished chats appear here.', back: 'Projects',
     },
     search: {
       title: 'Search', placeholder: 'Search chats, projects, messages', hint: 'Type at least 2 letters.', chats: 'Chats', messages: 'Messages', projects: 'Projects', none: 'Nothing found.',
-      cli: 'CLI', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters',
+      cli: 'CLI', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters', filters: 'Filters', cancel: 'Cancel',
       stateLabel: { needs: 'Needs you', running: 'Running', done: 'Done', stopped: 'Stopped' } as Readonly<Record<'needs' | 'running' | 'done' | 'stopped', string>>,
       dateLabel: { today: 'Today', week: '7 days', month: '30 days' } as Readonly<Record<'today' | 'week' | 'month', string>>,
       scope: 'Chats and projects match by name. Messages match by their text.',

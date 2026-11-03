@@ -18,6 +18,11 @@ describe('IDX-541 Settings ▸ Run shell commands from chat', () => {
     expect(within(list).getAllByRole('switch')).toHaveLength(RUN_SHELL.risky.length);
     for (const c of within(list).getAllByRole('switch')) expect(c).toBeChecked();
     expect(screen.getByRole('button', { name: S.reset })).toBeDisabled();
+    const group = document.querySelector('[data-run-shell]') as HTMLElement;
+    expect(within(group).getByText(S.group)).toBeInTheDocument();
+    const risky = within(group).getByText('Deletes a whole folder').closest('li') as HTMLElement;
+    expect(risky.className).toContain('text-left');
+    expect(risky.querySelector('code')?.textContent).toBe('rm -rf');
   });
   it('untick a kind, switch on Ask before every Run, add and remove your own word, then Reset puts everything back', async () => {
     const { user } = renderWithIdx(<RunShellSettings />);

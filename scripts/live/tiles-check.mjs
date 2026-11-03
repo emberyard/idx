@@ -70,11 +70,13 @@ const layoutAt = async (C, w, h) => {
   await sleep(700);
   const b = await board(C);
   const row = new Set(b.tiles.map((t) => t.y)).size === 1;
-  // ticket 814: the sidebar is docked in tiles, so 1440 holds two columns; 4K holds one row of three that fills the board height.
+  // ticket 814: docked sidebar. Full tiles fill the window. Glance and Compact grow with the board up to shortMaxHeight (720, TILE_LIMITS) so a 4K row is cards, not a one-line strip and not a tile stretched over the whole window.
   const boardH = b.box.b - b.box.t;
+  const shortMax = 720;
+  const wantH = Math.min(boardH, shortMax);
   check(`${w}: three tiles in ${b.cols} columns, each at least 420 px wide`, b.tiles.length === 3 && Number(b.cols) >= 2 && b.tiles.every((t) => t.w >= 420), b);
-  if (w >= 3000) check(`${w}: one row of three that fills the board height (each tile at least 80% of it)`, row && b.cols === '3' && b.tiles.every((t) => t.h >= boardH * 0.8), { boardH, tiles: b.tiles });
-  else check(`${w}: the tiles together fill the board height`, Math.max(...b.tiles.map((t) => t.y + t.h)) >= b.box.b - 24, { boardH, tiles: b.tiles });
+  if (w >= 3000) check(`${w}: one row of three, each tile grown to the short cap (not a one-line strip)`, row && b.cols === '3' && b.tiles.every((t) => t.h >= shortMax - 16 && t.h <= shortMax + 16), { boardH, tiles: b.tiles });
+  else check(`${w}: short tiles grow toward the board, up to the short cap`, b.tiles.every((t) => t.h >= wantH - 32 && t.h <= shortMax + 16), { boardH, wantH, tiles: b.tiles });
   check(`${w}: every tile is inside the board and the page does not scroll sideways`, b.tiles.every((t) => t.x >= b.box.l - 1 && t.x + t.w <= b.box.r + 1 && t.y >= b.box.t - 1 && t.y + t.h <= b.box.b + 1) && !b.pageScroll, b);
   check(`${w}: exactly one tile is focused`, b.tiles.filter((t) => t.focused).length === 1, b.tiles);
   mkdirSync(OUT, { recursive: true });

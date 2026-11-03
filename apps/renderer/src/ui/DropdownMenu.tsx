@@ -15,9 +15,9 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Amber row (a mode that runs without asking). Never the error colour. */ caution?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; onSelect: () => void }
   | { kind: 'separator'; id: string }
-  | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean };
+  | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean; /** Ticket 813: a company mark beside the heading. */ glyph?: ReactNode };
 
 /**
  * Type-ahead: letters typed within `MENUS.typeaheadResetMs` build a prefix; the first label (after the active one,
@@ -63,12 +63,17 @@ export interface DropdownMenuProps {
   openOn?: 'checked' | 'first';
   /** ticket 632: `tooltip` keeps every row one line (the description is the row's hover text and its accessible description). */
   descriptions?: 'inline' | 'tooltip';
+  /**
+   * Ticket 812: a search box pinned to the top. Typing filters the rows (the box, or keys while the menu is focused).
+   * Arrows and Enter still move and choose. Rows with `pin: 'end'` stay under the list.
+   */
+  search?: { label: string; placeholder: string; empty: string };
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
 const openMenu: { current: (() => void) | null } = { current: null };
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline' }: DropdownMenuProps) {
+export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline', search }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -97,13 +102,37 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const shown = useMemo<MenuEntry[]>(() => (sub
     ? [{ kind: 'item', id: '__back', label: sub.label, icon: ChevronLeft, keepOpen: true, onSelect: back }, { kind: 'separator', id: '__back-sep' }, ...sub.entries]
     : entries), [sub, entries]);
-  // ticket 587: a destructive row after a plain row gets a separator above it (grouped danger rows share one).
-  const rows = useMemo<MenuEntry[]>(() => shown.flatMap((e, i): MenuEntry[] => {
-    const prev = shown[i - 1];
-    return e.kind === 'item' && e.destructive && prev?.kind === 'item' && !prev.destructive ? [{ kind: 'separator', id: `${e.id}-danger-sep` }, e] : [e];
-  }), [shown]);
   const menuId = useId();
-  const items = shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  useEffect(() => { if (!open) setQuery(''); }, [open]);
+  // Ticket 812: the search box filters the body. A pinned row (the effort line) stays, unfiltered, under the list.
+  const filtering = search !== undefined && !sub;
+  const pinned = filtering ? shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && e.pin === 'end') : [];
+  const body = useMemo(() => {
+    const base = filtering ? shown.filter((e) => !(e.kind === 'item' && e.pin === 'end')) : shown;
+    const q = query.trim().toLowerCase();
+    if (!filtering || q === '') return base;
+    const out: MenuEntry[] = [];
+    let section: Extract<MenuEntry, { kind: 'label' }> | null = null;
+    let sectionUsed = false;
+    for (const e of base) {
+      if (e.kind === 'separator') continue;
+      if (e.kind === 'label') { section = e; sectionUsed = false; continue; }
+      const hay = `${e.label} ${e.description ?? ''}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+      if (section && !sectionUsed) { out.push(section); sectionUsed = true; }
+      out.push(e);
+    }
+    return out.length > 0 ? out : [{ kind: 'label', id: 'search-empty', label: search.empty } satisfies MenuEntry];
+  }, [shown, filtering, query, search]);
+  // ticket 587: a destructive row after a plain row gets a separator above it (grouped danger rows share one).
+  const rows = useMemo<MenuEntry[]>(() => body.flatMap((e, i): MenuEntry[] => {
+    const prev = body[i - 1];
+    return e.kind === 'item' && e.destructive && prev?.kind === 'item' && !prev.destructive ? [{ kind: 'separator', id: `${e.id}-danger-sep` }, e] : [e];
+  }), [body]);
+  const liveItem = (e: MenuEntry): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled;
+  const items = [...body.filter(liveItem), ...pinned.filter(liveItem)];
   const [active, setActive] = useState(0);
   // ticket 556: the menu's own box: a native page is frozen only where the menu really covers it.
   useOverlayRegistration(open, menu);
@@ -113,7 +142,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typeahead = useRef({ text: '', at: 0 });
   // ticket 162: in a menu where rows have icons, a row without one keeps the icon column, so labels line up.
-  const anyIcon = shown.some((e) => e.kind === 'item' && e.icon);
+  const anyIcon = shown.some((e) => e.kind === 'item' && (e.icon || e.glyph));
   /** Runs a row: a submenu row opens its entries in place, any other row closes the menu (unless keepOpen) and acts. */
   const choose = (it: Extract<MenuEntry, { kind: 'item' }>) => {
     if (it.submenu) { const next = { label: it.label, entries: it.submenu }; setSubs((l) => [...l, next]); return; }
@@ -135,7 +164,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   useEffect(() => {
     if (!open) return;
     setActive(initial);
-    menu.current?.focus();
+    (searchRef.current ?? menu.current)?.focus();
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !anchor.current?.contains(t) && !triggerEl.current?.contains(t)) setOpen(false);
@@ -160,9 +189,15 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
 
   const close = (refocus: boolean) => {
     setOpen(false);
-    if (refocus) anchor.current?.focus();
+    const trigger = anchor.current;
+    const area = trigger?.closest('[data-pickers]')?.closest('form')?.querySelector('textarea');
+    // ticket 793: a composer menu returns focus to the message box, so the chip does not keep a focus ring.
+    if (area instanceof HTMLTextAreaElement) {
+      queueMicrotask(() => { if (!document.querySelector('[role="dialog"]')) area.focus(); });
+    } else if (refocus) trigger?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target === searchRef.current) e.stopPropagation();
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     const last = items.length - 1;
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
@@ -176,7 +211,12 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); back(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') close(false);
+    else if (filtering && e.key === 'Backspace' && e.target !== searchRef.current) { e.preventDefault(); setQuery((q) => q.slice(0, -1)); }
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (filtering) {
+        if (e.target !== searchRef.current) { e.preventDefault(); setQuery((q) => q + e.key); }
+        return;
+      }
       e.preventDefault();
       const next = typeaheadMatch(items.map((i) => i.label), active, typeahead.current, e.key, e.timeStamp);
       if (next !== null) setActive(next);
@@ -205,14 +245,29 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className="glass app-no-drag fixed z-50 min-w-menu-min animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
+            className={cn('glass app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}
           >
+            {filtering && search ? (
+              <input
+                ref={searchRef}
+                type="search"
+                data-model-search
+                aria-label={search.label}
+                aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
+                placeholder={search.placeholder}
+                value={query}
+                onChange={(ev) => setQuery(ev.target.value)}
+                onKeyDown={onKeyDown}
+                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-subtle-foreground"
+              />
+            ) : null}
+            <div className={filtering ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'contents'}>
             {rows.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
               if (e.kind === 'label') {
                 return (
                   <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-subtle-foreground">
-                    {e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
+                    {e.glyph ?? null}{e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
                   </div>
                 );
               }
@@ -238,16 +293,16 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-hover [&_svg]:size-icon',
-                    e.destructive ? 'text-error-foreground [&_svg]:text-error-foreground' : '[&_svg]:text-muted-foreground',
+                    e.destructive ? 'text-error-foreground [&_svg]:text-error-foreground' : e.caution ? 'text-warning-foreground [&_svg]:text-warning-foreground' : '[&_svg]:text-muted-foreground',
                   )}
                 >
-                  {Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null}
+                  {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null)}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : 'text-xs text-pretty text-muted-foreground'}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-pretty', e.quietDescription ? 'text-subtle-foreground' : 'text-muted-foreground')}><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}
@@ -260,6 +315,32 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 </div>
               );
             })}
+            </div>
+            {pinned.length > 0 ? (
+              <div className="shrink-0 border-t border-border pt-1">
+                {pinned.map((e) => {
+                  const idx = items.indexOf(e);
+                  const domId = optionDomId(menuId, e.id);
+                  return (
+                    <div
+                      key={e.id}
+                      id={domId}
+                      aria-labelledby={`${domId}-label`}
+                      role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                      aria-checked={e.checked}
+                      data-active={idx === active || undefined}
+                      data-pin="end"
+                      onMouseEnter={() => idx >= 0 && setActive(idx)}
+                      onClick={() => choose(e)}
+                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-hover"
+                    >
+                      <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
+                      {e.submenu ? <ChevronRight aria-hidden /> : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         </Portal>
       ) : null}

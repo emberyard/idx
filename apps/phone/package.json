@@ -1,6 +1,6 @@
 {
   "name": "@idx/phone",
-  "version": "0.1.70",
+  "version": "0.1.71",
   "private": true,
   "description": "IDX phone remote: the small web app the host serves to a paired phone (IDX-624)",
   "type": "module",
@@ -10,8 +10,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@idx/phone-core": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/tokens": "workspace:*",
+    "mermaid": "11.12.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zustand": "^5.0.15"

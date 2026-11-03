@@ -325,7 +325,7 @@ describe('BrowserView', () => {
     const address = screen.getByRole('textbox', { name: 'Address' });
     expect(address.parentElement?.className).toContain('overflow-hidden');
     expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Back', 'Forward', 'Reload', 'Open in my browser', 'Attach page to chat', 'Annotate', 'Developer tools', 'More browser actions']);
+      ['Back', 'Forward', 'Reload', 'Annotate', 'Developer tools', 'More browser actions']);
     expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset zoom' })).toBeNull();
   });
@@ -417,7 +417,8 @@ describe('BrowserView', () => {
     vi.mocked(pm().browser.captureTab).mockResolvedValue('/data/screenshots/page.png');
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
-    await userEvent.click(screen.getByRole('button', { name: 'Attach page to chat' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Attach page to chat' }));
     const text = store.getState().composerInsert?.text ?? '';
     expect(text).toContain('Address: http://localhost:3000/');
     expect(text).toContain('TypeError: x is undefined (http://localhost:3000/app.js:12)');
@@ -430,9 +431,10 @@ describe('BrowserView', () => {
     vi.mocked(pm().browser.captureTab).mockResolvedValue(null);
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([])));
-    expect(screen.getByRole('button', { name: 'Attach page to chat' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'More browser actions' })).toBeDisabled();
     act(() => push(state([tab()])));
-    await userEvent.click(screen.getByRole('button', { name: 'Attach page to chat' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Attach page to chat' }));
     expect(store.getState().composerInsert?.text).not.toContain('screenshot of the page is attached');
     expect(store.getState().composerAttach).toBeNull();
   });
@@ -496,10 +498,14 @@ describe('ticket 76: many browser tabs', () => {
       expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('file:///Users/me/proj/research/swap-test/report.html');
     });
 
-    it('Attach has its word; the toolbar keeps its seven controls', () => {
+    it('Attach and Open in my browser live in More, so the address field keeps the row', async () => {
       renderWithIdx(<BrowserView projectId="p1" />);
       act(() => push(state([tab()])));
-      expect(screen.getByRole('button', { name: 'Attach page to chat' })).toHaveTextContent('Attach');
+      expect(screen.queryByRole('button', { name: 'Attach page to chat' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open in my browser' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+      expect(screen.getByRole('menuitem', { name: 'Attach page to chat' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Open in my browser' })).toBeInTheDocument();
     });
 
     it('All tabs (key or button): search narrows, files and sites are listed apart, Enter goes to the tab', async () => {

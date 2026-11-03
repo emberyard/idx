@@ -118,14 +118,14 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(within(header).getByRole('button', { name: 'Copy code' })).toHaveClass('text-well-muted');
   });
 
-  it('code blocks soft-wrap by default and the header toggles wrap off for a quiet sideways scroll (IDX-54)', async () => {
+  it('code blocks keep long lines on one line until Wrap lines is turned on (IDX-801)', async () => {
     const { user } = renderWithIdx(<CodeBlock code={'x'.repeat(400)} lang="ts" />);
     const body = () => screen.getByTestId('code-block').querySelector('.code-scroll') as HTMLElement;
-    expect(body()).toHaveAttribute('data-wrap');
-    const toggle = screen.getByRole('button', { name: 'Disable line wrap' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await user.click(toggle);
     expect(body()).not.toHaveAttribute('data-wrap');
-    expect(screen.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute('aria-pressed', 'false');
+    const toggle = screen.getByRole('button', { name: 'Wrap lines' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
+    expect(body()).toHaveAttribute('data-wrap');
+    expect(screen.getByRole('button', { name: 'Disable line wrap' })).toHaveAttribute('aria-pressed', 'true');
   });
 });

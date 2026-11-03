@@ -347,6 +347,9 @@ export const DATA_REMOVAL = {
     /** Removal never goes through the "chats are running" quit prompt: it is refused until they finish. */
     running: (n: number) => `${n} chat${n === 1 ? ' is' : 's are'} still running. Stop ${n === 1 ? 'it' : 'them'} first, then remove the data.`,
     keychainItem: (service: string) => `Keychain item "${service}"`,
+    /** A data folder that is not the usual one and holds none of this app's files cannot be listed. */
+    listFailedTitle: "Couldn't list your data",
+    listFailedBody: 'Use the usual data folder, or a folder that already holds this app\'s files, then try again.',
   },
 } as const;
 

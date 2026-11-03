@@ -7,10 +7,12 @@ export interface MonitorDeps {
   log: (msg: string, err?: unknown) => void;
   /** Accounts whose usage can be read today (Claude accounts). Anything else is answered "not readable here" without a trace. */
   readable: () => readonly string[];
+  /** Ticket 795: Grok, Cursor and Antigravity. Read on Re-check, after a reply, and when the window comes forward. */
+  cliAccounts?: () => readonly string[];
   /** The raw SDK usage answer for one account (promptless start, then closed). Absent = this build has no reader (fake driver, tests). */
   read?: ((accountId: string) => Promise<unknown>) | undefined;
   /** Ticket 770: a non-Claude account. Returns a rate_limit_info object, or a plain reason. Absent = not readable. */
-  readCli?: ((accountId: string) => Promise<{ info?: unknown; error?: string }>) | undefined;
+  readCli?: ((accountId: string, manual: boolean) => Promise<{ info?: unknown; error?: string }>) | undefined;
   /** Unused. The background poll is gone. Re-check and chat events refresh usage. */
   pollOn?: () => boolean;
   accounts: {
@@ -44,7 +46,7 @@ export class UsageMonitor {
 
   /** Re-check one account or all of them. A second press within `recheckGapMs` answers from the first. */
   async recheck(accountId?: string): Promise<UsageRecheckRow[]> {
-    const ids = accountId ? [accountId] : [...this.d.readable()];
+    const ids = accountId ? [accountId] : [...this.d.readable(), ...(this.d.cliAccounts?.() ?? [])];
     const rows: UsageRecheckRow[] = [];
     for (const id of ids) rows.push(await this.#readOne(id, true));
     return rows;
@@ -55,7 +57,8 @@ export class UsageMonitor {
    * Other CLIs are skipped: this monitor does not start a new command for them.
    */
   async afterReply(accountId: string): Promise<void> {
-    if (!this.d.readable().includes(accountId)) return;
+    const cli = this.d.cliAccounts?.().includes(accountId) === true;
+    if (!this.d.readable().includes(accountId) && !cli) return;
     const now = this.d.now();
     const last = this.#lastAt.get(accountId) ?? this.d.accounts.usageOf(accountId)?.check?.at;
     if (last !== undefined && now - last < USAGE_SAMPLES.replyRefreshGapMs) return;
@@ -65,7 +68,7 @@ export class UsageMonitor {
   /** The app window came forward. Refresh each Claude account whose last check is older than `focusRefreshAfterMs`. */
   async onWindowFocus(): Promise<void> {
     const now = this.d.now();
-    for (const id of this.d.readable()) {
+    for (const id of [...this.d.readable(), ...(this.d.cliAccounts?.() ?? [])]) {
       const u = this.d.accounts.usageOf(id);
       const at = u?.check?.at ?? u?.updatedAt;
       if (at !== undefined && now - at < USAGE_SAMPLES.focusRefreshAfterMs) continue;
@@ -81,15 +84,15 @@ export class UsageMonitor {
     if (manual && last !== undefined && this.d.now() - last < USAGE_SAMPLES.recheckGapMs && prev?.check) {
       return Promise.resolve({ accountId: id, ok: prev.check.ok, check: prev.check, usage: prev });
     }
-    const p = this.#do(id).finally(() => { this.#inflight.delete(id); });
+    const p = this.#do(id, manual).finally(() => { this.#inflight.delete(id); });
     this.#inflight.set(id, p);
     return p;
   }
 
-  async #do(id: string): Promise<UsageRecheckRow> {
+  async #do(id: string, manual: boolean): Promise<UsageRecheckRow> {
     const now = this.d.now();
     if (!this.d.readable().includes(id)) {
-      return this.#cli(id, now);
+      return this.#cli(id, now, manual);
     }
     this.#lastAt.set(id, now);
     const out = await this.#attempt(id);
@@ -101,11 +104,11 @@ export class UsageMonitor {
     return { accountId: id, ok: out.ok, check, ...(usage ? { usage } : {}) };
   }
 
-  async #cli(id: string, now: number): Promise<UsageRecheckRow> {
+  async #cli(id: string, now: number, manual: boolean): Promise<UsageRecheckRow> {
     if (!this.d.readCli) return { accountId: id, ok: false, check: this.#failure(id, 'no_reader', now) };
     this.#lastAt.set(id, now);
     let out: { info?: unknown; error?: string };
-    try { out = await this.d.readCli(id); } catch (e) {
+    try { out = await this.d.readCli(id, manual); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       this.d.log(`usage read failed for ${id}: ${msg.slice(0, USAGE_SAMPLES.logMax)}`);
       out = { error: msg };

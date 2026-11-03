@@ -13,6 +13,7 @@ import { basename } from '../lib/fileUrl';
 import { useActions, useClient, useIdx } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Dialog } from '../ui/Dialog';
+import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
@@ -142,8 +143,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
         {strip.visible.map(({ tab: t, i }) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2"
-              onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}>{labels[i]}</button>
+            <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="inline-flex h-full items-center gap-1 px-2"
+              onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}><BrandIcon id="terminal" size="icon-status" />{labels[i]}</button>
             <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}

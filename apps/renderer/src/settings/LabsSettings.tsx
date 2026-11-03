@@ -47,8 +47,13 @@ function LabItem({ row }: { row: LabRow }) {
           <p className="text-sm font-medium">{row.name}</p>
           <p className="text-xs break-words text-muted-foreground"><LabText text={row.what} /></p>
         </div>
-        <Tabs label={row.name} value={row.state} onValueChange={(v) => move(v as LabState)}
-          items={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s] }))} />
+        <div className="flex flex-col items-end gap-1">
+          <Tabs label={row.name} value={row.state} onValueChange={(v) => move(v as LabState)}
+            items={LAB_STATES.map((s) => ({ value: s, label: C.stateLabels[s] }))} />
+          <p data-lab-limited-hint className="max-w-64 text-right text-xs text-muted-foreground">
+            {row.limited.kind === 'cap' ? C.limitedHintCap : C.limitedHintProjects}
+          </p>
+        </div>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <dt className="font-medium">{C.writes}</dt><dd className="break-words">{row.writes}</dd>

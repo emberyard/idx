@@ -42,8 +42,18 @@ const ENV = {
 
 const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
 const pick = async (M, kind, re) => {
-  await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
-  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
+  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind}]').click()`);
+  // ticket 793: Auto and Don't ask sit under More modes, so open that group once when the row is not on the top list.
+  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
+    const rows = () => [...document.querySelectorAll('[role^=menuitem]')];
+    const hit = rows().find((e) => new RegExp(${JSON.stringify(re)}).test((e.innerText || '').trim()));
+    if (hit) { hit.click(); return true; }
+    if (!window.__idxMoreOpened) {
+      const more = rows().find((e) => /^More modes/.test((e.innerText || '').trim()));
+      if (more) { window.__idxMoreOpened = true; more.click(); }
+    }
+    return false;
+  })()`), 6000);
   await sleep(350);
   return ok;
 };

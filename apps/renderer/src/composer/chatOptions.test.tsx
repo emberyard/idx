@@ -43,12 +43,10 @@ describe('ticket 202: effort picker in the composer', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /^Max/ })).toBeInTheDocument();
   });
 
-  it('stays in place, dimmed with the reason, for a model without effort and for a Gemini chat (ticket 473)', async () => {
+  it('hides Effort when the model has none, and stays dimmed with the reason for a Gemini chat (IDX-793, ticket 473)', async () => {
     const a = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }) });
     await screen.findByRole('button', { name: /Model: Plain/ });
-    const chip = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
-    expect(chip).toHaveAttribute('aria-disabled', 'true');
-    expect(chip).toHaveAccessibleDescription(CLI_FEATURES.effortNoLevels);
+    expect(screen.queryByRole('button', { name: /Thinking effort/ })).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'g', model: MODELS.autoAlias }) }, profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })], draft: { model: null, mode: 'ask', profileId: 'g' } }) });
     const g = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
@@ -166,10 +164,10 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
     expect(chatOptionsForProject('p1', 'grok')).toEqual({ effort: 'xhigh', contextWindow: 256_000 });
   });
 
-  it('dimmed with the reason: a model that lists no levels, and a Grok that has not listed its models yet', async () => {
+  it('hides Effort when the model lists no levels, and stays dimmed until Grok has listed its models', async () => {
     const a = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-plain') });
-    const chip = await screen.findByRole('button', { name: /Thinking effort: Not available/ });
-    expect(chip).toHaveAccessibleDescription(CLI_FEATURES.effortNoLevels);
+    await screen.findByRole('button', { name: /Model:/ });
+    expect(screen.queryByRole('button', { name: /Thinking effort/ })).toBeNull();
     a.unmount();
     renderWithIdx(<Composer />, { client: grokHost([]), state: grokState(null) });
     const empty = await screen.findByRole('button', { name: /Thinking effort: Not available/ });

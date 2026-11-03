@@ -42,7 +42,7 @@ export function IntelSettings() {
           <Switch aria-label={INTEL_POINTERS.masterLabel} checked={enabled} disabled={!settings.data || busy}
             onChange={(e) => void run(() => client.call('settings.set', { intelFilesEnabled: e.target.checked }), '')} />
         </Row>
-        {projects.length === 0 ? <Row label={U.noProjects}><span /></Row> : projects.map((p) => {
+        {!enabled || projects.length === 0 ? (!enabled ? null : <Row label={U.noProjects}><span /></Row>) : projects.map((p) => {
           const w = written[p.id];
           return (
             <Row key={p.id} label={p.name} description={w ? (w.created ? U.writtenCreated : U.writtenAppended) : enabled ? U.notWritten : U.offHint}>
@@ -55,7 +55,7 @@ export function IntelSettings() {
           );
         })}
       </Card>
-      <div><Button variant="outline" size="sm" disabled={busy || (!enabled && writtenCount === 0)} onClick={() => setResetting(true)}>{U.resetButton}</Button></div>
+      {writtenCount > 0 ? <div><Button variant="outline" size="sm" disabled={busy} onClick={() => setResetting(true)}>{U.resetButton}</Button></div> : null}
 
       <Dialog open={preview !== null} onOpenChange={(o) => { if (!o) setPreview(null); }} title={preview ? U.previewTitle(preview.project.name) : ''} description={U.previewIntro}>
         {preview ? (

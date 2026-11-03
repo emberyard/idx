@@ -3,7 +3,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
-import { FOLDER_DROP, RUN_SHELL, START_OVER, TERMINAL } from '@idx/protocol/config'
+import { FOLDER_DROP, RUN_SHELL, START_OVER, TERMINAL, TERMINAL_RESET } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
@@ -385,6 +385,15 @@ export class TerminalRegistry {
     if (payload === null) return text.trim() === '' ? 'no-shell' : 'no-bracketed'
     this.#deps.transport.write(id, payload)
     return 'sent'
+  }
+
+  /**
+   * Ticket 804: Reset terminal. The mode-reset sequences go to the pty only. The screen is not cleared and no shell command runs.
+   */
+  resetModes(id: string): boolean {
+    if (!this.#entries.has(id)) return false
+    this.#deps.transport.write(id, TERMINAL_RESET.sequences.join(''))
+    return true
   }
 
   /** ticket 321: Clear terminal: this window's buffer and the host's replay. Never sends anything to the program. */

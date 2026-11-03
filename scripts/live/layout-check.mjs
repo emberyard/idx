@@ -100,8 +100,13 @@ try {
     'Unbroken: ' + 'abcdefghij'.repeat(60),
     '', 'A path: /Users/someone/' + 'deeply/nested/folder/'.repeat(12) + 'file.ts',
     '', '```ts\n' + 'const aVeryLongLine = ' + '"x".repeat(10) + '.repeat(12) + ';\n' + 'function f() { return 1; }\n```',
-    '', '| ' + Array.from({ length: 14 }, (_, i) => `Column ${i} header`).join(' | ') + ' |', '|' + ' --- |'.repeat(14), '| ' + Array.from({ length: 14 }, (_, i) => `cell ${i} ` + 'w'.repeat(14)).join(' | ') + ' |',
+    '', '| ' + Array.from({ length: 14 }, (_, i) => `Column ${i} header`).join(' | ') + ' |', '|' + ' --- |'.repeat(14),
+    '| ' + Array.from({ length: 14 }, (_, i) => `cell ${i} ` + 'w'.repeat(14)).join(' | ') + ' |',
+    '| ' + Array.from({ length: 14 }, (_, i) => `more ${i}`).join(' | ') + ' |',
     '', 'RTL: ' + 'هذا نص عربي طويل جدا '.repeat(10), '', 'CJK: ' + '日本語の長い文章です。'.repeat(20), '', 'Emoji: ' + '🚀🎉🔥👩‍👩‍👧‍👦'.repeat(30),
+    '', '> a quoted line that stays inside the answer',
+    '', '- parent item', '  - nested item', '- [x] done item', '- [ ] open item',
+    '', '```mermaid', 'flowchart LR', '  A-->B', '```',
   ].join('\n') }]);
   msg('chat-fuzz', 'a2', 'assistant', [
     { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'echo ' + 'x'.repeat(400) } },
@@ -184,6 +189,40 @@ try {
     await openChat(id);
     await sweep(label);
     if (id === 'chat-fuzz') {
+      // IDX-801: answers at a desktop width and in both themes. A diagram is sandboxed; a failure stays a code block.
+      await setSize(first.id, [1440, 900]);
+      for (const theme of ['light', 'dark']) {
+        await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+        await sleep(400);
+        const style = await M.eval(`(() => {
+          const table = document.querySelector('[data-table]');
+          const firstCell = table?.querySelector('td, th');
+          const block = document.querySelector('[data-testid=code-block]');
+          const scroll = block?.querySelector('.code-scroll');
+          const diagram = document.querySelector('[data-diagram] iframe');
+          const fallback = [...document.querySelectorAll('[data-testid=code-block]')].some((b) => /mermaid/.test(b.textContent ?? '') && /flowchart/.test(b.textContent ?? ''));
+          const odd = table?.querySelector('tbody tr:nth-child(odd) td');
+          const even = table?.querySelector('tbody tr:nth-child(even) td');
+          const quote = document.querySelector('[role=log] blockquote');
+          const nested = document.querySelector('[role=log] li ul, [role=log] li ol');
+          const prose = document.querySelector('[role=log] .prose-idx');
+          const bubble = document.querySelector('[data-bubble]');
+          return {
+            theme: document.documentElement.dataset.theme,
+            table: !!table && getComputedStyle(table).overflowX === 'auto',
+            sticky: firstCell ? getComputedStyle(firstCell).position === 'sticky' : false,
+            zebra: !!(odd && even) && getComputedStyle(odd).backgroundColor !== getComputedStyle(even).backgroundColor,
+            lang: /ts/.test(block?.textContent ?? ''),
+            copy: !!block?.querySelector('[aria-label="Copy code"], [aria-label="Copied"]'),
+            nowrap: !!scroll && !scroll.hasAttribute('data-wrap'),
+            quote: !!quote,
+            nested: !!nested,
+            fits: (!prose || prose.scrollWidth <= prose.clientWidth + 2) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            diagram: (diagram?.getAttribute('sandbox') === '') || fallback,
+          };
+        })()`);
+        check(`IDX-801 answer styling @ 1440 ${theme}`, style.table && style.sticky && style.zebra && style.lang && style.copy && style.nowrap && style.quote && style.nested && style.fits && style.diagram, style);
+      }
       await M.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = 0; })()`);
       await sleep(400);
       await sweep('chat (hostile transcript, top)');

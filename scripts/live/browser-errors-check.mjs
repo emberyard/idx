@@ -190,8 +190,8 @@ try {
   check('7 focusing the address shows the full file:// URL', (await shownAddress()) === goodUrl, await shownAddress());
   await M.eval(`document.activeElement.blur()`);
   let r = await row();
-  // Annotate ships On, so the bar has that button as well as back, forward, reload, open, attach, developer and more.
-  check('8 the toolbar is one row at the window size', r.oneRow && !r.overflow && r.n === 8, r);
+  // Annotate ships On. Open and Attach live in More (ticket 760), so the row is back, forward, reload, annotate, developer, more.
+  check('8 the toolbar is one row at the window size', r.oneRow && !r.overflow && r.n === 6, r);
   await M.eval(`(() => { const v = document.querySelector('[data-testid=browser-view]'); v.dataset.prevStyle = v.getAttribute('style') ?? ''; v.style.width = '420px'; v.style.flex = 'none'; })()`);
   await sleep(300);
   r = await row();

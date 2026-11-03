@@ -5,6 +5,19 @@ import { CREDIT_ROLES, PLAN_ROLES, type StripAccount, type StripWindow } from '.
 /** The windows that decide whether an account can take a new chat: every general window (a model's own weekly one and extra usage do not). */
 const general = (w: StripWindow): boolean => !(w.id in ACCOUNTS.usage.modelScoped) && !ACCOUNTS.usage.infoOnly.includes(w.id);
 
+/**
+ * Ticket 798: the plan windows beside a chat title. Weekly first, then the 5-hour window when it was reported.
+ * A model's own weekly window yields to the account-wide one. A credit never appears. Empty when nothing was reported.
+ */
+export function headerMeterWindows(a: StripAccount | undefined): StripWindow[] {
+  if (!a?.reported) return [];
+  const pick = (role: StripWindow['role']): StripWindow | undefined => {
+    const rows = a.windows.filter((w) => w.role === role && (w.percent !== undefined || w.reached));
+    return rows.find((w) => general(w)) ?? rows[0];
+  };
+  return [pick('weekly'), pick('session')].filter((w): w is StripWindow => w !== undefined && !CREDIT_ROLES.has(w.role));
+}
+
 /** The line on the bar: the weekly limit, else the 5-hour window, else the one plan-like window. Never a credit. */
 export function headlineWindow(a: StripAccount): StripWindow | undefined {
   const weekly = a.windows.find((w) => w.role === 'weekly');

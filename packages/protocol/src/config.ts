@@ -852,6 +852,8 @@ export const PHONE_USAGE = {
     resets: (when: string): string => `Resets ${when}`,
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
+    /** Share still available (the bar is how much is used; the words say what is left). */
+    left: (pct: number): string => `${pct}% left`,
     state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,
     window: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', overage: 'Extra usage' } as Readonly<Record<string, string>>,
     back: 'Back',
@@ -909,6 +911,10 @@ export const PHONE_REMOTE = {
       pairIntro: 'On your Mac, open Settings > Phone and tap Show pairing code. Then scan the code here.',
       scan: 'Scan the code',
       scanHelp: 'Point the camera at the code on your Mac.',
+      lookingForCode: 'Looking for the code',
+      torch: 'Light',
+      torchOn: 'Light on',
+      openSettings: 'Open Settings',
       cameraDenied: 'The camera is off for this app. Type the address and code instead, or allow the camera in iPhone Settings.',
       typeInstead: 'Type the address and code',
       addressLabel: 'Address shown on your Mac',
@@ -932,6 +938,7 @@ export const PHONE_REMOTE = {
       putAway: (n: number): string => `${n} put away`,
       project: 'Project',
       noResults: 'No finished answers yet.',
+      resultsEmpty: 'Finished chats appear here.',
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
       /** IDX-743: the pairing screen's one-line why and its three steps (the Mac's buttons are "Show QR code (…)"). */
@@ -947,6 +954,9 @@ export const PHONE_REMOTE = {
       emptyHint: 'Start one here or on your Mac.',
       offlineTitle: 'Can\'t reach your Mac',
       offlineHint: 'Your chats show here when it is back. Pull down to try now.',
+      retry: 'Retry',
+      /** How many project chips stay on New chat before they fold into one picker. */
+      projectChipMax: 4,
       /** The chat back button names where it goes (iOS convention). */
       backToInbox: 'Inbox',
     },
@@ -1326,6 +1336,9 @@ export const PHONE_REMOTE = {
       checkPassed: 'Passed',
       checkFailed: 'Failed',
       files: 'Files',
+      /** Paths shown before the rest fold behind one line. */
+      filesShown: 5,
+      moreFiles: (n: number): string => `${n} more`,
       detailsLoading: 'Reading the full summary…',
       detailsMissing: 'The full summary is not available from this Mac.',
       /** The one action at the bottom: reply when it asked something, else review the changes, else mark it read. */
@@ -1376,6 +1389,8 @@ export const PHONE_REMOTE = {
       alertsOn: 'On',
       alertsOff: 'Off',
       alertsFootnote: 'Alerts show only the project, the chat name and what happened.',
+      removeMac: 'Remove this Mac',
+      appVersion: 'This app',
       unknownValue: 'Not reported',
     },
   },
@@ -2020,9 +2035,11 @@ export interface PermissionModeInfo {
    * to print a second, lowercase `word` ("auto") for the same thing).
    */
   readonly label: string;
-  /** One line, from the Agent SDK 0.3.296 `PermissionMode` docs (sdk.d.ts `Options.permissionMode`). */
+  /** One plain sentence under the title in the mode menu, the phone list and Settings > Trust. */
   readonly description: string;
-  /** Runs tools without any approval: danger styling and a confirm-once-per-project dialog. */
+  /** Lucide name. The renderer maps it; a component never picks its own glyph for a mode. */
+  readonly icon: 'shield-question' | 'file-pen' | 'sparkles' | 'shield-x' | 'list-checks' | 'shield';
+  /** Runs tools without any approval: amber styling and a confirm-once-per-project dialog. */
   readonly dangerous: boolean;
 }
 
@@ -2030,13 +2047,35 @@ export interface PermissionModeInfo {
 export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
-  { id: 'ask', label: 'Ask first', description: 'Prompts before dangerous operations', dangerous: false },
-  { id: 'accept-edits', label: 'Accept edits', description: 'Auto-accepts file edits; asks for the rest', dangerous: false },
-  { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
-  { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
-  { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
+  { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', dangerous: false },
+  { id: 'auto', label: 'Auto', icon: 'sparkles', description: 'A classifier approves safe calls and asks when it is unsure', dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', dangerous: false },
+  { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', dangerous: false },
+  // The held-list sentence is the one Bypass line (ticket 789). Do not add a second one.
+  { id: 'bypass', label: 'Bypass', icon: 'shield', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
 ];
+
+/**
+ * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
+ * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.
+ */
+export const MODE_MENU = {
+  more: 'More modes',
+  primary: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
+  extra: ['auto', 'dont-ask'] as const,
+} as const;
+
+/**
+ * The approvals judge reviews low and medium risk requests. It is a Trust setting, not a per-chat mode, so the mode menu
+ * offers a row that opens that setting. It never becomes a permission mode.
+ */
+export const MODE_JUDGE = {
+  id: 'approve-for-me',
+  label: 'Approve for me',
+  description: 'Reviews low and medium risk requests for you. Opens Trust. This is not a chat mode.',
+  icon: 'scale',
+} as const;
 
 /** IDX-351: Shift+Tab walks these (the CLI's default, acceptEdits, plan). Auto, Don't ask and Bypass are chosen on purpose from the chip; from any of them one press goes back to the first. */
 export const PERMISSION_CYCLE: readonly PermissionModeId[] = ['ask', 'accept-edits', 'plan'];
@@ -2076,10 +2115,10 @@ export const LAYOUT = {
   /**
    * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * Measured: four labels plus the pop-out, maximize and close buttons need about 470px at the default text size; IDX-257 adds a fifth tab (Details), so 560.
+   * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
    */
-  panelTabLabelsMinWidth: 560,
-  panelActiveLabelMinWidth: 380,
+  panelTabLabelsMinWidth: 360,
+  panelActiveLabelMinWidth: 280,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -2196,6 +2235,10 @@ export const MODELS = {
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
   /**
+   * Ticket 812: a row whose CLI list gave no description. The name is the CLI's (`providerLabel`). Never a sentence made up here.
+   */
+  noCliDescription: (cli: string) => `no description from ${cli}`,
+  /**
    * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
    * Words, not model ids.
    */
@@ -2304,16 +2347,22 @@ export const MODEL_MENU = {
     more: (n: number): string => `More models (${n})`,
     moreHint: 'Older versions and other models this CLI lists',
     olderTag: 'Older',
+    /** Ticket 812: the box at the top of the model menu. It stays put while the list scrolls. */
+    searchPlaceholder: 'Search models...',
+    searchLabel: 'Search models',
+    searchEmpty: 'No matching model',
+    /** The last row, naming the effort the chat is on. */
+    effort: (level: string) => `Effort: ${level}`,
   },
   setting: {
     label: 'Latest models first',
-    description: 'The model menu lists each CLI\'s newest models first and puts older ones under More models. Off: one flat list.',
+    description: 'The model menu lists each CLI\'s newest models first. Off: the CLI\'s own order. Search finds either list.',
     reset: 'Reset to On',
   },
 } as const;
 
 /**
- * IDX-711: one risk word per mode, the same for every CLI. Bypass keeps the danger style (red, confirm once per project); Auto lets the
+ * IDX-711: one risk word per mode, the same for every CLI. Bypass is amber (confirm once per project); Auto lets the
  * CLI approve calls on its own judgement, so its row carries a caution tag.
  */
 export const MODE_RISK = {
@@ -2431,7 +2480,7 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     name,
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the turn ends`,
-    hint: mode === 'steer' ? '↵ send · ⌃↵ send now · ⌘↵ redirect' : '↵ queue · ⌘↵ redirect',
+    hint: mode === 'steer' ? '↵ send · ⌘↵ interrupt' : '↵ queue · ⌘↵ interrupt',
     sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
     sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
       : mode === 'native-queue' ? `${name} queues it and runs it when this turn ends. Nothing is stopped.`
@@ -2690,9 +2739,29 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
+    /** Home, when this window has no project in front. "Other" would name a project that is not there. */
+    noneOpen: 'No project is open. Open one from Projects, \u2318P, or drop a folder here.',
     openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
+} as const;
+
+/**
+ * Ticket 803: hovering a project tab reads its chat list and the front chat's first page, and keeps one tab on each
+ * side ready, so a switch does not wait on that read. A pass-over (pointer gone before `delayMs`) is dropped and the
+ * answer is not kept. Nothing is written, and no agent is started. At most `maxProjects` hover-loaded pages stay.
+ */
+export const TAB_WARM = {
+  /** How long the pointer must rest on a tab before the read starts. */
+  delayMs: 120,
+  /** Tabs kept ready on each side of the one under the pointer. */
+  neighbours: 1,
+  /** Hover-loaded first pages kept at once. The project in front is never dropped to make room. */
+  maxProjects: 3,
+  /** How many times to wait for a list already being read before giving up. */
+  waitTries: 200,
+  /** Gap between those waits. */
+  waitMs: 16,
 } as const;
 
 export const RENDERER = {
@@ -3260,7 +3329,7 @@ export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
   { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
-  { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats with no project.', default: true },
+  { id: 'chats', kind: 'section', label: 'No project', help: 'Chats that are not in a project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
@@ -3571,6 +3640,26 @@ export const BACKGROUND_WORK = {
   /** Failed jobs dismissed per window are remembered here (local only), at most `dismissedMax` (oldest dropped). */
   dismissedKey: 'idx.backgroundWork.dismissed',
   dismissedMax: 200,
+} as const;
+
+/**
+ * IDX-802: a long chat stays quiet. Finished sub-agents share one row, a return shows where new text starts,
+ * and your own prompts are one jump apart. Copy only; the renderer decides when each line appears.
+ */
+export const LONG_CHAT = {
+  /** One row for idle or finished sub-agents. A single one stays its own chip. */
+  finishedAgents: (n: number): string => (n === 1 ? '1 sub-agent finished' : `${n} sub-agents finished`),
+  showFinished: 'Show finished sub-agents',
+  hideFinished: 'Hide finished sub-agents',
+  /** Sits above the first message that arrived while this chat was not the one in front, or the window was unfocused. */
+  newSince: 'New since you left',
+  /** The thin marks beside a long transcript, one per prompt you sent. */
+  railLabel: 'Your prompts',
+  promptTick: (n: number): string => `Jump to prompt ${n}`,
+  /** The rail appears once a chat has at least this many of your prompts. */
+  railMinPrompts: 2,
+  /** Finished sub-agents share a row once there are at least this many in a row. */
+  foldAt: 2,
 } as const;
 
 /**
@@ -3903,8 +3992,9 @@ export const RUN_SHELL = {
     disabled: 'Run is off in Settings',
   },
   settings: {
+    group: 'Shell commands',
     section: 'Run shell commands from chat',
-    sectionHint: 'Run and Paste on the shell blocks of an answer, and when Run asks first.',
+    sectionHint: 'Run and Paste on the shell blocks of an answer, when Run asks first, and commands you start with !.',
     enabled: { label: 'Run and Paste on shell blocks', description: 'Shows Run and Paste without running on shell code blocks in an answer. Run always needs your click and sends the text to a project terminal.' },
     confirmAll: { label: 'Ask before every Run', description: 'Off: only commands that look risky ask first (once per kind until you quit).' },
     risky: { label: 'Ask first when a command', description: 'Tick the kinds that ask before Run. Your own words below ask too.' },
@@ -3926,6 +4016,25 @@ export const TERMINAL_MENU = {
   find: 'Find…',
   clear: 'Clear terminal',
   copyOutput: 'Copy output…',
+  reset: 'Reset terminal',
+} as const;
+
+/**
+ * Ticket 804: right-click Reset terminal. These sequences go to the pty only (mouse tracking, bracketed paste,
+ * application cursor keys, modifyOtherKeys). They do not clear the screen and they are not a shell command.
+ */
+export const TERMINAL_RESET = {
+  sequences: [
+    '\u001b[?1000l',
+    '\u001b[?1002l',
+    '\u001b[?1003l',
+    '\u001b[?1006l',
+    '\u001b[?1015l',
+    '\u001b[?2004l',
+    '\u001b[?1l',
+    '\u001b[>4;0m',
+    '\u001b[<u',
+  ],
 } as const;
 
 /**
@@ -4165,6 +4274,7 @@ export const FILES_PANEL = {
   copy: {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
+    emptyFolder: 'Folder is empty',
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
@@ -4708,6 +4818,8 @@ export const ABOUT = {
   /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
   buildLabel: 'Build',
   devBuildLabel: 'development build',
+  /** IDX-792: the process behind the window. "Host" is an internal name. */
+  serviceLabel: 'Background service',
 } as const;
 
 /**
@@ -4810,6 +4922,10 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  */
 export const USAGE_READERS = {
   timeoutMs: 10_000,
+  httpOk: 200,
+  httpUnauthorized: 401,
+  httpForbidden: 403,
+  keychainTimeoutMs: 5_000,
   /** Largest CLI output read (bytes); a reason shown to the user is cut to this many characters; percent is kept to one decimal. */
   maxOutputBytes: 1_000_000,
   reasonMaxChars: 180,
@@ -4821,18 +4937,38 @@ export const USAGE_READERS = {
   agy: {
     bin: 'agy',
     args: ['-p', '/usage', '--output-format', 'json', '--print-timeout', '10s'] as readonly string[],
+    versionArgs: ['--version'] as readonly string[],
+    /** Before this, print mode treats /usage as a billed prompt. */
+    minVersion: '1.1.11',
     source: 'agy /usage',
-    /** Shown when the command cannot be run. The command itself is the check. */
     command: 'agy -p "/usage" --output-format json',
+    tooOld: 'Antigravity is too old to read usage without spending a prompt. Update agy.',
   },
   grok: {
-    /** `grok usage` is one session's tokens, not the plan window. IDX does not call billing with the saved sign-in. */
-    command: 'grok usage',
-    reason: 'Grok CLI does not report a plan window. It prints tokens for one past session: grok usage <session id>. IDX does not call Grok billing.',
+    command: 'grok',
+    source: 'grok billing',
+    weeklyName: 'Weekly limit',
+    monthlyName: 'Monthly limit',
+    signedOut: 'Grok is not signed in. Run grok once in a terminal.',
+    badAuth: 'Grok sign-in could not be read.',
+    unauthorized: 'Grok refused the saved sign-in.',
+    failed: 'Grok usage could not be checked.',
+    badShape: 'Grok usage was not the expected shape.',
+    http: (status: number) => `Grok usage failed (HTTP ${status}).`,
+    reason: 'Grok usage could not be checked.',
   },
   cursor: {
-    command: 'cursor-agent status',
-    reason: 'Cursor CLI does not report how much of the plan is used. cursor-agent status shows the sign-in. IDX does not call cursor.com with the saved sign-in.',
+    command: 'cursor-agent',
+    source: 'cursor usage',
+    pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models' },
+    signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
+    badAuth: 'Cursor sign-in could not be read.',
+    keychain: 'Cursor sign-in in the Keychain could not be read.',
+    unauthorized: 'Cursor refused the saved sign-in.',
+    failed: 'Cursor usage could not be checked.',
+    badShape: 'Cursor usage was not the expected shape.',
+    http: (status: number) => `Cursor usage failed (HTTP ${status}).`,
+    reason: 'Cursor usage could not be checked.',
   },
   gemini: {
     command: 'gemini',
@@ -4876,9 +5012,7 @@ export const USAGE_ABSENT = {
   run: (command: string) => `Run: ${command}`,
   /** Keyed by the CLI's display name (`CLI_FEATURES.names`). */
   command: {
-    Grok: 'grok usage <session id>',
     Gemini: 'gemini',
-    Cursor: 'cursor-agent status',
   } as Readonly<Record<string, string>>,
 } as const;
 
@@ -4910,8 +5044,19 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
   if (id === 'api_key_credits') {
     return { role: 'api', label: USAGE_LIMIT_LABELS.apiCredits, short: USAGE_LIMIT_LABELS.apiCredits, tooltip: `${raw}. ${USAGE_LIMIT_LABELS.apiRenewal}`, applies: USAGE_LIMIT_LABELS.apiApplies };
   }
-  if (id === 'seven_day' || id.startsWith('seven_day') || id.includes('weekly')) {
+  if (id.endsWith('_5h')) {
+    const name = id.slice(0, -3).replace(/_/g, ' ');
+    return { role: 'session', label: name, short: name, tooltip: raw };
+  }
+  if (id.endsWith('_weekly') && id !== 'seven_day') {
+    const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return { role: 'weekly', label: name, short: name, tooltip: raw };
+  }
+  if (id === 'seven_day' || id.startsWith('seven_day') || id === 'weekly') {
     return { role: 'weekly', label: known?.label ?? USAGE_LIMIT_LABELS.weekly, short: known?.short ?? 'Weekly', tooltip: raw };
+  }
+  if (id === 'monthly') {
+    return { role: 'weekly', label: 'Monthly limit', short: 'Monthly', tooltip: raw };
   }
   if (known) return { role: 'weekly', label: known.label, short: known.short, tooltip: raw };
   if (resetsAt !== undefined) {
@@ -5374,13 +5519,13 @@ export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'antigravity';
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
   ask: "Gemini's default mode: asks before each tool",
-  'accept-edits': "Gemini's auto_edit: edit tools run without asking; the rest ask",
+  'accept-edits': 'Edits run without asking; everything else asks',
   plan: "Gemini's plan mode: read-only",
   bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  auto: 'Gemini CLI has no classifier mode (its modes are default, auto_edit, plan and yolo).',
+  auto: 'Gemini has no mode that sorts safe calls on its own.',
   'dont-ask': 'Gemini CLI has no deny-unless-allowed mode.',
 };
 
@@ -5536,6 +5681,11 @@ export interface ShortcutInfo {
   readonly id: string;
   /** `mod+shift+k` form (`mod` = ⌘). The first combo is the native menu accelerator. */
   readonly keys: readonly string[];
+  /**
+   * Chords that are also in `keys`, but only fire while the message box is empty.
+   * Used by the prompt jump (ticket 802): ⌘↑ / ⌘↓ stay with the box when it has text.
+   */
+  readonly boxEmptyKeys?: readonly string[];
   /** Sentence-case label: Settings ▸ Shortcuts and ⌘K. */
   readonly label: string;
   readonly scope: ShortcutScope;
@@ -6169,9 +6319,9 @@ export const SHORTCUTS = [
   { id: 'shell.runLast', keys: ['mod+alt+r'], label: CHAT_ACTIONS.runShell.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.runShell.label), command: 'run-last-shell' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: CHAT_ACTIONS.copyTranscript.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyTranscript.label), command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
-  // IDX-356: walk your own prompts in a long chat (the CLI's { and } in its transcript view). ⌃⌘↑ / ⌃⌘↓ are free in the app and in macOS (checked with shortcutCollisions).
-  { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
-  { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
+  // IDX-356 / IDX-802: walk your own prompts. ⌃⌘↑ / ⌃⌘↓ always; ⌘↑ / ⌘↓ only while the message box is empty (the box keeps ⌘↑ for itself when it has text).
+  { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up', 'mod+up'], boxEmptyKeys: ['mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
+  { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down', 'mod+down'], boxEmptyKeys: ['mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
@@ -6855,10 +7005,10 @@ export const MCP = {
     reconnectFailed: (name: string) => `${name} didn't reconnect`,
     toggleFailed: (name: string) => `Couldn't change ${name}`,
     needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
-    menuEntry: 'Tool servers (MCP)…',
+    menuEntry: 'Tool servers…',
     menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
-    title: 'Tool servers (MCP)',
-    none: 'No MCP servers are configured for this chat.',
+    title: 'Tool servers',
+    none: 'No tool servers are set up for this chat.',
   },
 } as const;
 
@@ -6948,6 +7098,8 @@ export const SEARCH = {
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */
   debounceMs: 150,
+  /** The palette says it is searching only when the host has not answered within this time. */
+  searchingAfterMs: 200,
   /** Opening a message hit highlights its row this long. */
   revealHighlightMs: 2000,
   /** Opening a hit loads at most this many older history pages to reach it. */
@@ -6983,6 +7135,7 @@ export const SEARCH = {
     ready: (n: number) => `Ready. ${n.toLocaleString('en-US')} messages indexed.`,
     building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
     paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
+    searching: 'Searching messages\u2026',
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },
@@ -7050,8 +7203,8 @@ export const CONTEXT_MAP = {
   /** Slice keys in drawing order, with their labels. */
   order: ['system', 'tools', 'mcp', 'skills', 'agents', 'rules', 'messages', 'other', 'buffer', 'free'] as const,
   labels: {
-    system: 'System prompt', tools: 'Built-in tools', mcp: 'MCP tools', skills: 'Skills', agents: 'Custom agents',
-    rules: 'Rule and memory files', messages: 'Messages', other: 'Other', buffer: 'Kept for compaction', free: 'Free space',
+    system: 'System prompt', tools: 'System tools', mcp: 'MCP tools', skills: 'Skills', agents: 'Custom agents',
+    rules: 'Memory files', messages: 'Messages', other: 'Other', buffer: 'Autocompact buffer', free: 'Free space',
   } as Readonly<Record<'system' | 'tools' | 'mcp' | 'skills' | 'agents' | 'rules' | 'messages' | 'other' | 'buffer' | 'free', string>>,
   /** Claude Code `/context` category names (lower-case) to a slice. Anything else is `other`. */
   claudeNames: {
@@ -7078,6 +7231,24 @@ export const CONTEXT_MAP = {
   model: (model: string): string => `Model: ${model}`,
   /** The accessible name of the stacked bar. */
   barLabel: 'Share of the context window by kind',
+  /** One decimal when it is not a whole number (89.5%), otherwise a whole number. */
+  share: (tokens: number, total: number): string => {
+    if (total <= 0) return '0%';
+    const n = Math.round((tokens / total) * 1000) / 10;
+    return `${Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1)}%`;
+  },
+} as const;
+
+/**
+ * Ticket 810: the context ring beside Send. The number is the used/limit the CLI already reported after a turn.
+ * A category list is shown only when that CLI sends one (Claude Code `getContextUsage({ detail: 'full' })`, the same
+ * categories as `/context`, captured against Claude Code 2.1.295). A CLI that reports no categories gets used and limit only.
+ * The open header usage meter (weekly and 5-hour) is a different fact. This ring is the only place for the context figure.
+ */
+export const CONTEXT_RING = {
+  tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
+  title: (used: string, max: string): string => `Context ${used}/${max}`,
+  bar: 'How full the window is',
 } as const;
 
 /**
@@ -7525,10 +7696,20 @@ export const LIMIT_CARD = {
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
+  /**
+   * Ticket 800: one Continue at the reset, only after a tick on that chat. The timer is not saved.
+   * Further out than this is refused (a weekly limit fits; a year does not).
+   */
+  resume: { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000 },
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
-    continueElsewhere: 'Continue in another CLI…',
+    continueElsewhere: 'Switch CLI',
     continueTip: 'Opens a new chat in another CLI with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+    resumeTick: 'Continue this chat when the limit resets',
+    resumeArmed: (when: string) => `Will continue at ${when}`,
+    resumeUndo: 'Undo',
+    resumeClosed: `A closed ${PRODUCT_NAME} does not continue this chat.`,
+    resumeNoTime: 'This CLI did not say when the limit resets, so this chat cannot continue on its own.',
   },
 } as const;
 
@@ -7989,14 +8170,12 @@ export const BILLED_MODEL_CONFIRM = {
  */
 /** IDX-609: marks never use I, l, 1, O or 0 (in the system font a capital I and a lower-case l look alike: 'Cl' read as 'CI'); a test pins it. */
 /**
- * IDX-712: one `CliMark` everywhere a chat is named (sidebar rows, Needs you, approvals rail, Projects page, chat header and column
- * headers, ⌘K chats, the chat browser, the phone app). Neutral monograms on purpose, not vendor logos (checked 31 Oct 2026 on each
- * vendor's brand page): Anthropic's trademark guidelines need written permission for its logo, Google's Partner Marketing Hub needs an
- * approval for a Gemini or Antigravity icon, and only xAI and Cursor publish logos for this; three letters and two logos would read as
- * two systems, and Claude's brand orange sits in the amber band that means Needs you. Anthropic's Agent SDK branding rules also forbid
- * labelling an SDK product "Claude Code", so a Claude chat is named "Claude" (the SDK's own allowed wording). The letters
- * always carry the meaning (never colour alone); the optional colour (Settings ▸ Appearance ▸ CLI marks, off by default) only tints
- * them with the `cli-*` tokens, which keep clear of amber, red and purple (packages/tokens).
+ * IDX-712, IDX-813: one `CliMark` everywhere a chat is named (sidebar rows, Needs you, approvals rail, Projects page, chat header and column
+ * headers, ⌘K chats, the chat browser, the phone app). The mark is the company logo from packages/protocol/src/brand-icons.ts
+ * (bundled SVGs; simple-icons is CC0 and @lobehub/icons is MIT; the marks stay the owners' trademarks and are used only to name
+ * the CLI). A mono mark takes currentColor. Colour (Settings ▸ Appearance ▸ CLI marks) tints the mark with the `cli-*` tokens,
+ * which keep clear of amber, red and purple. Never colour alone. Anthropic's Agent SDK branding rules forbid labelling an SDK
+ * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
   marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
@@ -8010,7 +8189,7 @@ export const CLI_MARK = {
     /** Settings ▸ Appearance. */
     section: 'CLI marks',
     colourLabel: 'Colour',
-    colourHelp: 'Two letters name the CLI a chat runs on (Cc Claude, Ge Gemini CLI, Ag Antigravity, Gk Grok Build, Cu Cursor CLI). Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
+    colourHelp: 'The company mark names the CLI a chat runs on. Monochrome keeps lists calm; Colour tints each CLI its own hue (never amber, red or purple).',
     mono: 'Monochrome',
     colour: 'Colour',
   },
@@ -8195,11 +8374,11 @@ export const ACCOUNT_CAPABILITIES = {
   'gemini-vertex': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
-  'cursor-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
-  'antigravity-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
-  'antigravity-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
-  // IDX-458: Grok reports tokens per turn (cost only for API-key traffic); the model list comes from the running CLI over ACP.
-  'grok-default': { capabilities: claudeOnly, usageStyle: 'tokens-cost', billing: 'varies', modelsSource: 'acp' },
+  'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'antigravity-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
+  'antigravity-google': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
+  // Ticket 795: the plan window comes from the saved sign-in. Token totals for one turn stay in the chat.
+  'grok-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
 } as const satisfies Record<AccountKindId, AccountCapabilities>;
 
 /** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
@@ -8948,6 +9127,17 @@ export const USAGE_BAR = {
 } as const;
 
 /**
+ * Ticket 798: one calm line beside the chat title. Weekly first, the 5-hour window when the account reported it,
+ * then this chat's context fill. A credit is never the line. Hidden until something is reported. Click opens the usage panel.
+ */
+export const CHAT_HEADER_METER = {
+  aria: 'Plan and context for this chat',
+  context: 'Context',
+  open: 'Open usage',
+  segment: (name: string, percent: number) => `${name} ${percent}%`,
+} as const;
+
+/**
  * IDX-754: the only rounding for a plan-usage percent.
  * `fraction` is a provider utilization (0–1). `points` is a percent already in points.
  * Undefined for a missing or nonsense figure (never 0 for unknown).
@@ -9026,6 +9216,12 @@ export const USAGE_PAGE = {
     title: 'Usage',
     paletteCommand: 'Open Usage',
     lead: 'What each account has used, when it resets and how fast you are going. Only what the CLI reports, plus a few figures IDX works out (marked Estimated).',
+    readersNote: 'IDX reads the sign-in each CLI already saved, only to ask that vendor for your usage. Nothing is stored, logged or sent anywhere else.',
+    readSwitch: {
+      grok: 'Read Grok usage',
+      cursor: 'Read Cursor usage',
+      antigravity: 'Read Antigravity usage',
+    },
     recheckAll: 'Re-check all',
     recheck: 'Re-check',
     rechecking: 'Checking…',
@@ -9194,9 +9390,9 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
   readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
 }>> = {
   // ticket 755: the tab word is the mode word (Ask first, Accept edits, Bypass). One table, PERMISSION_MODES.
-  careful: { label: permissionModeInfo('ask').label, summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
-  balanced: { label: permissionModeInfo('accept-edits').label, summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
-  full: { label: permissionModeInfo('bypass').label, summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
+  careful: { label: permissionModeInfo('ask').label, summary: permissionModeInfo('ask').description, mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: permissionModeInfo('accept-edits').label, summary: permissionModeInfo('accept-edits').description, mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: permissionModeInfo('bypass').label, summary: permissionModeInfo('bypass').description, mode: 'bypass', claude: 'bypassPermissions', gemini: 'default, every ask answered by IDX (all allowed except the Bypass held list)' },
 };
 
 /**
@@ -9950,6 +10146,29 @@ export const DETAILS = {
  * Copy always copies the whole block. Detail level: Everything opens long blocks; Summary and Normal keep the preview.
  * Tables scroll sideways and a long answer is never folded (the answer is never hidden).
  */
+/**
+ * IDX-801: how an answer's markdown is drawn. Diagrams render only for a fenced block in `diagramLang`, from a
+ * bundled renderer loaded at that moment (nothing is fetched). Anything the renderer cannot draw stays a code block.
+ */
+export const ANSWER_MARKUP = {
+  diagramLang: 'mermaid',
+  /** Used when a diagram has no view box, so the frame still has a shape. */
+  fallbackWidth: 480,
+  fallbackHeight: 180,
+  /** A unique suffix for the renderer, which refuses to draw two diagrams with the same id. */
+  idRadix: 36,
+  idSliceFrom: 2,
+  idSliceTo: 8,
+  copy: {
+    diagram: 'Diagram',
+    table: 'Table',
+    copyCode: 'Copy code',
+    copied: 'Copied',
+    wrapOn: 'Wrap lines',
+    wrapOff: 'Disable line wrap',
+  },
+} as const;
+
 export const CODE_FOLD = {
   minLines: 30,
   previewLines: 12,
@@ -11290,6 +11509,11 @@ export const TILE_LIMITS = {
   max: 6,
   minTileWidth: 420,
   minTileHeight: 240,
+  /**
+   * Ticket 814: Glance and Compact stay short. On a tall board they grow up to this height so a 4K window
+   * is a row of cards, not a one-line strip over a blank field and not a tile stretched to the full window.
+   */
+  shortMaxHeight: 720,
   /** Board width assumed until the first measurement arrives. */
   fallbackWidth: 1280,
   /** Columns wanted for N tiles (index = N), before the width limit. */
@@ -11356,6 +11580,36 @@ export const PHONE_CHAT_V2 = {
   /** A diff shows at most this many lines before "Show N more"; a tool output tail shows the last lines. */
   diffMaxLines: 40,
   outputMaxLines: 12,
+  /** Stay with new output only when the reader is within this many pixels of the end (about one phone screen). */
+  followPx: 700,
+  /** Consecutive finished tool steps collapse once there are at least this many. */
+  foldMin: 2,
+  /** The model chip shows at most this many characters; the sheet shows the rest. */
+  modelChipChars: 22,
+  /** Messages kept to send when the Mac is not reachable. */
+  queueMax: 20,
+  /** Rows the thread paints on the first frame of a long chat. */
+  virtualInitial: 12,
+  /** How a tool reads inside a folded line ("Ran 2 commands"). Unknown tools say "step". */
+  foldKinds: {
+    Bash: { verb: 'Ran', one: 'command', many: 'commands' },
+    Read: { verb: 'Read', one: 'file', many: 'files' },
+    Edit: { verb: 'Edited', one: 'file', many: 'files' },
+    MultiEdit: { verb: 'Edited', one: 'file', many: 'files' },
+    Write: { verb: 'Wrote', one: 'file', many: 'files' },
+    NotebookEdit: { verb: 'Edited', one: 'file', many: 'files' },
+    Grep: { verb: 'Searched', one: 'time', many: 'times' },
+    Glob: { verb: 'Listed', one: 'time', many: 'times' },
+    WebFetch: { verb: 'Opened', one: 'page', many: 'pages' },
+    WebSearch: { verb: 'Searched the web', one: 'time', many: 'times' },
+  } as Readonly<Record<string, { verb: string; one: string; many: string }>>,
+  /** Substrings of a raw RPC error, matched in order, and the sentence shown instead. */
+  errorRules: [
+    { includes: ['forbidden'], text: 'This phone cannot do that.' },
+    { includes: ['unauthorized', 'not paired', 'revoked'], text: 'This phone is no longer paired. Pair it again from your Mac.' },
+    { includes: ['timeout', 'timed out'], text: 'The Mac took too long to answer. Try again.' },
+    { includes: ['unreachable', 'not reachable', 'offline', 'network', 'socket', 'econnrefused', 'failed to fetch'], text: 'Mac not reachable' },
+  ] as readonly { includes: readonly string[]; text: string }[],
   /** Tools whose input is a file change (read-only diff on the phone). */
   editTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'] as readonly string[],
   copy: {
@@ -11369,6 +11623,15 @@ export const PHONE_CHAT_V2 = {
     more: (n: number): string => `${n} more waiting`,
     showMore: (n: number): string => `Show ${n} more lines`,
     showLess: 'Show less',
+    earlierLines: (n: number): string => n === 1 ? '1 earlier line' : `${n} earlier lines`,
+    copyCode: 'Copy',
+    copied: 'Copied',
+    codeLang: 'Code',
+    scrollHint: 'Scroll sideways for the rest',
+    copyAnswer: 'Copy answer',
+    share: 'Share',
+    answerMenu: 'Answer',
+    copyOutput: 'Copy output',
     noOutput: 'No output.',
     running: 'Running',
     failed: 'Failed',
@@ -11378,9 +11641,17 @@ export const PHONE_CHAT_V2 = {
     modelUnknown: 'Chosen by the CLI',
     bypassNote: 'Bypass asks once per project. Auto and Don\'t ask stay on the Mac.',
     stop: 'Stop', continue: 'Continue', continueText: 'Continue',
+    /** Kept for when voice input exists. The composer does not show it until then. */
     voice: 'Voice', voiceSoon: 'Voice input is not available yet.',
     settingsFailed: 'Could not change that. Nothing changed.',
     working: (s: string): string => `working · ${s}`,
+    jumpLatest: 'Jump to latest',
+    macUnreachable: 'Mac not reachable',
+    queuedSend: 'Will send when the Mac is back',
+    details: 'Details',
+    hideDetails: 'Hide details',
+    errorGeneric: 'That did not work. Try again.',
+    send: 'Send',
   },
 } as const;
 
@@ -11501,6 +11772,9 @@ export const LABS = {
     shipsAs: (s: string) => `Ships ${s}`,
     limitedProjects: 'Limited to these projects',
     limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
+    /** Shown on the row before Limited is chosen, so the middle position is a real choice. */
+    limitedHintProjects: 'Limited means only the projects you pick.',
+    limitedHintCap: 'Limited means up to the number you set.',
     limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
@@ -11537,6 +11811,10 @@ export const SIMPLER = {
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
     advanced: 'Advanced',
     advancedHint: 'Settings with a default that suits most days.',
+    /** IDX-792: a settings row whose explanation is longer than one line. */
+    more: 'More',
+    less: 'Less',
+    descriptionClamp: 110,
     /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
     timeCardTitle: 'Where did my time go',
     timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',
@@ -11561,7 +11839,7 @@ export const SIMPLER = {
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
-    { id: 'data', label: 'Data', holds: ['data', 'archive'] },
+    { id: 'data', label: 'Data', holds: ['data'] },
     { id: 'labs', label: 'Labs', holds: ['labs'] },
     { id: 'diagnostics', label: 'Diagnostics', holds: ['diagnostics'] },
     { id: 'about', label: 'About', holds: ['about'] },
@@ -11605,7 +11883,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47, '0.1.63': 48, '0.1.64': 49, '0.1.65': 49, '0.1.66': 49, '0.1.67': 49, '0.1.68': 49, '0.1.69': 49,
+    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47, '0.1.63': 48, '0.1.64': 49, '0.1.65': 49, '0.1.66': 49, '0.1.67': 49, '0.1.68': 49, '0.1.69': 49, '0.1.70': 49,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',

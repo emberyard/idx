@@ -8,15 +8,17 @@ import { CodeBlock } from './CodeBlock';
 import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
 import { linkTarget } from './links';
 import { remarkFilePaths } from './remarkFilePaths';
+import { ANSWER_MARKUP } from '#config';
+import { MermaidBlock } from './MermaidBlock';
 import { isShellBlock } from './shellRun';
 
-const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline';
+const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline text-foreground wrap-anywhere';
 
 const components: Components = {
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
   table: ({ children }) => (
-    <div data-block data-table tabIndex={0} role="region" aria-label="Table" className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <div data-block data-table tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <table>{children}</table>
     </div>
   ),
@@ -34,6 +36,7 @@ const components: Components = {
   code({ className, children }) {
     const lang = /language-([\w+-]+)/.exec(className ?? '')?.[1];
     const text = String(children).replace(/\n$/, '');
+    if (lang === ANSWER_MARKUP.diagramLang) return <MermaidBlock code={text} />;
     if (lang || text.includes('\n')) return <CodeBlock code={text} lang={lang} foldLong runnable />;
     const code = <code className={INLINE_CODE}>{children}</code>;
     // ticket 152 / ticket 634: inline code that is one path or URL as a whole is a link (`design/screens.html`, `src/a.ts:12:5`,

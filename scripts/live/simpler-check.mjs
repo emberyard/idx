@@ -8,8 +8,8 @@
 // In the real UI: the sidebar has no Watch list, no Your turn filter, no clock and no usage strip (the usage bar is always on); the chat row menu has
 // Put away (no Snooze, Done with this, Come back to this, Mark as handled, Watch rows) and at most SIMPLER.maxMenuRows top rows; Put away >
 // Until it replies asks the host with no time and folds the chat into ONE "N put away" row; Bring back returns it; a chat parked by the
-// old layout is copied into Put away once; Settings shows SIMPLER.sections (10 groups). Shortcuts and Archive are tabs inside Appearance and Data,
-// not top-level nav buttons. General + Chats show at most SIMPLER.maxVisibleRows rows before Advanced.
+// old layout is copied into Put away once; Settings shows SIMPLER.sections (10 groups). Shortcuts is its own section.
+// Archive is a row on Data (Open the Archive), not a tab and not a top-level nav button. General + Chats show at most SIMPLER.maxVisibleRows rows before Advanced.
 // labs.set off does not bring the old controls back.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -123,7 +123,8 @@ try {
   facts.appearanceTabs = await tabLabels('appearance');
   facts.dataTabs = await tabLabels('data');
   check('5 Shortcuts is its own section, not a tab inside Appearance', facts.nav.includes('Shortcuts') && !facts.appearanceTabs.includes('Shortcuts'), facts.appearanceTabs);
-  check('5 Archive is a tab inside Data, not a top-level nav button', facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive'), facts.dataTabs);
+  facts.archiveRow = await M.eval(`!![...document.querySelectorAll('[data-settings-layout] button')].find((b) => /^Open the Archive$/.test(b.innerText.trim()))`);
+  check('5 Archive is a row on Data, not a tab and not a top-level nav button', facts.archiveRow && !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive'), { tabs: facts.dataTabs, row: facts.archiveRow });
 
   // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);

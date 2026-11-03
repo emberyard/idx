@@ -223,6 +223,7 @@ try {
     .catch((e) => check('the added folder leaves the Found list', false, String(e)));
   await until('found settings', () => C.eval(`!!document.querySelector('[data-found-roots]')`), 15000)
     .then(async () => {
+      await C.eval(`[...document.querySelectorAll('button')].find((b) => /^Edit list/.test(b.innerText.trim()))?.click()`);
       check('the Found folders tab shows the roots, excludes and depth', await C.eval(`document.querySelector('[data-found-roots]').value === '~' && document.querySelector('[data-found-excludes]').value.includes('node_modules') && document.querySelector('[data-found-depth]').value === '4'`), null);
       await shot('found-settings.png');
     })

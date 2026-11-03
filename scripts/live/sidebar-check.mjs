@@ -231,7 +231,7 @@ try {
     await until('menu2', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
     await clickText(C, '[role=menuitem]', '^Collapse all');
     check('Collapse all closes them', await until('all shut', () => C.eval(`!document.querySelector('[data-project-row][data-expanded]')`), 4000).catch(() => false));
-    await clickText(C, 'button[aria-expanded]', '^Chats'); // Other projects stays open; Quick chats opens
+    await clickText(C, 'button[aria-expanded]', '^No project'); // Other projects stays open; chats with no project open
     await sleep(900);
 
     // 4. reorder: menu, keyboard, drag

@@ -1,5 +1,7 @@
 # Antigravity usage (IDX-747)
 
+Ticket 795: the footer was empty because these accounts were not plan-window accounts and the usage monitor only refreshed Claude. `agy --version` must be at least 1.1.11 (Orca's floor) before `agy -p /usage`, so an older CLI cannot spend a prompt. The check runs when a chat on that account replies and when the person presses Re-check. Settings ▸ Usage ▸ **Read Antigravity usage** is on until turned off.
+
 Checked 31 Oct 2026 on this Mac, `agy` 1.4.12, read-only. `agy --help` names `-p` / `--print` and `--output-format` (`text`, `json`, `stream-json`). There is no `usage` subcommand. The official print prompt is:
 
 `agy -p "/usage" --output-format json`

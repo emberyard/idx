@@ -110,6 +110,8 @@ export interface IdxState {
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
+  /** Ticket 800: chats set to send Continue at a limit reset (ms). In memory on the host; gone when the app closes. */
+  resumeAt: Record<string, number>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -257,6 +259,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     nextSteps: {},
     attention: [],
     snoozes: {},
+    resumeAt: {},
     profiles: [],
     models: [],
     modelsAccount: null,
