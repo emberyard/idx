@@ -182,7 +182,7 @@ interface SyncOpts {
  * IDX-77: the records of IDX's own turn(s) in a Gemini store read: each user record whose text IDX sent (once each)
  * and the replies that follow it. What remains was written by someone else.
  */
-function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[]): R[] {
+function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[], unmatched?: string[]): R[] {
   const left = ownPrompts.map((t) => t.trim()).filter((t) => t !== '');
   const same = (a: string, b: string): boolean => a === b || (a !== '' && (a.startsWith(b) || b.startsWith(a)));
   const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '');
@@ -197,6 +197,8 @@ function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: 
     }
     if (!own) out.push(r);
   }
+  // IDX-826: prompts IDX sent that the store has not shown yet (a queued second message): kept by the caller for the next read.
+  if (unmatched) unmatched.push(...left);
   return out;
 }
 
@@ -414,6 +416,8 @@ export class SessionService {
   private readonly terminalWorked = new Set<string>();
   /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
   private readonly sentSinceMark = new Map<string, string[]>();
+  /** IDX-826: Grok prompts IDX sent whose records the store had not written at the last read (Grok queues a second message); still IDX's own when they land. */
+  private readonly unseenOwn = new Map<string, string[]>();
   /** IDX-650: the poll that reads back turns an idle running Grok ran on its own (one timer for all such chats). */
   private wakeTimer: ReturnType<typeof setInterval> | null = null;
   private readonly waking = new Set<string>();
@@ -3631,6 +3635,8 @@ export class SessionService {
     const session = this.get(id);
     const entry = this.live.get(id);
     if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    // IDX-826: the turn end hands over the prompts IDX sent (its caller has already cleared them); keep them until the store shows each one.
+    if (o.ownPrompts && o.ownPrompts.length > 0) this.unseenOwn.set(id, [...(this.unseenOwn.get(id) ?? []), ...o.ownPrompts].slice(-20));
     try {
       const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
       const now = this.deps.now();
@@ -3640,8 +3646,12 @@ export class SessionService {
       if (!snap || snap.mark === known) return false;
       if (o.minQuietMs !== undefined && Date.now() - snap.mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       let { fresh, fork } = newGrokRecords(snap.records, known, this.store.countUserMessages(id));
-      const own = o.ownPrompts ?? this.sentSinceMark.get(id);
-      if (own && own.length > 0) fresh = withoutOwnTurn(fresh, own);
+      const own = [...(this.unseenOwn.get(id) ?? []), ...(o.ownPrompts ? [] : this.sentSinceMark.get(id) ?? [])];
+      if (own.length > 0) {
+        const unmatched: string[] = [];
+        fresh = withoutOwnTurn(fresh, own, unmatched);
+        this.unseenOwn.set(id, unmatched.slice(-20));
+      }
       this.store.setTranscriptMark(id, snap.mark);
       this.sentSinceMark.delete(id);
       // Rows shown earlier in this handoff that the terminal has since finished (a longer reply, a tool result).
