@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "pnpm check:pr runs the checks CI enforces on the files a branch changed, offline, so a pull request passes on the first CI round."
+  ]
+}
