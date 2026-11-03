@@ -177,7 +177,7 @@ describe('release.mjs pure parts (IDX-544)', () => {
 
   it('names the branch, title and tag with the ticket key', () => {
     expect(lib.names('0.1.60', 'IDX-544')).toEqual({ branch: 'feat/IDX-544-release-v0.1.60', title: 'IDX-544 Release v0.1.60: version bump', tag: 'v0.1.60' });
-    expect(lib.RELEASE.requiredChecks).toHaveLength(7);
+    expect(lib.RELEASE.requiredChecks).toEqual(['gate', 'ticket-key']); // IDX-844: check and renderer-test are skipped on the fast lane; gate needs them
   });
 
   it('usage errors exit 2 and never touch git', () => {
@@ -263,5 +263,47 @@ describe('release flags (IDX-771)', () => {
     expect(out).toContain('skipping local pnpm typecheck, pnpm test and pnpm build');
     expect(out).toContain(`scripts/release/release-watch.sh ${next} --parallel`);
     expect(out).not.toContain('pnpm test\n');
+  });
+});
+
+describe('release.mjs phase times and check verdict (IDX-845, IDX-844)', () => {
+  it('times each phase in whole seconds, in order, and closes the open one', () => {
+    let t = 1_000_000;
+    const timer = lib.createPhaseTimer(() => t);
+    timer.start('checks-wait'); t += 412_400;
+    timer.start('merge'); t += 3_000;
+    timer.start('tag'); t += 61_000;
+    timer.start('build'); t += 3_725_000;
+    timer.end();
+    timer.end(); // closing twice adds nothing
+    expect(timer.list()).toEqual([
+      { name: 'checks-wait', seconds: 412 }, { name: 'merge', seconds: 3 }, { name: 'tag', seconds: 61 }, { name: 'build', seconds: 3725 },
+    ]);
+  });
+
+  it('prints one machine-readable line per phase for the time ledger', () => {
+    expect(lib.formatPhaseTimes([{ name: 'checks-wait', seconds: 412 }, { name: 'merge', seconds: 3 }, { name: 'build', seconds: 3725 }])).toEqual([
+      'phase-time checks-wait 412s (6m52s)', 'phase-time merge 3s (0m03s)', 'phase-time build 3725s (62m05s)',
+    ]);
+    expect(lib.formatPhaseTimes([])).toEqual(['phase-time none (no phase finished)']);
+  });
+
+  it('only gate and ticket-key are named; a skipped check is fine, any failed or cancelled check stops the release', () => {
+    expect(lib.RELEASE.requiredChecks).toEqual(['gate', 'ticket-key']);
+    const fast = [
+      { name: 'check', bucket: 'skipping' }, { name: 'renderer-test (1)', bucket: 'skipping' }, { name: 'release-bump-fast', bucket: 'pass' },
+      { name: 'gate', bucket: 'pass' }, { name: 'ticket-key', bucket: 'pass' },
+    ];
+    expect(lib.checkVerdict(fast)).toEqual({ failed: [], waiting: [] });
+    expect(lib.checkVerdict([{ name: 'gate', bucket: 'pending' }, { name: 'ticket-key', bucket: 'pass' }])).toEqual({ failed: [], waiting: ['gate'] });
+    expect(lib.checkVerdict([{ name: 'ticket-key', bucket: 'pass' }])).toEqual({ failed: [], waiting: ['gate'] });
+    expect(lib.checkVerdict([...fast.slice(0, 2), { name: 'release-bump-fast', bucket: 'fail' }, { name: 'gate', bucket: 'pending' }, { name: 'ticket-key', bucket: 'pass' }]).failed).toEqual(['release-bump-fast']);
+    expect(lib.checkVerdict([{ name: 'gate', bucket: 'cancel' }, { name: 'ticket-key', bucket: 'pass' }]).failed).toEqual(['gate']);
+  });
+
+  it('the PR body names the checks that are actually waited for', () => {
+    const body = lib.prBody({ version: '0.1.73', previous: '0.1.72', schema: 49, ticket: 'IDX-9' });
+    expect(body).toContain('gate and ticket-key');
+    expect(body).not.toContain('renderer-test 1-4');
   });
 });

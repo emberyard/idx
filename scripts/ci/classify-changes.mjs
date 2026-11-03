@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+// IDX-844: decides which CI lane a pull request needs. Called by the `changes` job in .github/workflows/ci.yml.
+//   node scripts/ci/classify-changes.mjs --branch <head ref> --title <PR title> --same-repo <true|false> --name-status <file> --diff <file>
+// Lanes:
+//   notes         every changed file is a doc, a design note, a changelog fragment or a script CI never runs (IDX-784). Heavy jobs skipped.
+//   release-bump  a release version-bump PR (scripts/release/release.mjs) and NOTHING else. Heavy jobs skipped, the small
+//                 `release-bump-fast` job runs the tests that guard what a bump touches.
+//   full          everything else. Any doubt (bad input, an unknown file, an unexpected status, a diff line we do not recognise) is full.
+// Output (stdout, also appended to $GITHUB_OUTPUT by the workflow): lane=, heavy=, fast=, reason=. heavy=true only for `full`, fast=true only for `release-bump`.
+// The release-bump check is deliberately strict because a mistake lets untested code merge: branch AND title AND same repo AND exact file set AND
+// per-file change status AND the changed lines of the version-bearing files must be the bump lines and nothing else.
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const KEY = '[A-Z][A-Z0-9]+-\\d+';
+const SEMVER = '\\d+\\.\\d+\\.\\d+';
+export const BRANCH_RE = new RegExp(`^feat/(${KEY})-release-v(${SEMVER})$`);
+export const TITLE_RE = new RegExp(`^(${KEY}) Release v(${SEMVER}): version bump$`);
+
+/** The 12 package.json files scripts/release/release.mjs RELEASE.bumped bumps (a test keeps this list equal to it). */
+export const BUMPED_PACKAGE_JSON = [
+  'package.json', 'apps/desktop/package.json', 'apps/host/package.json', 'apps/phone/package.json', 'apps/renderer/package.json',
+  'packages/acp/package.json', 'packages/adapter-claude/package.json', 'packages/adapter-cursor/package.json', 'packages/adapter-gemini/package.json',
+  'packages/adapter-grok/package.json', 'packages/protocol/package.json', 'packages/tokens/package.json',
+];
+const README = 'README.md';
+const CONFIG = 'packages/protocol/src/config.ts';
+const CHANGELOG = 'packages/protocol/src/changelog.ts';
+const FRAGMENT_RE = /^packages\/protocol\/changelog\.d\/[A-Za-z0-9._-]+\.json$/;
+const FIXTURE_RE = new RegExp(`^packages/protocol/fixtures/host/${SEMVER}\\.json$`);
+/** A real bump always touches these; a "bump" without them is something else. */
+const REQUIRED = ['package.json', 'apps/desktop/package.json', README, CONFIG, CHANGELOG];
+
+const full = (reason) => ({ lane: 'full', heavy: true, fast: false, reason });
+
+/** Pure: true when every path is something the heavy jobs never exercise (the IDX-784 rule, unchanged). */
+export function isNotesOnly(files) {
+  if (files.length === 0) return false;
+  for (const f of files) {
+    if (/^scripts\/(release-notes\.ts|check-readme-version\.mjs|check-personal-strings\.mjs|check-rollback-schemas\.mjs|personal-strings\.allow\.json|drift-fakes\.mjs|drift-fakes-lib\.mjs)$/.test(f)) return false;
+    if (f.startsWith('scripts/compat/') || f.startsWith('scripts/headless/')) return false;
+    if (f.startsWith('docs/design/') || f.startsWith('packages/protocol/changelog.d/')) continue;
+    if (/^docs\/[^/]+\.md$/.test(f)) continue;
+    return false;
+  }
+  return true;
+}
+
+/** Pure: "A\tpath" lines (git diff --name-status) -> [{status, path}]. Returns null on anything unparsable, including renames and copies. */
+export function parseNameStatus(text) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (line === '') continue;
+    const parts = line.split('\t');
+    if (parts.length !== 2 || !/^[AMD]$/.test(parts[0]) || parts[1] === '') return null;
+    rows.push({ status: parts[0], path: parts[1] });
+  }
+  return rows;
+}
+
+/** Pure: a `git diff -U0` text -> Map<path, string[] of changed lines with their +/- sign>. Null when it does not look like a diff. */
+export function parseDiff(text) {
+  const out = new Map();
+  let cur = null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      const m = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+      if (!m || m[1] !== m[2]) return null;
+      cur = [];
+      out.set(m[2], cur);
+    } else if (cur === null) {
+      if (line !== '') return null;
+    } else if (line.startsWith('+++') || line.startsWith('---')) {
+      continue;
+    } else if (line.startsWith('+') || line.startsWith('-')) {
+      cur.push(line);
+    } else if (line.startsWith('\\')) {
+      return null; // "\ No newline at end of file": the bump never changes line endings, so treat as doubt
+    }
+  }
+  return out;
+}
+
+const KNOWN_ROW = new RegExp(`^\\s*('${SEMVER}':\\s*\\d+,?\\s*)+$`);
+
+/** Pure: do the changed lines of `file` consist of nothing but bump lines for `version`? */
+export function bumpLinesOnly(file, lines, version) {
+  if (lines.length === 0) return false;
+  const v = version.replace(/\./g, '\\.');
+  if (BUMPED_PACKAGE_JSON.includes(file)) {
+    const old = new RegExp(`^-\\s*"version":\\s*"${SEMVER}",?$`);
+    const next = new RegExp(`^\\+\\s*"version":\\s*"${v}",?$`);
+    const minus = lines.filter((l) => l[0] === '-');
+    const plus = lines.filter((l) => l[0] === '+');
+    return minus.length === 1 && plus.length === 1 && old.test(minus[0]) && next.test(plus[0]);
+  }
+  if (file === README) {
+    const old = new RegExp(`^-.*macOS, Apple Silicon.*\\bv${SEMVER}\\b`);
+    const next = new RegExp(`^\\+.*macOS, Apple Silicon.*\\bv${v}\\b`);
+    const minus = lines.filter((l) => l[0] === '-');
+    const plus = lines.filter((l) => l[0] === '+');
+    return minus.length === 1 && plus.length === 1 && old.test(minus[0]) && next.test(plus[0]);
+  }
+  if (file === CONFIG) {
+    // ROLLBACK.knownSchemas gains a row at the end of its last line: one line replaced by itself plus one row.
+    const minus = lines.filter((l) => l[0] === '-');
+    const plus = lines.filter((l) => l[0] === '+');
+    if (minus.length !== 1 || plus.length !== 1) return false;
+    const a = minus[0].slice(1);
+    const b = plus[0].slice(1);
+    return KNOWN_ROW.test(a) && KNOWN_ROW.test(b) && b.startsWith(a.replace(/\s+$/, '')) && b.length > a.length;
+  }
+  return false;
+}
+
+/**
+ * Pure: the lane for one pull request.
+ * input: { branch, title, sameRepo (boolean), nameStatus (text), diff (text of `git diff -U0` limited to the version-bearing files) }
+ */
+export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '' } = {}) {
+  const rows = parseNameStatus(String(nameStatus));
+  if (rows === null) return full('could not read the changed-file list');
+  if (rows.length === 0) return full('no changed files');
+  const files = rows.map((r) => r.path);
+  if (isNotesOnly(files)) return { lane: 'notes', heavy: false, fast: false, reason: 'only docs, design notes, changelog fragments or scripts CI does not run' };
+
+  const b = BRANCH_RE.exec(String(branch));
+  if (!b) return full('branch is not a release bump branch');
+  const t = TITLE_RE.exec(String(title));
+  if (!t) return full('title is not a release bump title');
+  if (b[1] !== t[1] || b[2] !== t[2]) return full('branch and title name different keys or versions');
+  if (sameRepo !== true) return full('pull request is from a fork');
+  const version = b[2];
+
+  if (new Set(files).size !== files.length) return full('a file is listed twice');
+  const needsDiff = new Set([...BUMPED_PACKAGE_JSON, README, CONFIG]);
+  for (const { status, path } of rows) {
+    if (needsDiff.has(path) || path === CHANGELOG) { if (status !== 'M') return full(`${path} is not a plain modification`); continue; }
+    if (FRAGMENT_RE.test(path)) { if (status !== 'D') return full(`${path} is not deleted`); continue; }
+    if (FIXTURE_RE.test(path)) { if (status !== 'A') return full(`${path} is not a new file`); continue; }
+    return full(`${path} is outside the release bump file set`);
+  }
+  for (const r of REQUIRED) if (!files.includes(r)) return full(`a bump always changes ${r}`);
+
+  const parsed = parseDiff(String(diff));
+  if (parsed === null) return full('could not read the diff');
+  for (const f of files) {
+    if (!needsDiff.has(f)) continue;
+    if (!parsed.has(f)) return full(`no diff for ${f}`);
+    if (!bumpLinesOnly(f, parsed.get(f), version)) return full(`${f} changes more than the bump lines`);
+  }
+  for (const f of parsed.keys()) if (!needsDiff.has(f)) return full(`unexpected diff section for ${f}`);
+  return { lane: 'release-bump', heavy: false, fast: true, reason: `release v${version} version bump, only bump lines changed` };
+}
+
+/** Pure: the GITHUB_OUTPUT text for a result. */
+export function formatOutput(r) {
+  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nreason=${r.reason.replace(/[\r\n]+/g, ' ')}\n`;
+}
+
+function arg(argv, name) {
+  const i = argv.indexOf(name);
+  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : '';
+}
+
+function main(argv) {
+  let result;
+  try {
+    const read = (name) => { const p = arg(argv, name); return p ? readFileSync(p, 'utf8') : ''; };
+    result = classify({
+      branch: arg(argv, '--branch'),
+      title: arg(argv, '--title'),
+      sameRepo: arg(argv, '--same-repo') === 'true',
+      nameStatus: read('--name-status'),
+      diff: read('--diff'),
+    });
+  } catch (e) {
+    result = full(`classifier error: ${e.message}`);
+  }
+  process.stdout.write(formatOutput(result));
+  return 0;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(main(process.argv.slice(2)));

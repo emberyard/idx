@@ -35,12 +35,16 @@ jobs:
   # IDX-784: heavy jobs are pointless when every file is docs, a design note, a changelog fragment,
   # or a script this workflow does not execute. Push to main always runs heavy jobs: a squash merge
   # is a new commit, and Release treats a green gate on that commit as "tests already ran".
+  # IDX-844: a release version-bump PR (and nothing else in it) takes the fast lane: `check` and the renderer shards are skipped,
+  # the small `release-bump-fast` job runs the tests that guard what a bump touches. The rules live in scripts/ci/classify-changes.mjs
+  # (unit-tested in packages/protocol/test/ci-classify.test.ts); any doubt there means the full lane.
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       heavy: ${{ steps.paths.outputs.heavy }}
+      fast: ${{ steps.paths.outputs.fast }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,38 +54,62 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -eu
           git fetch --no-tags --depth=1 origin "$BASE"
           git fetch --no-tags --depth=1 origin "$HEAD"
-          git diff --name-only "$BASE" "$HEAD" > /tmp/ci-files.txt
-          heavy=false
-          if [ ! -s /tmp/ci-files.txt ]; then
-            heavy=true
-          fi
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            case "$f" in
-              scripts/release-notes.ts|scripts/check-readme-version.mjs|scripts/check-personal-strings.mjs|scripts/check-rollback-schemas.mjs|scripts/personal-strings.allow.json|scripts/drift-fakes.mjs|scripts/drift-fakes-lib.mjs)
-                heavy=true ;;
-              scripts/compat/*|scripts/headless/*)
-                heavy=true ;;
-              docs/design/*|packages/protocol/changelog.d/*)
-                ;;
-              docs/*.md)
-                rest=${f#docs/}
-                case "$rest" in
-                  */*) heavy=true ;;
-                esac
-                ;;
-              *)
-                heavy=true ;;
-            esac
-          done < /tmp/ci-files.txt
-          echo "heavy=$heavy"
-          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+          git diff --name-status --no-renames "$BASE" "$HEAD" > "$RUNNER_TEMP/ci-files.txt"
+          # Changed lines of the version-bearing files only (the fixture and changelog are large and not line-checked).
+          git diff -U0 --no-color --no-ext-diff --no-renames "$BASE" "$HEAD" -- \
+            package.json 'apps/*/package.json' 'packages/*/package.json' README.md packages/protocol/src/config.ts > "$RUNNER_TEMP/ci-diff.txt"
+          node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --same-repo "$SAME_REPO" \
+            --name-status "$RUNNER_TEMP/ci-files.txt" --diff "$RUNNER_TEMP/ci-diff.txt" | tee "$RUNNER_TEMP/ci-lane.txt"
+          grep -E '^(heavy|fast)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
           echo "files:"
-          cat /tmp/ci-files.txt
+          cat "$RUNNER_TEMP/ci-files.txt"
+
+  # IDX-844: the fast lane's tests. Runs only when `changes` classified the PR as a release version bump (see above). Covers what a bump
+  # touches: version fields, README line, changelog, ROLLBACK.knownSchemas, the phone protocol snapshot and the release scripts.
+  release-bump-fast:
+    needs: [changes]
+    if: needs.changes.result == 'success' && needs.changes.outputs.fast == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # The same cheap checks the full `check` job runs on a bump.
+      - name: Changelog has an entry for this version
+        run: node scripts/release-notes.ts --check
+      - name: README version matches package.json
+        run: node scripts/check-readme-version.mjs
+      - name: No personal strings in shipped source
+        run: node scripts/check-personal-strings.mjs
+      - name: Rollback schema table covers every release
+        run: |
+          git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          node scripts/check-rollback-schemas.mjs
+      - name: Phone protocol is compatible with the last release
+        run: node scripts/compat/snapshot.mjs --check
+      - name: Typecheck protocol
+        run: pnpm --filter @idx/protocol typecheck
+      - name: Protocol tests that guard a bump
+        run: >-
+          pnpm --filter @idx/protocol exec vitest run
+          test/changelog.test.ts test/changelog-fragments.test.ts test/release-script.test.ts test/release-scripts.test.ts
+          test/release-speed.test.ts test/config.test.ts test/compat.test.ts test/compat-fixtures.test.ts test/compat-snapshot.test.ts
+          test/ci-classify.test.ts
+      - name: Desktop notices and packaging tests
+        run: pnpm --filter @idx/desktop exec vitest run src/notices/notices.test.ts src/main/packaging.test.ts
 
   # Shared setup is ~15 s (pnpm store comes from the actions cache keyed on pnpm-lock.yaml), so the slow work is split
   # across parallel jobs instead of one serial job. Electron/electron-builder binaries are never downloaded in CI
@@ -175,12 +203,15 @@ jobs:
       - name: Test renderer (shard ${{ matrix.shard }}/4)
         run: pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4
 
-  # The required status check. Stays named "gate" (branch protection). Green when check and renderer-test
-  # succeeded, or when both were skipped because `changes` proved the pull request is docs-only.
+  # The required status check. Stays named "gate" (branch protection). Passes only in one of three exact shapes:
+  #   full lane (or `changes` did not succeed, e.g. a push to main): check and every renderer shard succeeded, the fast job did not run.
+  #   notes lane (docs only): check, renderer-test and release-bump-fast all skipped, because `changes` succeeded and said heavy=false fast=false.
+  #   release bump lane (IDX-844): check and renderer-test skipped, release-bump-fast SUCCEEDED, `changes` said heavy=false fast=true.
   # A failure, a cancellation, or a skip for any other reason stays red. Release reads this check
   # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
+  # packages/protocol/test/ci-classify.test.ts runs this script against every combination.
   gate:
-    needs: [changes, check, renderer-test]
+    needs: [changes, check, renderer-test, release-bump-fast]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -189,14 +220,26 @@ jobs:
         env:
           CHECK: ${{ needs.check.result }}
           RENDER: ${{ needs.renderer-test.result }}
+          FAST_JOB: ${{ needs.release-bump-fast.result }}
           CHANGES: ${{ needs.changes.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
+          FAST: ${{ needs.changes.outputs.fast }}
         run: |
-          echo "check=$CHECK renderer=$RENDER changes=$CHANGES heavy=$HEAVY"
-          if [ "$CHECK" = success ] && [ "$RENDER" = success ]; then
-            exit 0
+          echo "check=$CHECK renderer=$RENDER fast-job=$FAST_JOB changes=$CHANGES heavy=$HEAVY fast=$FAST"
+          if [ "$CHANGES" != success ]; then
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && exit 0
+            exit 1
           fi
-          if [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$CHANGES" = success ] && [ "$HEAVY" = false ]; then
-            exit 0
+          if [ "$HEAVY" = true ] && [ "$FAST" = false ]; then
+            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && exit 0
+            exit 1
+          fi
+          if [ "$HEAVY" = false ] && [ "$FAST" = false ]; then
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && exit 0
+            exit 1
+          fi
+          if [ "$HEAVY" = false ] && [ "$FAST" = true ]; then
+            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && exit 0
+            exit 1
           fi
           exit 1

@@ -1,0 +1,6 @@
+{
+  "headline": "Releases build faster because a version bump takes a short checking lane.",
+  "behind": [
+    "A release version-bump pull request now takes a fast lane in CI: the full test run is replaced by the small set of tests that guard a version bump, and the release script waits only for gate and ticket-key. It prints how long each release phase took."
+  ]
+}
