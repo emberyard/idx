@@ -505,6 +505,26 @@ describe('IDX-488 Grok terminal read-back', () => {
       expect(made).toHaveLength(1); // the same Grok process, not a restart
     });
 
+    it('IDX-826: a message whose records Grok writes after the turn-end read (queued) is IDX\'s own, never "Continued on its own"', async () => {
+      const file = await running();
+      grokFile = undefined; // Grok has not written this message yet when IDX reads at the end of its turn
+      await sessions.send('k1', { text: 'second question' });
+      await settle();
+      grokFile = file;
+      appendFileSync(file, prompt(++grokPrompts, 'second question') + reply('echo: second question'));
+      quiet(file);
+      await tick();
+      expect(synced('k1')).toHaveLength(0);
+      expect(texts('k1').filter((t) => t === 'assistant:echo: second question')).toHaveLength(1); // IDX's live copy only, not a second one
+      expect(texts('k1').filter((t) => t === 'user:second question')).toHaveLength(1);
+      // A genuinely foreign turn after it is still shown.
+      appendFileSync(file, wake('timer fired'));
+      quiet(file);
+      await tick();
+      expect(texts('k1')).toContain('assistant:timer fired');
+      expect(synced('k1')).toHaveLength(1);
+    });
+
     it('a terminal grok holding the session still means "Updated from terminal" and a restart', async () => {
       const file = await running();
       writeFileSync(join(env.root, 'grokhome/active_sessions.json'), JSON.stringify([{ session_id: GID, pid: process.pid, pid_start: 1, cwd: env.root, opened_at: '2026-10-27T08:00:00Z' }]));
