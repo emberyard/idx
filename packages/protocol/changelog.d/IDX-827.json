@@ -1,0 +1,6 @@
+{
+  "headline": "Each CLI starts new chats on the model and settings you used last.",
+  "improved": [
+    "A new chat starts on the last model, effort and mode used with that CLI, in any project and from the phone."
+  ]
+}
