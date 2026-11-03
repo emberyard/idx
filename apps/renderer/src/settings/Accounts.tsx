@@ -86,7 +86,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** Gemini accounts that sign in with Google (not a key or Vertex): agy can use the same login (ticket 70). */
-const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google'];
+const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google', 'antigravity-default', 'antigravity-google'];
 
 /**
  * Ticket 70 in Accounts: whether this account's Antigravity sign-in is a business one. Stored as host-visible profile env
@@ -112,6 +112,46 @@ export function AgyBusinessToggle({ account, onChanged }: { account: Profile; on
       {/* ticket 638: one On/Off switch for every boolean setting, at the row's end. */}
       <Switch checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.businessToggle} />
     </div>
+  );
+}
+
+/**
+ * Ticket 830: a personal Antigravity account's own opt-in to the chat view. Off by default; the help text quotes Google's FAQ and
+ * the suspension risk. Shown only while the account is not a business one (a business account always uses the chat view).
+ */
+export function AgyPersonalChatToggle({ account, onChanged }: { account: Profile; onChanged(): void }) {
+  const client = useClient();
+  const saved = AGY_CHAT.personalChatEnv in account.env;
+  const [on, setOn] = useState(saved);
+  useEffect(() => setOn(saved), [saved]);
+  const set = (want: boolean) => {
+    setOn(want);
+    client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.personalChatEnv, value: want ? AGY_CHAT.personalChatValue : null }).then(onChanged,
+      (e: unknown) => { setOn(saved); toast({ title: "The chat view setting wasn't saved", description: errText(e), tone: 'error' }); });
+  };
+  return (
+    <div data-testid="agy-personal-chat-toggle" className="flex items-start gap-3 text-xs">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-foreground">{AGY_CHAT.copy.personalChatToggle}</span>
+        <span className="text-muted-foreground">{AGY_CHAT.copy.personalChatHint}</span>
+      </span>
+      <Switch checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.personalChatToggle} />
+    </div>
+  );
+}
+
+/** Ticket 830: the account's type (business or personal) and, for a personal one, the chat view opt-in. */
+function AgyAccountSwitches({ account, onChanged }: { account: Profile; onChanged(): void }) {
+  const business = AGY_CHAT.accountEnv in account.env || AGY_CHAT.adcEnv in account.env;
+  const chat = business || AGY_CHAT.personalChatEnv in account.env;
+  return (
+    <>
+      <p data-testid="agy-account-kind" className="text-xs text-muted-foreground">
+        {AGY_CHAT.copy.kindHint} <span className="text-foreground">{business ? AGY_CHAT.copy.kindBusiness : AGY_CHAT.copy.kindPersonal}: {chat ? AGY_CHAT.copy.whereChat : AGY_CHAT.copy.whereTerminal}</span>
+      </p>
+      <AgyBusinessToggle account={account} onChanged={onChanged} />
+      {business ? null : <AgyPersonalChatToggle account={account} onChanged={onChanged} />}
+    </>
   );
 }
 
@@ -475,7 +515,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </label>
           <ConfigFields kind={kind} values={values} saved={account.config} accountId={account.id} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} saved={account.config} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
-          {AGY_KINDS.includes(kind) ? <AgyBusinessToggle account={account} onChanged={onChanged} /> : null}
+          {AGY_KINDS.includes(kind) ? <AgyAccountSwitches account={account} onChanged={onChanged} /> : null}
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void save()}>Save</Button>
             {builtIn ? null : <Button size="sm" variant="ghost-muted" onClick={() => setRemoving(true)}>Remove…</Button>}

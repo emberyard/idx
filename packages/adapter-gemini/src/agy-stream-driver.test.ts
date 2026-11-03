@@ -38,12 +38,14 @@ function rig(env: Record<string, string> = {}, o: { signedIn?: boolean; failSpaw
     return child
   }
   const runs: string[] = []
+  const runEnvs: Array<Readonly<Record<string, string>> | undefined> = []
   let n = 0
   const driver = new AgyStreamDriver('s1', {
     agyPath: () => '/fake/bin/agy', spawn, baseEnv: { PATH: '/usr/bin', HOME: '/h' },
     newId: () => `id-${++n}`, readySettleMs: 300, quietHintMs: 60_000,
-    run: async (_f, args) => {
+    run: async (_f, args, _t, runEnv) => {
       runs.push(args.join(' '))
+      runEnvs.push(runEnv)
       return o.signedIn === false ? { code: 1, stdout: '', stderr: 'Error: Please sign in to view available models.' } : { code: 0, stdout: JSON.stringify(FIXTURE.models) }
     },
   })
@@ -63,11 +65,18 @@ function rig(env: Record<string, string> = {}, o: { signedIn?: boolean; failSpaw
   driver.events.on('fileWillChange', (f) => willChange.push(f.path))
   driver.events.on('providerSession', (p) => providers.push(p.providerSessionId))
   const parts = () => [...messages.values()].flatMap((m) => m.parts.map((p) => ({ ...p, role: m.role })))
-  return { cwd, driver, spawns, runs, messages, statuses, permissions, deltas, failures, willChange, providers, parts }
+  return { cwd, driver, spawns, runs, runEnvs, messages, statuses, permissions, deltas, failures, willChange, providers, parts }
 }
 const last = (s: StatusEvent[]) => s.at(-1)?.status
 
 describe('AgyStreamDriver (fake agy replaying the stream-json fixture)', () => {
+  it('ticket 830: the sign-in check runs with the account\'s own HOME, the same one the chat process gets', async () => {
+    const t = rig()
+    await t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: { IDX_AGY_ACCOUNT: 'business', HOME: '/data/accounts/a1/agy-home' } })
+    expect(t.runEnvs[0]?.HOME).toBe('/data/accounts/a1/agy-home')
+    expect(t.spawns[0]!.env.HOME).toBe('/data/accounts/a1/agy-home')
+  })
+
   it('streams a reply, captures the conversation id and reports usage', async () => {
     const t = rig()
     await t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: { IDX_AGY_ACCOUNT: 'business' } })

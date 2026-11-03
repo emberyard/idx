@@ -5078,6 +5078,9 @@ export const AGY_CHAT = {
   businessValue: 'business',
   /** agy's own switch for ADC (headless enterprise) sign-in; it implies a business account. */
   adcEnv: 'AGY_ADC_AUTH',
+  /** Profile env (not a secret), ticket 830: a personal account's own opt-in to the chat view. Absent = terminal only. */
+  personalChatEnv: 'IDX_AGY_PERSONAL_CHAT',
+  personalChatValue: 'on',
   /**
    * agy 1.3.3 `--help` + antigravity.google/docs/cli/headless: one NDJSON message per stdin line runs a turn
    * ({"event":"user","message":{"content":"…"}}), events come back as NDJSON. No `-p`: with -p agy ignores stdin.
@@ -5112,8 +5115,22 @@ export const AGY_CHAT = {
     /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
     businessToggle: 'Antigravity sign-in is a business account',
     businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: agy chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account; those chats stay in the terminal.',
+    /** Ticket 830, personal accounts only: off by default; the help text quotes Google's FAQ and the suspension risk. */
+    personalChatToggle: 'Open personal-account chats in the chat view',
+    personalChatHint: 'Off: chats with this personal account open in the terminal. On: they open in the chat view, which runs agy for you. Google\'s FAQ says: "Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is not supported under consumer plans." Google\'s terms also say third-party access "can result in suspension or termination of your account". Turning this on is your risk.',
+    kindBusiness: 'Business account',
+    kindPersonal: 'Personal account',
+    kindHint: 'Where this account\'s chats open.',
+    whereChat: 'Chat view',
+    whereTerminal: 'Terminal',
   },
 } as const;
+
+/** Ticket 830: whether an account's env (names only) opens its Antigravity chats in the chat view: a business or ADC sign-in, or a personal account that opted in. */
+export function agyChatDeclared(envNames: Iterable<string>): boolean {
+  const names = new Set(envNames);
+  return names.has(AGY_CHAT.accountEnv) || names.has(AGY_CHAT.adcEnv) || names.has(AGY_CHAT.personalChatEnv);
+}
 
 /**
  * How a Gemini profile signs in (Settings ▸ Profiles). The API key is the primary, default path (setting it switches
