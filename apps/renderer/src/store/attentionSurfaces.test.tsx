@@ -48,7 +48,7 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     expect([...needsYouByProject(list)]).toEqual([['p7', 1]]);
   });
 
-  it('IDX-822: a Stuck / Failing chat (Observer) adds nothing: there is nothing to act on', () => {
+  it('ticket 822: a Stuck / Failing chat (Observer) adds nothing: there is nothing to act on', () => {
     const s = seed();
     expect(needsYouList(waitingChats(s))).toHaveLength(1);
   });
@@ -70,7 +70,7 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     await waitFor(() => expect(report).toHaveBeenLastCalledWith(['ask']));
     act(() => store.setState({ attention: store.getState().attention.filter((a) => a.kind === 'done') }));
     await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
-    // IDX-822: an Observer finding (Failing) is not something to act on: the Dock badge list stays empty.
+    // ticket 822: an Observer finding (Failing) is not something to act on: the Dock badge list stays empty.
     act(() => useObserverStore.getState().set(new Map([['c60', [{ rule: 'loop', sessionId: 'c60', since: 2, from: 1, text: 'Failing' } satisfies Finding]]])));
     await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
     act(() => useObserverStore.getState().set(new Map()));

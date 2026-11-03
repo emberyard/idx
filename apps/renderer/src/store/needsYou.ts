@@ -10,7 +10,7 @@ import type { IdxState } from './store';
  * A chat waits on you when it is a live, listed chat (not archived, not mid-Undo, not a plain shell) AND either
  *   - a request (permission, question, plan, form) is pending for it in the store (its card is the action), or
  *   - the host holds an urgent attention item for it (permission, question, error: `URGENT_ATTENTION_KINDS`) AND the chat is not working.
- * IDX-822: a working chat never waits on an item. A turn that is running has nothing to act on, so a leftover or mid-turn item (a failed
+ * ticket 822: a working chat never waits on an item. A turn that is running has nothing to act on, so a leftover or mid-turn item (a failed
  * background job, an error flag from an earlier step, a stale permission) stays silent until the turn stops; only a pending request,
  * which is on screen with its buttons, can make a running chat wait. Bypass chats get no requests, so they never wait mid-turn.
  * `session.status` alone never counts: the host derives the attention item from the status, so a status left behind with no

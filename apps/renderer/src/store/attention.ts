@@ -10,7 +10,7 @@ import { useWaitingChats } from './useWaiting';
 
 /*
  * ticket 617 / ticket 630: the ONE attention state of a chat, for every surface. Pure: everything it reads is passed in. The first state that applies:
- *   needs_you  a request (approve), a question (answer) or an error, from needsYou.ts (IDX-822: only where the person has something to act on; the Observer's Stuck / Failing never make a chat needs_you, they have their own mark)
+ *   needs_you  a request (approve), a question (answer) or an error, from needsYou.ts (ticket 822: only where the person has something to act on; the Observer's Stuck / Failing never make a chat needs_you, they have their own mark)
  *   running    the CLI is working on a turn
  *   snoozed    the person snoozed it (ticket 698; the host's `chat_snoozes`); hidden in the "N snoozed" fold, its dot waits until it wakes
  *   parked     the person said Done with this (prefs.parked); hidden in the "N parked" fold
@@ -65,7 +65,7 @@ function useNeedsYouWaiting(sessionId: string): WaitingChat | undefined {
   return useIdx((s) => waitingById(s).get(sessionId));
 }
 
-/** One entry of the single Needs you list: a waiting chat (needsYou.ts). IDX-822: Observer findings (Stuck, Failing) are not entries: there is nothing to act on. */
+/** One entry of the single Needs you list: a waiting chat (needsYou.ts). ticket 822: Observer findings (Stuck, Failing) are not entries: there is nothing to act on. */
 export interface NeedsYouEntry { sessionId: string; projectId: string; session: Session; reason: AttentionReasonId; since: number; waiting: WaitingChat }
 
 /** The single Needs you list: every waiting chat, oldest first, so a new item appends at the bottom and nothing moves under the pointer. */

@@ -31,7 +31,7 @@ const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
  */
 export function NeedsYouRail() {
   const waiting = useWaitingChats();
-  // IDX-822: the single Needs you list is the waiting chats only; every row has a request, a question or an error to act on.
+  // ticket 822: the single Needs you list is the waiting chats only; every row has a request, a question or an error to act on.
   const items = useMemo(() => needsYouList(waiting), [waiting]);
   // Nothing waiting = nothing rendered. The rail drops in (token motion) when the first item arrives, never at launch
   // or when Settings ▸ back re-mounts it (ticket 61 gate).

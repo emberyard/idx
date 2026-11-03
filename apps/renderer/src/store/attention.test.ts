@@ -9,7 +9,7 @@ const s = (status: 'idle' | 'working' | 'done' | 'needs_you' | 'error' = 'idle')
 describe('chatAttention', () => {
   it('first match wins: needs_you > running > parked > new_reply > quiet', () => {
     expect(chatAttention({ session: s('needs_you'), waiting: { cause: 'permission', since: 5 }, unread: true, parked: true })).toEqual({ state: 'needs_you', reason: 'approve', since: 5 });
-    expect(chatAttention({ session: s('working'), unread: false, parked: false }).state).toBe('running'); // IDX-822: Observer findings (Stuck, Failing) never make a chat needs_you
+    expect(chatAttention({ session: s('working'), unread: false, parked: false }).state).toBe('running'); // ticket 822: Observer findings (Stuck, Failing) never make a chat needs_you
     expect(chatAttention({ session: s('done'), unread: true, parked: true }).state).toBe('parked');
     expect(chatAttention({ session: s('done'), unread: true, parked: false }).state).toBe('new_reply');
     expect(chatAttention({ session: s('done'), unread: false, parked: false }).state).toBe('quiet');
