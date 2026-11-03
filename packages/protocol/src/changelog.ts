@@ -216,6 +216,36 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.72', date: '2026-11-03',
+    headlines: [
+      'Tiles, Home and Settings use the whole screen at 4K.',
+      'The compaction review never stops you from sending.',
+    ],
+    new: [
+      'A chat only says Needs you when there is something for you to do.',
+      'Each CLI starts new chats on the model and settings you used last.',
+    ],
+    improved: [
+      'Paths that are not in the folder fold into one line, and the card is smaller.',
+      'A new chat starts on the last model, effort and mode used with that CLI, in any project and from the phone.',
+    ],
+    fixed: [
+      'Tiles fill the window height; a Compact tile shows as many lines as fit and a Full tile shows the whole chat.',
+      'The sidebar stays docked beside the tiles, so it no longer covers the focused tile.',
+      'On a wide screen Home adds a Projects column with each project\'s last line, and the columns fill the height and scroll inside.',
+      'On a wide screen Settings uses a wider column.',
+      'Details with nothing open is a short note at the top, with its buttons on the left.',
+      'A pending compaction review no longer blocks Send, also after a restart.',
+      'In Bypass the review is approved for you and no card shows.',
+      'A chat that is still working no longer shows Needs you because of an old error or request left behind.',
+      'Stuck and Failing are a quiet mark on the chat row. They no longer raise Needs you.',
+      'A message and its answer show once. They no longer repeat under Continued on its own.',
+    ],
+    behind: [
+      'Settings rows in two columns, a larger type step on Home and a default Details tab were left out.',
+    ],
+  },
+  {
     version: '0.1.71', date: '2026-11-02',
     headlines: [
       'Labs says what Limited means, shell commands sit in one group, and a data folder that cannot be listed says what to do next.',
