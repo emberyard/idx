@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { PhoneFolder, Project } from '@idx/protocol/schemas';
 import { go, useConn } from '../app';
 import { onProject, usePhone } from '../store';
 import { Header, ago } from '../parts/ui';
+import { Icon } from '../parts/icons';
+import { Skeleton } from './Home';
 
 const A = PHONE_REMOTE.app;
+const F = PHONE_WEB.copy.folders;
+
+/** IDX-922: only well-formed folder entries; an odd answer reads as "could not read", never a blank screen. */
+export function foldersFrom(got: unknown): PhoneFolder[] | null {
+  if (!Array.isArray(got)) return null;
+  return got.filter((f): f is PhoneFolder => !!f && typeof f === 'object' && typeof (f as PhoneFolder).path === 'string' && typeof (f as PhoneFolder).name === 'string')
+    .map((f) => ({ ...f, parent: typeof f.parent === 'string' ? f.parent : '' }));
+}
 
 /** New project: a folder next to the ones you already use (the host offers the list), or a new sandbox. */
 export function NewProject() {
@@ -15,10 +26,12 @@ export function NewProject() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!online) return;
-    void conn.call('phone.folders', {}).then(setFolders, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    setFailed(false);
+    void conn.call('phone.folders', {}).then((got) => { const ok = foldersFrom(got); if (ok) setFolders(ok); else setFailed(true); }, () => setFailed(true));
   }, [conn, online]);
 
   const run = async (make: () => Promise<Project>) => {
@@ -43,15 +56,17 @@ export function NewProject() {
       <section className="section">
         <button type="button" className="row row-action" data-testid="new-sandbox" disabled={busy} onClick={() => void run(() => conn.call('project.createSandbox', {}))}>
           <span className="row-main"><span className="row-title">{A.sandbox}</span><span className="row-sub">{A.sandboxHelp}</span></span>
-          <span className="chev" aria-hidden>›</span>
+          <Icon name="chevron" className="chev" />
         </button>
       </section>
       <section className="section">
         <div className="section-head"><h2>{A.fromFolder}</h2></div>
         <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} />
         {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
+          : folders === null ? (online ? <Skeleton label={F.loading} /> : <p className="empty">{F.offline}</p>) : null}
         {folders && shown.length === 0 ? <p className="empty">{A.noFolders}</p> : null}
-        <ul className="list" data-testid="folders">
+        {shown.length === 0 ? null : <ul className="list" data-testid="folders">
           {shown.map((f) => (
             <li key={f.path}>
               <button type="button" className="row row-action" disabled={busy} onClick={() => void run(() => conn.call('project.create', { path: f.path }))}>
@@ -59,11 +74,11 @@ export function NewProject() {
                   <span className="row-title">{f.name}</span>
                   <span className="row-sub">{f.parent}{f.git ? ` · ${A.gitFolder}` : ''} · {ago(f.modifiedAt)}</span>
                 </span>
-                <span className="btn btn-small" aria-hidden>{A.addProject}</span>
+                <span className="add-word" aria-hidden>{A.addProject}</span>
               </button>
             </li>
           ))}
-        </ul>
+        </ul>}
       </section>
     </main>
   );

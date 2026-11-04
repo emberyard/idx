@@ -106,13 +106,13 @@ describe('catch-up list', () => {
     expect(rows.map((r) => r.result.sessionId)).toEqual(['a']);
   });
 
-  it('Home reads it since the last Clear, and Clear empties it and remembers when', async () => {
+  it('Home reads it since the last Clear, and a finished chat in Done today says its answer\'s first sentence and files', async () => {
     window.localStorage.setItem(CATCH_UP_KEY, '1234');
     const calls: Array<[string, unknown]> = [];
     const conn = { call: vi.fn(async (m: string, p: unknown) => {
       calls.push([m, p]);
       if (m === 'project.list') return [project];
-      if (m === 'session.list') return [session('a'), session('b')];
+      if (m === 'session.list') return [session('a', { lastEventAt: Date.now() - 60_000 }), session('b')];
       if (m === 'session.results') return [result('a')];
       if (m === 'attention.list' || m === 'profile.list' || m === 'snooze.list') return [];
       return {};
@@ -121,12 +121,9 @@ describe('catch-up list', () => {
     await loadHome(conn);
     expect(calls.find(([m]) => m === 'session.results')?.[1]).toEqual({ since: 1234 });
     render(<ConnContext.Provider value={conn}><Home /></ConnContext.Provider>);
-    const row = screen.getByTestId('catch-up-row');
+    const row = (await screen.findAllByTestId('done-row')).find((r) => r.getAttribute('href') === hrefOf({ name: 'chat', id: 'a' }))!;
     expect(row.textContent).toContain('Fixed the login bug. Added a test.');
-    expect(row.getAttribute('href')).toBe(hrefOf({ name: 'chat', id: 'a' }));
-    await userEvent.click(screen.getByTestId('catch-up-clear'));
-    await waitFor(() => expect(screen.queryByTestId('catch-up')).toBeNull());
-    expect(Number(window.localStorage.getItem(CATCH_UP_KEY))).toBeGreaterThan(1234);
+    expect(row.textContent).toContain('2 files · +25 −2');
   });
 
   it('an older Mac without results shows no catch-up list', async () => {

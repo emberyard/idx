@@ -2,8 +2,10 @@ import { useEffect, useMemo } from 'react';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Header, Section, ago } from '../parts/ui';
+import { Section, ago } from '../parts/ui';
 import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
+import { MacCard } from '../parts/MacCard';
+import { Skeleton } from './Home';
 
 const U = PHONE_REMOTE.v2.usage;
 
@@ -30,6 +32,7 @@ export function UsageScreen() {
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
   const profiles = usePhone((s) => s.profiles);
+  const loadedAt = usePhone((s) => s.loadedAt);
   const usage = useV2((s) => s.usage);
   const usageAt = useV2((s) => s.usageAt);
   useEffect(() => { if (online) void loadUsage(conn); }, [conn, online]);
@@ -38,8 +41,11 @@ export function UsageScreen() {
   const billed = rows.filter((r) => r.kind === 'billed');
   return (
     <main className="screen" data-testid="usage-screen">
-      <Header back title={U.title} subtitle={usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac} />
-      {rows.length === 0 ? <p className="empty">{U.empty}</p> : null}
+      <header className="large-bar"><h1>{U.title}</h1></header>
+      <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
+      {online ? null : <MacCard />}
+      {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
+      {loadedAt === null ? (online ? <Skeleton rows={2} /> : null) : rows.length === 0 && online ? <p className="empty empty-pad">{U.empty}</p> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">

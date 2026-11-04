@@ -1,5 +1,7 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
+import { tail } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
@@ -14,16 +16,43 @@ function copyText(text: string): void {
 
 export { RichText };
 
-function partView(p: Part, results: Map<string, { isError: boolean }>, key: number): ReactNode {
+export interface StepResult { isError: boolean; output: string }
+
+/**
+ * IDX-922: a failed step's output, open: the last lines (where a test run says what failed), wrapped, never sideways. Show all opens
+ * the rest in place; Copy takes all of it.
+ */
+export function FailedOutput({ output }: { output: string }) {
+  const O = PHONE_WEB.copy.output;
+  const [all, setAll] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const t = tail(output, PHONE_WEB.failedTailLines);
+  if (t.lines.length === 0) return null;
+  const total = t.lines.length + t.hidden;
+  return (
+    <div className="output output-failed" data-testid="failed-output">
+      <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
+      <div className="output-bar">
+        {t.hidden > 0 ? <button type="button" className="btn btn-small btn-quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</button> : <span />}
+        <button type="button" className="btn btn-small btn-quiet" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</button>
+      </div>
+    </div>
+  );
+}
+
+function partView(p: Part, results: Map<string, StepResult>, key: number): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
     case 'tool_use': {
       const r = results.get(p.id);
       return (
-        <p key={key} className={`step${r?.isError ? ' step-failed' : ''}`} data-testid="step">
-          <span className="step-dot" aria-hidden />{stepTitle(p.name, p.input)}{r?.isError ? ` · ${A.toolFailed}` : ''}
-        </p>
+        <div key={key} className="step-wrap">
+          <p className={`step${r?.isError ? ' step-failed' : ''}`} data-testid="step">
+            <span className="step-dot" aria-hidden /><span className="step-text">{stepTitle(p.name, p.input)}{r?.isError ? ` · ${A.toolFailed}` : ''}</span>
+          </p>
+          {r?.isError ? <FailedOutput output={r.output} /> : null}
+        </div>
       );
     }
     case 'notice':
@@ -40,7 +69,7 @@ function partView(p: Part, results: Map<string, { isError: boolean }>, key: numb
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, { isError: boolean }> }) {
+export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
@@ -78,9 +107,9 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
   );
 });
 
-/** Every tool result in the chat, by its tool call's id (a step shows "failed" when its result was an error). */
-export function resultsOf(messages: readonly Msg[]): Map<string, { isError: boolean }> {
-  const out = new Map<string, { isError: boolean }>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') out.set(p.id, { isError: p.isError });
+/** Every tool result in the chat, by its tool call's id (a step shows "failed" and its last lines when its result was an error). */
+export function resultsOf(messages: readonly Msg[]): Map<string, StepResult> {
+  const out = new Map<string, StepResult>();
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') out.set(p.id, { isError: p.isError, output: p.output });
   return out;
 }

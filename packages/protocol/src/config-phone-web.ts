@@ -1,0 +1,117 @@
+/**
+ * IDX-922: the words and numbers of the phone web app (apps/phone) that the iPhone app does not already share through PHONE_REMOTE,
+ * PHONE_V2 and PHONE_CHAT_V2. The web app stays a full client (it is the only one on Android, iPad and a phone without the iPhone
+ * app), but it reads the same shared words wherever one exists (PHONE_NATIVE for the redesign's Mac card, cards and approvals), so the two never drift. One file (not config.ts) so parallel work
+ * does not collide. Browser-safe.
+ */
+import { PHONE_NATIVE } from './config-phone-native.js';
+
+export const PHONE_WEB = {
+  /** The lists last read from the Mac, kept on this phone so an offline open shows them (with their time) instead of nothing. */
+  cache: {
+    key: 'idx.phone.lastLists',
+    /** Lists older than this are not shown at all: a week-old Needs you is worse than "unknown". */
+    maxAgeMs: 3 * 24 * 60 * 60_000,
+    /** Chats kept: the newest by activity (a phone with thousands of chats keeps a sane amount). */
+    maxSessions: 200,
+  },
+  /** Rows a Home section lists before "See all" (Needs you always lists everything). */
+  runningMax: 6,
+  /** Skeleton rows while the first lists load. */
+  skeletonRows: 3,
+  /** A failed tool step shows this many of its last output lines, open, wrapped (the rest behind Show all). */
+  failedTailLines: 8,
+  /** Press-and-hold to allow a serious request: the iPhone app's hold time (`ios.motion.hold` in the tokens package, 1200 ms). */
+  holdMs: 1200,
+  copy: {
+    title: 'Inbox',
+    /** Under ten seconds ago. */
+    now: 'now',
+    /** Bottom tabs, in order (ids are routes). */
+    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
+    /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
+    themes: PHONE_NATIVE.settings.themes as Readonly<Record<'system' | 'light' | 'dark', string>>,
+    /** The Mac card. Same words as the iPhone app (PHONE_NATIVE.mac) so the two read alike. */
+    mac: {
+      name: PHONE_NATIVE.mac.fallbackName,
+      online: PHONE_NATIVE.mac.connected,
+      connecting: PHONE_NATIVE.mac.connecting,
+      offline: PHONE_NATIVE.mac.offline,
+      unpaired: PHONE_NATIVE.mac.removed,
+      /** The Mac was last heard from at this time ("1:46 PM"). */
+      lastSeen: PHONE_NATIVE.mac.lastSeen,
+      neverSeen: 'Not heard from since this page opened',
+      retry: PHONE_NATIVE.mac.retry,
+      /** Lists shown while offline come from this phone, with their time. */
+      asOf: PHONE_NATIVE.mac.listsFrom,
+      unknown: PHONE_NATIVE.inbox.offlineHint,
+      chatUnknown: 'This chat loads when your Mac answers.',
+      unpairedHelp: 'On your Mac, open Settings ▸ Phone, show the pairing code and scan it with this phone.',
+      openSettings: PHONE_NATIVE.mac.openSettings,
+    },
+    /** Offline with kept lists and nothing waiting: true at that time, maybe not now. */
+    nothingNeededAt: PHONE_NATIVE.inbox.nothingNeededAt,
+    settingsButton: PHONE_NATIVE.inbox.settings,
+    /** A needs-you card in the Inbox (same words as the iPhone app). */
+    needs: {
+      later: 'Later',
+      review: PHONE_NATIVE.needs.review,
+      answer: PHONE_NATIVE.needs.answer,
+      open: PHONE_NATIVE.needs.open,
+      question: PHONE_NATIVE.needs.question,
+      plan: PHONE_NATIVE.needs.plan,
+      form: PHONE_NATIVE.needs.form,
+      checking: PHONE_NATIVE.needs.checking,
+      seriousHint: PHONE_NATIVE.needs.seriousHint,
+      allowOffline: PHONE_NATIVE.needs.allowOffline,
+    },
+    loading: 'Loading your chats',
+    newChat: 'New chat',
+    seeAll: (n: number): string => `See all ${n}`,
+    /** A running chat's live line: how long since the last step, then what it last did. */
+    runningFor: (ago: string | null): string => (ago ? `active ${ago} ago` : 'active now'),
+    doneToday: 'Done today',
+    doneEmpty: 'Nothing finished today.',
+    failed: 'Stopped with an error',
+    newReply: 'New reply',
+    projectsEmpty: 'No projects yet. Add a folder from your Mac, or start one here.',
+    projectFacts: { chats: (n: number): string => `${n} chat${n === 1 ? '' : 's'}`, needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`, running: (n: number): string => `${n} running` },
+    approval: {
+      needsYou: PHONE_NATIVE.approval.needsYou,
+      command: PHONE_NATIVE.approval.command,
+      copy: 'Copy',
+      copied: 'Copied',
+      showAll: PHONE_NATIVE.approval.showAll,
+      seriousTitle: PHONE_NATIVE.approval.seriousTitle,
+      hold: PHONE_NATIVE.approval.hold,
+      holding: PHONE_NATIVE.approval.holding,
+      holdHint: PHONE_NATIVE.approval.holdHint,
+      highLine: 'This can delete work. Read the whole command first.',
+    },
+    composer: {
+      send: 'Send',
+      stop: 'Stop',
+      offline: 'Your Mac is not reachable. Sending waits until it is back.',
+    },
+    output: {
+      showAll: (n: number): string => `Show all ${n} lines`,
+      showLess: 'Show less',
+      copy: 'Copy output',
+      copied: 'Copied',
+    },
+    changes: {
+      loading: 'Loading the changes',
+      offline: 'The changes load when your Mac is reachable.',
+      failed: 'Could not load the changes.',
+      retry: PHONE_NATIVE.mac.retry,
+    },
+    folders: { loading: 'Reading folders on your Mac', failed: 'Could not read the folders on your Mac.', offline: 'Folders load when your Mac is reachable.' },
+    screenError: {
+      title: 'This screen could not be shown',
+      body: 'Something the Mac sent did not fit. Nothing was changed.',
+      retry: PHONE_NATIVE.mac.retry,
+      home: 'Go to Inbox',
+    },
+    settings: { details: 'Connection details' },
+  },
+} as const;

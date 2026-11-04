@@ -1,124 +1,159 @@
-import { useEffect, useMemo } from 'react';
-import { GLOSSARY, PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
-import { go, hrefOf, loadCatchUp, useConn } from '../app';
-import { catchUpRows, chatsOf, clearCatchUp, needsYou, splitSnoozed, unreadIds, usePhone } from '../store';
+import { useEffect, useMemo, useState } from 'react';
+import { inboxV2Of } from '@idx/phone-core';
+import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import type { ChatResult, Session } from '@idx/protocol/schemas';
+import { hrefOf, loadCatchUp, loadWaiting, useConn } from '../app';
+import { usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
-import { useV2, usageGlanceLine, usageRows } from '../v2';
-import { ChatTag, CliMark, Header, ModeBadge, Section, SnoozedList, ago } from '../parts/ui';
+import { MacCard, clock } from '../parts/MacCard';
+import { NeedsCard } from '../parts/NeedsCard';
+import { Icon } from '../parts/icons';
+import { useV2 } from '../v2';
+import { CliMark, Section, SnoozedList, ago, when } from '../parts/ui';
 
 const A = PHONE_REMOTE.app;
+const W = PHONE_WEB.copy;
 
-/** Needs you first, then Projects (pinned first, then most recently opened), then chats with no project. */
+/**
+ * IDX-922: the lists on screen are the Mac's answer from this visit (so an empty list really is empty). While connecting, offline or
+ * unpaired, or while showing lists kept from an earlier visit, an empty list means "not known yet" and is never printed as "nothing".
+ */
+export function useListsKnown(): boolean {
+  return usePhone((s) => s.conn === 'online' && s.loadedAt !== null && !s.fromCache);
+}
+
+/** Grey placeholder rows while the first lists load (never an empty state). */
+export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading }: { rows?: number; label?: string }) {
+  return (
+    <div className="skeleton" role="status" aria-label={label} data-testid="skeleton">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton-row"><i /><i /></div>)}
+    </div>
+  );
+}
+
+/** The chats waiting on a request (permission or question), as one stable key for the effect that reads their requests. */
+const inbox0Ids = (attention: ReadonlyArray<{ sessionId: string; kind: string }>): string =>
+  [...new Set(attention.filter((a) => a.kind === 'permission' || a.kind === 'question').map((a) => a.sessionId))].sort().join(',');
+
+/** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
+function doneLine(session: Session, r: ChatResult | undefined, failed: boolean): string {
+  if (failed) return r?.outcome === 'failed' || !r ? W.failed : r.spokenSummary ?? W.failed;
+  return r?.spokenSummary ?? A.noSummary;
+}
+
+/**
+ * IDX-922: the Inbox, the iPhone app's three groups from the same shared rules (`inboxV2Of`): Needs you (amber, oldest first), Running
+ * (with how recently it moved) and Done today (the answer's own first sentence, files changed, unread dot). Rows never jump on a tap.
+ * Projects moved to their own tab. The Mac's state is on top; nothing claims "nothing needs you" until the Mac said so.
+ */
 export function Home() {
   const projects = usePhone((s) => s.projects);
   const sessions = usePhone((s) => s.sessions);
   const attention = usePhone((s) => s.attention);
-  const rows = useMemo(() => needsYou({ attention, sessions, projects }), [attention, sessions, projects]);
-  const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
-  const v2On = useV2((s) => s.on);
-  const usage = useV2((s) => s.usage);
-  const glance = useMemo(() => (usage ? usageGlanceLine(usageRows(usePhone.getState().profiles, usage, Date.now())) : null), [usage]);
-  const real = projects.filter((p) => !p.archived && !p.quick);
   const snoozes = usePhone((s) => s.snoozes);
   const catchUp = usePhone((s) => s.catchUp ?? []);
-  // IDX-674 P0: read the catch-up list again whenever Home shows and whenever a chat finishes, waits or clears (Home stays mounted otherwise).
+  const loadedAt = usePhone((s) => s.loadedAt);
+  const state = usePhone((s) => s.conn);
+  const known = useListsKnown();
+  const fromCache = usePhone((s) => s.fromCache);
+  const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
+
+  const v2On = useV2((s) => s.on);
   const conn = useConn();
-  const online = usePhone((s) => s.conn === 'online');
+  const online = state === 'online';
   const turnKey = attention.map((a) => `${a.sessionId}:${a.kind}`).join(',');
+  // IDX-674 P0: read the finished answers again whenever Home shows and whenever a chat finishes, waits or clears.
   useEffect(() => { if (online) void loadCatchUp(conn); }, [conn, online, turnKey]);
-  const missed = useMemo(() => catchUpRows({ catchUp, attention, sessions, projects }), [catchUp, attention, sessions, projects]);
-  const { listed: loose, snoozed: looseSnoozed } = useMemo(() => splitSnoozed(projects.filter((p) => !p.archived && p.quick).flatMap((p) => chatsOf({ sessions }, p.id)).sort((a, b) => b.lastEventAt - a.lastEventAt), { snoozes, attention }), [projects, sessions, snoozes, attention]);
+  // IDX-922: read each waiting chat's request so its card can show the command and answer it here.
+  const waitingIds = inbox0Ids(attention);
+  useEffect(() => { if (online && waitingIds) void loadWaiting(conn, waitingIds.split(',')); }, [conn, online, waitingIds]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
+  const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
+  const [allRunning, setAllRunning] = useState(false);
+  const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
+  const nothingYet = loadedAt === null;
+  const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   return (
-    <main className="screen">
-      <Header title={PRODUCT_NAME} action={<a className="btn btn-small" href={hrefOf({ name: 'alerts' })} data-testid="open-alerts">{A.alerts}</a>} />
-      {v2On ? (
-        <nav className="v2-links" aria-label={PHONE_REMOTE.v2.settings.title}>
-          <a className="btn btn-small btn-secondary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="v2-new-chat">{PHONE_REMOTE.v2.newChat.title}</a>
-          <a className="btn btn-small btn-secondary" href={hrefOf({ name: 'usage' })} data-testid="v2-usage">{glance ?? PHONE_REMOTE.v2.usage.open}</a>
-          <a className="btn btn-small btn-secondary" href={hrefOf({ name: 'settings' })} data-testid="v2-settings">{PHONE_REMOTE.v2.settings.open}</a>
-        </nav>
-      ) : null}
-      <Section title={A.needsYou} count={rows.length}>
-        {rows.length === 0 ? <p className="empty">{A.nothingNeedsYou}</p> : (
-          <ul className="list" data-testid="needs-you">
-            {rows.map((r) => (
-              <li key={r.session.id}>
-                <a className="row row-urgent" href={hrefOf({ name: 'chat', id: r.session.id })}>
-                  <span className="row-main">
-                    <span className="row-title">{r.session.title || GLOSSARY.newChat}</span>
-                    <span className="row-sub">{r.item.summary ?? (r.project?.name ?? '')}</span>
-                  </span>
-                  <span className={`tag tag-${r.item.kind === 'error' ? 'error' : 'needs_you'}`}>{r.item.kind === 'error' ? A.failed : A.waiting}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+    <main className="screen screen-root">
+      <header className="large-bar">
+        <h1>{W.title}</h1>
+        <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
+        {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+      </header>
+      <MacCard />
+      {nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
+        <>
+          {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
+            <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
+              {inbox.needsYou.length === 0
+                ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+                : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
+            </Section>
+          ) : null}
 
-      {missed.length > 0 ? (
-        <Section title={A.catchUp} action={<button type="button" className="btn btn-small btn-quiet" data-testid="catch-up-clear" onClick={() => clearCatchUp()}>{A.catchUpClear}</button>}>
-          <ul className="list" data-testid="catch-up">
-            {missed.map(({ result: r, session, project }) => (
-              <li key={r.sessionId}>
-                <a className="row row-result" href={hrefOf({ name: 'chat', id: r.sessionId })} data-testid="catch-up-row">
-                  <span className="row-main">
-                    <span className="row-title">{session.title || GLOSSARY.newChat}</span>
-                    <span className="row-summary">{r.outcome === 'failed' ? A.catchUpFailed : r.spokenSummary ?? A.noSummary}</span>
-                    <span className="row-sub">{[project && !project.quick ? project.name : null, filesLine(r), ago(r.finishedAt)].filter(Boolean).join(' · ')}</span>
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
+          {inbox.running.length > 0 ? (
+            <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
+              <ul className="list" data-testid="running">
+                {running.map(({ session, project }) => (
+                  <li key={session.id}>
+                    <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                      <span className="row-dot dot-working" aria-hidden />
+                      <span className="row-main">
+                        <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
+                        <span className="row-meta">
+                          <CliMark session={session} />
+                          {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
+                          <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
+                        </span>
+                      </span>
+                      <Icon name="chevron" className="chev" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {inbox.running.length > running.length ? <button type="button" className="btn btn-quiet btn-wide" onClick={() => setAllRunning(true)}>{W.seeAll(inbox.running.length)}</button> : null}
+            </Section>
+          ) : null}
 
-      <Section title={GLOSSARY.projects} action={<button type="button" className="btn btn-small" onClick={() => go({ name: 'new-project' })}>{A.newProject}</button>}>
-        {real.length === 0 ? <p className="empty">{A.noProjects}</p> : (
-          <ul className="list" data-testid="projects">
-            {real.map((p) => {
-              const chats = chatsOf({ sessions }, p.id);
-              const working = chats.filter((c) => c.status === 'working').length;
-              const fresh = chats.filter((c) => unread.has(c.id)).length;
-              return (
-                <li key={p.id}>
-                  <a className="row" href={hrefOf({ name: 'project', id: p.id })} data-unread={fresh > 0 || undefined}>
-                    <span className="row-main">
-                      <span className="row-title">{p.name}</span>
-                      <span className="row-sub">{A.chatCount(chats.length)}{chats[0] ? ` · ${ago(chats[0].lastEventAt)}` : ''}</span>
-                    </span>
-                    {fresh > 0 ? <span className="tag tag-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
-                    {working > 0 ? <span className="tag tag-working">{A.working}</span> : null}
-                    <span className="chev" aria-hidden>›</span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Section>
-
-      {loose.length > 0 || looseSnoozed.length > 0 ? (
-        <Section title={GLOSSARY.chats}>
-          <ul className="list">
-            {loose.slice(0, 20).map((c) => (
-              <li key={c.id}>
-                <a className="row" href={hrefOf({ name: 'chat', id: c.id })}>
-                  <span className="row-main">
-                    <span className="row-title">{c.title || GLOSSARY.newChat}</span>
-                    <span className="row-sub"><CliMark session={c} /> · {ago(c.lastEventAt)}</span>
-                  </span>
-                  <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
-                  <ChatTag status={c.status} unread={unread.has(c.id)} />
-                </a>
-              </li>
-            ))}
-          </ul>
-          <SnoozedList items={looseSnoozed} hrefOf={(cid) => hrefOf({ name: 'chat', id: cid })} />
-        </Section>
-      ) : null}
+          {inbox.done.length > 0 || known ? (
+            <Section title={W.doneToday} tone="quiet">
+              {inbox.done.length === 0 ? <p className="empty">{W.doneEmpty}</p> : (
+                <ul className="list" data-testid="done">
+                  {inbox.done.map(({ session, project, unread, failed }) => {
+                    const r = results.get(session.id);
+                    const files = r ? filesLine(r) : null;
+                    return (
+                      <li key={session.id}>
+                        <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
+                          <span className={`row-dot ${failed ? 'dot-danger' : unread ? 'dot-unread' : 'dot-none'}`} aria-hidden />
+                          <span className="row-main">
+                            <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
+                            <span dir="auto" className={`row-summary${failed ? ' word-danger' : ''}`}>{doneLine(session, r, failed)}</span>
+                            <span className="row-meta row-meta-wrap">
+                              {unread ? <span className="word word-new" data-testid="chat-unread">{W.newReply}</span> : null}
+                              {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
+                              {files ? <span>{files}</span> : null}
+                              <span>{when(session.lastEventAt, now)}</span>
+                            </span>
+                          </span>
+                          <Icon name="chevron" className="chev" />
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {inbox.doneMore > 0 ? <a className="btn btn-quiet btn-wide" href={hrefOf({ name: 'projects' })}>{W.seeAll(inbox.done.length + inbox.doneMore)}</a> : null}
+              <SnoozedList items={inbox.putAway.map((x) => ({ chat: x.session, snooze: x.snooze }))} hrefOf={(cid) => hrefOf({ name: 'chat', id: cid })} />
+            </Section>
+          ) : null}
+        </>
+      )}
     </main>
   );
 }

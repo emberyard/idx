@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { PHONE_REMOTE, PRODUCT_NAME } from '@idx/protocol/config';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
+import { Icon } from '../parts/icons';
 import { setTheme, useV2, type ThemeChoice } from '../v2';
 
 const S = PHONE_REMOTE.v2.settings;
@@ -31,28 +33,33 @@ export function SettingsScreen() {
           <li className="row row-column" data-testid="settings-mac">
             <span className="row-title">{S.mac}</span>
             <dl className="facts">
-              <dt>{S.status}</dt><dd data-testid="mac-status"><span className={`dot ${state === 'online' ? 'dot-on' : ''}`} aria-hidden /> {status}</dd>
-              <dt>{S.address}</dt><dd data-testid="mac-address">{window.location.host}</dd>
+              <dt>{S.status}</dt><dd data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</dd>
               <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
-              <dt>{S.protocol}</dt><dd data-testid="mac-protocol">{host ? String(host.protocol) : S.unknownValue}</dd>
             </dl>
+            {/* IDX-922: the address and protocol number are for fixing a connection, not for every visit. */}
+            <details className="fold" data-testid="mac-details">
+              <summary>{PHONE_WEB.copy.settings.details}</summary>
+              <dl className="facts">
+                <dt>{S.address}</dt><dd data-testid="mac-address">{window.location.host}</dd>
+                <dt>{S.protocol}</dt><dd data-testid="mac-protocol">{host ? String(host.protocol) : S.unknownValue}</dd>
+              </dl>
+            </details>
           </li>
         </ul>
         <p className="notice">{S.pairAnotherNote}</p>
       </Section>
       <Section title={S.thisPhone}>
         <ul className="list">
-          <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="notice">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span></a></li>
+          <li><a className="row" href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><span className="row-main"><span className="row-title">{S.alerts}</span></span><span className="row-value">{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</span><Icon name="chevron" className="chev" /></a></li>
           <li className="row row-column">
             <span className="row-title">{S.appearance}</span>
-            <div className="pick" role="radiogroup" aria-label={S.appearance}>
-              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="choice" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{S.themes[t]}</button>)}
+            <div className="segmented" role="radiogroup" aria-label={S.appearance}>
+              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
           </li>
         </ul>
         <p className="notice">{S.alertsFootnote}</p>
       </Section>
-      <Section title={S.about}><p className="notice">{PRODUCT_NAME} · {host ? `${S.version} ${host.version}` : S.unknownValue}</p></Section>
     </main>
   );
 }

@@ -1,19 +1,28 @@
 import { useState } from 'react';
-import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
+import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
+
+export { RiskPill };
 
 const A = PHONE_REMOTE.app;
+const C = PHONE_CHAT_V2.copy;
+const W = PHONE_WEB.copy.approval;
 
 type Answer = { decision: PermissionDecision; answers?: Record<string, string | string[]>; message?: string };
 
+
 /**
- * IDX-624: a request waiting on the person, answered from the phone. Questions (pick an option or type another answer),
- * a plan (Approve plan / Keep planning), an MCP form (answered on the Mac), or a tool (Allow / Deny / Always allow).
- * Buttons are big and spaced; nothing answers by itself.
+ * IDX-624 / IDX-922: a request waiting on the person, answered from the phone. Questions (pick an option or type another answer), a
+ * plan (Approve plan / Keep planning), an MCP form (answered on the Mac), or a tool. A tool request shows its whole command, wrapped
+ * (never "scroll sideways"), and its risk in words. Allow follows the iPhone app's shared rule (`allowPath`): low risk sends after a
+ * 5 s Undo; medium, high and an unrated request open a confirm sheet with the command. High risk has a red edge, a red "Allow anyway"
+ * and never offers Always allow. Deny is always one tap. Nothing answers by itself.
  */
 export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: string }) {
   const conn = useConn();
@@ -63,8 +72,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
       void answer({ decision: 'allow', answers });
     };
     return (
-      <section className="card" data-testid="permission">
-        <h3>{A.answerRequest}</h3>
+      <section className="card card-question" data-testid="permission">
+        <div className="card-head"><h3>{A.answerRequest}</h3><span className="pill pill-quiet">{C.labelQuestion}</span></div>
         {qs.map((q, i) => (
           <fieldset key={q.question} className="question">
             <legend>{q.question}</legend>
@@ -92,7 +101,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     return (
       <section className="card" data-testid="permission">
-        <h3>{title}</h3>
+        <div className="card-head"><h3>{title}</h3><span className="pill pill-quiet">{PHONE_V2.copy.risk.plan}</span></div>
         {plan ? <div className="plan"><RichText text={plan} /></div> : null}
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
@@ -103,17 +112,17 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     );
   }
 
+  // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
+  // serious), the whole command, then the answer buttons (shared with the Inbox card).
+  const risk = riskFor(p);
   return (
-    <section className={`card${p.risk?.level === 'serious' ? ' card-serious' : ''}`} data-testid="permission">
+    <section className={`card card-risk card-${risk}`} data-risk={risk} data-testid="permission">
+      <div className="card-head"><span className="needs-label"><i aria-hidden />{W.needsYou}</span><RiskPill risk={risk} /></div>
       <h3>{title}</h3>
-      {detail ? <pre className="detail"><code>{detail}</code></pre> : null}
-      {p.held ? <p className="muted" data-testid="held">{BYPASS_HELD.copy.heldLine(p.held.reason)}</p> : p.risk ? <p className="muted">{p.risk.reason}</p> : null}
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
-      <div className="actions">
-        <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{A.allow}</button>
-        <button type="button" className="btn" data-testid="deny" disabled={busy} onClick={() => void answer({ decision: 'deny' })}>{A.deny}</button>
-        {p.allowAlways ? <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void answer({ decision: 'always' })}>{A.always}</button> : null}
-      </div>
+      <RiskReason p={p} risk={risk} />
+      {detail ? <CommandWell text={detail} /> : null}
+      <ToolActions p={p} sessionId={sessionId} variant="chat" />
+      {risk === 'high' ? <p className="notice">{C.highNote}</p> : null}
     </section>
   );
 }
