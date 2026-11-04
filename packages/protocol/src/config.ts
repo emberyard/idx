@@ -5251,6 +5251,7 @@ export const GEMINI_TERMINAL = {
   shell: '/bin/sh',
   /** Message id prefixes: a command's task row, the context reading. */
   messagePrefix: 'gemini-term:',
+  /** The chat's context reading row: `<this>:<chat id>` (one per chat; message ids are unique across all chats). */
   contextMessageId: 'gemini-context',
   copy: {
     refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Labs.',

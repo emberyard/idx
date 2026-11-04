@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { GEMINI_TERMINAL } from '@idx/protocol/config';
 import { methods } from '@idx/protocol/schemas';
 import { SessionStore } from '../src/sessions/session-store.js';
 import { makeTestEnv, seedProject, sessionFixture, type TestEnv } from './helpers.js';
@@ -66,6 +67,18 @@ describe('SessionStore messages and permissions', () => {
     const m = store.upsertMessage({ id: 'gemini-context', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 5, maxTokens: 10, percentage: 50 }], ts: 99 });
     expect(m.ts).toBe(99);
     expect(store.listMessages('s1', { limit: 2 }).map((x) => x.id)).toContain('gemini-context');
+  });
+
+  it('IDX-943: each Gemini chat keeps its own context reading (live 4 Nov: one shared id was refused for every chat but the first)', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.insertSession(sessionFixture({ id: 's2' }));
+    const reading = (sessionId: string, used: number) => ({ id: `${GEMINI_TERMINAL.contextMessageId}:${sessionId}`, sessionId, role: 'system' as const, parts: [{ type: 'context' as const, usedTokens: used, maxTokens: 10, percentage: used * 10 }], ts: used });
+    store.upsertMessage(reading('s1', 1));
+    expect(() => store.upsertMessage(reading('s2', 2))).not.toThrow();
+    expect(() => store.upsertMessage({ ...reading('s2', 3), id: GEMINI_TERMINAL.contextMessageId })).not.toThrow();
+    expect(() => store.upsertMessage({ ...reading('s1', 4), id: GEMINI_TERMINAL.contextMessageId })).toThrow(/collision/);
+    expect(store.listMessages('s2', { limit: 5 }).map((x) => x.id)).toContain(`${GEMINI_TERMINAL.contextMessageId}:s2`);
   });
 
   it('pages bottom-first in exact pages with a (ts, insertion order) cursor; equal timestamps never skip or repeat', () => {

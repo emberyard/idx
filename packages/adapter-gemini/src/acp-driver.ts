@@ -575,7 +575,8 @@ export class GeminiAcpDriver implements SessionDriver {
     if (!Number.isFinite(used) || !Number.isFinite(size) || used < 0 || size <= 0) return
     const now = this.#d.now ?? Date.now
     this.events.emit('message', {
-      id: GEMINI_TERMINAL.contextMessageId, sessionId: this.sessionId, role: 'system', ts: now(),
+      // One row per chat: message ids are unique across chats, so a shared id was refused for every Gemini chat but the first (no meter).
+      id: `${GEMINI_TERMINAL.contextMessageId}:${this.sessionId}`, sessionId: this.sessionId, role: 'system', ts: now(),
       parts: [{ type: 'context', usedTokens: Math.round(used), maxTokens: Math.round(size), percentage: (used / size) * 100 }],
     })
   }
