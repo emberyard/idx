@@ -207,6 +207,65 @@ describe('VERIFY attack 2: IDX own turn vs store', () => {
   });
 });
 
+describe('live chat 4 Nov 2026: IDX own Gemini turns re-read as "Updated from terminal · 84 new messages"', () => {
+  const turn = (file: string, n: number, q: string): void => {
+    appendFileSync(file, j({ id: `u${n}`, type: 'user', content: [{ text: q }] }) + j({ id: `a${n}`, type: 'gemini', content: `answer ${n}` }));
+  };
+  const wait = () => new Promise((r) => setTimeout(r, 40));
+
+  it('a message sent the moment a turn ends (the CLI is working again before the turn-end read) never re-imports IDX\'s turns or stops the CLI', async () => {
+    const projectId = setup();
+    const { id, file } = geminiChat(projectId);
+    await sessions.send(id, { text: 'one' });
+    const d = made.at(-1)!;
+    d.setStatus({ status: 'working' });
+    turn(file, 2, 'one');
+    d.setStatus({ status: 'done', attention: 'done' });
+    await wait();
+    await sessions.send(id, { text: 'two' });
+    d.setStatus({ status: 'working' });
+    turn(file, 3, 'two');
+    // A message typed meanwhile is held by IDX (Gemini cannot take one mid-turn) and goes out the moment the turn ends: the CLI is
+    // Working again before the turn-end read runs (as GeminiAcpDriver.send sets Working at once).
+    await sessions.send(id, { text: 'continue' });
+    const send = d.send.bind(d);
+    d.send = async (input) => { const r = await send(input); d.setStatus({ status: 'working' }); return r; };
+    d.setStatus({ status: 'done', attention: 'done' });
+    await wait();
+    expect(d.calls.filter((c) => c.method === 'send')).toHaveLength(3);
+    turn(file, 4, 'continue');
+    d.setStatus({ status: 'done', attention: 'done' });
+    await wait();
+    expect(synced(id)).toEqual([]);
+    expect(texts(id).filter((x) => x === 'user:two')).toHaveLength(1);
+    expect(texts(id).filter((x) => x === 'user:continue')).toHaveLength(1);
+    expect(d.calls.map((c) => c.method)).not.toContain('stop');
+    // The next message goes to the same CLI (no reload, so no replay of the history).
+    await sessions.send(id, { text: 'four' });
+    expect(made.at(-1)).toBe(d);
+  });
+
+  it('the turn-end read never stops a CLI that started IDX\'s next turn while the store was being read', async () => {
+    const projectId = setup();
+    const { id, file } = geminiChat(projectId);
+    await sessions.send(id, { text: 'one' });
+    const d = made.at(-1)!;
+    d.setStatus({ status: 'working' });
+    turn(file, 2, 'one');
+    turn(file, 3, 'typed in a terminal');
+    d.setStatus({ status: 'done', attention: 'done' });
+    d.setStatus({ status: 'working' }); // IDX's next turn began before the read finished
+    await wait();
+    expect(d.calls.map((c) => c.method)).not.toContain('stop');
+    d.setStatus({ status: 'done', attention: 'done' });
+    await wait();
+    // Read back once the CLI is free, under one marker.
+    await sessions.send(id, { text: 'next' });
+    expect(texts(id).filter((x) => x === 'user:typed in a terminal')).toHaveLength(1);
+    expect(texts(id).filter((x) => x === 'user:one')).toHaveLength(1);
+  });
+});
+
 describe('VERIFY attack 3: gemini store edge cases', () => {
   it('3a $set.messages rewrite on resume with same ids -> no duplicate', async () => {
     const projectId = setup();

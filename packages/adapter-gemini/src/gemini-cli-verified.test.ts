@@ -68,7 +68,7 @@ describe('GeminiAcpDriver (recorded gemini 0.64.0 exchange, IDX-107)', () => {
     const make = (id: string) => {
       const d = new GeminiAcpDriver(id, {
         geminiPath: () => '/fake/gemini', spawn: r.spawn, baseEnv: { PATH: '/usr/bin' }, newId: () => `id-${++n}`, now: () => 1000 + n,
-        customModelsFor: () => ['gemini-4-argon'], writeTextFile: async (p) => { writes.push(p) }, replayQuietMs: 2000,
+        customModelsFor: () => ['gemini-4-argon'], writeTextFile: async (p) => { writes.push(p) }, replayQuietMs: 40,
       })
       d.events.on('status', (s) => statuses.push(s))
       d.events.on('permission', (p) => perms.push(p))
@@ -109,7 +109,7 @@ describe('GeminiAcpDriver (recorded gemini 0.64.0 exchange, IDX-107)', () => {
     expect([...messages.values()].flatMap((m) => m.parts)).toContainEqual({ type: 'files_changed', files: [{ path: `${CWD}/hello.txt`, add: 1, del: 0 }] })
     await driver.stop()
 
-    // session/load: the replayed history is dropped (ends at available_commands_update); the new reply shows.
+    // session/load: the replayed history is dropped (until the CLI is quiet); the new reply shows.
     const before = messages.size
     // A later IDX run reopens the chat (a fresh driver: no model picked, so no set_model).
     const reopened = make('s1')

@@ -59,6 +59,10 @@ const defaultWrite = async (path: string, content: string) => { await mkdir(dirn
 const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const MODE_ECHO = new RegExp(GEMINI_CLI.modeEchoPattern)
+/** A run of the CLI's verbose part markers (`[Thought: true][Function Call: glob]`): never reply text. */
+const PART_MARKERS = new RegExp(`(?:${GEMINI_CLI.partMarkerPattern})+`, 'g')
+/** `text` without the CLI's part markers ('' when that is all it was). */
+export const withoutPartMarkers = (text: string): string => (text.includes('[') ? text.replace(PART_MARKERS, '') : text)
 
 interface Turn {
   startedAt: number
@@ -111,6 +115,9 @@ export class GeminiAcpDriver implements SessionDriver {
   #permissions = new Map<string, PendingPermission>()
   #replaying = false
   #replayTimer: ReturnType<typeof setTimeout> | undefined
+  /** Resolves when the session/load replay is over (a send waits for it, so no replayed row can land in its turn). */
+  #replayDone: Promise<void> = Promise.resolve()
+  #replayEnded: () => void = () => undefined
   #stopping = false
   #lastEditTool = ''
   #totalTokens = 0
@@ -149,6 +156,9 @@ export class GeminiAcpDriver implements SessionDriver {
   }
 
   async send(input: SendInput): Promise<{ messageId: string }> {
+    this.#require()
+    // Live chat, 4 Nov 2026: a message sent while session/load was still replaying got the old history as its reply.
+    await this.#replayDone
     const conn = this.#require()
     if (this.#turn?.ambient) this.#endAmbient(this.#turn) // IDX-238: the CLI's own reply gives way to the person's message
     if (this.#turn) {
@@ -331,12 +341,12 @@ export class GeminiAcpDriver implements SessionDriver {
     if (loadId !== undefined) {
       if (init.agentCapabilities?.loadSession !== true) throw new Error('This Gemini CLI cannot reopen chats (no session/load); update it with `npm i -g @google/gemini-cli`.')
       this.#replaying = true
-      // IDX-77: known before the request, so updates that arrive with (or before) the response match this session —
-      // the commands update that ends the replay was otherwise ignored and the first reply after a reload dropped.
+      this.#replayDone = new Promise<void>((r) => { this.#replayEnded = r })
+      // IDX-77: known before the request, so updates that arrive with (or before) the response match this session.
       this.#acpSessionId = loadId
       setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [] }, ms)
-      // The transcript replay follows the response; IDX already has it, so it is dropped until the CLI is quiet.
-      this.#replayTimer = setTimeout(() => { this.#replaying = false }, this.#d.replayQuietMs ?? GEMINI_CLI.replayQuietMs)
+      // The transcript replay streams around the response; IDX already has it, so it is dropped until the CLI is quiet.
+      this.#armReplay()
     } else {
       setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error('gemini --acp returned no session id')
@@ -501,10 +511,11 @@ export class GeminiAcpDriver implements SessionDriver {
       const list = (u as Extract<AcpSessionUpdate, { sessionUpdate: 'available_commands_update' }>).availableCommands
       this.#commands = list.map((c) => ({ name: c.name, description: c.description ?? '', argumentHint: c.input?.hint ?? '', terminalOnly: false }))
       this.events.emit('commands', this.#commands)
-      if (this.#replaying) this.#endReplay()
+      // Not the end of the replay: gemini 0.65.0 sends this from a setTimeout(0) while a long history still streams.
+      if (this.#replaying) this.#armReplay()
       return
     }
-    if (this.#replaying) return
+    if (this.#replaying) { this.#armReplay(); return }
     // IDX-238: the context meter follows `usage_update` (gemini 0.65: { used, size }) in a turn, after it, or with none running.
     if (u.sessionUpdate === 'usage_update') { this.#contextReading(u as Extract<AcpSessionUpdate, { sessionUpdate: 'usage_update' }>); return }
     let turn = this.#turn
@@ -514,7 +525,10 @@ export class GeminiAcpDriver implements SessionDriver {
       const known = (u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'tool_call') && this.#prevTools.has((u as AcpToolCall).toolCallId)
       const visible = u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk' || u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'plan'
       if (!visible) return
-      if ((u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk') && MODE_ECHO.test((u as { content: { text?: string } }).content.text ?? '')) return
+      if (u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'agent_thought_chunk') {
+        const text = (u as { content: { text?: string } }).content.text ?? ''
+        if (MODE_ECHO.test(text) || withoutPartMarkers(text).trim() === '') return
+      }
       turn = this.#ambientTurn(known)
     } else if (turn.ambient?.silent && !((u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'tool_call') && this.#prevTools.has((u as AcpToolCall).toolCallId))) {
       turn.ambient.silent = false
@@ -525,8 +539,10 @@ export class GeminiAcpDriver implements SessionDriver {
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
       case 'agent_thought_chunk': {
-        const text = (u as { content: { text?: string } }).content.text
-        if (typeof text !== 'string' || text === '' || MODE_ECHO.test(text)) return
+        const raw = (u as { content: { text?: string } }).content.text
+        if (typeof raw !== 'string' || raw === '' || MODE_ECHO.test(raw)) return
+        const text = withoutPartMarkers(raw)
+        if (text === '') return
         this.#appendText(turn, u.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thinking', text)
         return
       }
@@ -731,10 +747,17 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#setStatus('error', message)
   }
 
+  /** (Re)starts the quiet window that ends the session/load replay. */
+  #armReplay(): void {
+    if (this.#replayTimer) clearTimeout(this.#replayTimer)
+    this.#replayTimer = setTimeout(() => this.#endReplay(), this.#d.replayQuietMs ?? GEMINI_CLI.replayQuietMs)
+  }
+
   #endReplay(): void {
     this.#replaying = false
     if (this.#replayTimer) clearTimeout(this.#replayTimer)
     this.#replayTimer = undefined
+    this.#replayEnded()
   }
 
   #cancelPermissions(): void {

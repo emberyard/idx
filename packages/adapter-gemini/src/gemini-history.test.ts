@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -226,5 +226,36 @@ describe('agyConversationMark', () => {
     const m = await agyConversationMark(home, id)
     expect(m).toMatchObject({ fileSize: 32, leaf: 'steps:6', rows: 6 })
     expect(await agyConversationMark(home, '00000000-0000-4000-8000-000000000000')).toBeUndefined()
+  })
+})
+
+describe('gemini 0.65.0: a session file after session/load rewrote its records (live chat 4 Nov 2026)', () => {
+  /** Recorded 4 Nov 2026 from the real gemini 0.65.0: two turns (read_file, run_shell_command), then two `session/load`s; each load wrote a `$patch` that turns every reply into Part[] (thought parts, functionCall parts). */
+  const FILE = readFileSync(new URL('./fixtures/gemini-0.65.0-session-after-load.jsonl', import.meta.url), 'utf8')
+  const lines = FILE.split('\n').filter((l) => l.trim() !== '')
+  const patchAt = lines.findIndex((l) => l.includes('"$patch"'))
+
+  it('reads back as the turns themselves: no part markers, thoughts only as thinking, each tool step once', () => {
+    const conv = parseGeminiConversation(FILE)
+    const rows = geminiRecordsToMessages(conv.records, 's1', 1)
+    const texts = rows.flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' ? [`${m.role}:${p.text}`] : [])))
+    expect(texts).toEqual([
+      'user:Read notes.txt with your file tool, then run `wc -l notes.txt` in the shell, then answer in one short sentence how many lines it has.',
+      'assistant:`notes.txt` has 2 lines.', 'user:Now reply with just the word ok.', 'assistant:ok', 'user:Reply with just the word second.', 'assistant:second',
+    ])
+    expect(texts.join('\n')).not.toMatch(/\[(Thought|Function Call|Function Response)|Verifying File Access/)
+    const tools = rows.flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool_use' ? [p.id] : [])))
+    expect(tools).toHaveLength(2)
+    expect(new Set(tools).size).toBe(2)
+    expect(rows.flatMap((m) => m.parts).filter((p) => p.type === 'thinking').length).toBeGreaterThan(0)
+  })
+
+  it('the rewrite itself is no new turn: a mark taken before it sees only the turn sent after the load', () => {
+    const before = parseGeminiConversation(lines.slice(0, patchAt).join('\n')).records.filter(isConversationRecord)
+    const known = { lastModified: 1, fileSize: 1, leaf: before.at(-1)!.id, ids: before.map((r) => r.id) }
+    const after = parseGeminiConversation(FILE).records.filter(isConversationRecord)
+    const { fresh, fork } = newGeminiRecords(after, known, 2)
+    expect(fork).toBe(false)
+    expect(fresh.map((r) => r.type)).toEqual(['user', 'gemini'])
   })
 })
