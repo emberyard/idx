@@ -89,7 +89,7 @@ export const EMAIL = {
     noReason: 'The agent gave no reason for this step.',
     undoVerdict: { yes: 'Can be undone', partly: 'Partly undoable', no: 'Cannot be undone', unknown: 'No undo known' } as Readonly<Record<UndoVerdict, string>>,
     statusNow: {
-      working: 'Still working', needs_you: 'Waiting for you', done: 'Finished', error: 'Stopped with an error', idle: 'Idle', gone: 'Chat closed',
+      working: 'Still working', needs_you: 'Waiting for you', done: 'Finished', error: 'Stopped with an error', idle: 'Nothing running', gone: 'Chat closed',
     } as Readonly<Record<string, string>>,
     /** Settings ▸ Trust & permissions ▸ Bypass ▸ email (folded part). */
     settings: {
