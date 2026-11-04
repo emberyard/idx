@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
-//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--parallel] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
+//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
 //   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
@@ -11,9 +11,11 @@
 //                 the CI fast lane (scripts/ci/classify-changes.mjs), so `check` and the renderer shards show SKIPPED and `release-bump-fast` runs instead. Any failed or cancelled check stops the script.
 //                 IDX-845: the PR's checks ran the same code main will have, so nothing waits for a CI run on main before this step.
 //   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass)
-//   8 tag         default: wait for `gate` on the merge commit (scripts/release-gate-status.sh), then `git tag v<version> <merge sha>` and push it.
-//                 --parallel: tag and push immediately. The build uploads a DRAFT while that gate runs. The live feed stays put until the gate is green.
-//   9 watch       scripts/release/release-watch.sh <version> [--parallel]. --parallel promotes only after the gate is green, then the same feed checks.
+//   7b phone      IDX-866: right after the merge, if phone code changed since the last release (scripts/release/phone-policy.mjs), start the TestFlight build
+//                 in the background (scripts/release/phone-build.sh). Log path is printed. --no-phone or IDX_RELEASE_PHONE=off skips it. A failed phone build never fails the release.
+//   8 tag         IDX-865 default: tag and push immediately. The build uploads a DRAFT while the post-merge `gate` runs. The live feed stays put until the gate is green.
+//                 --serial (or IDX_RELEASE_SERIAL=1): the old order, wait for `gate` on the merge commit (scripts/release-gate-status.sh), then tag.
+//   9 watch       scripts/release/release-watch.sh <version> [--parallel]. Parallel (default) promotes only after the gate is green, then the same feed checks.
 // IDX-845: at the end (also after a failure) it prints one `phase-time <phase> <seconds>s (<m>m<ss>s)` line per finished phase: checks-wait, merge, tag, build (the watch).
 //   The time ledger (IDX-847) reads those lines.
 // `--dry-run` prints every step and changes nothing: it reads (git, tags) and runs the pure rewrites in memory, never writes a file, branch, PR or tag.
@@ -25,7 +27,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
-import { formatTimelines, localCheckCommands, watchArguments } from './parallel-policy.mjs';
+import { formatTimelines, localCheckCommands, resolveParallel, watchArguments } from './parallel-policy.mjs';
+import { phoneBuildDecision } from './phone-policy.mjs';
 import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
 import { CHANGELOG_LIMITS } from '../../packages/protocol/src/config.ts';
 
@@ -218,13 +221,15 @@ export function formatPhaseTimes(phases) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function parseArgs(argv) {
-  const o = { dry: false, skipGate: false, localTests: false, parallel: false, interval: 20, date: new Date().toISOString().slice(0, 10) };
+  const o = { dry: false, skipGate: false, localTests: false, parallel: true, serial: false, phone: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_PHONE ?? '').toLowerCase()), interval: 20, date: new Date().toISOString().slice(0, 10) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') o.dry = true;
     else if (a === '--skip-gate') o.skipGate = true;
     else if (a === '--local-tests') o.localTests = true;
-    else if (a === '--parallel') o.parallel = true;
+    else if (a === '--parallel') o.parallel = true; // default since IDX-865; kept so old commands still work
+    else if (a === '--serial') o.serial = true;
+    else if (a === '--no-phone') o.phone = false;
     else if (a === '--ticket') o.ticket = argv[++i];
     else if (a === '--date') o.date = argv[++i];
     else if (a === '--interval') o.interval = Number(argv[++i]);
@@ -232,6 +237,7 @@ function parseArgs(argv) {
     else if (a.startsWith('-')) throw new Error(`unknown option ${a}`);
     else o.version = a.replace(/^v/, '');
   }
+  o.parallel = resolveParallel({ serial: o.serial, env: process.env });
   return o;
 }
 
@@ -239,7 +245,7 @@ export async function main(argv) {
   let o;
   try { o = parseArgs(argv); } catch (e) { console.error(`release: ${e.message}`); return 2; }
   if (o.help || !o.version || !o.ticket) {
-    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--parallel] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
+    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
   if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
@@ -252,7 +258,7 @@ export async function main(argv) {
     if (!planned.some(([, args]) => args[0] === 'test')) console.log('[dry-run] skipping local pnpm typecheck, pnpm test and pnpm build (CI runs them on the release PR; --local-tests runs them here)');
     console.log(o.parallel
       ? `[dry-run] tag immediately, then ${watchArguments(o.version, { parallel: true }).join(' ')}`
-      : '[dry-run] wait for the post-merge gate, then tag');
+      : '[dry-run] --serial: wait for the post-merge gate, then tag');
   }
   const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...opts }).trim();
   const git = (...a) => sh('git', a);
@@ -341,6 +347,19 @@ export async function main(argv) {
       sh('gh', ['pr', 'merge', pr, '--repo', RELEASE.repo, '--squash', '--delete-branch']);
       sha = sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid']);
       if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not read the merge commit of PR ${pr}`);
+    }
+
+    step('7b', 'phone build (TestFlight) when phone code changed');
+    {
+      if (!o.dry && o.phone) git('fetch', 'origin', 'main', '--tags');
+      const decision = phoneBuildDecision({ enabled: o.phone, files: o.dry || !o.phone ? [] : git('diff', '--name-only', `v${previous}`, `${sha}^`).split('\n').filter(Boolean) });
+      say(o.dry ? `would start scripts/release/phone-build.sh ${sha} in the background if phone code changed since v${previous} (${decision.reason})` : `phone build: ${decision.start ? 'starting' : 'not starting'} (${decision.reason})`);
+      if (!o.dry && decision.start) {
+        try {
+          const ph = spawnSync('bash', ['scripts/release/phone-build.sh', sha, '--background'], { cwd: root, encoding: 'utf8' });
+          console.log(`${ph.stdout}${ph.stderr}`.trim());
+        } catch (e) { console.error(`phone build did not start: ${e.message} (the release goes on)`); }
+      }
     }
 
     step(8, `tag ${nm.tag}`);

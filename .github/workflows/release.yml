@@ -90,22 +90,9 @@ jobs:
 
       # IDX-105: typecheck + build are always needed for packaging. The test suite already ran in CI's "gate" check when
       # this commit landed on main, so it is only re-run here when that check is not green (red, missing, not on main,
-      # or still running after the wait). Runs on the Mac Studio: one package at a time, 3 vitest workers.
+      # or still running after the wait). IDX-864: that Tests step now comes after signing, see below. Runs on the Mac Studio: one package at a time, 3 vitest workers.
       - name: Typecheck and build
         run: pnpm typecheck && pnpm build
-
-      - name: Tests (skipped when CI gate is already green on this commit)
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERDICT="$(bash scripts/release-gate-status.sh "$GITHUB_SHA" 480)"
-          if [ "$VERDICT" = "green" ]; then
-            echo "CI gate already green on $GITHUB_SHA, skipping the duplicate test run"
-          else
-            echo "no green CI gate on $GITHUB_SHA ($VERDICT), running the full test suite"
-            pnpm -r --workspace-concurrency=1 --if-present test -- --maxWorkers=3
-          fi
 
       # ROOT CAUSE of the 0.1.3 partial release (run 38164472397): electron-builder uploads artifacts in parallel and
       # each uploader lazily "get-or-creates" the release (list releases, none found, create). Two of them raced, one
@@ -161,6 +148,22 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: 83QS27FD9B
         run: node scripts/finalize-dmg.ts release
+
+      # IDX-864: this step runs AFTER signing and notarizing (it used to run before, and the 480 s wait for the gate held signing back). Signing now starts
+      # at once and the gate has usually finished by the time it gets here. It still sits BEFORE the upload, so nothing is uploaded unless the gate is green
+      # or the full suite passes. Rollback: revert the PR that moved it.
+      - name: Tests (skipped when CI gate is already green on this commit)
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERDICT="$(bash scripts/release-gate-status.sh "$GITHUB_SHA" 480)"
+          if [ "$VERDICT" = "green" ]; then
+            echo "CI gate already green on $GITHUB_SHA, skipping the duplicate test run"
+          else
+            echo "no green CI gate on $GITHUB_SHA ($VERDICT), running the full test suite"
+            pnpm -r --workspace-concurrency=1 --if-present test -- --maxWorkers=3
+          fi
 
       # IDX-542: with repo variable RELEASE_PARALLEL=true this job NEVER publishes. It uploads to the DRAFT on emberyard/idx-releases and
       # stops; the regression runs at the same time on the Mac (scripts/release/regression.sh) and posts commit status "release/regression".

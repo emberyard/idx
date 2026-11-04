@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "Releases publish sooner: signing starts at once instead of waiting for the test result, the tag no longer waits for the post-merge checks (nothing goes live until they pass), and a phone build starts at merge when phone code changed."
+  ]
+}
