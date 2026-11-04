@@ -15,6 +15,7 @@
     "The \"Interrupted by restart\" note no longer starts a wrapped line with a stray dot.",
     "While a chat works, the send and interrupt keys hint no longer runs into the chips at the bottom of the message box; it hides when there is no room.",
     "Right-to-left lines (Arabic, Hebrew) inside an answer read in their own direction.",
-    "An image whose path has spaces now shows as an image instead of raw text."
+    "An image whose path has spaces now shows as an image instead of raw text.",
+    "When the saved copy of a change is gone, the Diff panel says so in plain words instead of showing an internal id."
   ]
 }

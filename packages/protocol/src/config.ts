@@ -4386,6 +4386,8 @@ export const CHANGED_FILES = {
   shown: 8,
   more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
   less: 'Show fewer',
+  /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
+  diffGone: 'The saved copy of this change is gone, so its line-by-line diff cannot be shown. The files on disk are not affected.',
 } as const;
 
 export const FILE_OPEN = {
