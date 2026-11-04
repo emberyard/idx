@@ -3,7 +3,9 @@ import { Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions,
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { T } from '../ui';
+import { T, s } from '../ui';
+import { Sheet } from '../chat/Sheet';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 
 export { splitFences };
 
@@ -64,6 +66,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
   const { c } = useTheme();
   const [copied, setCopied] = useState(false);
   const [all, setAll] = useState(false);
+  const [full, setFull] = useState(false);
   const every = text.split('\n');
   // A 400-line block draws its first lines and a "Show all" (copy always takes the whole text).
   const lines = all || every.length <= CODE_SHOWN ? every : every.slice(0, CODE_SHOWN);
@@ -73,7 +76,12 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
   return (
     <View style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID="code-block">
       <View style={[st.codeHead, { borderBottomColor: c['well-border'] }]}>
-        <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]} testID="code-lang">{label}{open ? ' …' : ''}</T>
+        <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: c['well-muted'] }]} testID="code-lang">{label}{open ? ' …' : ''}</T>
+        {every.length > 1 || wide ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_NATIVE.chat.fullScreen} hitSlop={SPACE.sm} testID="code-full" style={st.copy} onPress={() => setFull(true)}>
+            <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{PHONE_NATIVE.chat.fullScreen}</T>
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} hitSlop={SPACE.sm} testID="code-copy" style={st.copy}
           onPress={() => { void copyText(text).then(() => setCopied(true)); }}>
           <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{copied ? C.copied : C.copyCode}</T>
@@ -95,6 +103,18 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
         </Pressable>
       ) : null}
       {wide ? <T style={[TYPE.caption, st.hint, { color: c['well-muted'] }]}>{C.scrollHint}</T> : null}
+      {/* Full screen: every line, wrapped, selectable (a long block is read here, not in a sideways scroll). */}
+      {full ? <Sheet visible tall onClose={() => setFull(false)} testID="code-sheet">
+        <View style={[st.sheetHead]}>
+          <T style={[TYPE.headline, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
+          <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} onPress={() => void copyText(text)} style={st.copy} testID="code-sheet-copy">
+            <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
+          </Pressable>
+        </View>
+        <View style={[st.sheetWell, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
+          <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{text}</T>
+        </View>
+      </Sheet> : null}
     </View>
   );
 }
@@ -185,6 +205,8 @@ const st = StyleSheet.create({
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
   td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   link: { textDecorationLine: 'underline' },
+  sheetHead: { flexDirection: 'row', alignItems: 'center' },
+  sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
   more: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md },
   copy: { minHeight: HIT, justifyContent: 'center', paddingLeft: SPACE.md },
   diffRow: { flexDirection: 'row', alignItems: 'center' },

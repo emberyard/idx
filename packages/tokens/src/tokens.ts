@@ -238,7 +238,14 @@ export const ios = {
   weight: { bold: '700', semibold: '600', medium: '500', regular: '400' },
   /** The monospaced face for code (SF Mono is not exposed to apps by name; Menlo ships with iOS). */
   mono: 'Menlo',
-  maxFontScale: 1.6,
+  /**
+   * Round 2: body text follows the iPhone's text size up to 2.4× (the accessibility sizes); rows and cards re-flow. Chrome that
+   * cannot grow without breaking (large titles, tab labels, badges, chips, code) keeps its own smaller cap (`chromeFontScale`).
+   */
+  maxFontScale: 2.4,
+  chromeFontScale: 1.4,
+  /** Code keeps the old 1.6 cap: monospace lines are long, and wrapping them further helps nobody. */
+  codeFontScale: 1.6,
   button: '50px',
   /** Alpha of the tinted button fill (iOS "tinted" style) and of list separators. */
   tintAlpha: 0.16,
@@ -249,7 +256,7 @@ export const ios = {
    */
   motion: { fast: 160, base: 260, hold: 1200 },
 } as const satisfies {
-  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
+  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; chromeFontScale: number; codeFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
   motion: Record<string, number>;
 };
 

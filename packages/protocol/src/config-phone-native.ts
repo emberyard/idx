@@ -63,6 +63,15 @@ export const PHONE_NATIVE = {
     offline: 'Messages you send now wait here and go when the Mac is back.',
     queued: (n: number): string => `${plural(n, 'message')} waiting to send`,
     modeFallback: 'Mode',
+    /** The model chip when the chat has not reported its model (was "Chosen by the CLI"). */
+    modelFallback: 'Default model',
+    /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
+    pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
+    fullScreen: 'Full screen',
+  },
+  usage: {
+    /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */
+    verdict: (state: string, left: number, window: string): string => `${state} · ${left}% left of ${window}`,
   },
   settings: {
     about: 'About',

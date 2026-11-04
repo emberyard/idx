@@ -30,8 +30,9 @@ describe('Usage screen', () => {
       { label: 'Out', provider: 'claude', windows: [{ id: 'seven_day', percent: 100, status: 'rejected', resetsAt: Date.now() + 3_600_000 }], reportedAt: Date.now() },
     ] } });
     await render(wrap(<UsageScreen />));
-    expect(screen.getByTestId('usage-state-0')).toHaveTextContent(PHONE_USAGE.copy.state.limited);
-    expect(screen.getByTestId('usage-state-1')).toHaveTextContent(PHONE_USAGE.copy.state.ok);
+    // Round 2: one verdict per account, with the number that drives it (it sat beside a second "Unknown" before).
+    expect(screen.getByTestId('usage-state-0')).toHaveTextContent(new RegExp(`^${PHONE_USAGE.copy.state.limited} · 0% left of `));
+    expect(screen.getByTestId('usage-state-1')).toHaveTextContent(new RegExp(`^${PHONE_USAGE.copy.state.ok} · 88% left of `));
     expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/0% left/);
     expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/88% left/);
     expect(screen.getByTestId('usage-meter-1-five_hour')).toBeTruthy();

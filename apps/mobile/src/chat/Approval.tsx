@@ -103,7 +103,7 @@ export function HoldButton({ label, onDone, disabled, testID }: { label: string;
  * serious Allow never looks or works like the everyday one. Questions and plans answer as before; a form is answered on the Mac.
  * With the Mac unreachable every answer is off and says why. There is no "always allow" here. Nothing answers by itself.
  */
-export function Approval({ p, sessionId, conn, more, sheet, openSheet }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious' }) {
+export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const [busy, setBusy] = useState(false);
@@ -145,6 +145,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet }: { p: Pe
   const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;
 
   let body;
+  /** Pinned in a chat: the answer row stays outside the scrolling part, so it is on screen at any text size. */
+  let footer: React.ReactNode = null;
   if (formOnMac) {
     body = <T style={muted}>{A.formOnMac}</T>;
   } else if (single) {
@@ -193,13 +195,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet }: { p: Pe
         {detail ? <CommandWell text={detail} /> : null}
         {!serious && reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
         {err}
-        <View style={st.actions}>
-          {serious
-            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={s.grow} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
-            : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={s.grow} />}
-          <Btn big label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={s.grow} />
-        </View>
-        <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
         <Sheet visible={confirm === 'medium'} onClose={() => setConfirm(null)} testID="allow-confirm">
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
@@ -225,12 +220,23 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet }: { p: Pe
         </Sheet>
       </>
     );
+    footer = (
+      <>
+        <View style={st.actions}>
+          {serious
+            ? <Btn big kind="danger" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
+            : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={st.answer} />}
+          <Btn big label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={st.answer} />
+        </View>
+        <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
+      </>
+    );
   }
+  const top = <>{head}{heading}{body}</>;
   return (
     <View style={box} testID="permission">
-      {head}
-      {heading}
-      {body}
+      {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
+      {footer}
       {offline}
       {moreLine}
     </View>
@@ -242,7 +248,10 @@ const st = StyleSheet.create({
   flat: { borderWidth: 0, padding: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  actions: { flexDirection: 'row', gap: SPACE.md },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
+  /** Side by side; each wraps to its own line once large text makes them too wide. */
+  answer: { flexGrow: 1, flexBasis: SPACE.xxl * 3 },
+  scrollInner: { gap: SPACE.md },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm },

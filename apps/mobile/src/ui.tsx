@@ -7,7 +7,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { BrandMark, isBrandIcon } from './BrandMark';
 import type { Session } from '@idx/protocol/schemas';
 import { useApp, type Place } from './store';
-import { BIG, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from './theme';
+import { BIG, CHROME_SCALE, CODE_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from './theme';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -27,9 +27,10 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
   );
 }
 
-/** Text with Dynamic Type capped at `MAX_SCALE` (the largest accessibility sizes stay readable without breaking rows). */
+/** Text with Dynamic Type capped at `MAX_SCALE`; code (the monospaced face) at `CODE_SCALE`. A caller's own cap wins. */
 export function T({ style, children, ...rest }: ComponentProps<typeof Text> & { style?: StyleProp<TextStyle> }) {
-  return <Text maxFontSizeMultiplier={MAX_SCALE} style={style} {...rest}>{children}</Text>;
+  const mono = StyleSheet.flatten(style)?.fontFamily === TYPE.code.fontFamily;
+  return <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}>{children}</Text>;
 }
 
 /** A thin chevron drawn with two borders, so it is crisp at any size and needs no icon font. */
@@ -165,12 +166,12 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
           <Pressable accessibilityRole="button" accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" hitSlop={SPACE.sm}
             style={({ pressed }) => [s.back, pressed ? s.pressed : null]}>
             <Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />
-            <T style={[TYPE.body, s.backWord, { color: c.foreground }]} numberOfLines={1}>{from}</T>
+            <T style={[TYPE.body, s.backWord, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{from}</T>
           </Pressable>
         ) : null}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header">{title}</T>
-          {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1}>{subtitle}</T> : null}
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         {action ? <View style={s.barAction}>{action}</View> : null}
       </View>
@@ -185,7 +186,8 @@ export function LargeHeader({ title, action, compact, quiet }: { title: string; 
   return (
     <View>
       <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
-        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}>{title}</T>
+        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
+          maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</T>
         {action}
       </View>
       {quiet ? null : <ConnectionLine />}
@@ -243,7 +245,7 @@ export function Chip({ label, on, onPress, testID, mark }: { label: string; on: 
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? c['accent-tint'] : c.card, borderColor: on ? c.accent : c.separator, borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1}>{label}</T>
+      <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
     </Pressable>
   );
 }
@@ -258,7 +260,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
             style={[s.segmentPart, on ? { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1}>{o.label}</T>
+            <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -353,7 +355,7 @@ export function Tag({ text, tone = 'quiet', testID }: { text: string; tone?: 'qu
   const look = tagColors(tone, c);
   return (
     <View style={[s.tag, { backgroundColor: look.bg }]} testID={testID}>
-      <T style={[TYPE.caption, SEMIBOLD, { color: look.fg }]} numberOfLines={1}>{text}</T>
+      <T style={[TYPE.caption, SEMIBOLD, { color: look.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{text}</T>
     </View>
   );
 }

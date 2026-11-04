@@ -1,4 +1,5 @@
 import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
 import type { ToolCardData } from './chatv2.ts';
 
@@ -63,10 +64,13 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted' });
     else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted' });
     else if (p.type === 'notice') out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: p.title, tone: p.tone === 'error' ? 'error' : 'muted' });
+    else if (p.type === 'image') out.push({ kind: 'note', key: `${messageId}:i:${n++}`, text: PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)), tone: 'muted' });
   }
   flush();
   return out;
 }
+
+const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
   | { key: string; kind: 'user'; text: string }
@@ -80,7 +84,8 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
   for (const m of messages) {
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
-      const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+      // A picture the phone cannot show yet still says it is there (it used to vanish from the thread).
+      const text = m.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)) : '')).join('\n').trim();
       if (text) items.push({ key: m.id, kind: 'user', text });
       continue;
     }

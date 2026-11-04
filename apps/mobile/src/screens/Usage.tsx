@@ -1,14 +1,21 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { usageView, type Connection, type UsageState } from '@idx/phone-core';
+import { usageView, type Connection, type UsageAccountView, type UsageState } from '@idx/phone-core';
 import { PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { loadUsage } from '../net';
 import { back, useApp } from '../store';
 import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago } from '../ui';
+import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago, s } from '../ui';
 
 
 const C = PHONE_USAGE.copy;
+
+/** One verdict per account with the number that drives it: the fullest window's share left (windows come fullest first). */
+export function verdict(a: UsageAccountView): string {
+  const w = a.windows.find((x) => x.percent !== null);
+  return w && w.percent !== null && a.state !== 'unknown' ? PHONE_NATIVE.usage.verdict(C.state[a.state], Math.max(0, 100 - w.percent), w.label) : C.state[a.state];
+}
 const BAR_HEIGHT = SPACE.xs + HAIRLINE * 2;
 
 /**
@@ -43,7 +50,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                     <SectionTitle title={a.label} />
                     <Group>
                       <View style={st.state}>
-                        <T style={[TYPE.subhead, SEMIBOLD, { color: tone(a.state) }]} testID={`usage-state-${i}`}>{C.state[a.state]}</T>
+                        <T style={[TYPE.subhead, SEMIBOLD, s.grow, { color: tone(a.state) }]} testID={`usage-state-${i}`}>{verdict(a)}</T>
                         {/* No report time is not news: the state word stands alone (it used to sit next to a second "Unknown"). */}
                         {a.reportedAt === null ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.reported(ago(a.reportedAt))}</T>}
                       </View>
