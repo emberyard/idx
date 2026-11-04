@@ -5,7 +5,7 @@ import { allowPath, chatV2On, isReachabilityError, pxFromEnd, questionsOf, queue
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
-import { Sheet } from '../chat/Sheet';
+import { Approval } from '../chat/Approval';
 import { tapHaptic } from '../haptic';
 import { loadChat } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
@@ -189,94 +189,9 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
   return <View style={st.agent} testID="msg-agent">{rows}</View>;
 }
 
-/**
- * A request waiting on you. Tools: Allow / Deny (Always allow stays on the Mac until Face ID lands in P2). Plans: Approve plan /
- * Keep planning. Questions: tap an option. Forms: answered on the Mac. Nothing answers by itself. IDX-743: one clear card with
- * a "Waiting for you" line, the command in a code well, and big (50 pt) side-by-side answers.
- */
+/** A request waiting on you: the same card as the newer chat screen (one approval design, one set of rules). */
 function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: string; conn: Connection }) {
-  const { c } = useTheme();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState(false);
-  const armed = useArmedAction(PHONE_CHAT_V2.undoMs);
-  const answer = async (decision: PermissionDecision, extra: { answers?: Record<string, string>; message?: string } = {}) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...extra });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
-    }
-  };
-  const serious = p.risk?.level === 'serious';
-  // Amber, never red: a request is a blocker, not an error (a serious one gets the full amber edge and its reason in the body colour).
-  const box = [st.card, { backgroundColor: c.card, borderColor: serious ? c['attn-needs'] : c['warning-border'] }];
-  const title = p.title ?? p.displayName ?? p.tool;
-  const waiting = (
-    <View style={st.waiting}>
-      <View style={[st.stepDot, { backgroundColor: c['attn-needs'] }]} />
-      <T style={[TYPE.footnote, SEMIBOLD, { color: c['attn-needs-foreground'] }]}>{A.waiting}</T>
-    </View>
-  );
-  const head = <>{waiting}<T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{title}</T></>;
-  const err = error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert">{error}</T> : null;
-  const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
-
-  if (p.elicitation) {
-    return <View style={box} testID="permission">{head}<T style={muted}>{A.formOnMac}</T></View>;
-  }
-  const qs = p.isQuestion ? questionsOf(p.input) : [];
-  if (qs.length === 1 && !qs[0]!.multiSelect) {
-    const q = qs[0]!;
-    return (
-      <View style={box} testID="permission">
-        {waiting}
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{q.question}</T>
-        {q.options.map((o, i) => <Btn big key={o.label} label={o.label} disabled={busy} onPress={() => void answer('allow', { answers: { [q.question]: o.label } })} testID={`answer-${i}`} />)}
-        {err}
-        <Btn kind="plain" label={A.deny} disabled={busy} onPress={() => void answer('deny')} testID="deny" />
-      </View>
-    );
-  }
-  if (qs.length > 0) {
-    return <View style={box} testID="permission">{head}<T style={muted}>{A.formOnMac}</T></View>;
-  }
-  if (p.tool === 'ExitPlanMode') {
-    const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
-    return (
-      <View style={box} testID="permission">
-        {head}
-        {plan ? <View style={[st.planWell, { backgroundColor: c.background }]}><T style={[TYPE.subhead, { color: c.foreground }]} selectable>{plan}</T></View> : null}
-        {err}
-        <View style={st.actions}>
-          <Btn big kind="primary" label={A.approvePlan} disabled={busy} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
-          <Btn big label={A.keepPlanning} disabled={busy} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
-        </View>
-      </View>
-    );
-  }
-  const detail = p.description ?? requestDetail(p.input);
-  return (
-    <View style={box} testID="permission">
-      {head}
-      {detail ? <CodeBlock text={detail} /> : null}
-      {p.risk ? <T style={[TYPE.subhead, serious ? SEMIBOLD : null, { color: serious ? c.foreground : c['muted-foreground'] }]}>{p.risk.reason}</T> : null}
-      {err}
-      <View style={st.actions}>
-        <Btn big kind="primary" label={A.allow} disabled={busy} onPress={() => { if (allowPath(p) === 'undo') armed.arm(PHONE_V2.copy.undoAllow, () => void answer('allow')); else setConfirm(true); }} testID="allow" style={s.grow} />
-        <Btn big label={A.deny} disabled={busy} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={s.grow} />
-      </View>
-      <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
-      <Sheet visible={confirm} onClose={() => setConfirm(false)} testID="allow-confirm">
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{PHONE_V2.copy.confirmTitle}</T>
-        <T style={[TYPE.subhead, { color: c.foreground }]} selectable testID="allow-confirm-command">{detail ?? title}</T>
-        <Btn big kind="primary" label={A.allow} disabled={busy} onPress={() => { tapHaptic(); setConfirm(false); void answer('allow'); }} testID="allow-confirm-send" />
-        <Btn big label={PHONE_V2.copy.confirmCancel} onPress={() => setConfirm(false)} testID="allow-confirm-cancel" />
-      </Sheet>
-    </View>
-  );
+  return <Approval p={p} sessionId={sessionId} conn={conn} />;
 }
 
 const ROUND = HIT - SPACE.xs * 2;

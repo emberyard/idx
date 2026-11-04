@@ -51,7 +51,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
               const isNew = unread.has(x.id);
               return (
                 <Row key={x.id} testID={`result-${x.id}`} first={i === 0} kind={x.kind} eyebrow={p && !p.quick ? p.name : GLOSSARY.noProject} age={ago(card.at)}
-                  title={x.title || GLOSSARY.newChat} strong={isNew} detailLines={6}
+                  title={x.title || GLOSSARY.newChat} strong={isNew} detailLines={4}
                   flag={isNew ? A.newReply : undefined} detail={[card.summary ?? N.summaryMissing, files].filter(Boolean).join('\n')} onPress={() => go({ name: 'result', id: x.id })} />
               );
             })}

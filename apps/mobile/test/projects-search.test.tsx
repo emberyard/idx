@@ -74,7 +74,8 @@ describe('Project detail', () => {
     expect(screen.queryByTestId('chat-c')).toBeNull();
     expect(screen.getByTestId('project-branch-row')).toHaveTextContent(/feat\/x/);
     expect(screen.getByTestId('project-branch-row')).toHaveTextContent(/2 changed files · 1 commit not pushed/);
-    expect(screen.getByTestId('project-worktrees-note')).toHaveTextContent(PHONE_V2.copy.projects.worktrees);
+    // Round 2: the "Mac does not report worktrees yet" apology is gone.
+    expect(screen.queryByTestId('project-worktrees-note')).toBeNull();
     expect(await screen.findByTestId('result-a')).toBeTruthy();
     expect(screen.queryByTestId('result-c')).toBeNull();
     fireEvent.press(screen.getByTestId('project-new-chat'));

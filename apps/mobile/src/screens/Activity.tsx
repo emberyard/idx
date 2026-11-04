@@ -26,7 +26,7 @@ export function ActivityScreen() {
         const p = projects.find((x) => x.id === e.projectId);
         return (
           <Row key={e.sessionId} testID={`activity-${e.sessionId}`} first={i === 0} kind={e.session?.kind} eyebrow={p && !p.quick ? p.name : GLOSSARY.noProject} age={ago(e.at)}
-            title={e.session?.title || GLOSSARY.newChat} detail={V.event[e.kind]} detailTone={e.kind === 'needs' ? 'needs' : e.kind === 'failed' ? 'error' : undefined}
+            title={e.session?.title || GLOSSARY.newChat} detail={V.event[e.kind]} detailTone={e.kind === 'needs' ? 'needs' : e.kind === 'failed' ? 'error' : e.kind === 'working' ? 'running' : undefined}
             onPress={() => go({ name: 'chat', id: e.sessionId })} />
         );
       })}
@@ -37,7 +37,7 @@ export function ActivityScreen() {
       <LargeHeader compact={compact.compact} title={V.activityTitle} action={<Btn kind="plain" label={V.results} onPress={() => go({ name: 'results' })} testID="activity-results" />} />
       <ScrollView testID="activity-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
         {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
-        {events.length === 0 ? <EmptyState title={V.activityEmpty} testID="activity-empty" /> : (
+        {events.length === 0 ? <EmptyState icon="pulse" title={V.activityEmpty} testID="activity-empty" /> : (
           <>
             {today.length > 0 ? <><SectionTitle title={V.activityToday} />{list(today)}</> : null}
             {earlier.length > 0 ? <><SectionTitle title={V.activityEarlier} />{list(earlier)}</> : null}

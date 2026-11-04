@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, useColorScheme, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Platform, useColorScheme, type TextStyle } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
@@ -8,19 +8,20 @@ import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, 
  * IDX-674: the one place the native app turns IDX design tokens (`@idx/tokens`) into what React Native paints: OKLCH colours
  * become `rgba()` strings, CSS px become points. Components read `useTheme()`, `SPACE`, `TYPE` and `RADIUS` and never spell a
  * colour or a size. The same calm palette as the Mac: warm neutrals, amber only for Needs you, red only for errors, no purple
- * (tested). IDX-743: on the phone the action colour is the tokens' steel blue (the `info` hue, iOS's tint convention) instead of
- * the Mac's ink fill, which read as a beige slab in dark mode.
+ * (tested). Round 2 (4 Nov): the action colour is the Mac's ink again (graphite in light, warm off-white in dark), so the iPhone, the
+ * phone web app and the Mac share one look. IDX-743's steel blue stays only for links (`link`). Amber is never a fill under text
+ * except the count badge, which carries dark ink (`on-attn`); a serious request is red (`danger`), not amber.
  */
 export const ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover', 'muted', 'muted-foreground', 'subtle-foreground', 'border', 'input', 'field-border',
   'primary', 'primary-foreground', 'secondary', 'hover', 'message', 'ring',
   'attn-needs', 'attn-needs-foreground', 'warning-surface', 'warning-border', 'warning-foreground',
-  'error', 'error-foreground', 'error-surface', 'success', 'success-foreground', 'attn-new', 'attn-running', 'well', 'well-foreground', 'well-muted', 'well-border',
+  'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'attn-new', 'attn-running', 'well', 'well-foreground', 'well-muted', 'well-border',
   'info', 'info-foreground', 'info-surface',
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */
-export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim' | 'diff-add' | 'diff-del';
+export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim' | 'diff-add' | 'diff-del' | 'link' | 'on-attn' | 'attn-fill' | 'raised';
 export type Palette = Readonly<Record<Role | Derived, string>>;
 
 const BYTE = 255;
@@ -29,10 +30,10 @@ export const toRgbaString = (c: Rgba): string => {
   return `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Number(c.a.toFixed(3))})`;
 };
 
-/** The accent per theme, from existing token roles: light fills with the deep steel blue (light text), dark with the lighter one (ink text). */
-export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole }>> = {
-  light: { fill: 'info-foreground', text: 'primary-foreground' },
-  dark: { fill: 'info', text: 'primary-foreground' },
+/** The accent per theme: the Mac's ink button (`primary`) and its text. Links keep a quiet steel blue so they read as links. */
+export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
+  light: { fill: 'primary', text: 'primary-foreground', link: 'info-foreground' },
+  dark: { fill: 'primary', text: 'primary-foreground', link: 'info-foreground' },
 };
 
 const build = (name: ThemeName): Palette => {
@@ -47,6 +48,13 @@ const build = (name: ThemeName): Palette => {
     scrim: toRgbaString({ r: 0, g: 0, b: 0, a: name === 'dark' ? PHONE_CHAT_V2.scrimDark : PHONE_CHAT_V2.scrimLight }),
     'diff-add': toRgbaString(withAlpha(resolveToken(name, 'success'), ios.tintAlpha)),
     'diff-del': toRgbaString(withAlpha(resolveToken(name, 'error'), ios.tintAlpha)),
+    link: toRgbaString(resolveToken(name, ACCENT[name].link)),
+    // Dark ink on the amber count badge in both themes (white on amber was 1.9:1).
+    'on-attn': toRgbaString(resolveToken('dark', 'primary-foreground')),
+    // The amber a badge is filled with: the light amber in both themes (the light theme's deeper amber gave dark ink only 4.4:1).
+    'attn-fill': toRgbaString(resolveToken('dark', 'attn-needs')),
+    // A card one step above `card` (the needs-you card, the Mac card): popover in both themes.
+    raised: toRgbaString(resolveToken(name, 'popover')),
   };
   return { ...roles, ...derived };
 };
@@ -67,6 +75,7 @@ const style = (k: Style, weight?: keyof typeof ios.weight): TextStyle => ({
 export const TYPE = {
   largeTitle: style('largeTitle', 'bold'),
   title: style('title', 'bold'),
+  title2: style('title2', 'bold'),
   title3: style('title3', 'semibold'),
   headline: style('headline', 'semibold'),
   body: style('body'),
@@ -78,6 +87,9 @@ export const TYPE = {
   code: { ...style('code'), fontFamily: Platform.OS === 'ios' ? ios.mono : 'monospace' },
 } as const satisfies Record<string, TextStyle>;
 export const SEMIBOLD: TextStyle = { fontWeight: ios.weight.semibold };
+export const MEDIUM: TextStyle = { fontWeight: ios.weight.medium };
+/** Durations (ms) from the tokens; `useReduceMotion()` says when to skip slides. */
+export const MOTION = ios.motion;
 export const MAX_SCALE = ios.maxFontScale;
 /** Hit targets: Apple's 44 pt minimum (11 token steps); big buttons are the iOS large button height. */
 export const HIT = step * 11;
@@ -88,6 +100,30 @@ export const RADIUS = {
 export const HAIRLINE = pt(size.hairline);
 
 export interface Theme { name: ThemeName; c: Palette }
+
+let reduceMotion = false;
+const motionSubs = new Set<(v: boolean) => void>();
+let motionWired = false;
+function wireMotion(): void {
+  if (motionWired) return;
+  motionWired = true;
+  void AccessibilityInfo.isReduceMotionEnabled?.().then((v) => { reduceMotion = !!v; for (const fn of motionSubs) fn(reduceMotion); }, () => undefined);
+  AccessibilityInfo.addEventListener?.('reduceMotionChanged', (v: boolean) => { reduceMotion = v; for (const fn of motionSubs) fn(v); });
+}
+
+/** The iPhone's Reduce Motion setting (false until iOS answers). Screens cross-fade instead of sliding when it is on. */
+export function useReduceMotion(): boolean {
+  const [v, setV] = useState(reduceMotion);
+  useEffect(() => {
+    wireMotion();
+    motionSubs.add(setV);
+    setV(reduceMotion);
+    return () => { motionSubs.delete(setV); };
+  }, []);
+  return v;
+}
+/** For code outside React (animations started in handlers). */
+export const reduceMotionNow = (): boolean => reduceMotion;
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 const THEME_KEY = PHONE_REMOTE.v2.settings.themeKey;

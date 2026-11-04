@@ -3,9 +3,9 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
-import { forgetHost } from '../hosts';
+import { unpairMac } from '../cache';
 import { loadHome } from '../net';
-import { go, resetData, useApp } from '../store';
+import { go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Btn, Chevron, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
 
@@ -43,9 +43,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   // Removed on the Mac: forget the token here too, and go back to pairing.
   const pairAgain = async () => {
     if (!origin) return;
-    const hosts = await forgetHost(origin);
-    resetData();
-    useApp.setState({ hosts, conn: 'connecting' });
+    await unpairMac(origin);
   };
   // Pull to refresh: check the socket (a frozen one is replaced), then reload the lists.
   const refresh = async () => {

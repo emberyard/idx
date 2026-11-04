@@ -45,14 +45,14 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   return (
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
       <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} />
-      <ScrollView testID="project-detail">
-        <Btn big kind="tinted" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
+      <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: SPACE.xxl }}>
+        <Btn big kind="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
         <SectionTitle title={P.chats} count={chats.length} />
         {chats.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg + SPACE.lg }]} testID="project-no-chats">{P.noChats}</T> : (
           <Group>
             {chats.slice(0, 20).map((x, i) => (
               <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} age={ago(x.lastEventAt)} title={x.title || GLOSSARY.newChat} detail={statusWord(x.status) ?? undefined}
-                detailTone={x.status === 'needs_you' ? 'needs' : x.status === 'error' ? 'error' : undefined} onPress={() => go({ name: 'chat', id: x.id })} />
+                detailTone={x.status === 'needs_you' ? 'needs' : x.status === 'error' ? 'error' : x.status === 'working' ? 'running' : undefined} onPress={() => go({ name: 'chat', id: x.id })} />
             ))}
           </Group>
         )}
@@ -60,7 +60,6 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
         <Group testID="project-branch">
           <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />
         </Group>
-        <T style={[TYPE.footnote, { color: c['subtle-foreground'], marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm }]} testID="project-worktrees-note">{P.worktrees}</T>
         <SectionTitle title={P.results} />
         {results.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg + SPACE.lg }]} testID="project-no-results">{P.noResults}</T> : (
           <Group>

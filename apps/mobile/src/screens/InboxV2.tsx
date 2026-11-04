@@ -1,22 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
+import { Animated, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { inboxV2Of, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
+import { CommandWell } from '../chat/Approval';
+import { unpairMac } from '../cache';
 import { tapHaptic } from '../haptic';
-import { allowFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
+import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
-import { HIT, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, ago, s, statusWord, useCompactHeader } from '../ui';
+import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, Tag, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
+const I = PHONE_NATIVE.inbox;
+const ND = PHONE_NATIVE.needs;
 const SWIPE_PX = SPACE.xxl * 2;
+/** Lines of the command a needs-you card shows before "open the chat for the rest". */
+const CARD_COMMAND_LINES = 2;
 
-/** A swipe right past `SWIPE_PX` reveals Later and snoozes. A swipe left does nothing. Allow is never a swipe. */
+/**
+ * A swipe right past `SWIPE_PX` reveals Later and snoozes (after Undo). A swipe left does nothing. Allow is never a swipe.
+ * The Later word only shows while the card is moving (it used to bleed through behind every title).
+ */
 function Swipe({ onLater, children }: { onLater: () => void; children: React.ReactNode }) {
   const later = useRef(onLater);
   later.current = onLater;
@@ -34,18 +45,91 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
   const { c } = useTheme();
   return (
     <View>
-      <View style={[st.reveal, { backgroundColor: c['warning-surface'] }]} pointerEvents="none">
+      <Animated.View style={[st.reveal, { backgroundColor: c['warning-surface'], opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
         <T style={[TYPE.headline, { color: c['warning-foreground'] }]}>{V.later}</T>
-      </View>
+      </Animated.View>
       <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
     </View>
   );
 }
 
+type CardAction = { kind: 'allow' } | { kind: 'review' } | { kind: 'answer'; label: string } | { kind: 'open' } | { kind: 'checking' };
+
+/** What one needs-you card offers, from the Mac's verdict on the request. Never Allow for serious, held, questions or no verdict. */
+export function cardAction(error: boolean, p: Permission | undefined): CardAction {
+  if (error) return { kind: 'open' };
+  const k = riskKind(p);
+  if (k === 'unknown') return { kind: 'checking' };
+  if (k === 'question') return { kind: 'answer', label: p?.elicitation ? ND.form : ND.question };
+  if (k === 'plan') return { kind: 'answer', label: ND.plan };
+  if (swipeApprovable(p)) return { kind: 'allow' };
+  return { kind: 'review' };
+}
+
 /**
- * IDX-746: the v2 Inbox (lab screen 1): Needs you, Running, Done. Same rows and testIDs as the old Inbox (`needs-`, `chat-`, `away-`);
- * each Needs you row carries the Mac's risk word. Allow is a button: low risk waits on Undo, medium asks on a sheet.
- * A swipe only snoozes. High risk, questions, plans and held requests open the chat.
+ * One request as a card: CLI, project and age; the full chat title; what it wants (the exact command, wrapped); then the answer
+ * row. Low and medium risk: Deny and Allow here (Allow waits on Undo, or a sheet with the whole command). Serious and held:
+ * Review, which opens the chat's serious sheet. Questions and plans: Answer. Offline: everything off, saying why.
+ */
+function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; onAllow: () => void; onDeny: () => void; onLater: () => void }) {
+  const { c } = useTheme();
+  const id = r.session.id;
+  const error = r.item.kind === 'error';
+  const action = cardAction(error, p);
+  const risk = error ? null : riskKind(p);
+  const serious = action.kind === 'review';
+  const title = r.session.title || GLOSSARY.newChat;
+  const command = p ? requestDetail(p.input) ?? p.description : undefined;
+  const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
+  const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
+  const open = () => go({ name: 'chat', id });
+  const pill = risk && risk !== 'unknown' ? <Tag text={V.risk[risk]} tone={risk === 'high' ? 'danger' : risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
+  return (
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.error : c['warning-border'] }]} testID={`needs-${id}`}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
+        <View style={st.meta}>
+          <CliMark kind={r.session.kind} />
+          <T style={[TYPE.footnote, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
+          {pill}
+        </View>
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={3}>{title}</T>
+        <View style={st.what}>
+          <View style={[st.dot, { backgroundColor: error || serious ? c.error : c['attn-needs'] }]} />
+          <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
+        </View>
+        {command && !error ? (
+          <View style={[st.cmd, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={`needs-command-${id}`}>
+            <T style={[TYPE.code, { color: c['well-foreground'] }]} numberOfLines={CARD_COMMAND_LINES}>{command}</T>
+          </View>
+        ) : null}
+        {serious ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{ND.seriousHint}</T> : null}
+      </Pressable>
+      <View style={[st.actions, { borderTopColor: c.separator }]}>
+        <Btn kind="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
+        <View style={s.grow} />
+        {action.kind === 'allow' ? (
+          <>
+            <Btn kind="secondary" label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
+            <Btn kind="primary" label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+          </>
+        ) : action.kind === 'review' ? (
+          <Btn kind="danger" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
+        ) : action.kind === 'answer' ? (
+          <Btn kind="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
+        ) : action.kind === 'open' ? (
+          <Btn kind="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.hit} />
+        ) : (
+          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`checking-${id}`}>{ND.checking}</T>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * IDX-746 + round 2: the v2 Inbox. The Mac card first (connected, or how old the lists are), then Needs you as cards with the
+ * answer on them, then Running and Done as calm rows. It never says "nothing needs you" about lists it does not have: loading
+ * shows placeholders, offline without saved lists says so, offline with saved lists says when they are from.
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const { c } = useTheme();
@@ -57,20 +141,29 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const waiting = useApp((x) => x.waiting);
   const note = useApp((x) => x.inboxNote);
   const loaded = useApp((x) => x.homeLoaded);
+  const homeAt = useApp((x) => x.homeAt);
   const state = useApp((x) => x.conn);
+  const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
+  const online = state === 'online';
   const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [confirm, setConfirm] = useState<{ id: string; command: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; command: string; title: string } | null>(null);
   const armed = useArmedAction(PHONE_V2.undoMs);
   const ids = inbox.needsYou.map((r) => r.session.id).join(',');
-  useEffect(() => { if (conn && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids]);
+  useEffect(() => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids, online]);
 
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined) => (p && !p.quick ? p.name : GLOSSARY.noProject);
   const allow = async (id: string) => {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
     const ok = await allowFromInbox(conn, id);
+    if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
+  };
+  const deny = async (id: string, permissionId: string) => {
+    if (!conn) return;
+    useApp.setState({ inboxNote: null });
+    const ok = await denyFromInbox(conn, id, permissionId);
     if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
   };
   const later = async (id: string) => {
@@ -86,62 +179,53 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     await loadHome(conn).catch(() => undefined);
     setRefreshing(false);
   };
+  const pairAgain = () => { if (origin) void unpairMac(origin); };
 
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   let body;
-  if (!loaded && total === 0) {
-    body = state === 'offline' ? <EmptyState title={N.offlineTitle} hint={N.offlineHint} actionLabel={N.retry} onAction={() => void refresh()} testID="inbox-offline" /> : <SkeletonRows testID="inbox-loading" />;
-  } else if (total === 0) {
+  if (!loaded) {
+    body = state === 'offline'
+      ? <EmptyState title={I.offlineTitle} hint={I.offlineHint} actionLabel={PHONE_NATIVE.mac.retry} onAction={() => void refresh()} testID="inbox-offline" />
+      : state === 'unpaired' ? null
+        : <><SectionTitle title={A.needsYou} /><SkeletonRows testID="inbox-loading" rows={3} /></>;
+  } else if (total === 0 && online) {
     body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone={inbox.needsYou.length > 0 ? 'needs' : undefined} />
-        <T style={[TYPE.footnote, st.note, { color: c['muted-foreground'] }]} testID="inbox-safety-rule">{V.rule}</T>
         {inbox.needsYou.length === 0
-          ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{A.nothingNeedsYou}</T>
+          ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
-            <Group tone="needs">
-              {inbox.needsYou.map((r, i) => {
-                const error = r.item.kind === 'error';
+            <View style={st.cards}>
+              {inbox.needsYou.map((r) => {
                 const p = waiting[r.session.id];
-                const risk = error ? null : riskKind(p);
-                const can = !error && swipeApprovable(p);
-                const command = (p && (requestDetail(p.input) ?? p.title ?? p.tool)) || (r.session.title || GLOSSARY.newChat);
-                const pressAllow = () => {
-                  if (!can || !risk) return;
-                  if (risk === 'low') armed.arm(V.undoAllow, () => void allow(r.session.id));
-                  else setConfirm({ id: r.session.id, command });
+                const press = () => {
+                  if (!p || !swipeApprovable(p)) return;
+                  if (riskKind(p) === 'low') armed.arm(V.undoAllow, () => void allow(r.session.id));
+                  else setConfirm({ id: r.session.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
                 };
                 return (
                   <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
-                    <Row testID={`needs-${r.session.id}`} first={i === 0} strong kind={r.session.kind}
-                      eyebrow={projectName(r.project)} age={ago(r.item.since)} title={r.session.title || GLOSSARY.newChat}
-                      detail={r.item.summary ?? (error ? A.failed : A.waiting)} detailTone={error ? 'error' : 'needs'} detailLines={3}
-                      {...(risk ? { flag: V.risk[risk] } : {})}
-                      onPress={() => go({ name: 'chat', id: r.session.id })}
-                      accessory={(
-                        <View style={st.actions}>
-                          <Btn kind="plain" label={V.later} accessibilityLabel={`${V.later}: ${r.session.title || GLOSSARY.newChat}`} onPress={() => void later(r.session.id)} testID={`later-${r.session.id}`} style={st.hit} />
-                          {can ? <Btn kind="primary" label={V.approve} accessibilityLabel={`${V.approve}: ${r.session.title || GLOSSARY.newChat}`} onPress={pressAllow} testID={`allow-${r.session.id}`} style={st.hit} /> : null}
-                        </View>
-                      )} />
+                    <NeedsCard r={r} p={p} online={online} onAllow={press} onDeny={() => { if (p) void deny(r.session.id, p.id); }} onLater={() => void later(r.session.id)} />
                   </Swipe>
                 );
               })}
-            </Group>
+            </View>
           )}
 
-        <SectionTitle title={V.running} count={inbox.running.length} />
         {inbox.running.length > 0 ? (
-          <Group testID="inbox-running">
-            {inbox.running.map((r, i) => (
-              <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
-                title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} onPress={() => go({ name: 'chat', id: r.session.id })} />
-            ))}
-          </Group>
+          <>
+            <SectionTitle title={V.running} count={inbox.running.length} />
+            <Group testID="inbox-running">
+              {inbox.running.map((r, i) => (
+                <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
+                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
+              ))}
+            </Group>
+          </>
         ) : null}
 
         <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />
@@ -158,7 +242,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             })}
           </Group>
         )}
-        {inbox.doneMore > 0 && !more ? <View style={s.pad}><Btn kind="plain" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
+        {inbox.doneMore > 0 && !more ? <View style={st.link}><Btn kind="plain" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
+        <Pressable accessibilityRole="button" onPress={() => go({ name: 'results' })} testID="open-results" style={({ pressed }) => [st.resultsLink, { backgroundColor: c.card }, pressed ? s.pressed : null]}>
+          <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{I.seeResults}</T>
+          <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
+        </Pressable>
 
         {inbox.putAway.length > 0 ? (
           <>
@@ -177,21 +265,22 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader compact={compact.compact} title={N.inbox} action={(
-        <View style={{ flexDirection: 'row' }}>
-          <Btn kind="plain" label={PHONE_REMOTE.v2.settings.open} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} testID="open-results" />
+      <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
+        <View style={st.head}>
+          <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+          <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>
       )} />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       <ScrollView contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
+        <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />
         {body}
       </ScrollView>
-      <View style={st.toolbar}><Btn big kind="tinted" label={N.newChat} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" /></View>
       <Sheet visible={!!confirm} onClose={() => setConfirm(null)} testID="inbox-confirm">
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
-        <T style={[TYPE.subhead, { color: c.foreground }]} selectable testID="inbox-confirm-command">{confirm?.command}</T>
+        <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
+        {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
+        <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
         <Btn big kind="primary" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
         <Btn big label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
       </Sheet>
@@ -200,10 +289,19 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 }
 
 const st = StyleSheet.create({
-  list: { flexGrow: 1, paddingBottom: SPACE.xl },
+  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  list: { flexGrow: 1, paddingBottom: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
-  toolbar: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm },
-  reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
+  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
+  cardTop: { padding: SPACE.lg, paddingBottom: SPACE.md, gap: SPACE.sm },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
+  dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },
+  cmd: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.sm, borderTopWidth: HAIRLINE },
+  reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg, borderRadius: RADIUS.card },
   hit: { minWidth: HIT, minHeight: HIT },
+  link: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs },
+  resultsLink: { flexDirection: 'row', alignItems: 'center', minHeight: HIT, marginHorizontal: SPACE.lg, marginTop: SPACE.md, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.card },
 });

@@ -119,7 +119,7 @@ export function PairScreen() {
                 </View>
               </View>
               <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
-                <T style={[TYPE.subhead, { color: c.accent }]}>{torch ? N.torchOn : N.torch}</T>
+                <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
               </Pressable>
             </View>
           ) : (
@@ -128,7 +128,7 @@ export function PairScreen() {
                 <View key={text} style={st.step}>
                   {i > 0 ? <View style={[st.stepLine, { backgroundColor: c.separator }]} /> : null}
                   <View style={[st.num, { backgroundColor: c['accent-tint'] }]}>
-                    <T style={[TYPE.subhead, SEMIBOLD, { color: c.accent }]} maxFontSizeMultiplier={1.2}>{i + 1}</T>
+                    <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} maxFontSizeMultiplier={1.2}>{i + 1}</T>
                   </View>
                   <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{text}</T>
                 </View>

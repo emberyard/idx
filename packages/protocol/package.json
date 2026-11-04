@@ -25,6 +25,7 @@
     "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
     "./config-phone-v2": { "@idx/source": "./src/config-phone-v2.ts", "types": "./dist/config-phone-v2.d.ts", "default": "./dist/config-phone-v2.js" },
+    "./config-phone-native": { "@idx/source": "./src/config-phone-native.ts", "types": "./dist/config-phone-native.d.ts", "default": "./dist/config-phone-native.js" },
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
     "./config-tiles": { "@idx/source": "./src/config-tiles.ts", "types": "./dist/config-tiles.d.ts", "default": "./dist/config-tiles.js" },
     "./tiles": { "@idx/source": "./src/tiles.ts", "types": "./dist/tiles.d.ts", "default": "./dist/tiles.js" },

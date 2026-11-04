@@ -99,7 +99,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
               ))}
               {hiddenFiles > 0 ? (
                 <Pressable accessibilityRole="button" onPress={() => setFilesOpen(true)} testID="result-files-more" style={st.line}>
-                  <T style={[TYPE.subhead, { color: c.accent }]}>{R.moreFiles(hiddenFiles)}</T>
+                  <T style={[TYPE.subhead, { color: c.link }]}>{R.moreFiles(hiddenFiles)}</T>
                 </Pressable>
               ) : null}
             </Group>

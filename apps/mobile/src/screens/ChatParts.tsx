@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -9,6 +9,8 @@ export { splitFences };
 
 const C = PHONE_CHAT_V2.copy;
 const WIDE = 48;
+/** Lines of a code block drawn before "Show N more". */
+export const CODE_SHOWN = 40;
 
 /** Copies when the page has a clipboard; otherwise opens the share sheet, which includes Copy. */
 export async function copyText(text: string): Promise<void> {
@@ -17,7 +19,7 @@ export async function copyText(text: string): Promise<void> {
   await Share.share({ message: text });
 }
 
-function Inlines({ items, color, style }: { items: Inline[]; color: string; style?: object }) {
+function Inlines({ items, color, style }: { items: Inline[]; color: string; style?: object | undefined }) {
   const { c } = useTheme();
   return (
     <T style={[TYPE.prose, style, { color }]} selectable>
@@ -30,11 +32,11 @@ function Inlines({ items, color, style }: { items: Inline[]; color: string; styl
           const href = part.t === 'link' ? part.href : part.href;
           const label = part.t === 'link' ? part.s : part.href;
           return (
-            <T key={i} style={[TYPE.prose, { color: c.accent }]} accessibilityRole="link" onPress={() => void Linking.openURL(href)}>{label}</T>
+            <T key={i} style={[TYPE.prose, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void Linking.openURL(href)}>{label}</T>
           );
         }
         return (
-          <T key={i} style={[TYPE.code, { color: c.accent }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{part.s}</T>
+          <T key={i} style={[TYPE.code, { color: c.link }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{part.s}</T>
         );
       })}
     </T>
@@ -61,7 +63,10 @@ function Items({ items, depth }: { items: ListItem[]; depth: number }) {
 export function CodeBlock({ text, lang, open }: { text: string; lang?: string; open?: boolean }) {
   const { c } = useTheme();
   const [copied, setCopied] = useState(false);
-  const lines = text.split('\n');
+  const [all, setAll] = useState(false);
+  const every = text.split('\n');
+  // A 400-line block draws its first lines and a "Show all" (copy always takes the whole text).
+  const lines = all || every.length <= CODE_SHOWN ? every : every.slice(0, CODE_SHOWN);
   const numbered = lines.length > 5;
   const wide = lines.some((l) => l.length > WIDE);
   const label = lang?.trim() ? lang.trim() : C.codeLang;
@@ -69,9 +74,9 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
     <View style={[st.code, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID="code-block">
       <View style={[st.codeHead, { borderBottomColor: c['well-border'] }]}>
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]} testID="code-lang">{label}{open ? ' …' : ''}</T>
-        <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} hitSlop={SPACE.sm} testID="code-copy"
+        <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} hitSlop={SPACE.sm} testID="code-copy" style={st.copy}
           onPress={() => { void copyText(text).then(() => setCopied(true)); }}>
-          <T style={[TYPE.footnote, SEMIBOLD, { color: c.accent }]}>{copied ? C.copied : C.copyCode}</T>
+          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{copied ? C.copied : C.copyCode}</T>
         </Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={st.codeInner}>
@@ -84,33 +89,56 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
           ))}
         </View>
       </ScrollView>
+      {every.length > CODE_SHOWN ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setAll((v) => !v)} testID="code-more" style={st.more}>
+          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(every.length - CODE_SHOWN)}</T>
+        </Pressable>
+      ) : null}
       {wide ? <T style={[TYPE.caption, st.hint, { color: c['well-muted'] }]}>{C.scrollHint}</T> : null}
     </View>
   );
 }
 
+/** Plain length of a cell, to size its column. */
+const cellChars = (cell: Inline[]): number => cell.reduce((n, part) => n + ('s' in part ? part.s.length : part.href.length), 0);
+/** Column widths in points: about 8 pt per character of the longest cell, within [min, max]; long cells wrap inside. */
+export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinity): number[] {
+  const cols = Math.max(head.length, ...rows.map((r) => r.length));
+  const want = Array.from({ length: cols }, (_, i) => {
+    const longest = Math.max(cellChars(head[i] ?? []), ...rows.map((r) => cellChars(r[i] ?? [])));
+    return Math.min(TABLE_COL.max, Math.max(TABLE_COL.min, Math.round(longest * TABLE_COL.perChar + SPACE.xl)));
+  });
+  // Fit the screen when the columns can wrap to it (each keeps at least `min`); only a table that cannot fit scrolls sideways.
+  const total = want.reduce((a, b) => a + b, 0);
+  if (total <= fit) return want;
+  const scale = Math.max(fit - cols * TABLE_COL.min, 0) / Math.max(total - cols * TABLE_COL.min, 1);
+  return want.map((w) => Math.floor(TABLE_COL.min + (w - TABLE_COL.min) * Math.min(1, scale)));
+}
+const TABLE_COL = { min: 72, max: 240, perChar: 8 } as const;
+
+/**
+ * A markdown table: one sideways scroll for the whole table (each row one line of cells, so rows stay level), with columns sized
+ * to their text. The old split (first column fixed, the rest scrolling) let the two halves drift out of line.
+ */
 function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { c } = useTheme();
-  const line = (cells: Inline[][], header: boolean, key: string) => (
-    <View key={key} style={[st.tr, { borderBottomColor: c['well-border'], backgroundColor: header ? c.muted : 'transparent' }]}>
-      {cells.map((cell, i) => (
-        <View key={i} style={[st.td, { borderLeftColor: c['well-border'], borderLeftWidth: i === 0 ? 0 : HAIRLINE }]}>
-          <Inlines items={cell} color={c.foreground} />
+  const { width } = useWindowDimensions();
+  const widths = columnWidths(head, rows, width - SPACE.lg * 2 - HAIRLINE * 2);
+  const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
+    <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : 'transparent' }]}>
+      {widths.map((w, i) => (
+        <View key={i} style={[st.td, { width: w }]}>
+          <Inlines items={cells[i] ?? []} color={c.foreground} style={header ? SEMIBOLD : undefined} />
         </View>
       ))}
     </View>
   );
-  const first = (cells: Inline[][]): Inline[][] => [cells[0] ?? [{ t: 'text', s: '' }]];
   return (
-    <View style={[st.table, { borderColor: c['well-border'] }]} testID="md-table">
-      <View>
-        {line(first(head), true, 'h')}
-        {rows.map((row, r) => line(first(row), false, `s${r}`))}
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator style={sFill}>
+    <View style={[st.table, { backgroundColor: c.card }]} testID="md-table">
+      <ScrollView horizontal showsHorizontalScrollIndicator>
         <View>
-          {line(head.slice(1), true, 'hr')}
-          {rows.map((row, r) => line(row.slice(1), false, `r${r}`))}
+          {line(head, true, 'h')}
+          {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
         </View>
       </ScrollView>
     </View>
@@ -130,7 +158,7 @@ export function Prose({ text, color }: { text: string; color?: string }) {
           return <Inlines key={i} items={b.in} color={ink} style={style} />;
         }
         if (b.t === 'quote') return (
-          <View key={i} style={[st.quote, { borderLeftColor: c.accent }]}>
+          <View key={i} style={[st.quote, { borderLeftColor: c.separator }]}>
             <Inlines items={b.in} color={c['muted-foreground']} />
           </View>
         );
@@ -153,9 +181,12 @@ const st = StyleSheet.create({
   codeHead: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.md, borderBottomWidth: HAIRLINE },
   codeInner: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   hint: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
-  table: { flexDirection: 'row', borderWidth: HAIRLINE, borderRadius: RADIUS.control, overflow: 'hidden' },
+  table: { borderRadius: RADIUS.control, overflow: 'hidden' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
-  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, maxWidth: 220 },
+  td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  link: { textDecorationLine: 'underline' },
+  more: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md },
+  copy: { minHeight: HIT, justifyContent: 'center', paddingLeft: SPACE.md },
   diffRow: { flexDirection: 'row', alignItems: 'center' },
   gutter: { width: SPACE.xl, textAlign: 'right', marginRight: SPACE.sm },
 });

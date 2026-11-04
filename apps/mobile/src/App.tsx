@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
+import { restoreLists, saveLists } from './cache';
 import { connect, loadHome, loadLabs } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
@@ -47,6 +48,7 @@ export function App() {
 function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => connect(host), [host]);
   useLive(conn);
+  useSavedLists(host.origin);
   const route = useApp((x) => x.route);
   const compat = useApp((x) => x.compat);
   // IDX-746: a Mac this app cannot work with gets the update screen, not broken lists. Nothing is lost; Try again re-runs the handshake.
@@ -92,6 +94,24 @@ function Shell({ children }: { children: React.ReactNode }) {
     </View>
   );
 }
+
+/** Round 2: show the lists saved on this phone until the Mac answers, and save each fresh load from the Mac. */
+function useSavedLists(origin: string): void {
+  useEffect(() => {
+    void restoreLists(origin);
+    let last = useApp.getState().homeAt;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = useApp.subscribe((st) => {
+      if (st.homeAt === last || st.conn !== 'online') return;
+      last = st.homeAt;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { void saveLists(origin); }, SAVE_DELAY_MS);
+    });
+    return () => { unsub(); if (timer) clearTimeout(timer); };
+  }, [origin]);
+}
+/** Waits for the Labs read after the lists, so the saved copy knows which screens to show. */
+const SAVE_DELAY_MS = 1500;
 
 function useLive(conn: Connection): void {
   useEffect(() => {
