@@ -28,6 +28,11 @@ export function upsertMessage(list: readonly Message[], msg: Message): Message[]
 
 type Delta = Extract<SessionEvent, { type: 'delta' }>;
 
+/** IDX-839: the CLI said something again: its note about a quiet turn no longer holds. Nothing changes when there is no note. */
+function dropNote(s: IdxState, sessionId: string, fromAgent: boolean): Partial<IdxState> {
+  return fromAgent && s.activity[sessionId]?.kind === 'note' ? { activity: withoutKey(s.activity, sessionId) } : {};
+}
+
 function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
   if (!(key in rec)) return rec;
   const next = { ...rec };
@@ -53,10 +58,10 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       // ticket 199: a queued copy that is now delivered (same id, no `queued`) is the agent's acknowledgement: remember it as seen.
       const was = !ev.message.queued && ev.message.role === 'user' ? list[indexFromEnd(list, ev.message.id)] : undefined;
       const seen = was?.queued ? { seenMidTurn: { ...s.seenMidTurn, [ev.message.id]: true as const } } : {};
-      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...seen };
+      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...seen, ...dropNote(s, ev.sessionId, ev.message.role !== 'user') };
     }
     case 'delta':
-      return { messages: { ...s.messages, [ev.sessionId]: applyDelta(s.messages[ev.sessionId] ?? [], ev) } };
+      return { messages: { ...s.messages, [ev.sessionId]: applyDelta(s.messages[ev.sessionId] ?? [], ev) }, ...dropNote(s, ev.sessionId, true) };
     case 'permission': {
       const others = (s.permissions[ev.sessionId] ?? []).filter((p) => p.id !== ev.permission.id);
       return { permissions: { ...s.permissions, [ev.sessionId]: ev.permission.resolvedAs ? others : [...others, ev.permission] } };

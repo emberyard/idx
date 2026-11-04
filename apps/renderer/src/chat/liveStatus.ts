@@ -61,6 +61,8 @@ export interface LiveStatus {
   stoppable: boolean;
   /** Ms since the host last said anything; null when unknown. */
   quietMs: number | null;
+  /** IDX-839: what the CLI itself said about this quiet turn ("Still waiting on Gemini. It retries quietly…"), until its next output. */
+  note?: string | undefined;
 }
 
 const isAgentName = (name: string): boolean => (AGENT_ACTIVITY.subagentTools as readonly string[]).includes(name);
@@ -117,7 +119,8 @@ export function liveUsageText(u: LiveUsage | undefined): string | undefined {
 export function liveStatus(i: LiveStatusInput): LiveStatus | null {
   const s = liveStatusBase(i);
   const usage = s !== null && s.stoppable && s.kind !== 'sent' ? liveUsageText(i.usage) : undefined;
-  return usage === undefined || s === null ? s : { ...s, usage };
+  const note = s !== null && s.stoppable && i.activity?.kind === 'note' ? i.activity.text : undefined;
+  return s === null ? s : { ...s, ...(usage === undefined ? {} : { usage }), ...(note === undefined ? {} : { note }) };
 }
 
 function liveStatusBase(i: LiveStatusInput): LiveStatus | null {

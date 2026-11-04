@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_STATUS } from '#config';
 import type { Activity, Message, SessionStatus } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
-import { noteSignals } from '../store/liveSignal';
+import { lastSignal, noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
@@ -163,7 +163,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
     act(() => { vi.advanceTimersByTime(100_000); });
-    expect(line().textContent).toMatch(/No output for 1m \d+s, still working/);
+    expect(line().textContent).toMatch(/No activity for 1m \d+s/);
     expect(line()).toHaveAttribute('data-quiet', 'quiet');
     act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.stop }).click(); });
     // IDX-665: Stop asks "Stop this turn?" (above the composer) before anything stops.
@@ -181,6 +181,48 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.getByRole('status').textContent).toBe(first);
     expect(first).toBe('Working · Bash npm test');
+  });
+  it('IDX-839 stalled: how long, why (the CLI\'s own note when it gave one), and Keep waiting / Stop / Diagnostics', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
+    const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { ...state('working', msgs), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind: 'gemini' }) } } });
+    act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
+    const line = () => screen.getByTestId('live-status');
+    expect(line()).toHaveAttribute('data-stalled');
+    expect(line().querySelector('[data-live-why]')?.textContent).toBe(LIVE_STATUS.copy.stalledWhy('Gemini'));
+    for (const name of [LIVE_STATUS.copy.keepWaiting, LIVE_STATUS.copy.stop, LIVE_STATUS.copy.log]) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    // The CLI's own words replace the generic why (they reach the window as a note activity).
+    act(() => { store.setState((st) => applySessionEvent(st, { sessionId: 's1', type: 'activity', activity: { kind: 'note', text: 'Still waiting on Gemini. It retries quietly when it is rate-limited.' } } as never)); });
+    expect(line().querySelector('[data-live-why]')?.textContent).toBe('Still waiting on Gemini. It retries quietly when it is rate-limited.');
+    // Keep waiting hides the choices for this quiet stretch; the line itself stays honest.
+    act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.keepWaiting }).click(); });
+    expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.keepWaiting })).toBeNull();
+    expect(line().textContent).toMatch(/No activity for/);
+    // Diagnostics opens the logs page.
+    act(() => { vi.advanceTimersByTime(1000); });
+  });
+  it('IDX-839 a note does not restart the quiet clock, and the next output clears it', () => {
+    noteSignals([{ sessionId: 's9', type: 'status', status: 'working' }], T);
+    noteSignals([{ sessionId: 's9', type: 'activity', activity: { kind: 'note', text: 'Still waiting' } } as never], T + 20_000);
+    expect(lastSignal('s9')).toBe(T);
+    const st = { activity: { s9: { kind: 'note' as const, text: 'Still waiting' } }, messages: {}, seenMidTurn: {} };
+    const after = applySessionEvent(st as never, { sessionId: 's9', type: 'delta', messageId: 'm', kind: 'text', text: 'x' } as never) as { activity?: Record<string, unknown> };
+    expect(after.activity?.s9).toBeUndefined();
+  });
+  it('IDX-839 a stalled turn is said even while the work fold is open (the fold names the tool, not the silence)', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
+    const items = buildTimeline(msgs, true);
+    const work = items.find((i) => i.kind === 'work' && i.live);
+    renderWithIdx(
+      <FollowContext.Provider value={{ workId: work && work.kind === 'work' ? work.id : '', toolIds: new Set(), openId: null }}>
+        <LiveStatusLine sessionId="s1" items={items} />
+      </FollowContext.Provider>,
+      { state: state('working', msgs) },
+    );
+    expect(screen.queryByTestId('live-status')).toBeNull();
+    act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
+    expect(screen.getByTestId('live-status')).toHaveAttribute('data-stalled');
   });
   it('ticket 793: an open work fold already shows the step, so the extra line stays away', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];

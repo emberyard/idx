@@ -290,7 +290,7 @@ try {
   await openChat(live.id);
   await send(live, '!long step');
   await until('working in the window', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
-  check('window: while a turn runs the hint says send and interrupt', await M.eval(`/↵ send · ⌘↵ interrupt/.test(document.querySelector('[data-send-hint]').innerText) && !/send now/.test(document.querySelector('[data-send-hint]').innerText)`), await M.eval(`document.querySelector('[data-send-hint]')?.innerText`));
+  check('window: while a turn runs the hint says what Enter and ⌘↵ really do (IDX-839)', await M.eval(`/↵ add to this turn · ⌘↵ stop and send/.test(document.querySelector('[data-send-hint]').innerText) && !/send now/.test(document.querySelector('[data-send-hint]').innerText)`), await M.eval(`document.querySelector('[data-send-hint]')?.innerText`));
   await typeInto('from the window');
   check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
   await press('Enter', CTRL);
@@ -321,7 +321,7 @@ try {
     await openChat(gem.id);
     await send(gem, '!hold another job');
     await until('gemini hint', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
-    check('window: the Gemini hint says queue and interrupt; there is no Send now', await M.eval(`/↵ queue · ⌘↵ interrupt/.test(document.querySelector('[data-send-hint]').innerText) && !/send now/.test(document.querySelector('[data-send-hint]').innerText) && !document.querySelector('button[aria-label="Send now"]')`));
+    check('window: the Gemini hint says it sends after this turn and ⌘↵ stops and sends; there is no Send now', await M.eval(`/↵ send after this turn · ⌘↵ stop and send/.test(document.querySelector('[data-send-hint]').innerText) && !/send now/.test(document.querySelector('[data-send-hint]').innerText) && !document.querySelector('button[aria-label="Send now"]')`));
     await host.call('session.interrupt', { id: gem.id });
   }
 

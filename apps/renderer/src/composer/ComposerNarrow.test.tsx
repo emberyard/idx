@@ -1,5 +1,6 @@
 import { cleanup, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { sendingCopyFor } from '#config';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -60,10 +61,10 @@ describe('Composer toolbar structure', () => {
   });
   it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
     renderWithIdx(<Composer />, { state });
-    expect(screen.getByText(/interrupt/)).toBeInTheDocument();
+    expect(screen.getByText(/stop and send/)).toBeInTheDocument();
     const probe = document.querySelector('[data-hint-probe]');
     expect(probe).toHaveAttribute('aria-hidden', 'true');
-    expect(probe).toHaveAttribute('data-text', '↵ send · ⌘↵ interrupt');
+    expect(probe).toHaveAttribute('data-text', sendingCopyFor('claude').hint);
     expect(probe).toBeEmptyDOMElement();
   });
 });

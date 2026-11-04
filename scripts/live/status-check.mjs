@@ -13,7 +13,7 @@
 //   3. a background task after the turn: the chat is idle, the Background work list (ticket 393) says 1 job is running, and it goes when the task ends;
 //   4. a message queued during a turn is named on the line;
 //   6. (IDX-400) Labs Follow mode on: the running block opens by itself, at most one step open, a wheel pauses it.
-//   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No output for 1m …, still working" with Stop beside it; Stop
+//   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No activity for 1m …" with Keep waiting / Stop / Diagnostics; Stop
 //      stops the turn and the line goes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -135,7 +135,7 @@ try {
   const age = s5.find((x) => x.line?.quiet === 'age');
   const quiet = s5.at(-1);
   check('5 after ~15 s of silence the line says "last output Ns ago"', !!age && /last output \d+s ago/.test(age.line.all) && age.t > 12000 && age.t < 22000, age?.line);
-  check('5 after 90 s: "No output for 1m …, still working", with Stop beside it', quiet.line?.quiet === 'quiet' && /No output for 1m \d+s, still working/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
+  check('5 after 90 s: "No activity for 1m …", with Stop beside it (IDX-839: plus Keep waiting and Diagnostics)', quiet.line?.quiet === 'quiet' && /No activity for 1m \d+s/.test(quiet.line.all) && /Keep waiting/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
   check('5 the words a screen reader hears name the step, not the clock', /^long step/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
   await M.shot(join(OUT, 'no-output.png'));
   await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);

@@ -90,7 +90,9 @@ export interface NoticePartShape {
 export type ActivityShape =
   | { kind: 'none' }
   | { kind: 'compacting' }
-  | { kind: 'retry'; attempt: number; maxRetries: number; delayMs: number; error?: string | undefined };
+  | { kind: 'retry'; attempt: number; maxRetries: number; delayMs: number; error?: string | undefined }
+  /** IDX-839: a working CLI's own note about a quiet turn (its status `detail` while working). */
+  | { kind: 'note'; text: string };
 
 /**
  * id rules: user = IDX uuid (also the SDKUserMessage.uuid); assistant = Anthropic message.id;

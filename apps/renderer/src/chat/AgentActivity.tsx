@@ -228,7 +228,7 @@ export function ActivityLine({ sessionId }: { sessionId: string }) {
   if (!activity || activity.kind === 'none') return null;
   const text = activity.kind === 'retry'
     ? `Retrying…${activity.maxRetries > 0 ? ` (${activity.attempt}/${activity.maxRetries})` : ''}${activity.error ? ` · ${activity.error.replaceAll('_', ' ')}` : ''}`
-    : 'Compacting conversation…';
+    : activity.kind === 'note' ? activity.text : 'Compacting conversation…';
   const Icon = activity.kind === 'retry' ? RotateCw : Minimize2;
   return (
     <p role="status" data-testid="chat-activity" className="flex items-center gap-1.5 text-xs text-muted-foreground">
