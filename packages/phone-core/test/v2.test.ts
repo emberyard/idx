@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
-import { activityOf, firstPending, inboxV2Of, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
+import { activityOf, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, ...over } as unknown as Session);
@@ -131,5 +131,24 @@ describe('Search', () => {
   it('splits a snippet around its match without running past the end', () => {
     expect(splitSnippet(hit({}))).toEqual(['the ', 'pairing', ' code']);
     expect(splitSnippet(hit({ snippet: 'ab', matchStart: 1, matchLength: 9 }))).toEqual(['a', 'b', '']);
+  });
+});
+
+describe('nextWaiting (answer one, see the next)', () => {
+  const base = { projects: [], snoozes: [] as { sessionId: string; wakeAt: number | null }[] };
+  const sessions = Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, session(id)]));
+  const attention = [attn('a', 'permission', 1), attn('b', 'permission', 2), attn('c', 'question', 3), attn('d', 'done', 4)];
+  it('is the oldest other chat that waits, with how many more wait behind it', () => {
+    const n = nextWaiting({ ...base, sessions, attention } as never, 'a');
+    expect(n?.row.session.id).toBe('b');
+    expect(n?.others).toBe(1);
+  });
+  it('never offers the chat you are in, a chat put away with Later, or a finished reply', () => {
+    const n = nextWaiting({ ...base, snoozes: [{ sessionId: 'b', wakeAt: null }], sessions, attention } as never, 'a');
+    expect(n?.row.session.id).toBe('c');
+    expect(n?.others).toBe(0);
+  });
+  it('is null when nothing else waits', () => {
+    expect(nextWaiting({ ...base, sessions, attention: [attn('a', 'permission', 1), attn('d', 'done', 2)] } as never, 'a')).toBeNull();
   });
 });

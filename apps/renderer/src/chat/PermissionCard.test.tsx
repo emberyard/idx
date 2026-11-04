@@ -4,23 +4,35 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makePermission, makeSession } from '../test/fixtures';
 import { APPROVALS } from '#config';
 import { renderWithIdx } from '../test/render';
-import { autoModeAvailable, PermissionCard } from './PermissionCard';
+import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { autoModeAvailable, isSeriousRequest, PermissionCard } from './PermissionCard';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 
 /** ticket 384: a card ignores keys for APPROVALS.armMs after it appears; tests that press keys let that time pass first. */
 const arm = () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + APPROVALS.armMs + 1); };
 afterEach(() => { vi.useRealTimers(); });
 
-const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
+const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm build' } });
+/** A delete with no verdict: serious (IDX-916). */
+const rmPerm = makePermission({ id: 'perm2', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
 const decisions = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { decision: string }).decision);
 
 it('says what the command will do, shows it once, and answers by click', async () => {
-  const { user, client } = renderWithIdx(<PermissionCard permission={perm} active />);
+  const { user, client } = renderWithIdx(<PermissionCard permission={rmPerm} active />);
   const card = screen.getByRole('group', { name: 'Permission request' });
   expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run a command that deletes');
   expect(within(card).getAllByText('rm -rf dist')).toHaveLength(1);
   expect(card.querySelector('[data-step-tag]')).toHaveAttribute('data-step-tag', 'delete');
+  // IDX-916: a delete with no verdict is serious; the filled button is Deny and Allow is behind Review.
+  expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
+  await user.click(screen.getByRole('button', { name: /^Deny( 3)?$/ }));
+  expect(decisions(client.calls)).toEqual(['deny']);
+});
+it('an everyday request keeps Allow once as the filled first button', async () => {
+  const { user, client } = renderWithIdx(<PermissionCard permission={makePermission({ id: 'ok1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' } })} active />);
+  const buttons = [...screen.getByRole('group', { name: 'Permission request' }).querySelectorAll('button')].filter((b) => !b.closest('[data-command]')).map((b) => b.textContent);
+  expect(buttons[0]).toMatch(/^Allow once/);
   await user.click(screen.getByRole('button', { name: /Allow once/ }));
   expect(decisions(client.calls)).toEqual(['allow']);
 });
@@ -165,6 +177,22 @@ describe('plan approval (ExitPlanMode)', () => {
     renderWithIdx(<PermissionCard permission={suggested} active />);
     expect(screen.getByRole('button', { name: /Approve and switch to Auto/ })).toBeInTheDocument();
     expect(autoModeAvailable(undefined, null)).toBe(false);
+  });
+});
+
+describe('plan and question cards name the chat\'s CLI (IDX-916)', () => {
+  const state = { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } };
+  it('a Gemini plan says Gemini, not Claude', () => {
+    renderWithIdx(<PermissionCard permission={makePermission({ id: 'pl', sessionId: 'gs', tool: 'ExitPlanMode', input: { plan: '' } })} active />, { state });
+    expect(screen.getByText('Ready to code? Here is Gemini\'s plan')).toBeInTheDocument();
+    expect(screen.getByText('Gemini did not include a plan.')).toBeInTheDocument();
+    expect(screen.queryByText(/Claude/)).toBeNull();
+  });
+  it('a Grok question says Grok, not Claude', () => {
+    const q = makePermission({ id: 'qq', sessionId: 'gs', tool: 'AskUserQuestion', input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } });
+    renderWithIdx(<PermissionCard permission={q} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'grok' }) } } });
+    expect(screen.getByText('Grok has a question')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deny and tell Grok why…' })).toBeInTheDocument();
   });
 });
 
@@ -357,6 +385,74 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const { client } = renderWithIdx(<PermissionCard permission={withRisk('serious', 'x')} active />);
     fireEvent.keyDown(window, { key: '1' });
     expect(decisions(client.calls)).toEqual([]);
+  });
+});
+
+// IDX-916: the primary button of a serious request is the safe one; Allow is behind Review and a hold (like the iPhone app).
+describe('serious request: Deny leads, Review, then hold to allow', () => {
+  const serious = (command = 'rm -rf ./build') => makePermission({ id: `sr-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level: 'serious', reason: 'Deletes a folder' } });
+  const labels = () => [...screen.getByRole('group', { name: 'Permission request' }).querySelectorAll('button')].filter((b) => !b.closest('[data-command]')).map((b) => b.textContent?.replace(/\s+\d$/, '').trim());
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('starts with Deny first and Review, no Allow once and no Always allow', () => {
+    renderWithIdx(<PermissionCard permission={serious()} active />);
+    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review']);
+    expect(screen.queryByRole('button', { name: /Allow once|Always allow/ })).toBeNull();
+  });
+  it('key 1 opens Review and never allows', () => {
+    const { client } = renderWithIdx(<PermissionCard permission={serious()} active />);
+    arm();
+    fireEvent.keyDown(window, { key: '1' });
+    expect(screen.getByRole('button', { name: /Hold to allow/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: '1' });
+    expect(decisions(client.calls)).toEqual([]);
+  });
+  it('Review shows Hold to allow, Deny and Not now; letting go early sends nothing, a full hold allows', () => {
+    vi.useFakeTimers();
+    const { client } = renderWithIdx(<PermissionCard permission={serious()} active />);
+    fireEvent.click(screen.getByRole('button', { name: /^Review/ }), { detail: 1 });
+    expect(labels().slice(0, 3)).toEqual(['Hold to allow', 'Deny', 'Not now']);
+    const hold = screen.getByRole('button', { name: /Hold to allow/ });
+    fireEvent.pointerDown(hold, { button: 0 });
+    expect(hold).toHaveTextContent('Keep holding…');
+    act(() => { vi.advanceTimersByTime(SERIOUS_APPROVAL.holdMs - 100); });
+    fireEvent.pointerUp(hold);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(decisions(client.calls)).toEqual([]);
+    expect(hold).toHaveTextContent('Hold to allow');
+    fireEvent.pointerDown(hold, { button: 0 });
+    act(() => { vi.advanceTimersByTime(SERIOUS_APPROVAL.holdMs + 10); });
+    expect(decisions(client.calls)).toEqual(['allow']);
+  });
+  it('a plain mouse click on Hold to allow sends nothing; a keyboard press does once armed', () => {
+    const { client } = renderWithIdx(<PermissionCard permission={serious()} active />);
+    fireEvent.click(screen.getByRole('button', { name: /^Review/ }), { detail: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /Hold to allow/ }), { detail: 1 });
+    expect(decisions(client.calls)).toEqual([]);
+    arm();
+    fireEvent.click(screen.getByRole('button', { name: /Hold to allow/ }), { detail: 0 });
+    expect(decisions(client.calls)).toEqual(['allow']);
+  });
+  it('Not now goes back to Review and answers nothing', async () => {
+    const { user, client } = renderWithIdx(<PermissionCard permission={serious()} active />);
+    await user.click(screen.getByRole('button', { name: /^Review/ }));
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review']);
+    expect(decisions(client.calls)).toEqual([]);
+  });
+  it('a held line is serious too; a delete the judge graded caution keeps Allow once', () => {
+    const { unmount } = renderWithIdx(<PermissionCard permission={{ ...makePermission({ id: 'h1', sessionId: 's1', tool: 'Bash', input: { command: 'npm publish' }, risk: { level: 'caution', reason: 'x' } }), held: { key: 'publish', reason: 'publishes', label: 'Publish' } }} active />);
+    expect(labels()[1]).toMatch(/^Review/);
+    unmount();
+    renderWithIdx(<PermissionCard permission={makePermission({ id: 'c1', sessionId: 's1', tool: 'Bash', input: { command: 'rm ./tmp/a.txt' }, risk: { level: 'caution', reason: 'x' } })} active />);
+    expect(labels()[0]).toMatch(/^Allow once/);
+  });
+  it('isSeriousRequest: judged serious, held, or a delete with no verdict', () => {
+    expect(isSeriousRequest({ risk: { level: 'serious', reason: 'x' } }, false)).toBe(true);
+    expect(isSeriousRequest({ risk: undefined, held: { key: 'k', reason: 'r', label: 'L' } }, false)).toBe(true);
+    expect(isSeriousRequest({ risk: undefined }, true)).toBe(true);
+    expect(isSeriousRequest({ risk: { level: 'caution', reason: 'x' } }, true)).toBe(false);
+    expect(isSeriousRequest({ risk: undefined }, false)).toBe(false);
   });
 });
 

@@ -58,6 +58,12 @@ export const PHONE_NATIVE = {
     holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
     offline: 'Your Mac is not reachable. Answer when it is back.',
   },
+  /** After the last request of a chat is answered and another chat still waits (IDX-916): one row offers it, never opens it by itself. */
+  next: {
+    title: 'Next waiting',
+    open: 'Open',
+    more: (n: number): string => `${n} more waiting after this`,
+  },
   chat: {
     /** The one offline line above the message box. */
     offline: 'Messages you send now wait here and go when the Mac is back.',
