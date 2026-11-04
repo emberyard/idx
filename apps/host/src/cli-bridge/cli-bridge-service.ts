@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, controlChatState,
   type ControlGroup, type SettingRow,
@@ -524,7 +524,7 @@ export class CliBridge {
       if (err instanceof RpcError && /metered|billed per token|consent/i.test(err.message)) throw new ControlError('needs_person', CONTROL_COPY.needsMetered);
       throw err;
     });
-    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${a.cli as string} chat`, caller, group: a.mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
+    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: a.mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
     let messageId: string | null = null;
     if (typeof a.message === 'string') messageId = (await rpc('session.send', { id: session.id, input: { text: a.message } })).messageId;
     return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, messageId, changeId: change.id };
