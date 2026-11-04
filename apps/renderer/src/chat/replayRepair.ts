@@ -5,9 +5,9 @@ import type { Message, Part } from '../host/rpc';
 /**
  * A chat view of a transcript that a CLI replay corrupted, without touching what is stored (live Gemini chat, 4 Nov 2026).
  * Two faults wrote the same turns again: a `session/load` replay that ran on into new turns (old replies, old tool steps under
- * new ids, and the CLI's `[Thought: true]` / `[Function Call: …]` markers as text), and IDX's own turns read back from the CLI's
+ * new ids, and the CLI's `[Thought: true]` / `[Function Call: …]` markers as text), and the app's own turns read back from the CLI's
  * session file as "Updated from terminal". This shows each row once:
- * - a read-back prompt that repeats one IDX sent goes (each sent prompt absorbs one read-back copy);
+ * - a read-back prompt that repeats one the app sent goes (each sent prompt absorbs one read-back copy);
  * - in a reply that shows a replay (a tool step whose id was already shown, a part marker, a read-back row, or nothing but repeats),
  *   repeated tool steps, marker text and replies or thoughts repeated word for word go; a reply left empty goes;
  * - a "Worked" summary with no work left in its turn goes, and an "Updated from terminal" divider whose rows all went goes.
@@ -51,13 +51,13 @@ function showsReplay(raw: readonly Message[]): boolean {
   return readBack.some((t) => sent.has(t));
 }
 
-const copies = new WeakMap<Message, { key: string; copy: Message }>();
+const copies = new WeakMap<Message, Message>();
+const samePart = (a: Part, b: Part): boolean => a === b || (prose(a) && prose(b) && a.type === b.type && a.text === b.text);
 function withParts(m: Message, parts: Part[]): Message {
-  const key = parts.map((p) => (prose(p) ? `${p.type}:${p.text.length}:${p.text.slice(0, 16)}` : p.type === 'tool_use' ? p.id : p.type)).join('|');
   const hit = copies.get(m);
-  if (hit && hit.key === key) return hit.copy;
+  if (hit && hit.parts.length === parts.length && hit.parts.every((p, i) => samePart(p, parts[i]!))) return hit;
   const copy = { ...m, parts };
-  copies.set(m, { key, copy });
+  copies.set(m, copy);
   return copy;
 }
 
@@ -73,7 +73,7 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
 function repairOnce(raw: readonly Message[]): RepairedTranscript {
   if (!showsReplay(raw)) return { messages: raw, hidden: 0, firstHiddenId: null };
   const min = TRANSCRIPT_REPAIR.minRepeatChars;
-  // Prompts IDX itself sent (by text): each absorbs one read-back copy of itself.
+  // Prompts the app itself sent (by text): each absorbs one read-back copy of itself.
   const sent = new Map<string, number>();
   for (const m of raw) if (isPrompt(m) && !isReadBack(m)) { const t = promptText(m); sent.set(t, (sent.get(t) ?? 0) + 1); }
   const tools = new Set<string>();
