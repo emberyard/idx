@@ -69,7 +69,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const messages = chat?.messages ?? [];
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
-  const working = session?.status === 'working';
+  // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
+  const working = online && session?.status === 'working';
   const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
   const pending = chat?.pending ?? [];
   const first = pending[0];
@@ -166,7 +167,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         </View>
         {first ? (
           <View style={st.pinnedInner} testID="pinned-approval">
-            <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
+            <Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
           </View>
         ) : (
           // IDX-916: the last request here was answered and another chat waits: offer it, never open it.

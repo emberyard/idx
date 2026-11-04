@@ -117,6 +117,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...extra });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the card
+      // is usable again instead of grey for ever (and the next request never inherits this one's busy state: see the key below).
       setBusy(false);
     }
   };

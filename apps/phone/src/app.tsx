@@ -79,6 +79,7 @@ const subscribeHash = (cb: () => void): (() => void) => {
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
 export async function loadHome(conn: Connection): Promise<void> {
+  usePhone.setState({ loadFailed: null });
   const [projects, sessions, attention, profiles, snoozes] = await Promise.all([
     conn.call('project.list', {}), conn.call('session.list', {}), conn.call('attention.list', {}), conn.call('profile.list', {}),
     // IDX-698: an older Mac does not know snoozes; the phone then shows none.
@@ -167,8 +168,8 @@ export function App({ conn }: { conn: Connection }) {
     restoreLists();
     const offs = [
       // The Mac was last heard from when the socket was up, and at the moment it went away.
-      conn.onState((s) => usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt }))),
-      conn.onOnline(() => { void loadHome(conn).catch(() => undefined); setTick((t) => t + 1); }),
+      conn.onState((s) => { document.documentElement.dataset.conn = s; usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt })); }),
+      conn.onOnline(() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); setTick((t) => t + 1); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
       conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),

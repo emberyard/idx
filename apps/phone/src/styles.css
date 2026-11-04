@@ -95,7 +95,7 @@ a { color: inherit; text-decoration: none; }
 .mac-dot { flex: none; width: calc(var(--s) * 2); height: calc(var(--s) * 2); border-radius: var(--idx-size-phone-round); background: var(--idx-muted-foreground); }
 .mac-dot-on { background: var(--idx-success); }
 .mac-dot-off { background: var(--idx-subtle-foreground); }
-.mac-dot-wait { background: var(--idx-subtle-foreground); animation: pulse 1.4s ease-in-out infinite; }
+.mac-dot-wait { background: var(--idx-subtle-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 
 /* Sections and rows. */
 .section { padding: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
@@ -140,7 +140,7 @@ a { color: inherit; text-decoration: none; }
 .dot-danger { background: var(--idx-error); box-shadow: 0 0 0 calc(var(--s) * 1) var(--idx-error-surface); }
 .dot-unread { background: var(--idx-primary); }
 .dot-none { background: transparent; }
-.dot-working { background: var(--idx-attn-running); animation: pulse 1.4s ease-in-out infinite; }
+.dot-working { background: var(--idx-attn-running); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 .chev { color: var(--idx-subtle-foreground); width: calc(var(--s) * 5); height: calc(var(--s) * 5); }
 .word { font-weight: 600; }
 .word-needs { color: var(--idx-attn-needs-foreground); }
@@ -156,7 +156,7 @@ a { color: inherit; text-decoration: none; }
 
 .skeleton { padding: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .skeleton-row { display: flex; flex-direction: column; gap: calc(var(--s) * 2); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-card); border: var(--line); }
-.skeleton-row i { display: block; height: calc(var(--s) * 3.5); border-radius: var(--idx-radius-sm); background: var(--idx-muted); animation: pulse 1.4s ease-in-out infinite; }
+.skeleton-row i { display: block; height: calc(var(--s) * 3.5); border-radius: var(--idx-radius-sm); background: var(--idx-muted); animation: pulse var(--idx-motion-skeleton-period) ease-in-out infinite; }
 .skeleton-row i:first-child { width: 62%; }
 .skeleton-row i:last-child { width: 38%; }
 @keyframes pulse { 50% { opacity: 0.45; } }
@@ -275,7 +275,7 @@ a { color: inherit; text-decoration: none; }
 .notice { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 .notice-error { color: var(--idx-error-foreground); font-weight: 600; }
 .working { display: flex; align-items: center; gap: calc(var(--s) * 2.5); margin: 0; font-size: var(--idx-ios-subhead); color: var(--idx-muted-foreground); }
-.pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse 1.2s ease-in-out infinite; }
+.pulse { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 
 /* Requests: a card above the message box. The risk is a word on a tinted pill; high risk has a red edge. */
 .card { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-2xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); box-shadow: var(--idx-shadow-composer); }
@@ -396,7 +396,13 @@ a { color: inherit; text-decoration: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* IDX-942 (docs/design/motion-language.md): a working mark still reads as alive, as a slow breath (opacity only), never frozen;
+     the hold-to-allow fill keeps its real time (honest progress, not decoration). */
+  .dot-working, .pulse, .mac-dot-wait, .skeleton-row i { animation: pulse var(--idx-motion-loader-breathe) ease-in-out infinite !important; }
+  .btn-hold.is-holding .hold-fill { transition: transform var(--hold-ms) linear !important; }
 }
+/* IDX-942: while the Mac is not connected a "working" status is only the last thing it said: shown still and faint, never as live. */
+:root:not([data-conn="online"]) :is(.dot-working, .pulse) { animation: none !important; opacity: var(--idx-effect-disabled-opacity); }
 .rich p, .rich li, .rich h1, .rich h2, .rich h3, .row-detail { unicode-bidi: plaintext; }
 
 /* IDX-922 round 2: the iPhone app's pieces, on the shared look. */

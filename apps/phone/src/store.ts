@@ -32,6 +32,8 @@ export interface PhoneState {
    * only when this is set and `fromCache` is false; otherwise the screen says it does not know yet.
    */
   loadedAt: number | null;
+  /** IDX-942: the first lists could not be read from the Mac (why, in its words); the screens say so with Try again instead of a skeleton for ever. */
+  loadFailed: string | null;
   /** IDX-922: the lists on screen were kept on this phone from an earlier visit (the Mac has not answered yet). */
   fromCache: boolean;
   /** IDX-922: the last moment the socket was known to be up (Mac card: "Last seen 1:46 PM"). */
@@ -44,7 +46,7 @@ export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {},
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 

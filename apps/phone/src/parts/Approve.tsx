@@ -101,6 +101,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
     }
   };

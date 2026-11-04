@@ -39,6 +39,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: a.decision, ...(a.answers ? { answers: a.answers } : {}), ...(a.message ? { message: a.message } : {}) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
     }
   };

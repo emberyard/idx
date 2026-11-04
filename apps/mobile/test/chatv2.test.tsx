@@ -67,7 +67,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
 
   it('renders headings and an open code fence, and a long-press copies the answer', async () => {
     const answer = '## Shipped\n\nSee `apps/mobile/src/theme.ts`.\n\n```ts\nconst n = 1';
-    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session() }, projects: [], attention: [], labs: on as never,
+    // IDX-942: half-streamed text shows only while the chat works (a refresh drops it once the chat stopped).
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'working' }) }, projects: [], attention: [], labs: on as never,
       chats: { s: { messages: [m('2', 'assistant', [{ type: 'text', text: answer }, { type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'pnpm test' } }]), m('3', 'tool', [{ type: 'tool_result', id: 'b', output: Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n'), isError: false }])], pending: [], streaming: { stream1: '```sh\necho hi' }, loaded: true } },
       safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
@@ -141,6 +142,25 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(next.conn);
     await act(async () => { await fireEvent.press(screen.getAllByTestId('deny').at(-1)!); });
     expect(next.calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]);
+  });
+
+  it('IDX-942: an answered request never leaves the next one disabled (no busy carried over, none left on when the event is lost)', async () => {
+    setup([perm('p1', 'caution'), perm('p2', 'caution')], on);
+    const next = fakeConn();
+    await view(next.conn);
+    await act(async () => { await fireEvent.press(screen.getAllByTestId('deny').at(-1)!); });
+    // The first answer's resolving event never arrives: its own buttons work again.
+    expect(screen.getAllByTestId('deny').at(-1)!.props.accessibilityState).toMatchObject({ disabled: false });
+    // It does arrive: the next request is the card now, and it is not born disabled.
+    await act(async () => { useApp.setState((st) => ({ chats: { ...st.chats, s: { ...st.chats.s!, pending: [perm('p2', 'caution')] } } })); });
+    expect(screen.getAllByTestId('deny').at(-1)!.props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it('IDX-942: offline, a chat last known as working shows no live Working line', async () => {
+    setup([], on, { status: 'working' });
+    useApp.setState({ conn: 'offline' });
+    await view(fakeConn().conn);
+    expect(screen.queryByTestId('chat-working')).toBeNull();
   });
 
   it('offline every answer is off and says why', async () => {
