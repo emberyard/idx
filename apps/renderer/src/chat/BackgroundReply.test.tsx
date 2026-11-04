@@ -53,7 +53,7 @@ describe('ticket 926: background task reply', () => {
 describe('ticket 926: no bare "Worked" row', () => {
   it('a finished run with no steps, time or files renders no Worked line', async () => {
     const { TranscriptRow } = await import('./TranscriptRow');
-    const { container } = renderWithIdx(<TranscriptRow sessionId="s1" item={{ kind: 'work', id: 'w', durationMs: null, startedAt: 0, entries: [], live: false }} />);
+    const { container } = renderWithIdx(<TranscriptRow sessionId="s1" latest={false} item={{ kind: 'work', id: 'w', durationMs: null, startedAt: 0, entries: [], live: false }} />);
     expect(container.textContent).not.toContain('Worked');
   });
 });
