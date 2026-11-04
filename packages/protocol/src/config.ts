@@ -3641,6 +3641,10 @@ export const BACKGROUND_WORK = {
   stopped: 'Stopped',
   /** The log control, with its words on the button (never a bare icon). */
   viewLog: 'View log',
+  /** IDX-945: a running job whose output has not changed for the stuck-job minutes (when the Mac cannot tell its processor use either). */
+  silent: (age: string): string => `No output for ${age}`,
+  keepWaiting: 'Keep waiting',
+  keepWaitingTitle: 'Hide this note until the job writes something new',
   /** Stop, with the ellipsis that means a question follows. */
   stopAsk: 'Stop…',
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
@@ -3696,6 +3700,12 @@ export const LONG_CHAT = {
  * (2) it is a polling loop (`until`/`while` + `sleep`) that waits on `pgrep -f <pattern>` where the pattern also matches the loop's own
  * command line, so the condition can never change (28 Oct: three such loops ran about 7 h).
  */
+/** IDX-945: why a task row stopped without its own end event. */
+export const TASK_ENDS = {
+  /** The chat's CLI ended (stopped, crashed or closed for being idle): the subagents and background shells it ran ended with it. */
+  cliEnded: 'Ended when its CLI stopped',
+} as const;
+
 export const STUCK_JOBS = {
   /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
   capMinutes: 30,
@@ -7443,6 +7453,8 @@ export const CONTEXT_REVIEW = {
   missingPaths: (n: number): string => (n === 1 ? '1 path not in this folder' : `${n} paths not in this folder`),
   autoApprovedCompaction: 'Compaction approved automatically in Bypass.',
   autoApprovedFork: 'Hand-off approved automatically in Bypass.',
+  /** IDX-945: how long that note stays above the box before it goes (once per compaction, per window). */
+  autoNoteMs: 8000,
   newerNote: (key: string): string => `Ticket ${key} has a newer memory line than this summary.`,
   decisionAfter: 'A decision is dated after this compaction.',
   cut: '[cut]',
