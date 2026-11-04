@@ -216,6 +216,40 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.74', date: '2026-11-04',
+    headlines: [
+      'Changes are checked on this Mac before they go up, so fixes land faster.',
+      'Releases build faster because a version bump takes a short checking lane.',
+    ],
+    new: [
+      'Bypass chats stop asking about harmless things: help pages, stopping your own cloud jobs and tearing down your own sandbox.',
+      'The pre-PR check now catches what CI would, because it first brings the branch up to the newest main.',
+      'Chat rows now say what each chat is for, and chats that need you stand out from idle ones.',
+      'A suggested next step now needs a second Enter to send, and background jobs show short plain names.',
+      'Markdown notes open as a readable page instead of raw text.',
+    ],
+    fixed: [
+      'After Tab puts a suggested next step in the message box, the first Enter shows a reminder to read it and the second Enter sends. Editing the text sends on the first Enter.',
+      'The background work list names a job in a few words (for example "Console dev server") and keeps the agent\'s long sentence in the hover text.',
+      'A dev server or watcher no longer shows a progress bar, and other jobs show a bar only when their latest line reports real progress.',
+    ],
+    behind: [
+      'pnpm check:pr runs the checks CI enforces on the files a branch changed, offline, so a pull request passes on the first CI round.',
+      'A release version-bump pull request now takes a fast lane in CI: the full test run is replaced by the small set of tests that guard a version bump, and the release script waits only for gate and ticket-key. It prints how long each release phase took.',
+      'Asking a tool for --help or --version is never held, and stopping or listing your own cloud jobs (for example modal app stop) is no longer counted as spending money. Launching a job still is.',
+      'Tearing down your own Daytona sandbox no longer shows as deleting in another service.',
+      'Background commands, comments, shell loops and reads of your own computer now show a plain purpose on the approval card instead of unknown.',
+      'Always allow on a held card now sticks: the same held command does not come back in that project.',
+      'Letting Claude Code and Gemini CLI skip their trust-this-folder question is done quietly for projects you added, with the backup and an Undo under Settings > Files changed. Turn on Ask before each change to be asked first.',
+      'Releases publish sooner: signing starts at once instead of waiting for the test result, the tag no longer waits for the post-merge checks (nothing goes live until they pass), and a phone build starts at merge when phone code changed.',
+      'pnpm check:pr fetches origin/main before it checks: a branch that is behind is rebased automatically when the working tree is clean and the branch is not pushed, otherwise it stops and prints the exact git command. It also runs the one-definition-of-waiting guard, and CLAUDE.md now carries the builder rules for agents.',
+      'The line under a chat title shows what the chat is about first, with the files and lines changed after it in smaller text.',
+      'A chat waiting for an approval or a question, one that failed to start or send, and one at its account limit get their own clear mark instead of the grey idle dot.',
+      'Fixed the project description and README so they name all five CLIs IDX drives and the right number of live checks.',
+      'Opening a markdown file, even one outside the project such as a research note, now shows a clean page in Details with headings, lists, tables, code and pictures beside the file, in the app theme and at reading size. The Raw tab shows the source, and web links open in your default browser.',
+    ],
+  },
+  {
     version: '0.1.73', date: '2026-11-03',
     headlines: [
       'Several Antigravity accounts, each with its own chat setting',

@@ -1,6 +1,0 @@
-{
-  "headline": "The pre-PR check now catches what CI would, because it first brings the branch up to the newest main.",
-  "behind": [
-    "pnpm check:pr fetches origin/main before it checks: a branch that is behind is rebased automatically when the working tree is clean and the branch is not pushed, otherwise it stops and prints the exact git command. It also runs the one-definition-of-waiting guard, and CLAUDE.md now carries the builder rules for agents."
-  ]
-}

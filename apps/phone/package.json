@@ -1,6 +1,6 @@
 {
   "name": "@idx/phone",
-  "version": "0.1.73",
+  "version": "0.1.74",
   "private": true,
   "description": "IDX phone remote: the small web app the host serves to a paired phone (IDX-624)",
   "type": "module",
