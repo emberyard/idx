@@ -37,7 +37,9 @@ SHA="$(gh api "repos/$REPO/commits/$TAG" --jq .sha 2>/dev/null)"
 say "$TAG = ${SHA:0:8}"
 
 # The release on the feed repo (drafts are invisible to `gh release view <tag>`, so list).
-ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\\(.id) \\(.draft) \\([.assets[] | select(.state == \"uploaded\") | .name] | sort | join(\",\"))\"" 2>/dev/null | head -n1)"
+# IDX-852: a draft made before its tag exists on the feed repo is listed as tag_name 'untagged-<hash>' with name '<tag>', so match drafts by name too;
+# the publish PATCH below sets tag_name + target_commitish so GitHub creates the real tag on publish.
+ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"$TAG\")) | \"\\(.id) \\(.draft) \\([.assets[] | select(.state == \"uploaded\") | .name] | sort | join(\",\"))\"" 2>/dev/null | head -n1)"
 [ -n "$ROW" ] || not_ready "no release $TAG on $FEED_REPO yet (build has not created the draft)"
 ID="${ROW%% *}"; rest="${ROW#* }"; DRAFT="${rest%% *}"; ASSETS="${rest#* }"; [ "$ASSETS" = "$rest" ] && ASSETS=""
 
@@ -82,7 +84,7 @@ if printf '%s' "$LATEST" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' && printf '%s' "
 fi
 
 if [ "$DRY" -eq 1 ]; then say "dry run: would publish $TAG (draft=false, make_latest=true)"; echo "RESULT: DRY_RUN (would promote)"; exit 0; fi
-out="$(ghr api -X PATCH "repos/$FEED_REPO/releases/$ID" -F draft=false -f make_latest=true --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"' 2>&1)" || refuse "publish call failed: $out"
+out="$(ghr api -X PATCH "repos/$FEED_REPO/releases/$ID" -F draft=false -f make_latest=true -f tag_name="$TAG" -f target_commitish=main --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"' 2>&1)" || refuse "publish call failed: $out"
 say "$out"
 NOW="$(ghr api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
 [ "$NOW" = "$TAG" ] || refuse "published but Latest reads '${NOW:-?}', expected $TAG"
