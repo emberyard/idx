@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.73",
   "license": "UNLICENSED",
-  "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code and Gemini CLI",
+  "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code, Gemini CLI, Grok, Cursor and Antigravity",
   "type": "module",
   "packageManager": "pnpm@12.11.2",
   "engines": { "node": ">=22" },
