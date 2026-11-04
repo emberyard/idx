@@ -135,6 +135,8 @@ try {
   await statusIs(b.id, 'done');
   check('Bypass: IDX answers by itself (no card) and --force is never passed', (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 0 && events().filter((e) => e.event === 'permission_answer').length === before + 1 && events().filter((e) => e.event === 'start').every((e) => e.force === false), {});
   // IDX-739: the Bypass held list: a deploy waits on a card that says why; nothing is answered until the person does.
+  // IDX-955: IDX-916 made Bypass run deploys by default; the held card needs the Publish kind set to "Hold and ask".
+  await host.call('settings.set', { approvalBypassHeld: ['publish'] });
   await host.call('session.send', { id: b.id, input: { text: '!permission vercel deploy --prod' } });
   await until('Cursor deploy held on a card', async () => (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 1, 15000);
   const heldCard = (await host.call('session.messages', { id: b.id })).pendingPermissions[0];
