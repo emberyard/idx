@@ -7,6 +7,7 @@
     "An error says Error in the chat header, not Needs you, and a waiting chat's clock says Worked instead of Working for.",
     "A project's time is its newest chat's time, so a folder of old chats no longer says now.",
     "Section headers count projects only; how many chats need you is said once, in the Needs you list.",
-    "The New chat page lists an extra account only when it needs signing in, with its Sign in; accounts that are fine, or that the app cannot check, are no longer lines above the box."
+    "The New chat page lists an extra account only when it needs signing in, with its Sign in; accounts that are fine, or that the app cannot check, are no longer lines above the box.",
+    "Home lists a chat under Working only while it is working, as its sidebar row shows; a finished chat whose CLI is still open no longer appears there."
   ]
 }
