@@ -86,7 +86,8 @@ describe('ticket 415: the sidebar lists open projects only', () => {
 
   it('with nothing else open it says so; Projects (top row) is the one way to the full list (ticket 456: no Go to project… / All projects… rows or menu copies)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1'] } });
-    expect(document.querySelector('[data-open-projects-empty]')).toHaveTextContent(PROJECT_CLOSE.copy.emptyOthers);
+    // ticket 817: with a project in front the empty list says nothing (Projects above and ⌘P open more).
+    expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
     expect(document.querySelector('[data-open-project]')).toBeNull();
     expect(document.querySelector('[data-all-projects]')).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects/ })).toBeNull();

@@ -81,7 +81,7 @@ export function Sidebar() {
   const showOpen = useItemShown('openProjects');
   const showArchive = useItemShown('archived');
   const order = usePrefs((p) => sectionOrder(p));
-  const projectCount = useIdx((s) => Object.values(s.projects).filter(isListedProject).length);
+  // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
   const quickCount = useIdx((s) => sidebarChats(s).length);
@@ -108,7 +108,7 @@ export function Sidebar() {
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat} onClick={() => void actions.newChat()} />
             {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
             <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
-            <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" count={projectCount} keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
