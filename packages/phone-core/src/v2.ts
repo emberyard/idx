@@ -1,6 +1,6 @@
 import { PHONE_V2, type PhoneRiskWord } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
-import { inboxOf, type CoreState, type Inbox, type NeedsYouRow } from './state.ts';
+import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouRow } from './state.ts';
 
 /** IDX-746: pure logic of the phone v2 shell (no React, no platform). */
 
@@ -58,6 +58,17 @@ export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'project
     else if (now - r.session.lastEventAt <= PHONE_V2.doneWindowMs) done.push({ ...r, failed: r.session.status === 'error' });
   }
   return { needsYou: base.needsYou, running, done: done.slice(0, max), doneMore: Math.max(0, done.length - max), putAway: base.putAway };
+}
+
+/**
+ * IDX-916: after one chat's last request is answered, the next chat that waits on the person (oldest first), and how many others
+ * wait behind it. A chat put away with Later is not offered. Null when nothing else waits.
+ */
+export function nextWaiting(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, exceptSessionId: string): { row: NeedsYouRow; others: number } | null {
+  const later = new Set(s.snoozes.map((z) => z.sessionId));
+  const rows = needsYou(s).filter((r) => r.session.id !== exceptSessionId && !later.has(r.session.id));
+  const row = rows[0];
+  return row ? { row, others: rows.length - 1 } : null;
 }
 
 export interface ActivityEvent { at: number; sessionId: string; projectId: string; kind: 'needs' | 'done' | 'failed' | 'working'; session: Session | undefined }

@@ -6,6 +6,8 @@
  * The card's first line is a plain sentence built from those tags; red is used only when a step deletes or can spend money.
  */
 
+import { PHONE_NATIVE } from './config-phone-native.js';
+
 /** What one step of a command does. `unknown` = the card could not tell (never guessed up to "high risk"). */
 export type StepTag = 'read' | 'manage' | 'files' | 'network' | 'runs' | 'unknown' | 'spend' | 'delete';
 
@@ -97,6 +99,23 @@ export const DANGER_RULES = {
   ids: ['cloud.spend', 'cloud.delete', 'delete.outside', 'delete.project', 'delete.recursive-project'] as readonly string[],
   mcpName: /(delete|remove|trash|destroy|purge|pay|charge|purchase|buy|refund|transfer|invoice|subscribe)/i,
 };
+
+/**
+ * A serious request (the judge's "serious", a held line, or a delete / spend with no verdict) never has a filled Allow. The card
+ * leads with Deny and says Review; Review opens a hold-to-allow. Same words and 1.2 s hold as the iPhone app (`PHONE_NATIVE`).
+ */
+export const SERIOUS_APPROVAL = {
+  /** How long the pointer must stay down on "Hold to allow" (the iPhone's `ios.motion.hold`). */
+  holdMs: 1200,
+  copy: {
+    review: PHONE_NATIVE.needs.review,
+    title: PHONE_NATIVE.approval.seriousTitle,
+    hold: PHONE_NATIVE.approval.hold,
+    holding: PHONE_NATIVE.approval.holding,
+    holdHint: PHONE_NATIVE.approval.holdHint,
+    notNow: 'Not now',
+  },
+} as const;
 
 export const APPROVAL_CARD = {
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */

@@ -55,12 +55,13 @@ export const AWAY_ANSWER = {
     diagnostics: 'Chose for you (away)',
     // ticket 755: the offer uses the mode word. There is no fourth name.
     offerTitle: `Start new chats in ${permissionModeInfo('bypass').label}?`,
-    offerBody: `${permissionModeInfo('bypass').label} runs without asking, except for the held list: publishing, spending, secrets, deletes outside the project. It also answers simple agent questions when you are away.`,
+    // IDX-916: Bypass never stops to ask (a kind is held only when the person sets it to Hold and ask); the offer says so.
+    offerBody: `${permissionModeInfo('bypass').label} never stops to ask. If a chat does something risky, ${PRODUCT_NAME} tells you after. It also answers simple agent questions when you are away.`,
     offerYes: 'Yes',
     offerNo: 'Not now',
     autonomousLabel: permissionModeInfo('bypass').label,
-    autonomousHint: 'Asks only for held actions',
-    autonomousSummary: 'Runs without asking, except the held list (publishing, spending, secrets, deletes outside the project).',
+    autonomousHint: 'Never stops to ask',
+    autonomousSummary: 'Risky steps run and you are told after. You can hold any kind below.',
   },
 } as const;
 

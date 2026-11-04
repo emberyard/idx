@@ -5,6 +5,7 @@ import { isReachabilityError, modelLabel, queueSend, sticksToEnd, threadItems, t
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
+import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
@@ -72,6 +73,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
   const pending = chat?.pending ?? [];
   const first = pending[0];
+  // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
+  const answeredHere = useRef(false);
+  if (first) answeredHere.current = true;
   const offline = !online;
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
@@ -164,7 +168,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           <View style={st.pinnedInner} testID="pinned-approval">
             <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
           </View>
-        ) : null}
+        ) : (
+          // IDX-916: the last request here was answered and another chat waits: offer it, never open it.
+          answeredHere.current ? <NextWaiting sessionId={id} /> : null
+        )}
         <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}

@@ -25,8 +25,9 @@ function TagChip({ step }: { step: CommandStep }) {
 }
 
 /** ticket 753: a step Bypass held, shown first with the reason for that exact line. */
-export function CommandSteps({ command, d, held }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[] }) {
-  const [open, setOpen] = useState(false);
+export function CommandSteps({ command, d, held, expanded = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** IDX-916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
+  const [openOwn, setOpen] = useState(false);
+  const open = openOwn || expanded;
   const [copied, setCopied] = useState(false);
   const reasons = new Map<string, string[]>();
   for (const h of held ?? []) {
@@ -67,7 +68,7 @@ export function CommandSteps({ command, d, held }: { command: string; d: Command
         ))}
       </ol>
       <div className="flex items-center gap-1 border-t border-well-border px-2 py-1">
-        {foldable ? (
+        {foldable && !expanded ? (
           <Button size="xs" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? APPROVAL_CARD.copy.showLess : many ? APPROVAL_CARD.copy.showAll(d.steps.length) : APPROVAL_CARD.copy.showAllLines}
           </Button>

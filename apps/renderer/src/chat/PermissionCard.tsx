@@ -16,11 +16,12 @@ import { plural } from '../lib/format';
 import { loadAnswerDraft, type Picked, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
 import { riskIcon, riskStyle, type RiskLevel } from './risk';
-import { APPROVAL_CARD, DANGER_RULES } from '@idx/protocol/config-approval-card';
+import { APPROVAL_CARD, DANGER_RULES, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, commandHeadline, describeCommand } from '@idx/protocol/command-steps';
 import { CommandSteps } from './CommandSteps';
+import { HoldAllow } from './HoldAllow';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 
 /*
@@ -204,15 +205,36 @@ export function permissionDanger(permission: Pick<Permission, 'tool' | 'input' |
 }
 
 const AGENT_NAME: Readonly<Record<string, string>> = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
+const agentName = (cli: string): string => AGENT_NAME[cli] ?? 'Claude';
+/** The name of the CLI behind a chat, for plan, question and "tell it why" copy (a Gemini chat never says Claude). */
+function useAgent(sessionId: string): string {
+  return useIdx((s) => agentName(s.sessions[sessionId]?.kind ?? 'claude'));
+}
+
+/**
+ * IDX-916: serious = the judge says so, Bypass held the line, or there is no verdict and the command deletes or spends. Safe and
+ * caution requests keep the everyday Allow once (a delete the judge graded caution, such as one file in the project, is not slowed).
+ */
+export function isSeriousRequest(permission: Pick<Permission, 'risk' | 'held'>, danger: boolean): boolean {
+  return permission.risk?.level === 'serious' || !!permission.held || (!permission.risk && danger);
+}
 
 function ToolPermissionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
   const [reason, setReason] = useState(false);
+  // IDX-916: a serious request has no filled Allow. Deny leads; Review opens a hold-to-allow (same words and hold as the iPhone).
+  const [review, setReview] = useState(false);
   // ticket 371: a stopped chat cannot take Allow / Deny in place: the same buttons resume it and send the verdict as the next message.
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
-  const allowAlways = permission.allowAlways !== false && !stopped;
   const risk = permission.risk?.level;
+
+  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
+  const steps = command ? describeCommand(command) : null;
+  const danger = permissionDanger(permission);
+  const serious = isSeriousRequest(permission, danger);
+  // "Always allow" for a delete or a spend is not one click away; a held line (learnable) keeps it.
+  const allowAlways = permission.allowAlways !== false && !stopped && !(serious && !permission.held);
 
   const armed = useArmed(permission.id);
   // ticket 384: the card itself takes focus only when nothing else has it (never the composer, never Allow).
@@ -220,18 +242,17 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   useCardKeys(active, permission.id, (e) => {
     const d = KEY[e.key];
     if (!d || (d === 'always' && !allowAlways) || resuming) return false;
+    // Key 1 on a serious request opens Review; it never allows. Holding is the only way through.
+    if (d === 'allow' && serious) { if (review) return false; setReview(true); return true; }
     answer(d);
     return true;
-  }, [permission.id, allowAlways, resuming]);
+  }, [permission.id, allowAlways, resuming, serious, review]);
 
   const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
   const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
-  const agent = AGENT_NAME[cli] ?? 'Claude';
-  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
-  const steps = command ? describeCommand(command) : null;
+  const agent = agentName(cli);
   // ticket 753: which lines Bypass held, so the card leads with those and counts them as held.
   const heldSteps = command && permission.held ? heldShellSteps(command, { cwd: '/', home: '/' }) : [];
-  const danger = permissionDanger(permission);
   const mcp = mcpName(permission.tool);
   const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
   // ticket 660: a command's first line says what it will do in plain words; the command itself is shown once, below. Other tools keep
@@ -257,20 +278,41 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
       </header>
       {note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {(!steps || risk === 'serious') && !permission.held ? <RiskLine permission={permission} className={danger ? '' : 'text-attn-needs-foreground font-normal'} /> : null}
-      {steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} /> : <PermissionBody permission={permission} />}
+      {steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={serious && review} /> : <PermissionBody permission={permission} />}
       {permission.held ? <HeldLine held={permission.held} />
         : bypass ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
-        {allowAlways ? (
-          <Button size="sm" variant="outline" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
-            className="max-w-full" onClick={guardKeyboard(armed, () => answer('always'))}>
-            <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} />
-          </Button>
-        ) : null}
-        <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
+      {serious && review ? (
+        <p data-serious-title className="mt-3 text-sm font-medium text-error-foreground">{SERIOUS_APPROVAL.copy.title}</p>
+      ) : null}
+      <div className={cn('flex flex-wrap items-center gap-2', serious && review ? 'mt-2' : 'mt-3')}>
+        {serious ? (
+          review ? (
+            <>
+              <HoldAllow ref={allowRef} armed={armed} disabled={resuming} onDone={() => answer('allow')} />
+              <Button size="sm" variant="secondary" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+              <Button size="sm" variant="ghost-muted" data-review-close onClick={() => { setReview(false); refocusCard(allowRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button>
+            </>
+          ) : (
+            <>
+              <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} tone="on-primary" /></Button>
+              <Button size="sm" variant="outline" data-review className="border-error/70 text-error-foreground hover:bg-error-surface" onClick={guardKeyboard(armed, () => setReview(true))}>{SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} /></Button>
+            </>
+          )
+        ) : (
+          <>
+            <Button ref={allowRef} size="sm" disabled={resuming} onClick={guardKeyboard(armed, () => answer('allow'))}>{stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : 'Allow once'} <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
+            {allowAlways ? (
+              <Button size="sm" variant="outline" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
+                className="max-w-full" onClick={guardKeyboard(armed, () => answer('always'))}>
+                <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} />
+              </Button>
+            ) : null}
+            <Button size="sm" variant="ghost" disabled={resuming} onClick={guardKeyboard(armed, () => answer('deny'))}>{stopped ? STOPPED_ASK.copy.deny : 'Deny'} <Kbd keys={KEYS.deny} /></Button>
+          </>
+        )}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} className="underline decoration-border underline-offset-4" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
+      {serious && review ? <p data-hold-hint className="mt-2 text-xs text-muted-foreground">{SERIOUS_APPROVAL.copy.holdHint}</p> : null}
       {stopped ? <StoppedNote sessionId={permission.sessionId} /> : <AutoAllowNote at={permission.autoAllowAt} />}
       {reason ? (
         <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
@@ -296,6 +338,7 @@ export function planChoices(autoAvailable: boolean): readonly PlanChoice[] {
 /** ExitPlanMode: the plan in full as Markdown, and the terminal's choices (permission-modes docs, "Review and approve a plan"). */
 function PlanCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
+  const agent = useAgent(permission.sessionId);
   const firstRef = useRef<HTMLButtonElement>(null);
   const [keep, setKeep] = useState(false);
   const plan = str(permission.input, 'plan') ?? '';
@@ -317,22 +360,22 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   }, [permission.id, choices.length]);
 
   return (
-    <CardShell label="Plan approval" tone="neutral" enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label="Plan" />} title="Ready to code? Here is Claude's plan">
+    <CardShell label="Plan approval" tone="neutral" enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label="Plan" />} title={`Ready to code? Here is ${agent}'s plan`}>
       <div data-plan className="mt-3 rounded-lg border border-border bg-background px-4 py-3">
-        {plan ? <Markdown text={plan} /> : <p className="text-sm text-muted-foreground">Claude did not include a plan.</p>}
+        {plan ? <Markdown text={plan} /> : <p className="text-sm text-muted-foreground">{agent} did not include a plan.</p>}
       </div>
       <div className="mt-3 flex flex-col items-start gap-1.5">
         {choices.map((c, i) => (
           <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'outline' : 'ghost'}
             data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={guardKeyboard(armed, () => choose(c))}>
-            {c.mode === null ? `${c.label} (tell Claude what to change)` : c.label}
+            {c.mode === null ? `${c.label} (tell ${agent} what to change)` : c.label}
             <Kbd keys={PERMISSION_ANSWER.planKeys[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
           </Button>
         ))}
       </div>
       <StoppedNote sessionId={permission.sessionId} />
       {keep ? (
-        <ReasonBox label="What should Claude change in the plan?" placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
+        <ReasonBox label={`What should ${agent} change in the plan?`} placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
           onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
           onClose={() => { setKeep(false); refocusCard(firstRef.current); }} />
       ) : null}
@@ -357,6 +400,7 @@ export function questionAnswers(qs: readonly Question[], picks: readonly Picked[
 
 function QuestionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
+  const agent = useAgent(permission.sessionId);
   const qs = parseQuestions(permission.input);
   // ticket 371: what you chose is kept (per request) until it is sent, so a stopped chat's card still has it after a restart.
   const [picks, setPicks] = useState<Picked[]>(() => loadAnswerDraft(permission.id, qs.length) ?? qs.map(() => EMPTY_PICK));
@@ -403,7 +447,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
 
   return (
     <CardShell label="Question" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
-      title={qs.length > 1 ? `Claude has ${plural(qs.length, 'question')}` : 'Claude has a question'}>
+      title={qs.length > 1 ? `${agent} has ${plural(qs.length, 'question')}` : `${agent} has a question`}>
       <div className="mt-2 flex flex-col gap-4">
         {qs.map((q, qi) => {
           const p = picks[qi] ?? EMPTY_PICK;
@@ -449,11 +493,11 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
         <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={guardKeyboard(armed, submit)}>
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
-        {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       <StoppedNote sessionId={permission.sessionId} />
       {reason ? (
-        <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
+        <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : 'Deny'}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
       ) : null}
     </CardShell>
