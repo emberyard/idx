@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectDetached, detectStuck, jobCpuPercent, nextCpuQuiet, parseJobCpu, parseProgress, plainCommand, readableJobName, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
+import { endlessJob, progressBarPercent, shortJobName, detectDetached, detectStuck, jobCpuPercent, nextCpuQuiet, parseJobCpu, parseProgress, plainCommand, readableJobName, selfMatchingPgrep, splitBackground, tailLines } from '../src/jobs.js';
 
 describe('IDX-398 plainCommand: a job is named by its main command', () => {
   it('drops cd, wrappers, redirections and &; keeps the script', () => {
@@ -130,5 +130,36 @@ describe('IDX-758: per-job processor sample', () => {
     expect(nextCpuQuiet(1000, 0.4, 5000)).toBe(1000);
     expect(nextCpuQuiet(1000, 12, 5000)).toBeNull();
     expect(nextCpuQuiet(null, 0, 8000)).toBe(8000);
+  });
+});
+
+describe('IDX-884 endlessJob / shortJobName / progressBarPercent', () => {
+  it('names a dev server by its folder or package', () => {
+    expect(endlessJob('cd /Users/x/console && npm run dev')?.name).toBe('Console dev server');
+    expect(endlessJob('pnpm --filter @idx/console dev')?.name).toBe('Console dev server');
+    expect(endlessJob('nohup pnpm --dir /a/b/site dev > /tmp/log 2>&1 &')?.name).toBe('Site dev server');
+    expect(endlessJob('npx vite')?.name).toBe('Dev server');
+    expect(endlessJob('python3 -m http.server 8000')?.kind).toBe('server');
+    expect(endlessJob('pnpm run test:watch')?.name).toBe('Watcher');
+  });
+  it('is null for work that ends', () => {
+    expect(endlessJob('pnpm build')).toBeNull();
+    expect(endlessJob('rclone copy a b')).toBeNull();
+    expect(endlessJob('cd /a/console && python3 pull.py')).toBeNull();
+  });
+  it('keeps a short description, replaces a long sentence by the command name, else cuts at a word', () => {
+    expect(shortJobName('Upload the raw files', 'rclone copy a b')).toBe('Upload the raw files');
+    expect(shortJobName('Start the console dev server on port 3000 so we can check the login page and watch the logs', 'cd /x/console && npm run dev')).toBe('Console dev server');
+    expect(shortJobName('Run the LinkedIn invite batch for the month pool with ten people and report back', 'python3 /w/anuj/run_invites.py run --count 10')).toBe('run_invites · anuj · count 10');
+    const cut = shortJobName('Wait for the long encoding of every proxy file to finish before moving on', undefined);
+    expect(cut.length).toBeLessThanOrEqual(44);
+    expect(cut.endsWith('…')).toBe(true);
+  });
+  it('shows a bar only for real progress on the latest line, never for a server', () => {
+    expect(progressBarPercent(['copied a', 'Transferred 12/50, 24%'], 'rclone copy a b')).toBe(24);
+    expect(progressBarPercent(['100% done', 'listening on 3000'], 'rclone copy a b')).toBeNull();
+    expect(progressBarPercent(['building 100%', 'ready'], 'npm run dev')).toBeNull();
+    expect(progressBarPercent(['Transferred 5/10, 50%'], 'npm run dev')).toBeNull();
+    expect(progressBarPercent([])).toBeNull();
   });
 });

@@ -3240,6 +3240,8 @@ export const NEXT_STEPS = {
     tabHint: 'Tab',
     tabTitle: 'Press Tab in the empty message box to use the first one',
     dismiss: 'Hide suggestions',
+    /** Shown after the first Enter on a suggestion nobody has edited. */
+    reviewNote: 'This is a suggestion, not your words. Read it, then press Enter again to send.',
   },
 } as const;
 
@@ -3603,6 +3605,10 @@ export const BACKGROUND_WORK = {
   /** Rows shown before "and N more" (the header chip's tray lists them all). */
   maxRows: 4,
   titleMaxChars: 90,
+  /** IDX-884: a row's name is at most this long; a longer sentence from the agent is replaced by a name from the command (the sentence moves to the hover). */
+  shortNameMax: 44,
+  /** IDX-884: the words after the target for a job that never finishes on its own ("Console dev server"). */
+  endlessKinds: { dev: 'dev server', watch: 'watcher', server: 'server' },
   untitled: 'Background job',
   stop: 'Stop',
   openOutput: 'Open output',

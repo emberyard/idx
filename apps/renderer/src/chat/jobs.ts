@@ -1,5 +1,5 @@
 import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
-import { detectStuck, parseProgress, plainCommand, readableJobName, type StuckVerdict } from '@idx/protocol/jobs';
+import { detectStuck, endlessJob, parseProgress, plainCommand, progressBarPercent, readableJobName, shortJobName, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 import { isRunningWork } from './runningWork';
@@ -78,11 +78,39 @@ export function jobTitle(task: TaskPart, messages: readonly Message[]): string {
 /** `jobTitle` for a caller that already holds the starting call's input (the end-of-turn card reads it from the turn's own steps). */
 export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unknown): string {
   if (task.toolUseId) {
-    const d = (inputOf(task.toolUseId) as { description?: unknown } | null | undefined)?.description;
-    if (typeof d === 'string' && d.trim() !== '') return clip(d.trim(), BACKGROUND_WORK.titleMaxChars);
+    const input = inputOf(task.toolUseId) as { description?: unknown; command?: unknown } | null | undefined;
+    const d = input?.description;
+    const cmd = typeof input?.command === 'string' ? input.command : undefined;
+    if (typeof d === 'string' && d.trim() !== '') return clip(shortJobName(d, cmd), BACKGROUND_WORK.titleMaxChars);
+    // ticket 884: no sentence from the agent: a server or watcher still reads as what it is.
+    const e = endlessJob(cmd ?? task.description);
+    if (e) return e.name;
+  } else {
+    const e = endlessJob(task.description);
+    if (e) return e.name;
   }
   return clip(readableJobName(firstLine(task.description)) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
 }
+
+/** ticket 884: the sentence the agent wrote for a job, when the row shows a shorter name instead (it goes in the hover); else null. */
+export function jobSentence(task: TaskPart, messages: readonly Message[]): string | null {
+  if (!task.toolUseId) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    for (const p of messages[i]!.parts) {
+      if (p.type === 'tool_use' && p.id === task.toolUseId) {
+        const d = (p.input as { description?: unknown } | null | undefined)?.description;
+        return typeof d === 'string' && d.trim() !== '' && d.trim() !== jobTitle(task, messages) ? d.trim() : null;
+      }
+    }
+  }
+  return null;
+}
+
+/** ticket 884: a job that never finishes on its own (dev server, watcher): its row shows no progress bar. */
+export const isEndlessJob = (task: TaskPart, messages: readonly Message[]): boolean => endlessJob(jobCommand(task, messages)) !== null;
+
+/** ticket 884: the row's bar (0 to 100), or null when there is no real progress to show. */
+export const jobBarPercent = (task: TaskPart, messages: readonly Message[], lines: readonly string[]): number | null => progressBarPercent(lines, jobCommand(task, messages));
 
 /** A percentage the job's last reported line carries ("15%", "Transferred 1.2 GiB / 8 GiB, 15%, ETA 3m"), 0 to 100; null when it has none. */
 export function jobPercent(line: string | undefined): number | null {

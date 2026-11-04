@@ -177,7 +177,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const nextStepsLab = useLab(NEXT_STEPS.labId);
   const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
   const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
-  const takeStep = (t: string): void => { setText(t); textRef.current = t; focusBox(); };
+  // ticket 909: a suggestion put in the box is unread text. The first Enter on it, unedited, only shows a note; the second sends.
+  const [suggested, setSuggested] = useState<{ text: string; held: boolean } | null>(null);
+  const takeStep = (t: string): void => { setText(t); textRef.current = t; setSuggested({ text: t, held: false }); focusBox(); };
   // ticket 458: Gemini, Grok and Cursor all take no message while a turn runs: the message is held and sent when the turn ends.
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
@@ -709,6 +711,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       putBox(r.text); // ticket 357: an earlier `!` command comes back in shell mode
       return;
     }
+    if ((intent === 'send' || intent === 'queue') && suggested && text === suggested.text && !suggested.held) {
+      setSuggested({ ...suggested, held: true });
+      return;
+    }
     void submit(intent);
   };
 
@@ -777,6 +783,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
+      {suggested && suggested.held && text === suggested.text ? <p role="status" data-testid="next-step-review" className="mb-2 px-1 text-xs text-muted-foreground">{NEXT_STEPS.copy.reviewNote}</p> : null}
       {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
       <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messages.length} />
