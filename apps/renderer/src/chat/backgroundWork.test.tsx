@@ -46,6 +46,19 @@ describe('ticket 393: Background work', () => {
     expect(named('python3 $O/li/month-pool/run_invites.py run --count 40')).toBe('run_invites · li · count 40');
     expect(named('Outreach 31-Oct: real replies, errors, stops, run ends')).toBe('Outreach 31-Oct: real replies, errors, stops, run ends');
   });
+  it('IDX-884: a long sentence becomes a short name (the sentence is in the hover); a dev server has a plain name and no bar', async () => {
+    const sentence = 'Start the console dev server on port 3000 so we can check the login page and watch the logs';
+    const dev = makeMessage({ id: 'm-dev', role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id: 'toolu_D', name: 'Bash', input: { command: 'cd /x/console && npm run dev', description: sentence } }] as never });
+    const s = state([task({ taskId: 'd', toolUseId: 'toolu_D', description: 'cd /x/console && npm run dev', summary: 'built 100% ready' })], [dev]);
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const strip = await openJobs(user);
+    const row = strip.querySelector('[data-bg-job="d"]') as HTMLElement;
+    expect(row.querySelector('[data-bg-name]')).toHaveTextContent('Console dev server');
+    expect(row.querySelector('[data-bg-name]')?.getAttribute('title')).toContain(sentence);
+    expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('1m');
+    expect(within(row).queryByRole('progressbar')).toBeNull();
+    expect(within(row).getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
+  });
   it('jobPercent reads a percentage the job reported, and nothing else', () => {
     expect(jobPercent('Transferred 1.2 GiB / 8.0 GiB, 15%, 31 MiB/s')).toBe(15);
     expect(jobPercent('frame=120 fps=30')).toBeNull();

@@ -14,7 +14,7 @@ import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
 import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
-import { failedJobs, jobTitle, parseProgress, runningWork, stuckVerdict } from './jobs';
+import { failedJobs, jobBarPercent, jobSentence, jobTitle, parseProgress, runningWork, stuckVerdict } from './jobs';
 import { chatTasks } from './timeline';
 import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
@@ -75,7 +75,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
     : undefined;
   const shownLines = tail.length > 0 ? tail : agentLine ? [agentLine] : task.summary ? [task.summary] : [];
   const progress = parseProgress(shownLines);
-  const percent = progress.percent;
+  const percent = jobBarPercent(task, messages, shownLines);
   const stop = useStopConfirm();
   // A detached job without a pid cannot be stopped from here (there is no process to signal).
   const stoppable = !task.detached || task.pid !== undefined;
@@ -84,7 +84,8 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const longJob = elapsed >= BACKGROUND_WORK.confirmAfterMin * UNITS.minuteMs;
   const stateWord = task.taskType.includes('monitor') ? BACKGROUND_WORK.waiting : BACKGROUND_WORK.running;
   const tokens = agent && task.tokens !== undefined ? `${formatTokens(task.tokens)} tokens` : '';
-  const hover = `${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
+  const sentence = jobSentence(task, messages);
+  const hover = `${sentence ? `${sentence}\n` : ''}${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   return (
     <li data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">

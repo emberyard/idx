@@ -183,6 +183,83 @@ export function readableJobName(line: string): string {
   return [stem, ...(identity ? [identity] : []), ...args].join(BACKGROUND_WORK.nameJoin);
 }
 
+export type EndlessKind = keyof typeof BACKGROUND_WORK.endlessKinds;
+
+const ENDLESS: readonly { kind: EndlessKind; re: RegExp }[] = [
+  { kind: 'watch', re: /^(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?(?:\S+:)?watch\b|nodemon\b|tsx\s+watch\b|tsc\b.*\s--watch\b|vitest(?:\s+watch)?\s*$|jest\b.*\s--watch)/ },
+  { kind: 'server', re: /^(?:python3?\s+-m\s+http\.server|http-server\b|live-server\b|uvicorn\b|gunicorn\b|flask\s+run\b|rails\s+s(?:erver)?\b|php\s+-S\b|ng\s+serve\b)/ },
+  { kind: 'dev', re: /^(?:(?:pnpm|npm|yarn|bun)\s+(?:--?\S+\s+(?:\S+\s+)?)*(?:run\s+)?(?:\S+:)?(?:dev|start|serve|preview)\b|(?:npx\s+)?(?:next|vite|electron-vite|astro|nuxt|remix|svelte-kit|expo)\s+(?:dev|start|serve|preview)\b|(?:npx\s+)?vite\s*$|webpack(?:-dev)?(?:\s+serve|-server)\b)/ },
+];
+
+const GENERIC_DIRS = new Set(['', '.', '..', '~', 'src', 'app', 'apps', 'packages', 'tmp', 'work', 'users', 'home']);
+
+/** The folder or package a command works in: `--filter x`, `--dir x`, `-C x`, `--prefix x`, else the last `cd x`. Scope and path cut off. */
+function jobTarget(line: string): string | null {
+  const text = dropHeredocs(line);
+  const flag = /(?:^|\s)(?:--filter|-F|--dir|-C|--prefix|--cwd)(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(text);
+  let raw = flag ? (flag[1] ?? flag[2] ?? flag[3]) : undefined;
+  if (raw === undefined) {
+    for (const p of chainParts(text)) {
+      const cd = /^cd\s+(.+)$/.exec(p.trim());
+      if (cd) raw = unquote(tokens(cd[1]!)[0] ?? '');
+    }
+  }
+  if (!raw) return null;
+  const seg = raw.replace(/^@[^/]+\//, '').split('/').filter((x) => x !== '' && !x.startsWith('$')).pop() ?? '';
+  const name = seg.replace(/[^A-Za-z0-9._-]/g, '');
+  return GENERIC_DIRS.has(name.toLowerCase()) ? null : name;
+}
+
+/**
+ * IDX-884: a job that never finishes on its own (a dev server, a watcher, a static server), named by what it is: "Console dev server".
+ * The target comes from the command's folder or package; with none the name is just "Dev server". Null for any other command.
+ */
+export function endlessJob(command: string): { kind: EndlessKind; name: string } | null {
+  const parts = chainParts(dropHeredocs(command)).flatMap((p) => { const s = splitBackground(p); return [...s.background, ...(s.rest ? [s.rest] : [])]; });
+  const main = [...parts].reverse().find((p) => !isTrivial(p) && !/^cd\s/.test(p.trim()));
+  if (main === undefined) return null;
+  const { words } = parseSimple(main);
+  const flat = words.map(unquote).join(' ');
+  const hit = ENDLESS.find((e) => e.re.test(flat));
+  if (!hit) return null;
+  const target = jobTarget(command);
+  const label = BACKGROUND_WORK.endlessKinds[hit.kind];
+  const name = target ? `${target.charAt(0).toUpperCase()}${target.slice(1)} ${label}` : `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  return { kind: hit.kind, name };
+}
+
+const clipWords = (s: string, max: number): string => {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '')}…`;
+};
+
+/**
+ * IDX-884: the short plain name for a job's row. A never-ending job is named by what it is; a short description the agent wrote is kept;
+ * a long sentence is replaced by the name of its command (a script and its key arguments), else cut at a word. `command` may be absent.
+ */
+export function shortJobName(description: string, command?: string): string {
+  const d = description.trim();
+  if (d.length > 0 && d.length <= BACKGROUND_WORK.shortNameMax) return d;
+  const endless = endlessJob(command ?? description);
+  if (endless) return endless.name;
+  if (d === '' && command) return clipWords(readableJobName(command), BACKGROUND_WORK.shortNameMax);
+  const fromCommand = command ? readableJobName(command) : '';
+  if (fromCommand !== '' && fromCommand.length <= BACKGROUND_WORK.shortNameMax && fromCommand !== command?.trim()) return fromCommand;
+  return clipWords(d, BACKGROUND_WORK.shortNameMax);
+}
+
+/**
+ * IDX-884: the progress bar of a row. Only real progress: never for a job that never finishes, and only a percentage (or n of m) on the
+ * job's LATEST line, so an old "100%" above a stream of newer lines cannot freeze a bar. Null means no bar.
+ */
+export function progressBarPercent(lines: readonly string[], command?: string): number | null {
+  if (command !== undefined && endlessJob(command)) return null;
+  const last = lines.length > 0 ? lines[lines.length - 1]! : undefined;
+  return last === undefined ? null : parseProgress([last]).percent;
+}
+
 export interface DetachedJob {
   /** The command that was sent to the background (as written). */
   command: string;

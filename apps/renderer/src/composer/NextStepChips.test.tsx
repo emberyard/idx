@@ -66,6 +66,26 @@ describe('next-step chips: the message box', () => {
     expect(client.calls.filter((c) => c.method === 'session.send')).toEqual([]);
   });
 
+  it('IDX-909: Enter right after Tab does not send; it shows a note, and a second Enter sends', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });
+    box().focus();
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(client.calls.filter((c) => c.method === 'session.send')).toEqual([]);
+    expect(screen.getByTestId('next-step-review')).toHaveTextContent(NEXT_STEPS.copy.reviewNote);
+    await user.keyboard('{Enter}');
+    expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+  });
+
+  it('IDX-909: an edited suggestion sends on the first Enter', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });
+    box().focus();
+    await user.tab();
+    await user.keyboard(' now{Enter}');
+    expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+    expect(screen.queryByTestId('next-step-review')).toBeNull();
+  });
+
   it('Hide suggestions removes them for the chat', async () => {
     const { user, store } = renderWithIdx(<Composer />, { state: state('idle') });
     await user.click(screen.getByRole('button', { name: NEXT_STEPS.copy.dismiss }));

@@ -1,0 +1,8 @@
+{
+  "headline": "A suggested next step now needs a second Enter to send, and background jobs show short plain names.",
+  "fixed": [
+    "After Tab puts a suggested next step in the message box, the first Enter shows a reminder to read it and the second Enter sends. Editing the text sends on the first Enter.",
+    "The background work list names a job in a few words (for example \"Console dev server\") and keeps the agent's long sentence in the hover text.",
+    "A dev server or watcher no longer shows a progress bar, and other jobs show a bar only when their latest line reports real progress."
+  ]
+}
