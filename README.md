@@ -206,7 +206,7 @@ pnpm monorepo, TypeScript throughout.
 
 ## Quality: live checks
 
-Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, about eighty
+Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, over a hundred
 live scripts drive a hidden scratch copy of the real app (fresh data, fake CLIs, over CDP; never your data or screen)
 and check what unit tests cannot: layout at 720 to 3840 px wide, menus staying inside windows, 120 terminals across
 windows, restore after a crash, sending while an agent runs. Run one with `pnpm build && pnpm live:<name>`; the list and
