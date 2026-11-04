@@ -47,7 +47,6 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
         <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
           <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
           <span>{USAGE_ABSENT.notReported}</span>
-          <span className="font-mono">{USAGE_ABSENT.run(absent)}</span>
         </span>
       );
     }
@@ -112,6 +111,7 @@ export function UsageBar() {
   const { busy, run } = useRecheck();
   const actions = useActions();
   const openAccounts = (): void => actions.openSettings('profiles');
+  const openUsage = (): void => actions.openSettings('usage');
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
   const onBar = (a: StripAccount): boolean => a.reported || a.check?.ok === false || !a.planWindows;
@@ -145,14 +145,14 @@ export function UsageBar() {
             </button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
-          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
+          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} onOpenUsage={openUsage} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
         </div>
       </Popover>
     </div>
   );
 }
 
-function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck?: () => void; onOpenAccounts: () => void }) {
+function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsage }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck?: () => void; onOpenAccounts: () => void; onOpenUsage: () => void }) {
   const absent = absentCommand(a);
   const failed = absent === undefined && a.check?.ok === false ? a.check.failure : undefined;
   const at = checkedAt(a);
@@ -175,7 +175,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts }: { a: Str
       {absent !== undefined ? (
         <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
           {USAGE_ABSENT.notReported}
-          <span className="mt-0.5 block font-mono" data-testid="usage-bar-command">{USAGE_ABSENT.run(absent)}</span>
+          <button type="button" data-testid="usage-bar-command" className="mt-0.5 block underline" onClick={onOpenUsage}>{USAGE_ABSENT.open}</button>
         </p>
       ) : !a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
         <ul className="flex flex-col gap-2">

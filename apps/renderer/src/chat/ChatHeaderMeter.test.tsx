@@ -12,6 +12,8 @@ import { ChatHeaderMeter } from './ChatHeaderMeter';
 const HOUR = 3_600_000;
 const NOW = Date.now();
 const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
+const gemini = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+const cursor = makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' });
 const usage = (windows: AccountUsage['windows']): AccountUsage => ({ accountId: 'personal', updatedAt: NOW - 60_000, windows });
 
 afterEach(() => {
@@ -69,5 +71,46 @@ describe('ticket 798: meter beside the chat title', () => {
     expect(useUsagePanel.getState().open).toBe(false);
     await user.click(screen.getByTestId('chat-header-meter'));
     expect(await screen.findByTestId('usage-bar-panel')).toBeTruthy();
+  });
+
+  it('IDX-941: a CLI that never reports context says so; one that does says it is waiting for the first reading', () => {
+    const asked = [makeMessage({ role: 'user', parts: [{ type: 'text', text: 'hi' }] })];
+    const { unmount } = renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="cur" />, { state: { profiles: [cursor], messages: { s1: asked }, sessions: { s1: makeSession({ id: 's1', kind: 'cursor' }) } } });
+    expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.none);
+    unmount();
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages: { s1: asked }, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
+    expect(screen.getByTestId('chat-header-context-gap')).toHaveTextContent(CHAT_HEADER_METER.waiting);
+  });
+
+  it('IDX-941: a Gemini chat shows its context once the CLI reports it, with no plan window', () => {
+    const messages = { s1: [makeMessage({ role: 'system', parts: [{ type: 'context', usedTokens: 41_000, maxTokens: 1_048_576, percentage: 3.9 }] })] };
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
+    const meter = screen.getByTestId('chat-header-meter');
+    expect(meter).toHaveTextContent('Context');
+    expect(meter).toHaveTextContent('4%');
+    expect(screen.queryByTestId('chat-header-context-gap')).toBeNull();
+  });
+});
+
+describe('IDX-941: tokens and cost in the header', () => {
+  const usage = (over: object) => makeMessage({ role: 'system', parts: [{ type: 'usage', inputTokens: 40_000, outputTokens: 1_000, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 41_000, model: 'gemini-3.8-flash', ...over } as never] });
+  it('a Gemini chat with tokens and no dollars shows an estimate from list prices, and the hover names the source and date', () => {
+    const messages = { s1: [usage({}), usage({ cacheReadTokens: 20_000 })] };
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
+    // (40k*0.75 + 1k*3.75)/1e6 = 0.03375 ; second: (20k*0.75 + 20k*0.075 + 1k*3.75)/1e6 = 0.02025 ; total 0.054
+    expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('≈ $0.05 est.');
+    const title = screen.getByTestId('chat-header-meter').getAttribute('title') ?? '';
+    expect(title).toContain('Tokens: 80k in, 2k out');
+    expect(title).toContain('estimate from Gemini 3.8 Flash list prices, checked 2026-11-04');
+  });
+  it('a CLI-reported cost is used as is; an unknown model gets no invented price', () => {
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages: { s1: [usage({ costUsd: 0.5, model: 'x' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
+    expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('≈ $0.50');
+    expect(screen.getByTestId('chat-header-cost')).not.toHaveTextContent('est.');
+  });
+  it('no price on file: no dollar, and the hover says why', () => {
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages: { s1: [usage({ model: 'mystery-9' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
+    expect(screen.queryByTestId('chat-header-cost')).toBeNull();
+    expect(screen.getByTestId('chat-header-meter').getAttribute('title')).toContain('no price on file for mystery-9');
   });
 });

@@ -1,0 +1,59 @@
+import { PRICE_TABLE } from '#config';
+import type { Message } from '../host/rpc';
+
+type Row = (typeof PRICE_TABLE.rows)[number];
+export interface ChatTotals {
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Dollars: the CLI's own figure where it gave one, else the list-price estimate. */
+  costUsd: number;
+  /** Some of costUsd is an estimate from the price table. */
+  estimated: boolean;
+  /** Some of costUsd is the CLI's own figure. */
+  reported: boolean;
+  /** Replies whose model has no price on file and no CLI figure: left out of costUsd. */
+  unpriced: number;
+  /** The last model that was priced from the table, by name. */
+  pricedAs: string | undefined;
+  /** The last model that could not be priced. */
+  unpricedModel: string | undefined;
+}
+
+const compiled = new Map<string, RegExp>();
+/** The price row for a model id, or undefined (never a guess for an unknown model). */
+export function priceRow(model: string | undefined): Row | undefined {
+  if (!model) return undefined;
+  return PRICE_TABLE.rows.find((r) => {
+    let re = compiled.get(r.match);
+    if (!re) { re = new RegExp(r.match, 'i'); compiled.set(r.match, re); }
+    return re.test(model);
+  });
+}
+
+/** Dollars for one reply from list prices: cached prompt tokens at the cached rate, thinking tokens as output. Undefined without a price row. */
+export function estimateUsd(u: { model?: string | undefined; inputTokens: number; outputTokens: number; cacheReadTokens?: number | undefined; reasoningTokens?: number | undefined }, now: number): { usd: number; name: string } | undefined {
+  const row = priceRow(u.model);
+  if (!row) return undefined;
+  const p = row.then && now >= Date.parse(row.then.from) ? row.then : row;
+  const cached = Math.min(u.cacheReadTokens ?? 0, u.inputTokens);
+  const usd = ((u.inputTokens - cached) * p.in + cached * p.cached + (u.outputTokens + (u.reasoningTokens ?? 0)) * p.out) / 1_000_000;
+  return { usd, name: row.name };
+}
+
+/** Everything this chat's loaded replies used, summed. A reply with a CLI-reported cost keeps it; one without is priced from the table when it can be. */
+export function chatTotals(messages: readonly Message[], now: number): ChatTotals {
+  const t: ChatTotals = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, estimated: false, reported: false, unpriced: 0, pricedAs: undefined, unpricedModel: undefined };
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== 'usage') continue;
+      t.turns += 1;
+      t.inputTokens += p.inputTokens;
+      t.outputTokens += p.outputTokens;
+      if (p.costUsd > 0) { t.costUsd += p.costUsd; t.reported = true; continue; }
+      const e = estimateUsd(p, now);
+      if (e) { t.costUsd += e.usd; t.estimated = true; t.pricedAs = e.name; } else { t.unpriced += 1; t.unpricedModel = p.model; }
+    }
+  }
+  return t;
+}

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { USAGE_PAGE } from '#config';
+import { USAGE_ABSENT, USAGE_PAGE } from '#config';
 import { useAccountMeta } from '../accounts/meta';
 import type { AccountUsage } from '../host/rpc';
 import { makeProfile, makeSession } from '../test/fixtures';
@@ -76,8 +76,8 @@ describe('Usage page (IDX-747 P4)', () => {
     expect(g).toHaveTextContent('79%');
     expect(g).not.toHaveTextContent('usage-no-five-hour');
     const gemini = await waitFor(() => document.querySelector('[data-usage-card="gemini"]') as HTMLElement);
-    expect(gemini).toHaveTextContent('Not reported');
-    expect(gemini).toHaveTextContent('Run: gemini');
+    expect(gemini).toHaveTextContent(USAGE_ABSENT.notReported);
+    expect(gemini).not.toHaveTextContent('Run:');
     expect(document.querySelector('[data-testid=usage-readers-note]')).toBeTruthy();
   });
   it('an account added after the window started shows on this page', async () => {
@@ -91,8 +91,8 @@ describe('Usage page (IDX-747 P4)', () => {
   it('a CLI that reports no limit says so (never 0%); a key-billed account shows spend and asks for a start balance', async () => {
     renderWithIdx(<SettingsView />, { ...state, client: host() });
     const g = await waitFor(() => document.querySelector('[data-usage-card="gemini"]') as HTMLElement);
-    expect(g).toHaveTextContent('Not reported');
-    expect(g).toHaveTextContent('Run: gemini');
+    expect(g).toHaveTextContent(USAGE_ABSENT.notReported);
+    expect(g).not.toHaveTextContent('Run:');
     expect(g).not.toHaveTextContent('check failed');
     expect(g).not.toHaveTextContent('0%');
     const k = document.querySelector('[data-usage-card="key"]') as HTMLElement;

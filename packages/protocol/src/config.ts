@@ -5043,13 +5043,14 @@ export const USAGE_LIMIT_LABELS = {
 export type UsageLimitRole = 'weekly' | 'session' | 'cloud' | 'usage' | 'api' | 'other';
 
 /**
- * A CLI that has no plan-window report. The usage page and the bottom bar say "Not reported" and name the command.
+ * A CLI that has no plan-window report. The usage page and the bottom bar say so in plain words and offer the Usage page (IDX-941: it used to say "Not reported Run: gemini").
  * This is expected, so it is never shown as a failed check.
  */
 export const USAGE_ABSENT = {
-  notReported: 'Not reported',
+  notReported: 'No plan limit from this CLI',
+  /** One line of what to do instead: the tokens each chat used are on the Usage page. */
+  open: 'See tokens used',
   noFiveHour: 'No 5-hour window reported',
-  run: (command: string) => `Run: ${command}`,
   /** Keyed by the CLI's display name (`CLI_FEATURES.names`). */
   command: {
     Gemini: 'gemini',
@@ -9289,6 +9290,61 @@ export const CHAT_HEADER_METER = {
   context: 'Context',
   open: 'Open usage',
   segment: (name: string, percent: number) => `${name} ${percent}%`,
+  /**
+   * IDX-941: which chat CLIs tell IDX how full the context is (checked live 4 Nov 2026: Claude SDK context usage; Gemini 0.65 ACP
+   * `usage_update` {used,size}; Grok 1.0.x last-call prompt tokens + the model's window). Cursor over ACP and Antigravity report no
+   * window (Antigravity only counts tokens for the whole session), so their header says so instead of staying blank.
+   */
+  reports: { claude: true, gemini: true, grok: true, cursor: false, antigravity: false } as Readonly<Record<string, boolean>>,
+  /** The header word while a reporting CLI has not sent its first reading yet. */
+  waiting: 'Context after the next reply',
+  /** The header word for a CLI that never reports one, with the plain reason in the tooltip. */
+  none: 'Context not reported',
+  noneWhy: (cli: string): string => `${cli} does not tell ${PRODUCT_NAME} how full its context is.`,
+} as const;
+
+/**
+ * IDX-941: list prices (USD per 1M tokens) used ONLY to ESTIMATE a chat's cost when its CLI reports tokens but no dollars (Gemini today).
+ * A cost the CLI reports itself (Claude total_cost_usd, Grok) always wins; this table never overrides it. Read live from the vendors'
+ * pricing pages on `checked`; update the rows and the date together. First matching row wins (matched on the model id, case-insensitive).
+ * `in` is the price of an uncached prompt token, `cached` of a cached one, `out` of an output (and thinking) token. Gemini 3.8 Flash doubles on
+ * 1 Jan 2027 (`from` / `then`).
+ */
+export const PRICE_TABLE = {
+  checked: '2026-11-04',
+  sources: {
+    gemini: 'https://aistudio.google.com/docs/pricing',
+    claude: 'https://platform.claude.com/docs/en/about-claude/pricing',
+    grok: 'https://docs.x.ai/docs/models',
+  },
+  rows: [
+    { match: 'gemini-3\\.8-flash|gemini-flash-latest', name: 'Gemini 3.8 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
+    { match: 'gemini-3\\.6-flash', name: 'Gemini 3.6 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
+    { match: 'gemini-3\\.5-flash-lite|gemini-flash-lite-latest', name: 'Gemini 3.5 Flash-Lite', in: 0.3, cached: 0.03, out: 2.5 },
+    { match: 'gemini-3\\.1-flash-lite', name: 'Gemini 3.1 Flash-Lite', in: 0.25, cached: 0.025, out: 1.5 },
+    { match: 'gemini-3-flash', name: 'Gemini 3 Flash', in: 0.5, cached: 0.05, out: 3 },
+    { match: 'gemini-3\\.1-pro|gemini-pro-latest', name: 'Gemini 3.1 Pro (prompts up to 200k)', in: 2, cached: 0.2, out: 12 },
+    { match: 'gemini-2\\.5-pro', name: 'Gemini 2.5 Pro (prompts up to 200k)', in: 1.25, cached: 0.125, out: 10 },
+    { match: 'gemini-2\\.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', in: 0.1, cached: 0.01, out: 0.4 },
+    { match: 'gemini-2\\.5-flash', name: 'Gemini 2.5 Flash', in: 0.3, cached: 0.03, out: 2.5 },
+    { match: 'grok-4\\.[567]', name: 'Grok 4.5 to 4.7 (prompts under 200k)', in: 2, cached: 0.5, out: 6 },
+    { match: 'grok-4\\.3|grok-4\\.20', name: 'Grok 4.3 / 4.20 (prompts under 200k)', in: 1.25, cached: 0.2, out: 2.5 },
+  ] as readonly { match: string; name: string; in: number; cached: number; out: number; then?: { from: string; in: number; cached: number; out: number } }[],
+} as const;
+
+/** IDX-941: the words of the per-chat totals (header, hover). */
+export const CHAT_TOTALS = {
+  tokens: (inT: string, outT: string): string => `Tokens: ${inT} in, ${outT} out`,
+  context: (used: string, max: string, pct: number): string => `Context: ${used} of ${max} (${pct}%)`,
+  cost: (usd: string): string => `Cost: ${usd}`,
+  reported: 'as the CLI reports it (a list-price equivalent, not a bill on a subscription)',
+  estimate: (model: string, when: string): string => `estimate from ${model} list prices, checked ${when}`,
+  estimateShort: 'est.',
+  unpricedShort: 'Cost not priced',
+  partial: (n: number): string => (n === 1 ? '1 reply has no price on file and is left out' : `${n} replies have no price on file and are left out`),
+  noPrice: (model: string): string => `Cost: no price on file for ${model}, so none is shown`,
+  notReported: (cli: string): string => `Tokens and cost: ${cli} does not report usage to ${PRODUCT_NAME}.`,
+  none: 'Tokens and cost: nothing reported yet',
 } as const;
 
 /**
@@ -9960,7 +10016,8 @@ export const APPROVALS = {
     planApproved: 'Plan approved by Bypass; the chat stays in Bypass',
     /** ticket 824: the request behind an "Allowed by Bypass" row: its risk word, the whole command on demand, and the rule that judged it. */
     levelWords: { safe: 'Safe', caution: 'Caution', serious: 'Serious' } as Readonly<Record<'safe' | 'caution' | 'serious', string>>,
-    commandLabel: 'Asked to run',
+    /** The collapsed row of a long command: its first line, then how many lines are folded away. */
+    moreLines: (n: number): string => ` … +${n} ${n === 1 ? 'line' : 'lines'}`,
     showCommand: 'Show the whole command',
     hideCommand: 'Hide the command',
     ruleLabel: (ruleId: string): string => `Rule ${ruleId}`,

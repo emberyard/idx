@@ -226,3 +226,24 @@ it('ticket 823: a prompt typed on the phone carries its origin', () => {
   const items = buildTimeline([makeMessage({ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi', via: 'phone' }], ts: 1 })], false);
   expect(items[0]).toMatchObject({ kind: 'user', via: 'phone' });
 });
+
+describe('IDX-941: Bypass lines', () => {
+  const risky = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', tone: 'warning', title: 'Ran in Bypass: Publish or deploy', bypassRan: { kinds: ['publish'] }, approval: { command: 'npm publish', level: 'serious', reason: 'Publishes a package' } }] });
+  const routine = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: 'Allowed by Bypass', approval: { command: "python3 -c '", level: 'caution', reason: 'Runs a program: python3 -c', ruleId: 'bash.script' } }] });
+  const notices = (items: TimelineItem[]) => items.filter((i): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice');
+
+  it('older routine "Allowed by Bypass" lines are not shown', () => {
+    const items = buildTimeline([makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }), routine('b1', 2), routine('b2', 3), routine('b3', 4)], true);
+    expect(notices(items)).toEqual([]);
+  });
+
+  it('identical risky lines fold into one with a count, even with steps between', () => {
+    const items = buildTimeline([
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
+      risky('b1', 2), makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1')], ts: 3 }), risky('b2', 4), routine('b3', 5), risky('b4', 6),
+    ], true);
+    const n = notices(items);
+    expect(n).toHaveLength(1);
+    expect(n[0]!.repeat).toBe(3);
+  });
+});
