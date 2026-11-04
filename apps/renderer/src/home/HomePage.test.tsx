@@ -155,7 +155,8 @@ describe('ticket 879: Home at 4K', () => {
         a: makeSession({ id: 'a', projectId: 'p1', status: 'working', ...at(1) }),
         t: makeSession({ id: 't', projectId: 'p1', ...at(300), labels: { ticket: 'IDX-702' } }),
       };
-      renderWithIdx(<HomePage />, { state: { windowProjectIds: ['p1', 'p2'], projects: P, sessions } });
+      const client = createFakeHost({ 'session.recap': () => recap(), 'project.cards': () => ({ cards: [], refreshing: 0 }) });
+      renderWithIdx(<HomePage />, { client, state: { windowProjectIds: ['p1', 'p2'], projects: P, sessions } });
       ro.resizeAll(HOME_PAGE.columns[0].minPx + 100);
       await waitFor(() => expect(document.querySelector('[data-home-columns]')?.getAttribute('data-home-columns')).toBe('3'));
       expect(document.querySelector('[data-home-open]')).toBeNull();
