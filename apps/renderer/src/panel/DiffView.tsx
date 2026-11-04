@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS, FOLDS, LINE_WHY } from '#config';
+import { CHANGED_FILES, DANGER_DIALOGS, FOLDS, LINE_WHY } from '#config';
 import { Check, Code, FileDiff, Undo2 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
@@ -226,7 +226,7 @@ function ProjectDiff({ projectId }: { projectId: string }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto" onKeyDown={headerKeys}>
         <FoldScopeContext.Provider value={foldScope}>
-        <AsyncBoundary status={diff.status} error={diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
+        <AsyncBoundary status={diff.status} error={diff.error && /^Unknown diff\b/.test(diff.error) ? CHANGED_FILES.diffGone : diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
           skeleton={<div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>}
           empty={<EmptyState compact icon={FileDiff} title="This turn changed no files" />}>
           {(diff.data ?? []).map((f) => {

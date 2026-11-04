@@ -4382,6 +4382,12 @@ export const CHANGED_FILES = {
   outside: 'Outside the project',
   /** IDX-632: the middle of a long parent folder shows as this: `~/…/work`. */
   elide: '\u2026',
+  /** IDX-926: a card lists this many files, then one "Show N more" line (a 200-file turn filled about 5,000 px of the chat). */
+  shown: 8,
+  more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
+  less: 'Show fewer',
+  /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
+  diffGone: 'The saved copy of this change is gone, so its line-by-line diff cannot be shown. The files on disk are not affected.',
 } as const;
 
 export const FILE_OPEN = {
@@ -7052,9 +7058,9 @@ export const CLI_FEATURES = {
  * Model descriptions are quoted from the CLI's own model list (Grok: "Fast variant. 2x the price."); the app writes no prices.
  */
 export const CHAT_SETTINGS = {
-  title: 'Chat settings',
-  /** The chip's visible word (a compact toolbar shows the icon only). */
-  chip: 'Settings',
+  title: 'Chat options',
+  /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
+  chip: 'Chat options',
   rows: { cli: 'CLI', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
   on: 'On',
   off: 'Off',
@@ -7797,7 +7803,8 @@ export const LIMIT_REACHED = {
     cancelWait: 'Cancel reminder',
     openUsage: 'Open usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
-    stopped: (_window: string) => 'Stopped at limit',
+    /** IDX-926: names the limit (the reset time, Switch account and Wait live in the banner above the message box while it is on). */
+    stopped: (window: string) => `Stopped at the ${window.toLowerCase()} limit`,
     stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
     resume: 'Resume',
     resumeAfter: (when: string) => `You can resume after ${when}`,
@@ -10037,7 +10044,7 @@ export const APPROVALS = {
  * IDX-231 Chat width: how much of the chat column the transcript, the composer, tool blocks, tables and code use (they all share
  * one reading column, so their edges line up). Five choices, named like Confluence's page widths:
  *   Auto    the default. Same as Medium until the column is about 1550 px wide, then it keeps widening to `chat-auto-max`
- *           (1800 px since IDX-406, was 1200; about 255 characters of 15 px text per line, the longest line Auto ever makes). Picks from the window and
+ *           (IDX-926: 1152 px, 1.5x the prose line; it was 1800 px since IDX-406, which ran code to 1645 px beside 770 px sentences). Picks from the window and
  *           from Display size (a 3840 window at 150% has 2560 CSS px), so a 4K window uses more of the screen without setup.
  *   Narrow  736 px (`chat`), a fixed reading column.
  *   Medium  what Normal was: 62% of the column, 736 to 960 px.

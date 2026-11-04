@@ -1,3 +1,4 @@
+import { CHANGED_FILES } from '#config';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useToasts } from '../ui/Toast';
@@ -26,6 +27,13 @@ describe('DiffView', () => {
     const client = createFakeHost({ 'session.diff': () => Promise.reject(new Error('not a git repo')) });
     renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
     expect(await screen.findByRole('alert')).toHaveTextContent('not a git repo');
+  });
+  it('ticket 926: a missing snapshot says so in plain words, never the internal id', async () => {
+    const client = createFakeHost({ 'session.diff': () => Promise.reject(new Error('Unknown diff: chat-claude:f5')) });
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(CHANGED_FILES.diffGone);
+    expect(alert).not.toHaveTextContent('chat-claude:f5');
   });
   it('unified then split for the latest turn', async () => {
     const client = createFakeHost({ 'session.diff': () => [{ path: 'greet.js', patch, add: 1, del: 1 }] });

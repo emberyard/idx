@@ -131,7 +131,7 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const soon = Date.now() + HOUR;
     const part = { type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error', resetsAt: soon } as never;
     renderWithIdx(<NoticeRow id="l1" part={part} sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', soon)]) });
-    expect(screen.getByText('Stopped at limit')).toBeInTheDocument();
+    expect(screen.getByText('Stopped at the weekly limit')).toBeInTheDocument();
     expect(screen.queryByText(/resets/)).toBeNull();
     expect(screen.queryByTestId('limit-resume-after')).toBeNull();
     expect(screen.queryByRole('button', { name: C.resume })).toBeNull();
@@ -150,7 +150,7 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const { container } = renderWithIdx(<SubagentCard sessionId="s1" item={{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never} />, { state: base() });
     expect(container.querySelector('[data-subagent]')).toHaveTextContent('Stopped');
     expect(container.textContent).not.toContain('Failed');
-    expect(screen.getByTestId('subagent-limit')).toHaveTextContent('Stopped at limit');
+    expect(screen.getByTestId('subagent-limit')).toHaveTextContent('Stopped at the weekly limit');
     expect(container.querySelector('[data-testid="subagent-error"]')).toBeNull();
   });
 });

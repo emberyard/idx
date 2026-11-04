@@ -14,6 +14,15 @@ const files = [
 ];
 
 describe('FilesChangedCard', () => {
+  it('ticket 926: a big turn lists the first files and one Show N more line', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ path: `/private/tmp/idx/chat-1/src/f${i}.ts`, add: i, del: 0 }));
+    const { container } = renderWithIdx(<FilesChangedCard sessionId="s1" messageId="big" files={many} diffAvailable />, { state });
+    expect(container.querySelectorAll('[data-changed-dir]').length).toBe(8);
+    expect(screen.getByText('20 changed files')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Show 12 more files/ }));
+    expect(container.querySelectorAll('[data-changed-dir]').length).toBe(20);
+    expect(screen.getByRole('button', { name: /Show fewer/ })).toBeInTheDocument();
+  });
   it('shows paths relative to the project, never /private/tmp/…', () => {
     renderWithIdx(<FilesChangedCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state });
     expect(screen.getByText('greet.js')).toBeInTheDocument();
