@@ -1,12 +1,16 @@
 import { BYPASS_HELD, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
+import { EMAIL, emailSender, type EmailPurpose } from '@idx/protocol/config-email';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, Input, Segmented, toast } from '../ui';
+import { Button, Input, Segmented, Switch, toast } from '../ui';
 import { Advanced, Card, Row } from './parts';
 
 const C = BYPASS_HELD.copy;
+const S = EMAIL.copy.settings;
+/** IDX-933: the senders IDX itself uses (release notes are sent by the release tooling, with the same defaults). */
+const SHOWN_SENDERS: readonly EmailPurpose[] = ['alerts', 'activity'];
 type Choice = 'notify' | 'hold';
 
 /**
@@ -60,7 +64,13 @@ export function BypassHeldList() {
       <Card>
         <EmailRow label={C.emailLabel} help={C.emailHelp} placeholder={C.emailPlaceholder} type="email" stored={settings.data?.bypassNoticeEmail ?? ''} onSave={(v) => save({ bypassNoticeEmail: v })} testId="bypass-email" />
         <Advanced id="bypass-email-advanced">
-          <EmailRow label={C.emailFromLabel} help={C.emailFromHelp} placeholder={BYPASS_HELD.notice.defaultFrom} type="email" stored={settings.data?.bypassNoticeEmailFrom ?? ''} onSave={(v) => save({ bypassNoticeEmailFrom: v })} testId="bypass-email-from" />
+          <EmailRow label={S.domainLabel} help={S.domainHelp} placeholder={S.domainPlaceholder} type="text" stored={settings.data?.emailDomain ?? ''} onSave={(v) => save({ emailDomain: v })} testId="email-domain" />
+          {SHOWN_SENDERS.map((p) => (
+            <SenderRow key={p} purpose={p} settings={settings.data ?? undefined} onSave={(v) => save({ emailSenders: { ...settings.data?.emailSenders, [p]: v === '' ? undefined : v } })} />
+          ))}
+          <Row label={S.saidLabel} description={S.saidHelp}>
+            <Switch data-testid="email-include-said" checked={settings.data?.emailIncludeSaid ?? true} onChange={(e) => save({ emailIncludeSaid: e.target.checked })} aria-label={S.saidLabel} />
+          </Row>
           <EmailRow label={C.emailKeyFileLabel} help={C.emailKeyFileHelp} placeholder="~/.config/keys.env" type="text" stored={settings.data?.bypassNoticeKeyFile ?? ''} onSave={(v) => save({ bypassNoticeKeyFile: v })} testId="bypass-key-file" />
         </Advanced>
       </Card>
@@ -103,6 +113,24 @@ function EmailRow({ label, help, placeholder, type, stored, onSave, testId }: { 
       <form className="flex w-full max-w-sm items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (dirty) onSave(draft.trim()); }}>
         <Input aria-label={label} data-testid={testId} type={type} value={draft} placeholder={placeholder} spellCheck={false} autoComplete="off" onChange={(e) => setDraft(e.target.value)} />
         <Button type="submit" size="sm" variant="outline" disabled={!dirty}>{C.emailSave}</Button>
+      </form>
+    </Row>
+  );
+}
+
+/** IDX-933: one purpose's sender: the default for the domain (shown greyed), the person's own (saved on Save), Reset back to the default. */
+function SenderRow({ purpose, settings, onSave }: { purpose: EmailPurpose; settings: HostSettings | undefined; onSave: (v: string) => void }) {
+  const own = settings?.emailSenders?.[purpose] ?? '';
+  const fallback = emailSender(purpose, { domain: (settings?.emailDomain ?? '').trim() || (settings?.bypassNoticeEmailFrom ?? '') });
+  const [draft, setDraft] = useState(own);
+  useEffect(() => { setDraft(own); }, [own]);
+  const dirty = draft.trim() !== own;
+  return (
+    <Row label={S.senderLabel[purpose]} description={S.senderHelp[purpose]}>
+      <form className="flex w-full max-w-sm items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (dirty) onSave(draft.trim()); }}>
+        <Input aria-label={S.senderLabel[purpose]} data-testid={`email-sender-${purpose}`} type="text" value={draft} placeholder={fallback} spellCheck={false} autoComplete="off" onChange={(e) => setDraft(e.target.value)} />
+        {dirty ? <Button type="submit" size="sm" variant="outline">{C.emailSave}</Button>
+          : own !== '' ? <Button type="button" size="sm" variant="ghost-muted" data-action={`reset-sender-${purpose}`} onClick={() => onSave('')}>{S.reset}</Button> : null}
       </form>
     </Row>
   );

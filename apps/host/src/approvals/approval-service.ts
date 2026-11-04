@@ -20,7 +20,7 @@ export interface ApprovalEntry {
 }
 
 /** IDX-916: one request that ran in Bypass with something risky in it: what the notices (chat line, phone, email, log) are made of. */
-export interface BypassRan { id: string; ts: number; sessionId: string; projectId?: string | undefined; tool: string; command: string; notices: BypassNotice[] }
+export interface BypassRan { id: string; ts: number; sessionId: string; projectId?: string | undefined; tool: string; command: string; notices: BypassNotice[]; why?: string | undefined }
 
 /** IDX-739: "Stop asking for <label> in this project?", made once after enough Allows of one held kind. */
 export interface BypassOffer { projectId: string; key: string; label: string }
@@ -157,8 +157,10 @@ export class ApprovalService {
     }
     const input = typeof r.input === 'object' && r.input !== null ? r.input as Record<string, unknown> : {};
     const command = typeof input.command === 'string' ? input.command : summarizeTool(r.tool, r.input);
+    // IDX-933: the agent's own reason for the step (Claude's Bash `description`), quoted in the email.
+    const why = typeof input.description === 'string' && input.description.trim() !== '' ? input.description.trim() : undefined;
     try {
-      this.d.ran?.({ id: r.id, ts: this.d.now(), sessionId, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }), tool: r.tool, command, notices });
+      this.d.ran?.({ id: r.id, ts: this.d.now(), sessionId, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }), tool: r.tool, command, notices, ...(why ? { why } : {}) });
     } catch (err) { this.d.log(`bypass notice failed: ${String(err)}`); }
   }
 

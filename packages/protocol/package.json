@@ -56,6 +56,8 @@
     "./config-control": { "@idx/source": "./src/config-control.ts", "types": "./dist/config-control.d.ts", "default": "./dist/config-control.js" },
     "./control-tools": { "@idx/source": "./src/control-tools.ts", "types": "./dist/control-tools.d.ts", "default": "./dist/control-tools.js" },
     "./config-bypass": { "@idx/source": "./src/config-bypass.ts", "types": "./dist/config-bypass.d.ts", "default": "./dist/config-bypass.js" },
+    "./config-email": { "@idx/source": "./src/config-email.ts", "types": "./dist/config-email.d.ts", "default": "./dist/config-email.js" },
+    "./email": { "@idx/source": "./src/email/index.ts", "types": "./dist/email/index.d.ts", "default": "./dist/email/index.js" },
     "./config-spend": { "@idx/source": "./src/config-spend.ts", "types": "./dist/config-spend.d.ts", "default": "./dist/config-spend.js" },
     "./config-layered-defaults": { "@idx/source": "./src/config-layered-defaults.ts", "types": "./dist/config-layered-defaults.d.ts", "default": "./dist/config-layered-defaults.js" },
     "./layered-defaults": { "@idx/source": "./src/layered-defaults.ts", "types": "./dist/layered-defaults.d.ts", "default": "./dist/layered-defaults.js" },

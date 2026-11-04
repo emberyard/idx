@@ -1297,6 +1297,12 @@ export const HostSettings = z.object({
   bypassNoticeEmail: z.string().max(200).optional(),
   bypassNoticeEmailFrom: z.string().max(200).optional(),
   bypassNoticeKeyFile: z.string().max(1000).optional(),
+  /** IDX-933: the domain emails are sent from (verified at Resend). Each purpose sends as `IDX <Purpose> <purpose@domain>` unless overridden below. */
+  emailDomain: z.string().max(200).optional(),
+  /** IDX-933: the person's own sender per purpose ("Name <address>"); absent = the default for the domain (Reset clears it). */
+  emailSenders: z.object({ alerts: z.string().max(200).optional(), activity: z.string().max(200).optional(), releases: z.string().max(200).optional() }).optional(),
+  /** IDX-933: emails quote the agent's own last words under Why (absent = on). */
+  emailIncludeSaid: z.boolean().optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
