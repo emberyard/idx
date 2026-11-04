@@ -1,6 +1,6 @@
 {
-  "headline": "A release no longer stops when GitHub has already deleted the version-bump branch after merging it.",
-  "fixed": [
+  "behind": [
+    "A release no longer stops when GitHub has already deleted the version-bump branch after merging it.",
     "The release script now checks whether the version-bump PR really merged when the merge command reports an error, and carries on if it did."
   ]
 }

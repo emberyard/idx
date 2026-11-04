@@ -6,7 +6,6 @@
     "A panel open on Diff with no changes in the chat folds to a slim strip of icons instead of taking a third of the window; it opens again once there are changes.",
     "On a window too narrow for a readable chat beside it, the right panel floats over the chat instead of squeezing it.",
     "Settings descriptions show three lines before More, so most are no longer cut mid-sentence.",
-    "A long answer folds after its opening block under a plain \"Show all\" line (it said \"Rest of reply\").",
     "A turn that changed many files lists the first 8 and one \"Show N more files\" line instead of every file.",
     "The message box's \"Settings\" chip is now \"Chat options\", so there is one Settings in the app.",
     "A chat stopped by a usage limit says which limit (for example \"Stopped at the weekly limit\").",
