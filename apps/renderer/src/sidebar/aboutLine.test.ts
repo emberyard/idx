@@ -1,7 +1,7 @@
 import { CHAT_IDENTITY } from '#config';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
-import { aboutLine, aboutPlacement, asksOf, cleanAsk, cutLine, isAck } from './aboutLine';
+import { aboutLine, aboutPlacement, asksOf, cleanAsk, cutLine, isAck, rowLineParts } from './aboutLine';
 
 const user = (text: string, o: Partial<Parameters<typeof makeMessage>[0]> = {}) => makeMessage({ role: 'user', parts: [textPart(text)], ...o });
 const MAX = CHAT_IDENTITY.aboutChars;
@@ -73,5 +73,14 @@ describe('about line (IDX-599)', () => {
     expect(aboutPlacement({ titleSource: 'auto-local', pinned: true })).toBe('beneath');
     expect(aboutPlacement({ titleSource: 'auto-local', pinned: false })).toBe('title');
     expect(aboutPlacement({ pinned: false })).toBe('title');
+  });
+});
+
+describe('ticket 885: the row line puts the purpose before the facts', () => {
+  it('keeps both, trimmed, purpose first', () => {
+    expect(rowLineParts(' Fix the login bug ', ' 1 file · +290 −0 ')).toEqual({ purpose: 'Fix the login bug', facts: '1 file · +290 −0' });
+  });
+  it('facts alone stay facts, they never become the purpose', () => {
+    expect(rowLineParts('', '1 file · +290 −0')).toEqual({ purpose: '', facts: '1 file · +290 −0' });
   });
 });
