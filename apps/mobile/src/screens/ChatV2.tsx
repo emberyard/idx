@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isReachabilityError, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { RpcNote } from '../chat/RpcNote';
@@ -9,12 +10,15 @@ import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
-import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Bar, Chevron, Icon, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { Prose, copyText } from './ChatParts';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
+const CN = PHONE_NATIVE.chat;
+/** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll. */
+const PINNED_SHARE = 0.56;
 
 /**
  * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
@@ -23,6 +27,7 @@ const C = PHONE_CHAT_V2.copy;
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId) : undefined));
@@ -120,7 +125,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     }
   };
 
-  const mode = PERMISSION_MODES.find((m) => m.id === (session?.permissionMode ?? PHONE_REMOTE.defaultMode));
+  const mode = PERMISSION_MODES.find((m) => m.id === (session?.permissionMode ?? PHONE_REMOTE.defaultMode)) ?? PERMISSION_MODES.find((m) => m.id === PHONE_REMOTE.defaultMode);
+  // A mode this app does not know (a newer Mac) still gets a word on the chip, never an empty capsule.
+  const modeLabel = mode?.label ?? CN.modeFallback;
   const sendEnabled = !!text.trim() && !sending;
 
   return (
@@ -154,43 +161,43 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           ) : null}
         </View>
         {first ? (
-          <ScrollView style={[st.pinned, { maxHeight: PHONE_CHAT_V2.pinnedMaxPt }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
+          <ScrollView style={[st.pinned, { maxHeight: Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE)) }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
             <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />
           </ScrollView>
         ) : null}
-        <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
-          {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? C.queuedSend : C.macUnreachable}</T> : null}
-          {error ? <RpcNote raw={error} /> : null}
-          <View style={st.meta}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
-              style={[st.chip, { backgroundColor: c.card, borderColor: c.separator }]}>
-              <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]} numberOfLines={1}>{label.chip}</T>
-              <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${C.modeHeading}: ${mode?.label ?? ''}`} onPress={() => setSettings(true)} testID="chip-mode" hitSlop={SPACE.xs}
-              style={[st.chip, { backgroundColor: c.card, borderColor: c.separator }]}>
-              <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]} numberOfLines={1}>{mode?.label ?? ''}</T>
-              <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-            </Pressable>
-          </View>
-          <View style={st.composerRow}>
-            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
+        <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+          {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
+          {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
+          {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
+          <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
+            <TextInput style={[st.input, TYPE.body, { color: c.foreground }]} multiline value={text} onChangeText={setText}
               maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
-            {working ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
+            <View style={st.meta}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
+                style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1}>{label.chip}</T>
+                <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Pressable>
-            ) : null}
-            {!working || text.trim() !== '' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={offline ? C.macUnreachable : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
-                onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
-                style={({ pressed }) => [offline ? st.reason : st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-                {offline
-                  ? <T style={[TYPE.caption, { color: sendEnabled ? c['on-accent'] : c['subtle-foreground'], textAlign: 'center' }]} maxFontSizeMultiplier={1}>{C.macUnreachable}</T>
-                  : <Chevron color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} dir="up" size={SPACE.lg} />}
+              <Pressable accessibilityRole="button" accessibilityLabel={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode" hitSlop={SPACE.xs}
+                style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
+                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1}>{modeLabel}</T>
+                <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Pressable>
-            ) : null}
+              <View style={s.grow} />
+              {working ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
+                  style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
+                  <Icon name="stop" color={c['error-foreground']} size={SPACE.xl} />
+                </Pressable>
+              ) : null}
+              {!working || text.trim() !== '' ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={offline ? CN.offline : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled}
+                  onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
+                  style={({ pressed }) => [st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
+                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -255,14 +262,13 @@ const st = StyleSheet.create({
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
-  composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
-  meta: { flexDirection: 'row', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
-  chip: { minHeight: HIT - SPACE.sm, maxWidth: '58%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE, flexShrink: 1 },
-  composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
-  input: { flex: 1, minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, borderWidth: HAIRLINE, borderRadius: ROUND / 2, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
+  composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
+  status: { paddingHorizontal: SPACE.sm },
+  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  chip: { minHeight: ROUND - SPACE.xs, maxWidth: '40%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexShrink: 1 },
+  input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  reason: { minHeight: ROUND, maxWidth: 120, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.sm },
-  stopSquare: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
   jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
   fold: { minHeight: HIT - SPACE.sm, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.control, borderWidth: HAIRLINE },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },

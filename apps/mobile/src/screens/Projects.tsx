@@ -35,7 +35,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
     <Group>
       {rows.map((r, i) => (
         <Row key={r.project.id} testID={`project-${r.project.id}`} first={i === 0} title={r.project.name} age={ago(r.lastAt)} detail={statusLine(r, cards[r.project.id]?.branch)}
-          detailTone={r.needs > 0 ? 'needs' : undefined} onPress={() => go({ name: 'project', id: r.project.id })} />
+          detailTone={r.needs > 0 ? 'needs' : r.running > 0 ? 'running' : undefined} onPress={() => go({ name: 'project', id: r.project.id })} />
       ))}
     </Group>
   );
@@ -46,7 +46,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
         <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>
       <ScrollView testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}>
-        {pin.length + all.length === 0 ? <EmptyState title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
+        {pin.length + all.length === 0 ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
             {pin.length > 0 ? <><SectionTitle title={P.pinned} />{group(pin)}</> : null}
             {all.length > 0 ? <><SectionTitle title={P.all} />{group(all)}</> : null}

@@ -10,6 +10,8 @@ import { InboxV2 } from '../src/screens/InboxV2';
 import { TabBar } from '../src/tabs';
 import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
 import { useApp } from '../src/store';
+import { clock } from '../src/ui';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: `Chat ${id}`, status: 'idle', archived: false, lastEventAt: Date.now() - 1000, ...over } as unknown as Session);
@@ -25,7 +27,7 @@ const fakeConn = (answers: Record<string, (p: unknown) => unknown>) => {
 };
 
 beforeEach(() => {
-  useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, v2: true, tab: 'inbox', waiting: {}, inboxNote: null, route: { name: 'inbox' }, projects: [], snoozes: [],
+  useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, homeAt: Date.now(), offlineSince: null, v2: true, tab: 'inbox', waiting: {}, inboxNote: null, route: { name: 'inbox' }, projects: [], snoozes: [],
     sessions: { a: session('a', { status: 'needs_you' }), r: session('r', { status: 'working' }), d: session('d') }, attention: [attn('a', 'permission', 1)] });
 });
 afterEach(() => { jest.useRealTimers(); });
@@ -41,7 +43,46 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('inbox-running')).toBeTruthy();
     expect(screen.getByText(new RegExp(PHONE_V2.copy.running.toUpperCase()))).toBeTruthy();
     expect(screen.getByText(new RegExp(PHONE_V2.copy.done.toUpperCase()))).toBeTruthy();
-    expect(screen.getByTestId('inbox-safety-rule')).toHaveTextContent(PHONE_V2.copy.rule);
+    // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
+    expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
+    expect(screen.getByTestId('mac-card-online')).toHaveTextContent(PHONE_NATIVE.mac.connected, { exact: false });
+  });
+  it('never says nothing needs you while loading, and says what it knows offline', async () => {
+    useApp.setState({ conn: 'connecting', homeLoaded: false, homeAt: null, sessions: {}, attention: [] });
+    const view = await render(wrap(<InboxV2 />));
+    expect(screen.getByTestId('inbox-loading')).toBeTruthy();
+    expect(screen.queryByTestId('needs-you-empty')).toBeNull();
+    expect(screen.queryByTestId('inbox-empty')).toBeNull();
+    await act(async () => { useApp.setState({ conn: 'offline', offlineSince: Date.now() }); });
+    expect(screen.getByTestId('inbox-offline')).toHaveTextContent(PHONE_NATIVE.inbox.offlineTitle, { exact: false });
+    expect(screen.queryByTestId('needs-you-empty')).toBeNull();
+    expect(screen.getByTestId('mac-card-lists')).toHaveTextContent(PHONE_NATIVE.mac.noLists);
+    // Saved lists from 12:00: shown, dated, and the empty Needs you line is in the past tense.
+    const at = new Date(2026, 10, 4, 12, 0).getTime();
+    await act(async () => { useApp.setState({ homeLoaded: true, homeAt: at, sessions: { d: session('d') }, attention: [] }); });
+    expect(screen.getByTestId('needs-you-empty')).toHaveTextContent(PHONE_NATIVE.inbox.nothingNeededAt(clock(at)));
+    expect(screen.getByTestId('mac-card-lists')).toHaveTextContent(PHONE_NATIVE.mac.listsFrom(clock(at)));
+    view.unmount();
+  });
+  it('offline: Allow, Deny and Later are off on a needs-you card', async () => {
+    useApp.setState({ conn: 'offline', homeAt: Date.now(), waiting: { a: perm() } });
+    await render(wrap(<InboxV2 />));
+    for (const id of ['allow-a', 'deny-a', 'later-a']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
+  });
+  it('unpaired: the Mac card offers Pair again', async () => {
+    useApp.setState({ conn: 'unpaired' });
+    await render(wrap(<InboxV2 />));
+    expect(screen.getByTestId('pair-again')).toBeTruthy();
+    expect(screen.getByTestId('mac-card-unpaired')).toHaveTextContent(PHONE_NATIVE.mac.removed, { exact: false });
+  });
+  it('a serious request gets Review (opens the chat), never Allow, and shows its whole command line', async () => {
+    useApp.setState({ waiting: { a: perm({ input: { command: 'git reset --hard && rm -rf ./build' }, risk: { level: 'serious', reason: 'x' } }) } });
+    await render(wrap(<InboxV2 />));
+    expect(screen.queryByTestId('allow-a')).toBeNull();
+    expect(screen.getByTestId('review-a')).toHaveTextContent(PHONE_NATIVE.needs.review);
+    expect(screen.getByTestId('needs-command-a')).toHaveTextContent('git reset --hard && rm -rf ./build');
+    fireEvent.press(screen.getByTestId('review-a'));
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
   });
   it('shows the risk and Allow for a low risk request, and no Allow for a high one', async () => {
     useApp.setState({ waiting: { a: perm() } });
@@ -51,6 +92,7 @@ describe('v2 Inbox', () => {
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
     expect(await screen.findByText(PHONE_V2.copy.risk.high)).toBeTruthy();
+    expect(screen.getByTestId('review-a')).toBeTruthy();
   });
   it('Allow on a low risk row waits for Undo, then answers', async () => {
     jest.useFakeTimers();
@@ -88,7 +130,7 @@ describe('v2 Inbox', () => {
     useApp.setState({ waiting: { a: perm({ input: { command }, risk: { level: 'caution', reason: 'x' } }) } });
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    expect(screen.getByTestId('inbox-confirm-command')).toHaveTextContent(command);
+    expect(screen.getByTestId('inbox-confirm-command-text')).toHaveTextContent(command);
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
     await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-send')); });
     await waitFor(() => expect(calls.map((c) => c[0])).toContain('session.answerPermission'));

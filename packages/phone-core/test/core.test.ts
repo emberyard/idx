@@ -83,6 +83,9 @@ describe('result cards', () => {
   it('the first one or two sentences, code left out, cut when long', () => {
     expect(firstSentences('Fixed the bug. Tests pass now. Also cleaned up.')).toBe('Fixed the bug. Tests pass now.');
     expect(firstSentences('```ts\nconst x = 1;\n```\nDone: the build is green')).toBe('Done: the build is green');
+    // Round 2: a table never prints as raw pipes, a link keeps its words, a quote loses its marker.
+    expect(firstSentences('| Viewport | Width |\n| --- | --- |\n| SE | 375 |\n\nThe crop fits now. More later.')).toBe('The crop fits now. More later.');
+    expect(firstSentences('> Read [the plan](https://x.test/p) first. Then go.')).toBe('Read the plan first. Then go.');
     expect(firstSentences('## Summary\n- Added `foo` to the list.')).toBe('Added foo to the list.');
     expect(firstSentences('   ')).toBeNull();
     // Version numbers and file names are not sentence ends.

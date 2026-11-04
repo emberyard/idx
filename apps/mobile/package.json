@@ -17,6 +17,7 @@
     "@idx/tokens": "workspace:*",
     "expo": "~58.0.21",
     "expo-camera": "~58.0.14",
+    "expo-file-system": "~58.0.13",
     "expo-secure-store": "~58.0.2",
     "expo-status-bar": "~58.0.4",
     "react": "19.3.0",

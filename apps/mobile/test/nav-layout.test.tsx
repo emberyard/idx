@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
+import { contrast, parseColor } from '@idx/tokens';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { CLI_MARK, PHONE_REMOTE } from '@idx/protocol/config';
@@ -12,7 +13,7 @@ import { PairScreen } from '../src/screens/Pair';
 import { SettingsScreen } from '../src/screens/Settings';
 import { InboxV2 } from '../src/screens/InboxV2';
 import { back, go, useApp } from '../src/store';
-import { setThemeChoice, themeChoice } from '../src/theme';
+import { PALETTES, setThemeChoice, themeChoice } from '../src/theme';
 
 const frame = (bottom: number) => ({ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom } });
 const wrap = (el: React.ReactElement, bottom = 34) => <SafeAreaProvider initialMetrics={frame(bottom)}>{el}</SafeAreaProvider>;
@@ -42,8 +43,20 @@ describe('tab bar', () => {
     expect(bar.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ paddingBottom: 34 })]));
     const tabStyle = view.getByTestId('tab-inbox').props.style;
     const flat = typeof tabStyle === 'function' ? tabStyle({ pressed: false }) : tabStyle;
-    expect(flat).toEqual(expect.arrayContaining([expect.objectContaining({ height: PHONE_V2.tabBarPt })]));
-    expect(view.getByText(PHONE_V2.tabs[0].label)).toBeTruthy();
+    expect(flat).toEqual(expect.arrayContaining([expect.objectContaining({ minHeight: PHONE_V2.tabBarPt })]));
+    // Round 2: commit c5fad2ef dropped the row and the four tabs drew on one spot. The bar must lay its tabs out side by side,
+    // each taking an equal share, with every label shown.
+    expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ flexDirection: 'row' });
+    expect(flat).toEqual(expect.arrayContaining([expect.objectContaining({ flex: 1 })]));
+    for (const t of PHONE_V2.tabs) expect(view.getByText(t.label)).toBeTruthy();
+  });
+  it('the needs-you badge is dark ink on amber, never white on amber', async () => {
+    useApp.setState({ sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'x', status: 'needs_you', archived: false, lastEventAt: 1 } as never }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 } as never], projects: [], snoozes: [] });
+    const view = await render(wrap(<TabBar />));
+    const badge = view.getByTestId('tab-inbox-count');
+    expect(StyleSheet.flatten(badge.props.style).backgroundColor).toBe(PALETTES.light['attn-fill']);
+    const rgb = (v: string) => parseColor(v.replace(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/, 'rgb($1 $2 $3 / $4)'));
+    for (const t of ['light', 'dark'] as const) expect(contrast(rgb(PALETTES[t]['on-attn']), rgb(PALETTES[t]['attn-fill']))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

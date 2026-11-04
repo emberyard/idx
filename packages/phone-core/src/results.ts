@@ -15,10 +15,15 @@ export function answerSummary(m: Message): string | null {
   return firstSentences(text);
 }
 
-/** The first one or two sentences of plain text: fenced code and headings left out, list markers removed. */
+/** The first one or two sentences of plain text: fenced code, tables and headings left out, list and quote markers and link syntax removed. */
 export function firstSentences(text: string, count = 2): string | null {
   const plain = text
     .replace(/```[\s\S]*?(```|$)/g, ' ')
+    // A table row (`| a | b |`) or its rule line is never a sentence: it printed as raw pipes on the Results screen.
+    .replace(/^\s*\|.*$/gm, ' ')
+    .replace(/^\s*:?-{3,}:?(\s*\|\s*:?-{3,}:?)*\s*$/gm, ' ')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s{0,3}#{1,6}\s.*$/gm, ' ')
     .replace(/^\s{0,3}([-*+]|\d+\.)\s+/gm, '')

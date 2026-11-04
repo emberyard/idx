@@ -4,7 +4,7 @@ import { usageView, type Connection, type UsageState } from '@idx/phone-core';
 import { PHONE_USAGE } from '@idx/protocol/config';
 import { loadUsage } from '../net';
 import { back, useApp } from '../store';
-import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago } from '../ui';
 
 
@@ -43,8 +43,9 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                     <SectionTitle title={a.label} />
                     <Group>
                       <View style={st.state}>
-                        <T style={[TYPE.subhead, { color: tone(a.state) }]} testID={`usage-state-${i}`}>{C.state[a.state]}</T>
-                        <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{a.reportedAt === null ? C.unknown : C.reported(ago(a.reportedAt))}</T>
+                        <T style={[TYPE.subhead, SEMIBOLD, { color: tone(a.state) }]} testID={`usage-state-${i}`}>{C.state[a.state]}</T>
+                        {/* No report time is not news: the state word stands alone (it used to sit next to a second "Unknown"). */}
+                        {a.reportedAt === null ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.reported(ago(a.reportedAt))}</T>}
                       </View>
                       {a.windows.length === 0 ? <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]} testID={`usage-unknown-${i}`}>{a.provider === 'claude' ? C.unknownHint : C.notReported}</T> : a.windows.map((w) => (
                         <View key={w.id} style={[st.win, { borderTopWidth: HAIRLINE, borderTopColor: c.separator }]} testID={`usage-window-${i}-${w.id}`}>

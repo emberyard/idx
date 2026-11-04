@@ -219,12 +219,16 @@ export const text = {
  * `button` is the iOS large button height.
  */
 export const ios = {
+  /**
+   * Round 2 (4 Nov): nothing under 13 pt. `caption` (badges, tab labels) was 12; it is now the footnote size with a tighter line,
+   * and `title2` fills the gap between a card title and the screen title. `code` is 13 so a 40-character command line fits a small iPhone.
+   */
   text: {
-    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
+    largeTitle: ['34px', '41px'], title: ['28px', '34px'], title2: ['22px', '28px'], title3: ['20px', '25px'], headline: ['17px', '22px'], body: ['17px', '22px'],
     prose: ['17px', '25px'],
-    callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['12px', '16px'], code: ['14px', '20px'],
+    callout: ['16px', '21px'], subhead: ['15px', '20px'], footnote: ['13px', '18px'], caption: ['13px', '16px'], code: ['13px', '19px'],
   },
-  weight: { bold: '700', semibold: '600', regular: '400' },
+  weight: { bold: '700', semibold: '600', medium: '500', regular: '400' },
   /** The monospaced face for code (SF Mono is not exposed to apps by name; Menlo ships with iOS). */
   mono: 'Menlo',
   maxFontScale: 1.6,
@@ -232,8 +236,14 @@ export const ios = {
   /** Alpha of the tinted button fill (iOS "tinted" style) and of list separators. */
   tintAlpha: 0.16,
   separatorAlpha: 0.7,
+  /**
+   * Motion (ms). `fast` presses and toggles, `base` sheets and screen pushes, `slow` the hold-to-allow fill on a serious request.
+   * With Reduce Motion on, slides become cross-fades of `fast` length and nothing moves sideways.
+   */
+  motion: { fast: 160, base: 260, hold: 1200 },
 } as const satisfies {
-  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '600' | '700'>; mono: string; maxFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
+  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
+  motion: Record<string, number>;
 };
 
 export const radius = {

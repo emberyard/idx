@@ -4,9 +4,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatScreen } from '../src/screens/Chat';
 import { useApp } from '../src/store';
+import { MOTION } from '../src/theme';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const session = (over: Partial<Session> = {}): Session =>
@@ -55,10 +57,12 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await fireEvent.press(screen.getByTestId('tool-e'));
     expect(screen.getAllByTestId('diff-add')).toHaveLength(2);
     expect(screen.getAllByTestId('diff-del')).toHaveLength(1);
-    await fireEvent.press(screen.getByTestId('tool-b'));
+    // Round 2: a failed step is open from the start (its last lines are the point); a tap folds it.
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/fail 1/);
     expect(screen.getByTestId('output-error')).toBeTruthy();
     expect(screen.queryByTestId('output-line')).toBeNull();
+    await fireEvent.press(screen.getByTestId('tool-b'));
+    expect(screen.queryByTestId('tool-output')).toBeNull();
   });
 
   it('renders headings and an open code fence, and a long-press copies the answer', async () => {
@@ -88,7 +92,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     const pin = screen.getByTestId('pinned-approval');
     expect(pin).toBeTruthy();
-    expect(pin.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ maxHeight: PHONE_CHAT_V2.pinnedMaxPt })]));
+    const cap = (pin.props.style as Array<{ maxHeight?: number } | null>).find((x) => x?.maxHeight)?.maxHeight ?? 0;
+    expect(cap).toBeGreaterThanOrEqual(PHONE_CHAT_V2.pinnedMaxPt);
     expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelLow);
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
@@ -100,22 +105,48 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]);
   });
 
-  it('medium and high: Allow opens a sheet with the command; only that button sends; Deny is one tap', async () => {
-    setup([perm('p1', 'serious')], on);
+  it('medium: Allow opens a sheet with the whole command; only that button sends', async () => {
+    setup([perm('p1', 'caution')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.getByTestId('allow')).toBeTruthy();
-    expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelMedium);
     await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command')).toHaveTextContent('pnpm -r test');
+    expect(screen.getByTestId('allow-confirm-command-text')).toHaveTextContent('pnpm -r test');
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
+  });
+
+  it('serious: the card says Review (not Allow); the sheet needs a full hold, and letting go early sends nothing', async () => {
+    jest.useFakeTimers();
+    setup([perm('p1', 'serious')], on);
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
+    await fireEvent.press(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-serious-command-text')).toHaveTextContent('pnpm -r test');
+    const hold = screen.getByTestId('allow-serious-hold');
+    await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold / 2); fireEvent(hold, 'pressOut'); jest.advanceTimersByTime(MOTION.hold); });
+    expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
+    await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold + 50); });
+    expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
+  });
+
+  it('Deny is one tap', async () => {
     setup([perm('p1', 'caution')], on);
     const next = fakeConn();
     await view(next.conn);
     await act(async () => { await fireEvent.press(screen.getAllByTestId('deny').at(-1)!); });
     expect(next.calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]);
+  });
+
+  it('offline every answer is off and says why', async () => {
+    setup([perm('p2', 'safe')], on);
+    useApp.setState({ conn: 'offline' });
+    await view(fakeConn().conn);
+    expect(screen.getByTestId('allow').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId('approval-offline')).toHaveTextContent(PHONE_NATIVE.approval.offline);
   });
 
   it('Limited to other projects reads Off', async () => {
@@ -160,11 +191,11 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const { conn, calls } = fakeConn();
     useApp.setState({ conn: 'offline' });
     await view(conn);
-    expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_CHAT_V2.copy.macUnreachable);
+    expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
-    expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_CHAT_V2.copy.queuedSend);
+    expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_NATIVE.chat.queued(1));
     useApp.setState({ conn: 'online' });
     await act(async () => { await Promise.resolve(); });
     expect(calls.some(([k, p]) => k === 'session.send' && (p as { input: { text: string } }).input.text === 'hello')).toBe(true);

@@ -1,0 +1,74 @@
+/**
+ * Round 2 (4 Nov): the native iPhone app's own words for the redesign (Mac card, needs-you cards, serious approvals, honest offline
+ * states). Shared ideas keep their old homes (`PHONE_REMOTE`, `PHONE_V2`, `PHONE_CHAT_V2`, `GLOSSARY`); this file holds only what is
+ * new, so the phone web app's builder and this one do not edit the same lines. Browser-safe.
+ */
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+export const PHONE_NATIVE = {
+  /** The Mac card at the top of the Inbox: what the phone knows about the Mac, never a guess. */
+  mac: {
+    fallbackName: 'Your Mac',
+    connected: 'Connected',
+    connecting: 'Connecting…',
+    offline: 'Not reachable',
+    removed: 'This phone was removed on the Mac',
+    lastSeen: (time: string): string => `Last seen ${time}`,
+    listsFrom: (time: string): string => `Lists below are from ${time}`,
+    noLists: 'Nothing saved on this phone yet',
+    retry: 'Try again',
+    pairAgain: 'Pair again',
+    openSettings: 'Mac and phone settings',
+  },
+  inbox: {
+    compose: 'New chat',
+    settings: 'Settings',
+    /** Only said when the Mac answered just now. */
+    nothingNeeds: 'Nothing needs you.',
+    /** Offline with saved lists: true at that time, maybe not now. */
+    nothingNeededAt: (time: string): string => `Nothing needed you at ${time}.`,
+    seeResults: 'See finished results',
+    offlineTitle: 'Your Mac is not reachable',
+    offlineHint: 'Nothing is saved on this phone yet, so there is nothing to show. Your chats appear when the Mac is back.',
+    loading: 'Loading what needs you',
+  },
+  /** A needs-you card in the Inbox. */
+  needs: {
+    review: 'Review',
+    answer: 'Answer',
+    open: 'Open',
+    question: 'Asks you a question',
+    plan: 'Has a plan for you to approve',
+    form: 'Has a form for you',
+    checking: 'Reading the request…',
+    stopped: 'Stopped with an error',
+    seriousHint: 'Serious: open it to read the whole command first.',
+    moreLines: (n: number): string => `${plural(n, 'more line')}`,
+    allowOffline: 'Allow works again when your Mac is back.',
+  },
+  /** The request card in a chat and its sheets. */
+  approval: {
+    needsYou: 'Needs you',
+    command: 'Command',
+    showAll: 'Show the whole command',
+    showLess: 'Show less',
+    seriousTitle: 'Read this before you allow it',
+    hold: 'Hold to allow',
+    holding: 'Keep holding…',
+    holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
+    offline: 'Your Mac is not reachable. Answer when it is back.',
+  },
+  chat: {
+    /** The one offline line above the message box. */
+    offline: 'Messages you send now wait here and go when the Mac is back.',
+    queued: (n: number): string => `${plural(n, 'message')} waiting to send`,
+    modeFallback: 'Mode',
+  },
+  settings: {
+    about: 'About',
+    address: 'Address',
+    appearance: 'Appearance',
+    /** Short words for the one-row Appearance switch (the long "System default" did not fit a small iPhone). */
+    themes: { system: 'System', light: 'Light', dark: 'Dark' },
+  },
+} as const;

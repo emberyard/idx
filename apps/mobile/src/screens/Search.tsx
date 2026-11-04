@@ -81,7 +81,7 @@ export function SearchScreen({ conn }: { conn?: Connection | undefined }) {
         <T style={[TYPE.footnote, st.scope, { color: c['subtle-foreground'] }]} testID="search-scope">{S.scope}</T>
         {note ? <T style={[TYPE.subhead, st.scope, { color: c['muted-foreground'] }]} testID="search-note">{note}</T> : null}
 
-        {!ready ? <EmptyState title={S.hint} testID="search-hint" /> : total === 0 && (msg !== null || !conn) ? <EmptyState title={S.none} testID="search-none" /> : (
+        {!ready ? <EmptyState icon="search" title={S.hint} testID="search-hint" /> : total === 0 && (msg !== null || !conn) ? <EmptyState icon="search" title={S.none} testID="search-none" /> : (
           <>
             {local.chats.length > 0 ? (<><SectionTitle title={S.chatsCount(local.chats.length)} /><Group>
               {local.chats.slice(0, 20).map((x, i) => (

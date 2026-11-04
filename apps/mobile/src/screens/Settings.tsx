@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { forgetHost } from '../hosts';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
-import { back, resetData, useApp } from '../store';
+import { back, useApp } from '../store';
 import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme';
-import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, Group, Screen, SectionTitle, T } from '../ui';
+import { HAIRLINE, HIT, SPACE, TYPE, useTheme } from '../theme';
+import { Bar, Btn, Group, Screen, SectionTitle, Segmented, T } from '../ui';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
+const NS = PHONE_NATIVE.settings;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 
 /**
@@ -37,51 +39,53 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const remove = () => {
     Alert.alert(S.removeMac, C.revokeConfirm, [
       { text: C.keep, style: 'cancel' },
-      { text: C.revoke, style: 'destructive', onPress: () => void forgetHost(origin).then((hosts) => { resetData(); useApp.setState({ hosts, conn: 'connecting' }); }) },
+      { text: C.revoke, style: 'destructive', onPress: () => void unpairMac(origin) },
     ]);
   };
   return (
     <Screen testID="screen-settings" edges={['top', 'left', 'right']}>
       <Bar title={S.title} onBack={back} />
-      <SectionTitle title={S.macs} />
-      <Group testID="settings-mac">
-        <Fact label={S.mac} value={host?.label ?? S.unknownValue} testID="mac-name" first />
-        <Fact label={S.status} value={status} testID="mac-status" />
-        <Fact label={S.address} value={host?.origin ?? S.unknownValue} testID="mac-address" />
-        <Fact label={S.version} value={compat?.hostVersion ?? S.unknownValue} testID="mac-version" />
-        <Fact label={S.protocol} value={compat ? String(compat.protocol.current) : S.unknownValue} testID="mac-protocol" />
-      </Group>
-      <T style={[TYPE.footnote, { color: c['subtle-foreground'], marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm }]}>{S.pairAnotherNote}</T>
-      <SectionTitle title={S.thisPhone} />
-      <Group>
-        <Fact label={S.alerts} value={alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
-        <View style={{ padding: SPACE.lg, gap: SPACE.sm }} testID="settings-appearance">
-          <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{S.appearance}</T>
-          <View accessibilityRole="radiogroup" style={{ gap: SPACE.xs }}>
-            {THEMES.map((t) => (
-              <Btn key={t} kind={theme === t ? 'tinted' : 'secondary'} label={S.themes[t]} onPress={() => setThemeChoice(t)} testID={`theme-${t}`} accessibilityLabel={S.themes[t]} />
-            ))}
+      <ScrollView contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
+        <SectionTitle title={S.macs} />
+        <Group testID="settings-mac">
+          <Fact label={S.mac} value={host?.label ?? S.unknownValue} testID="mac-name" first />
+          <Fact label={S.status} value={status} testID="mac-status" />
+          <Fact label={S.version} value={compat?.hostVersion ?? S.unknownValue} testID="mac-version" />
+        </Group>
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.pairAnotherNote}</T>
+        <SectionTitle title={S.thisPhone} />
+        <Group>
+          <Fact label={S.alerts} value={alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff} testID="settings-alerts" first />
+          <View style={{ padding: SPACE.lg, gap: SPACE.sm, borderTopWidth: HAIRLINE, borderTopColor: c.separator }} testID="settings-appearance">
+            <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{S.appearance}</T>
+            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
           </View>
+        </Group>
+        <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{S.alertsFootnote}</T>
+        <SectionTitle title={NS.about} />
+        <Group>
+          <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
+          <Fact label={NS.address} value={host?.origin ?? S.unknownValue} testID="mac-address" small />
+        </Group>
+        <View style={{ padding: SPACE.lg }}>
+          <Btn big kind="danger" label={S.removeMac} onPress={remove} testID="unpair" />
         </View>
-      </Group>
-      <T style={[TYPE.footnote, { color: c['subtle-foreground'], marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm }]}>{S.alertsFootnote}</T>
-      <SectionTitle title={S.about} />
-      <Group>
-        <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
-      </Group>
-      <View style={{ padding: SPACE.lg }}>
-        <Btn kind="danger" label={S.removeMac} onPress={remove} testID="unpair" />
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
 
-function Fact({ label, value, testID, first }: { label: string; value: string; testID: string; first?: boolean }) {
+const STACK_SCALE = 1.3;
+const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
+
+/** Label and value side by side; under each other once large text would squeeze them (the value then reads in full). */
+function Fact({ label, value, testID, first, small }: { label: string; value: string; testID: string; first?: boolean; small?: boolean }) {
   const { c } = useTheme();
+  const stack = useWindowDimensions().fontScale > STACK_SCALE;
   return (
-    <View testID={testID} style={{ paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: SPACE.xs / 2, borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator }}>
-      <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{label}</T>
-      <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{value}</T>
+    <View testID={testID} style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: stack ? SPACE.xs / 2 : SPACE.md, borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator }}>
+      <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+      <T style={[small ? TYPE.footnote : TYPE.body, stack ? null : { flex: 1, textAlign: 'right' }, { color: c['muted-foreground'] }]} numberOfLines={stack ? undefined : 2} selectable>{value}</T>
     </View>
   );
 }

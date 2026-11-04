@@ -150,6 +150,20 @@ export async function allowFromInbox(c: Connection, sessionId: string): Promise<
   }
 }
 
+/** Deny on an Inbox card: the request is read again first and only that one is answered. Returns whether it was denied. */
+export async function denyFromInbox(c: Connection, sessionId: string, permissionId: string): Promise<boolean> {
+  const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
+  const p = r ? firstPending(r.pendingPermissions) : undefined;
+  if (!p || p.id !== permissionId) return false;
+  try {
+    await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'deny' });
+    useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The Mac's cards for the projects (branch, unsaved counts). A Mac without `project.cards`, or a failure, leaves what is held. */
 export async function loadCards(c: Connection): Promise<void> {
   const r = await c.call('project.cards', {}).catch(() => null);

@@ -15,7 +15,8 @@ const C = PHONE_CHAT_V2.copy;
  */
 export function ToolCard({ card }: { card: ToolCardData }) {
   const { c } = useTheme();
-  const [open, setOpen] = useState(false);
+  // A failure opens by itself: its last lines are what you came to read.
+  const [open, setOpen] = useState(card.state === 'failed');
   const bad = card.state === 'failed';
   const dot = bad ? c.error : card.state === 'running' ? c['attn-running'] : c['muted-foreground'];
   const word = bad ? C.failed : card.state === 'running' ? C.running : C.done;
@@ -53,7 +54,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
         </ScrollView>
         {lines.length > PHONE_CHAT_V2.diffMaxLines ? (
           <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} testID="diff-more" hitSlop={SPACE.sm}>
-            <T style={[TYPE.footnote, { color: c.accent }]}>{all ? C.showLess : C.showMore(lines.length - shown.length)}</T>
+            <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(lines.length - shown.length)}</T>
           </Pressable>
         ) : null}
       </View>
@@ -69,7 +70,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
           {out.hidden > 0 ? <T style={[TYPE.footnote, { color: c['well-muted'] }]} testID="output-hidden">{C.earlierLines(out.hidden)}</T> : <View />}
           {out.lines.length > 0 ? (
             <Pressable accessibilityRole="button" accessibilityLabel={C.copyOutput} onPress={() => void copyText(out.lines.join('\n'))} hitSlop={SPACE.sm} testID="output-copy">
-              <T style={[TYPE.footnote, SEMIBOLD, { color: c.accent }]}>{C.copyCode}</T>
+              <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
             </Pressable>
           ) : null}
         </View>
