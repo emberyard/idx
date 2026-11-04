@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { AccountUsage, ChatResult, Profile, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, loadHome, parseRoute } from './app';
 import type { Connection } from './connection';
@@ -190,7 +191,7 @@ describe('Settings', () => {
     expect(screen.getByTestId('mac-status').textContent).toContain(V.settings.online);
     await waitFor(() => expect(screen.getByTestId('settings-alerts').textContent).toContain(V.settings.alertsOn));
     expect(screen.getByTestId('theme-system').getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByTestId('theme-system').textContent).toBe(V.settings.themes.system);
+    expect(screen.getByTestId('theme-system').textContent).toBe(PHONE_WEB.copy.themes.system);
     const user = userEvent.setup();
     await user.click(screen.getByTestId('theme-dark'));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');

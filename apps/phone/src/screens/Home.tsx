@@ -4,10 +4,11 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { hrefOf, loadCatchUp, useConn } from '../app';
+import { hrefOf, loadCatchUp, loadWaiting, useConn } from '../app';
 import { usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
-import { MacCard } from '../parts/MacCard';
+import { MacCard, clock } from '../parts/MacCard';
+import { NeedsCard } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { useV2 } from '../v2';
 import { CliMark, Section, SnoozedList, ago, when } from '../parts/ui';
@@ -32,6 +33,10 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading }: {
   );
 }
 
+/** The chats waiting on a request (permission or question), as one stable key for the effect that reads their requests. */
+const inbox0Ids = (attention: ReadonlyArray<{ sessionId: string; kind: string }>): string =>
+  [...new Set(attention.filter((a) => a.kind === 'permission' || a.kind === 'question').map((a) => a.sessionId))].sort().join(',');
+
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
 function doneLine(session: Session, r: ChatResult | undefined, failed: boolean): string {
   if (failed) return r?.outcome === 'failed' || !r ? W.failed : r.spokenSummary ?? W.failed;
@@ -52,12 +57,18 @@ export function Home() {
   const loadedAt = usePhone((s) => s.loadedAt);
   const state = usePhone((s) => s.conn);
   const known = useListsKnown();
+  const fromCache = usePhone((s) => s.fromCache);
+  const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
+
   const v2On = useV2((s) => s.on);
   const conn = useConn();
   const online = state === 'online';
   const turnKey = attention.map((a) => `${a.sessionId}:${a.kind}`).join(',');
   // IDX-674 P0: read the finished answers again whenever Home shows and whenever a chat finishes, waits or clears.
   useEffect(() => { if (online) void loadCatchUp(conn); }, [conn, online, turnKey]);
+  // IDX-922: read each waiting chat's request so its card can show the command and answer it here.
+  const waitingIds = inbox0Ids(attention);
+  useEffect(() => { if (online && waitingIds) void loadWaiting(conn, waitingIds.split(',')); }, [conn, online, waitingIds]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
@@ -71,37 +82,17 @@ export function Home() {
     <main className="screen screen-root">
       <header className="large-bar">
         <h1>{W.title}</h1>
-        {v2On ? <a className="icon-btn" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="compose" /></a> : null}
+        <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
+        {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       <MacCard />
       {nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
-          {inbox.needsYou.length > 0 || known ? (
+          {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
-              {inbox.needsYou.length === 0 ? <p className="empty" data-testid="nothing-needs-you">{A.nothingNeedsYou}</p> : (
-                <ul className="list" data-testid="needs-you">
-                  {inbox.needsYou.map((r) => {
-                    const failed = r.item.kind === 'error';
-                    return (
-                      <li key={r.session.id}>
-                        <a className="row row-two row-urgent" href={hrefOf({ name: 'chat', id: r.session.id })} data-kind={r.item.kind}>
-                          <span className={`row-dot ${failed ? 'dot-danger' : 'dot-needs'}`} aria-hidden />
-                          <span className="row-main">
-                            <span dir="auto" className="row-title row-title-wrap">{r.session.title || GLOSSARY.newChat}</span>
-                            <span className="row-meta">
-                              <span className={`word ${failed ? 'word-danger' : 'word-needs'}`}>{failed ? A.failed : A.waiting}</span>
-                              {projectName(r.project) ? <span className="shrink">{projectName(r.project)}</span> : null}
-                              <span>{when(r.item.since, now)}</span>
-                            </span>
-                            {r.item.summary ? <span className={`row-detail${failed ? '' : ' mono'}`}>{r.item.summary}</span> : null}
-                          </span>
-                          <Icon name="chevron" className="chev" />
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+              {inbox.needsYou.length === 0
+                ? <p className="empty" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+                : <div className="cards" data-testid="needs-you">{inbox.needsYou.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>}
             </Section>
           ) : null}
 
@@ -117,7 +108,7 @@ export function Home() {
                         <span className="row-meta">
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
-                          <span>{W.runningFor(ago(session.lastEventAt, now))}</span>
+                          <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
                         </span>
                       </span>
                       <Icon name="chevron" className="chev" />
@@ -143,7 +134,7 @@ export function Home() {
                           <span className="row-main">
                             <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                             <span dir="auto" className={`row-summary${failed ? ' word-danger' : ''}`}>{doneLine(session, r, failed)}</span>
-                            <span className="row-meta">
+                            <span className="row-meta row-meta-wrap">
                               {unread ? <span className="word word-new" data-testid="chat-unread">{W.newReply}</span> : null}
                               {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                               {files ? <span>{files}</span> : null}

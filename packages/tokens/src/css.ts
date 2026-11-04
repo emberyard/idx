@@ -1,4 +1,5 @@
 import { parseColor, rgbaToHex } from './color.ts';
+import { phoneCssVars } from './phone.ts';
 import { ansiV2, colorsV2, fontV2, LOOK, lookBase, type LookTheme, radiusV2, sizeV2, textV2, themedV2 } from './look.ts';
 import {
   ansi, ANSI_NAMES, ansiVar, breakpoints, ios, colors, QR_CODE, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
@@ -75,6 +76,7 @@ function sharedVars(): string[] {
     // IDX-922: the iPhone app's type scale and big-button height, so the phone web app sets text on the same steps.
     ...Object.entries(ios.text).flatMap(([k, [fs, lh]]) => [decl(`idx-ios-${k}`, fs), decl(`idx-ios-leading-${k}`, lh)]),
     decl('idx-ios-button', ios.button),
+    ...phoneCssVars().map(([k, v]) => decl(k, v)),
   ];
 }
 

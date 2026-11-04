@@ -34,15 +34,17 @@ export interface PhoneState {
   loadedAt: number | null;
   /** IDX-922: the lists on screen were kept on this phone from an earlier visit (the Mac has not answered yet). */
   fromCache: boolean;
-  /** IDX-922: the last moment the socket was known to be up (Mac card: "Last seen 4m ago"). */
+  /** IDX-922: the last moment the socket was known to be up (Mac card: "Last seen 1:46 PM"). */
   lastOnlineAt: number | null;
+  /** IDX-922: the request each waiting chat shows first (for the Inbox card's command and Allow), by chat id. */
+  waiting: Record<string, Permission>;
 }
 
 export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
@@ -137,7 +139,13 @@ export function applySessionEvent(s: PhoneState, sessionId: string, e: SessionEv
 }
 
 export function onSessionEvent(sessionId: string, e: SessionEvent): void {
-  usePhone.setState((s) => applySessionEvent(s, sessionId, e));
+  usePhone.setState((s) => {
+    const next = applySessionEvent(s, sessionId, e);
+    // IDX-922: the Inbox card follows the request live (answered on the Mac = gone from the card).
+    if (e.type !== 'permission') return next;
+    const { [sessionId]: _old, ...rest } = s.waiting;
+    return { ...next, waiting: e.permission.resolvedAs ? rest : { ...rest, [sessionId]: s.waiting[sessionId] && s.waiting[sessionId]!.ts < e.permission.ts ? s.waiting[sessionId]! : e.permission } };
+  });
 }
 
 export function onProject(p: Project): void {

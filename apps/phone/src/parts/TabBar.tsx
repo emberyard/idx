@@ -4,17 +4,17 @@ import { needsYou, usePhone } from '../store';
 import { Icon, type IconName } from './icons';
 
 const T = PHONE_WEB.copy.tabs;
-type Tab = 'home' | 'projects' | 'usage' | 'settings';
+type Tab = 'home' | 'projects' | 'usage';
 const TABS: ReadonlyArray<{ id: Tab; route: Route; label: string; icon: IconName; v2?: true }> = [
   { id: 'home', route: { name: 'home' }, label: T.inbox, icon: 'inbox' },
   { id: 'projects', route: { name: 'projects' }, label: T.projects, icon: 'folder' },
   { id: 'usage', route: { name: 'usage' }, label: T.usage, icon: 'gauge', v2: true },
-  { id: 'settings', route: { name: 'settings' }, label: T.settings, icon: 'gear', v2: true },
 ];
 
 /**
  * IDX-922: the labelled bottom tab bar, the iPhone app's pattern (icon above a word, the current one in ink, Inbox carrying the
- * Needs-you count). Usage and Settings need a Mac with the new phone screens; an older Mac shows Inbox and Projects only.
+ * Needs-you count). Settings opens from the gear on the Inbox, as on the iPhone. Usage needs a Mac with the new phone screens; an older
+ * Mac shows Inbox and Projects only.
  */
 export function TabBar({ current, more }: { current: Tab; more: boolean }) {
   const count = usePhone((s) => needsYou(s).length);

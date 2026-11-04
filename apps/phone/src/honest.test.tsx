@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -11,6 +11,8 @@ import type { Message, Permission, Project, Session } from '@idx/protocol/schema
 import { App, ConnContext } from './app';
 import type { Connection } from './connection';
 import { PermissionCard } from './parts/PermissionCard';
+import { HoldButton } from './parts/Approve';
+import { NeedsCard } from './parts/NeedsCard';
 import { RichText } from './parts/rich';
 import { ScreenBoundary } from './parts/ScreenBoundary';
 import { filesFrom } from './screens/Changes';
@@ -27,7 +29,7 @@ const W = PHONE_WEB.copy;
 const project = { id: 'p1', name: 'App', path: '/x', kind: 'folder', archived: false, pinned: false, lastOpenedAt: 1 } as unknown as Project;
 const session = (id: string, over: Partial<Session> = {}): Session => ({ id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: Date.now() - 60_000, pinned: false, archived: false, ...over } as Session);
 const reset = (over: Partial<ReturnType<typeof usePhone.getState>> = {}) => usePhone.setState({
-  conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null, ...over,
+  conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null, waiting: {}, ...over,
 });
 const conn = (call: (m: string, p: unknown) => unknown = () => ({})) => ({ call: vi.fn(async (m: string, p: unknown) => call(m, p)), retryNow: vi.fn() } as unknown as Connection);
 const withConn = (node: React.ReactNode, c = conn()) => render(<ConnContext.Provider value={c}>{node}</ConnContext.Provider>);
@@ -48,7 +50,8 @@ describe('Inbox: only the Mac can say "nothing needs you"', () => {
     reset({ conn: 'offline', lastOnlineAt: Date.now() - 4 * 60_000 });
     withConn(<Home />, c);
     expect(screen.getByTestId('lists-unknown').textContent).toBe(W.mac.unknown);
-    expect(screen.getByTestId('mac-card').textContent).toContain(W.mac.lastSeen('4m'));
+    expect(screen.getByTestId('mac-card').textContent).toContain(W.mac.offline);
+    expect(screen.getByTestId('mac-card').textContent).toContain('Last seen');
     expect(screen.queryByText(A.nothingNeedsYou)).toBeNull();
     await userEvent.click(screen.getByTestId('mac-retry'));
     expect(c.retryNow).toHaveBeenCalled();
@@ -107,19 +110,21 @@ describe('Inbox: only the Mac can say "nothing needs you"', () => {
 });
 
 describe('approval card: the whole command, the risk in words, a slower Allow as the risk grows', () => {
+  beforeEach(() => reset({ conn: 'online' }));
   const perm = (over: Partial<Permission>): Permission => ({ id: 'r1', sessionId: 's1', tool: 'Bash', ts: 1, input: { command: 'git reset --hard origin/main && rm -rf ./build ./dist' }, allowAlways: true, ...over } as Permission);
 
-  it('high risk: red "High risk", the reason, no Always allow, and Allow goes through a sheet whose button says Allow anyway', async () => {
+  it('high risk: red "High risk", the reason, no Allow or Always allow on the card; Review opens a sheet whose Allow must be held', async () => {
     const c = conn();
     withConn(<PermissionCard sessionId="s1" p={perm({ risk: { level: 'serious', reason: 'Deletes ./build' } } as Partial<Permission>)} />, c);
     expect(screen.getByTestId('permission').getAttribute('data-risk')).toBe('high');
     expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelHigh);
     expect(screen.getByTestId('command').textContent).toBe('git reset --hard origin/main && rm -rf ./build ./dist');
     expect(screen.queryByTestId('always')).toBeNull();
-    expect(screen.getByTestId('deny').className).toContain('btn-primary');
-    expect(screen.getByTestId('allow').className).not.toContain('btn-primary');
-    await userEvent.click(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-send').textContent).toBe(W.approval.highConfirm);
+    expect(screen.queryByTestId('allow')).toBeNull();
+    await userEvent.click(screen.getByTestId('review'));
+    expect(screen.getByTestId('allow-confirm-send').textContent).toBe(W.approval.hold);
+    // A tap is not a hold: nothing is sent.
+    await userEvent.click(screen.getByTestId('allow-confirm-send'));
     expect(c.call).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
@@ -163,6 +168,59 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     expect(screen.getByTestId('command').className).not.toContain('cmd-folded');
     await userEvent.click(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe(long);
+  });
+});
+
+describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
+  const row = (kind: 'permission' | 'question' | 'error' = 'permission') => ({ session: session('a', { status: 'needs_you' }), project, item: { sessionId: 'a', projectId: 'p1', kind, since: Date.now() - 60_000 } });
+  const perm = (over: Partial<Permission>): Permission => ({ id: 'r1', sessionId: 'a', tool: 'Bash', ts: 1, title: 'Run the tests', input: { command: 'pnpm test' }, ...over } as Permission);
+
+  it('medium risk: the command, Later · Deny · Allow; Allow asks once more with the whole command; Later snoozes until it replies', async () => {
+    const c = conn();
+    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
+    withConn(<NeedsCard row={row()} now={Date.now()} />, c);
+    expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
+    await userEvent.click(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
+    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    await userEvent.click(screen.getByTestId('later'));
+    expect(c.call).toHaveBeenCalledWith('snooze.set', { sessionId: 'a', wakeAt: null });
+    expect(c.call).not.toHaveBeenCalledWith('session.answerPermission', expect.anything());
+  });
+
+  it('high risk: Review (never Allow) opens the chat, with the serious hint', async () => {
+    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
+    withConn(<NeedsCard row={row()} now={Date.now()} />);
+    expect(screen.queryByTestId('allow')).toBeNull();
+    expect(screen.getByText(W.needs.seriousHint)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('review'));
+    expect(window.location.hash).toBe('#/c/a');
+  });
+
+  it('a question says Answer and a stopped chat says Open (no Later)', () => {
+    reset({ conn: 'online', waiting: { a: perm({ isQuestion: true, tool: 'AskUserQuestion' }) } });
+    const { unmount } = withConn(<NeedsCard row={row('question')} now={Date.now()} />);
+    expect(screen.getByTestId('open').textContent).toBe(W.needs.answer);
+    unmount();
+    reset({ conn: 'online' });
+    withConn(<NeedsCard row={row('error')} now={Date.now()} />);
+    expect(screen.getByTestId('open').textContent).toBe(W.needs.open);
+    expect(screen.queryByTestId('later')).toBeNull();
+  });
+
+  it('Hold to allow sends only after the hold time; letting go early sends nothing', () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    render(<HoldButton label="Hold" testId="h" onDone={done} />);
+    const b = screen.getByTestId('h');
+    fireEvent.pointerDown(b);
+    act(() => { vi.advanceTimersByTime(PHONE_WEB.holdMs - 200); });
+    fireEvent.pointerUp(b);
+    act(() => { vi.advanceTimersByTime(PHONE_WEB.holdMs); });
+    expect(done).not.toHaveBeenCalled();
+    fireEvent.pointerDown(b);
+    act(() => { vi.advanceTimersByTime(PHONE_WEB.holdMs + 10); });
+    expect(done).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -214,7 +272,8 @@ describe('app shell', () => {
     const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
     render(<App conn={c} />);
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe(`${W.tabs.inbox}, 1`);
-    expect(screen.getByTestId('tab-settings')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-usage')).toBeInTheDocument();
+    expect(screen.getByTestId('open-settings').getAttribute('href')).toBe('#/settings');
     act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(screen.queryByTestId('tabbar')).toBeNull());
   });
@@ -223,7 +282,7 @@ describe('app shell', () => {
 describe('the shared phone look in the stylesheet', () => {
   const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
   it('badges use the shared tinted roles (never white on amber) and the main button is ink', () => {
-    expect(css).toMatch(new RegExp(`\\.count-needs \\{[^}]*background: var\\(--idx-${PHONE_LOOK.needs.fill}\\); color: var\\(--idx-${PHONE_LOOK.needs.text}\\)`));
+    expect(css).toMatch(/\.count-needs \{[^}]*background: var\(--idx-phone-attn-fill\); color: var\(--idx-phone-on-attn\)/);
     expect(css).toMatch(new RegExp(`\\.pill-high \\{[^}]*background: var\\(--idx-${PHONE_LOOK.danger.fill}\\); color: var\\(--idx-${PHONE_LOOK.danger.text}\\)`));
     expect(css).toMatch(new RegExp(`\\.btn-primary \\{[^}]*background: var\\(--idx-${PHONE_LOOK.accent.fill}\\); color: var\\(--idx-${PHONE_LOOK.accent.text}\\)`));
     expect(css).not.toMatch(/background: var\(--idx-attn-needs\); color: var\(--idx-attn-needs-foreground\)/);

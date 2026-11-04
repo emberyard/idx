@@ -1,5 +1,5 @@
-import { contrast } from './color.ts';
-import { paint, type TokenRef } from './contrast.ts';
+import { contrast, rgbaToHex } from './color.ts';
+import { paint, resolveToken, type TokenRef } from './contrast.ts';
 import type { ColorRole, ThemeName } from './tokens.ts';
 
 /**
@@ -20,9 +20,23 @@ export const PHONE_LOOK = {
   danger: { fill: 'error-surface', text: 'error-foreground' },
   /** Quiet chips (a mode that differs, a file count). */
   quiet: { fill: 'muted', text: 'muted-foreground' },
+  /** Links only (steel blue); never a button. */
+  link: 'info-foreground',
+  /** A card one step above `card` (the Mac card, a needs-you card). */
+  raised: 'popover',
 } as const satisfies {
-  accent: PhoneSwatch; needs: PhoneSwatch; needsDot: ColorRole; danger: PhoneSwatch; quiet: PhoneSwatch;
+  accent: PhoneSwatch; needs: PhoneSwatch; needsDot: ColorRole; danger: PhoneSwatch; quiet: PhoneSwatch; link: ColorRole; raised: ColorRole;
 };
+
+/**
+ * The amber count badge (the Inbox tab's number): the dark theme's light amber with the dark theme's ink, in BOTH themes. Light's deeper
+ * amber gave dark ink only 4.4:1, and white on amber was 1.9:1. Pinned to one theme on purpose; the iPhone app names these `attn-fill`
+ * and `on-attn`, and the web app reads them as `--idx-phone-attn-fill` / `--idx-phone-on-attn`.
+ */
+export const PHONE_ATTN_BADGE = { fill: { theme: 'dark', role: 'attn-needs' }, text: { theme: 'dark', role: 'primary-foreground' } } as const satisfies Record<'fill' | 'text', { theme: ThemeName; role: ColorRole }>;
+
+/** Text on the solid red Hold to allow button: the light theme's near-white ink in both themes (dark ink on red read 3.4:1). */
+export const PHONE_ON_DANGER = { theme: 'light', role: 'primary-foreground' } as const satisfies { theme: ThemeName; role: ColorRole };
 
 /** Text pairs the phone draws, as `[text, surface below]` painted over the page and a card. Each must read at 4.5:1 or better. */
 export const PHONE_TEXT_PAIRS: ReadonlyArray<{ id: string; text: TokenRef; on: readonly TokenRef[] }> = [
@@ -34,9 +48,24 @@ export const PHONE_TEXT_PAIRS: ReadonlyArray<{ id: string; text: TokenRef; on: r
   { id: 'danger button on page', text: PHONE_LOOK.danger.text, on: ['background', PHONE_LOOK.danger.fill] },
   { id: 'quiet chip on card', text: PHONE_LOOK.quiet.text, on: ['card', PHONE_LOOK.quiet.fill] },
   { id: 'muted text on card', text: 'muted-foreground', on: ['card'] },
+  { id: 'link on page', text: PHONE_LOOK.link, on: ['background'] },
 ];
 
 /** Measured contrast of each phone text pair in a theme (WCAG ratio, 8-bit paint). */
 export function phoneContrast(t: ThemeName): Array<{ id: string; ratio: number }> {
   return PHONE_TEXT_PAIRS.map((p) => ({ id: p.id, ratio: contrast(paint(t, [p.text]), paint(t, p.on)) }));
+}
+
+/** The pinned badge colours, as hex (the same in both themes). */
+export function phoneAttnBadge(): { fill: string; text: string } {
+  return { fill: rgbaToHex(resolveToken(PHONE_ATTN_BADGE.fill.theme, PHONE_ATTN_BADGE.fill.role)), text: rgbaToHex(resolveToken(PHONE_ATTN_BADGE.text.theme, PHONE_ATTN_BADGE.text.role)) };
+}
+
+/** IDX-922: the phone look as CSS custom properties (theme-following aliases, plus the pinned badge). */
+export function phoneCssVars(): Array<[string, string]> {
+  const b = phoneAttnBadge();
+  return [
+    ['idx-phone-link', `var(--idx-${PHONE_LOOK.link})`], ['idx-phone-raised', `var(--idx-${PHONE_LOOK.raised})`],
+    ['idx-phone-attn-fill', b.fill], ['idx-phone-on-attn', b.text], ['idx-phone-on-danger', rgbaToHex(resolveToken(PHONE_ON_DANGER.theme, PHONE_ON_DANGER.role))],
+  ];
 }

@@ -3,7 +3,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
-import { Section } from '../parts/ui';
+import { Header, Section } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { setTheme, useV2, type ThemeChoice } from '../v2';
 
@@ -27,7 +27,7 @@ export function SettingsScreen() {
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : S.offline;
   return (
     <main className="screen" data-testid="settings-screen">
-      <header className="large-bar"><h1>{S.title}</h1></header>
+      <Header back title={S.title} />
       <Section title={S.macs}>
         <ul className="list">
           <li className="row row-column" data-testid="settings-mac">
@@ -54,7 +54,7 @@ export function SettingsScreen() {
           <li className="row row-column">
             <span className="row-title">{S.appearance}</span>
             <div className="segmented" role="radiogroup" aria-label={S.appearance}>
-              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{S.themes[t]}</button>)}
+              {THEMES.map((t) => <button key={t} type="button" role="radio" aria-checked={theme === t} className="seg" aria-pressed={theme === t} data-testid={`theme-${t}`} onClick={() => setTheme(t)}>{PHONE_WEB.copy.themes[t]}</button>)}
             </div>
           </li>
         </ul>

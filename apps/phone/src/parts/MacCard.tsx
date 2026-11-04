@@ -1,8 +1,7 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { useConn } from '../app';
+import { hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
-import { ago } from './ui';
 import { Icon } from './icons';
 
 const M = PHONE_WEB.copy.mac;
@@ -26,29 +25,37 @@ export function MacCard() {
   const loadedAt = usePhone((s) => s.loadedAt);
   const fromCache = usePhone((s) => s.fromCache);
   if (state === 'online') {
-    return <p className="mac-line" data-testid="mac-card" data-state="online"><span className="mac-dot mac-dot-on" aria-hidden />{M.online}</p>;
+    return (
+      <a className="mac-card mac-card-row" href={hrefOf({ name: 'settings' })} aria-label={`${M.name}, ${M.online}. ${M.openSettings}`} data-testid="mac-card" data-state="online">
+        <span className="mac-dot mac-dot-on" aria-hidden />
+        <span className="row-main"><b>{M.name}</b><span className="mac-sub">{M.online}</span></span>
+        <Icon name="chevron" className="chev" />
+      </a>
+    );
   }
   if (state === 'unpaired') {
     return (
       <section className="mac-card mac-card-error" role="alert" data-testid="mac-card" data-state="unpaired">
-        <div className="mac-card-head"><Icon name="mac" /><b>{M.unpaired}</b></div>
+        <div className="mac-card-head"><Icon name="mac" /><span className="row-main"><b>{M.name}</b><span className="mac-sub">{M.unpaired}</span></span></div>
         <p>{M.unpairedHelp}</p>
         <a className="btn btn-primary" href="/pair" data-testid="pair-again">{PHONE_REMOTE.app.pairAgain}</a>
       </section>
     );
   }
   const offline = state === 'offline';
-  const seen = lastOnlineAt ? M.lastSeen(ago(lastOnlineAt)) : null;
+  const seen = lastOnlineAt ? M.lastSeen(clock(lastOnlineAt)) : null;
   const kept = loadedAt !== null && (fromCache || offline) ? M.asOf(clock(fromCache ? loadedAt : lastOnlineAt ?? loadedAt)) : null;
   return (
     <section className={`mac-card${offline ? ' mac-card-off' : ''}`} role="status" data-testid="mac-card" data-state={state}>
       <div className="mac-card-head">
         <span className={`mac-dot${offline ? ' mac-dot-off' : ' mac-dot-wait'}`} aria-hidden />
-        <b>{offline ? M.offline : M.connecting}</b>
-        {offline ? <button type="button" className="btn btn-small btn-quiet mac-retry" data-testid="mac-retry" onClick={() => conn.retryNow()}><Icon name="retry" />{M.retry}</button> : null}
+        <span className="row-main">
+          <b>{M.name}</b>
+          <span className="mac-sub">{offline ? [M.offline, seen ?? M.neverSeen].join(' · ') : M.connecting}</span>
+          {kept ? <span className="mac-sub" data-testid="lists-as-of">{kept}</span> : null}
+        </span>
+        {offline ? <button type="button" className="btn btn-small btn-quiet mac-retry" data-testid="mac-retry" onClick={() => conn.retryNow()}>{M.retry}</button> : null}
       </div>
-      {offline ? <p className="muted">{seen ?? M.neverSeen}</p> : null}
-      {kept ? <p className="muted" data-testid="lists-as-of">{kept}</p> : null}
     </section>
   );
 }

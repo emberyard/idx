@@ -1,12 +1,12 @@
 {
   "headline": "The phone web app no longer says nothing needs you before your Mac has answered, and risky commands are shown in full before you allow them.",
   "new": [
-    "Phone web app: a tab bar with Inbox, Projects, Usage and Settings, the same tabs as the iPhone app.",
-    "Phone web app: the Inbox groups chats into Needs you, Running and Done today, and shows whether your Mac is connected, when it was last seen and a Try now button.",
+    "Phone web app: a labelled tab bar (Inbox, Projects, Usage) and a Settings button on the Inbox, laid out like the iPhone app.",
+    "Phone web app: the Inbox shows your Mac (connected, connecting, or not reachable with when it was last seen and Try again), then Needs you as cards you can answer there (Later, Deny, Allow), then Running and Done today.",
     "Phone web app: when your Mac is not reachable, the lists from your last visit stay on screen with their time."
   ],
   "improved": [
-    "Phone web app: an approval shows the whole command, wrapped, with its risk in words. Low risk sends after a short Undo; medium and high risk ask once more with the full command. High risk has a red edge and never offers Always allow.",
+    "Phone web app: an approval shows the whole command, wrapped, with its risk in words. Low risk sends after a short Undo; medium risk asks once more with the full command; high risk shows Review instead of Allow and must be held down to allow, as on the iPhone.",
     "Phone web app: every button is at least thumb size, and badges are readable in light and dark.",
     "Phone web app: New chat starts with the message box; where it runs and how are chips under it, with Start at the bottom.",
     "Phone web app: a failed step shows its last lines of output, code blocks wrap, and a long code block opens at its first lines.",

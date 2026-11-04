@@ -615,6 +615,11 @@ exports[`toCss > is stable 1`] = `
   --idx-ios-code: 14px;
   --idx-ios-leading-code: 20px;
   --idx-ios-button: 50px;
+  --idx-phone-link: var(--idx-info-foreground);
+  --idx-phone-raised: var(--idx-popover);
+  --idx-phone-attn-fill: #f8ab4f;
+  --idx-phone-on-attn: #181612;
+  --idx-phone-on-danger: #fbfaf7;
 }
 :root[data-look="v2"]:not([data-theme]),
 :root[data-look="v2"][data-theme="light"],

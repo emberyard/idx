@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
@@ -101,6 +102,23 @@ export async function loadCatchUp(conn: Connection): Promise<void> {
   usePhone.setState({ catchUp });
 }
 
+/**
+ * IDX-922: the request each waiting chat shows first, for the Inbox cards (the iPhone app's `loadWaiting`): one short read per chat
+ * (`limit: 1`, the pending requests come with it). A chat that no longer waits drops out.
+ */
+export async function loadWaiting(conn: Connection, ids: readonly string[]): Promise<void> {
+  const got = await Promise.all(ids.map(async (id) => {
+    const r = await conn.call('session.messages', { id, limit: 1 }).catch(() => null);
+    return [id, r && Array.isArray(r.pendingPermissions) ? firstPending(r.pendingPermissions) : undefined] as const;
+  }));
+  usePhone.setState((s) => {
+    const waiting = { ...s.waiting };
+    for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
+    for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
+    return { waiting };
+  });
+}
+
 /** IDX-674 P0: one chat's latest finished answer (the result card). */
 export async function loadResult(conn: Connection, id: string, detail = false): Promise<void> {
   const r = await conn.call('session.result', detail ? { id, detail: true } : { id }).catch(() => null);
@@ -119,7 +137,7 @@ export async function loadChat(conn: Connection, id: string): Promise<void> {
 }
 
 /** IDX-922: the screens a tab opens; they show the Mac card themselves (unpaired included), so the slim line is for the other screens only. */
-const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage', 'settings']);
+const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage']);
 
 /**
  * The slim connection line on screens that are not a tab (a chat, Changes, New chat): one line, never a second "not reachable"
@@ -127,7 +145,7 @@ const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage', '
  */
 function Banner({ route }: { route: Route }) {
   const conn = usePhone((s) => s.conn);
-  if (conn === 'online' || ROOT.has(route.name)) return null;
+  if (conn === 'online' || ROOT.has(route.name) || route.name === 'settings') return null;
   const a = PHONE_REMOTE.app;
   if (conn === 'unpaired') {
     return (
@@ -196,7 +214,7 @@ export function App({ conn }: { conn: Connection }) {
                     : <Home />;
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
-  const tab = route.name === 'home' || route.name === 'projects' || route.name === 'usage' || route.name === 'settings' ? (route.name === 'usage' || route.name === 'settings') && !more ? 'home' : route.name : null;
+  const tab = route.name === 'home' || route.name === 'projects' ? route.name : route.name === 'usage' ? (more ? 'usage' : 'home') : null;
   return (
     <ConnContext.Provider value={conn}>
       <Banner route={route} />

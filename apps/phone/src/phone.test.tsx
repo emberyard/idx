@@ -9,14 +9,14 @@ import { MessageView } from './parts/Message';
 import { PermissionCard } from './parts/PermissionCard';
 import { accountFor, agentsOf } from './screens/NewChat';
 import { questionsOf, stepTitle } from './steps';
-import { NO_SAFETY, applySessionEvent, chatsOf, needsYou, type PhoneState } from './store';
+import { NO_SAFETY, applySessionEvent, chatsOf, needsYou, usePhone, type PhoneState } from './store';
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1,
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, fromCache: false, lastOnlineAt: 1 };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, fromCache: false, lastOnlineAt: 1, waiting: {} };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {
@@ -101,6 +101,7 @@ describe('approval card on the phone', () => {
 
   it('Allow on an unrated request shows the whole command in a confirm sheet, then answers the request with the host', async () => {
     const call = vi.fn().mockResolvedValue({});
+    usePhone.setState({ conn: 'online' });
     render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={{ id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1, allowAlways: true } as Permission} /></ConnContext.Provider>);
     expect(screen.getByTestId('command').textContent).toBe('npm test');
     expect(screen.getByRole('button', { name: PHONE_REMOTE.app.always })).toBeInTheDocument();
