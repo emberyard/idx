@@ -3,7 +3,7 @@ import { createIdxStore } from '../store/store';
 import type { Message } from '../host/rpc';
 import { selectPanelFolded } from './PanelRail';
 
-// IDX-926: an open panel on a Diff with nothing for this chat folds to a rail; it opens out once the chat has a change.
+// ticket 926: an open panel on a Diff with nothing for this chat folds to a rail; it opens out once the chat has a change.
 const base = (messages: Message[], extra: Record<string, unknown> = {}) => {
   const store = createIdxStore('w1');
   store.setState({ activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, rightPanel: { open: true, tab: 'diff' }, messages: { s1: messages }, ...extra });
@@ -11,7 +11,7 @@ const base = (messages: Message[], extra: Record<string, unknown> = {}) => {
 };
 const change: Message = { id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'files_changed', diff: true, files: [{ path: 'a.ts', add: 1, del: 0 }] }], ts: 1 } as Message;
 
-describe('IDX-926 selectPanelFolded', () => {
+describe('ticket 926 selectPanelFolded', () => {
   it('folds an empty Diff, not one with changes', () => {
     expect(selectPanelFolded(base([]))).toBe(true);
     expect(selectPanelFolded(base([change]))).toBe(false);

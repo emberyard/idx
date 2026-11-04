@@ -19,7 +19,7 @@ function Problems({ name, heading, steps }: { name: 'fixed' | 'failed'; heading:
   const shown = steps.slice(0, END_OF_TURN.maxProblems);
   return (
     <Section name={name} heading={heading}>
-      <ul className="text-2xs">
+      <ul className="text-xs">
         {shown.map((s) => (
           <li key={s.id} data-problem={s.id} className="flex min-w-0 flex-col py-0.5">
             <span className="min-w-0 truncate font-mono" title={stripInlineMarkdown(s.label)}><InlineMarkdown text={s.label} /></span>
@@ -27,7 +27,7 @@ function Problems({ name, heading, steps }: { name: 'fixed' | 'failed'; heading:
           </li>
         ))}
       </ul>
-      {steps.length > shown.length ? <p className="text-2xs text-muted-foreground">{C.problemsMore(steps.length - shown.length)}</p> : null}
+      {steps.length > shown.length ? <p className="text-xs text-muted-foreground">{C.problemsMore(steps.length - shown.length)}</p> : null}
     </Section>
   );
 }
@@ -41,10 +41,10 @@ export function TurnSummaryParts({ summary }: { summary: TurnSummary }) {
       {fixed.length > 0 ? <Problems name="fixed" heading={C.fixed(fixed.length)} steps={fixed} /> : null}
       {running.length > 0 ? (
         <Section name="running" heading={C.running(running.length)}>
-          <ul className="text-2xs">
+          <ul className="text-xs">
             {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 truncate py-0.5" title={j.title}>{j.title}</li>)}
           </ul>
-          {running.length > END_OF_TURN.maxProblems ? <p className="text-2xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
+          {running.length > END_OF_TURN.maxProblems ? <p className="text-xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
         </Section>
       ) : null}
     </div>
@@ -71,10 +71,10 @@ export function TurnSummaryCard({ id, summary }: { id: string; summary: TurnSumm
         {fixed.length > 0 ? <Problems name="fixed" heading={C.fixed(fixed.length)} steps={fixed} /> : null}
         {running.length > 0 ? (
           <Section name="running" heading={C.running(running.length)}>
-            <ul className="text-2xs">
+            <ul className="text-xs">
               {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 truncate py-0.5" title={j.title}>{j.title}</li>)}
             </ul>
-            {running.length > END_OF_TURN.maxProblems ? <p className="text-2xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
+            {running.length > END_OF_TURN.maxProblems ? <p className="text-xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
           </Section>
         ) : null}
       </Fold>

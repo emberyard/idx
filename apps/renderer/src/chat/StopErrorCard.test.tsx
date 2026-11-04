@@ -9,7 +9,7 @@ import { TranscriptStopError } from './StopErrorCard';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 
-// IDX-926: a chat that stopped with an error shows what went wrong and the ways on, not a grey line with the raw JSON.
+// ticket 926: a chat that stopped with an error shows what went wrong and the ways on, not a grey line with the raw JSON.
 const RAW = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}';
 const state = (lastError: string, withPrompt = true) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
@@ -18,7 +18,7 @@ const state = (lastError: string, withPrompt = true) => ({
   messages: { s1: withPrompt ? [{ id: 'u1', sessionId: 's1', role: 'user' as const, parts: [{ type: 'text' as const, text: 'Run the tests' }], ts: 1 }] : [] },
 });
 
-describe('IDX-926: stop error card', () => {
+describe('ticket 926: stop error card', () => {
   it('says the plain reason, keeps the CLI words behind a fold, and Retry sends the last message again', async () => {
     const client = createFakeHost({ 'session.send': () => ({}) });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state(RAW) });

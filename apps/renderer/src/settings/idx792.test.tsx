@@ -36,7 +36,7 @@ describe('IDX-792 settings round 2', () => {
     expect(container.querySelector('[data-settings-layout]')?.className).toContain('max-w-settings-column');
   });
 
-  it('S20: a long description stays at two lines until More (IDX-926)', async () => {
+  it('S20: a long description stays at two lines until More (ticket 926)', async () => {
     const text = 'x'.repeat(SIMPLER.copy.descriptionClamp + 5);
     const { user } = renderWithIdx(<Row label="Long" description={text}><span>c</span></Row>);
     const more = screen.getByRole('button', { name: SIMPLER.copy.more });

@@ -57,7 +57,7 @@ describe('shell: panel docks or floats by window width', () => {
     expect(col).not.toHaveClass('absolute');
   });
 
-  it('half-screen window: sidebar collapsed, panel still docks while the chat keeps a readable column beside it (IDX-926)', () => {
+  it('half-screen window: sidebar collapsed, panel still docks while the chat keeps a readable column beside it (ticket 926)', () => {
     mockMatchMedia(() => false);
     setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min);
     renderWithIdx(shell, { state: panelOpen });

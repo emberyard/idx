@@ -22,7 +22,7 @@ function chatHasChanges(s: IdxState): boolean {
 }
 
 /**
- * IDX-926: the open panel has nothing to show for this chat, so it folds to `PanelRail` instead of a third of the window saying
+ * ticket 926: the open panel has nothing to show for this chat, so it folds to `PanelRail` instead of a third of the window saying
  * "No changes in this chat yet" (desktop critique: 30% at 4K, 35% at 1024 with the chat squeezed to about 410 px). Only the Diff
  * tab can be empty this way (Files, Terminal, Browser and Details always hold something to act on); a diff the person asked for
  * (`diffTarget`) or one popped out into its own window never folds. It opens out by itself the moment the chat has a change.

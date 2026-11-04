@@ -767,7 +767,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : sessionId && messages.length === 0
           ? <StartFailure sessionId={sessionId} message={stoppedReason} surface="chat" onRetry={() => { void actions.retrySession(); }} />
-          // IDX-926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
+          // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />

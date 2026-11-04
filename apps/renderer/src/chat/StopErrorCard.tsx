@@ -9,7 +9,7 @@ import { useSessionActions } from '../store/sessionActions';
 import { Button } from '../ui';
 
 /**
- * IDX-926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
+ * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
  * API Error: 529 {json}. Send a message to start it again.") with no action. Now: one plain line of what went wrong, the CLI's own words
  * (folded when long), and Retry (the last message again), Copy error and Diagnostics. `extra` keeps a caller's own action (another account).
  */

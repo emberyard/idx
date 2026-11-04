@@ -22,7 +22,7 @@ describe('Working row does not repeat the live status line', () => {
   });
 });
 
-// IDX-926: in a chat that stopped with an error, a run with a failed step starts open (the failure sits next to the error card).
+// ticket 926: in a chat that stopped with an error, a run with a failed step starts open (the failure sits next to the error card).
 describe('failed run in an errored chat', () => {
   it('starts open; the same run in a healthy chat stays folded', async () => {
     const { renderWithIdx } = await import('../test/render');

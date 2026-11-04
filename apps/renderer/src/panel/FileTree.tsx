@@ -12,7 +12,7 @@ import { FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../u
 export function SlowLoadNote({ className }: { className?: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), FILES_PANEL.slowLoadAfterMs); return () => clearTimeout(t); }, []);
-  return slow ? <p role="status" className={cn('text-2xs text-muted-foreground', className)}>{FILES_PANEL.copy.slowLoad}</p> : null;
+  return slow ? <p role="status" className={cn('text-xs text-muted-foreground', className)}>{FILES_PANEL.copy.slowLoad}</p> : null;
 }
 
 /**
@@ -30,7 +30,7 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
         <li role="none"><button type="button" style={pad} className="h-control-xs w-full rounded-sm text-left text-2xs text-muted-foreground hover:bg-hover"
           onClick={() => setShown((n) => n + FILES_PANEL.rowChunk)}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
       ) : null}
-      {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-2xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
+      {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
     </>
   );
 }
@@ -48,7 +48,7 @@ function Children({ root, version, node, depth, selected, tabStop, onSelect, onM
   );
   if (!lazy.data) {
     return lazy.status === 'error'
-      ? <p role="alert" className="py-1 text-2xs text-error-foreground" style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + (depth + 1) * 3})` }}>{lazy.error}</p>
+      ? <p role="alert" className="py-1 text-xs text-error-foreground" style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + (depth + 1) * 3})` }}>{lazy.error}</p>
       : <><Skeleton className="mx-2 my-1 h-control-xs" /><SlowLoadNote className="px-3" /></>;
   }
   return (

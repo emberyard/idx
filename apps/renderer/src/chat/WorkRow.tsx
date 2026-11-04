@@ -44,7 +44,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
 export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
   const empty = item.entries.length === 0;
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
-  // IDX-926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
+  // ticket 926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
   const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
   const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
   const level = useDetailLevelInForce();
