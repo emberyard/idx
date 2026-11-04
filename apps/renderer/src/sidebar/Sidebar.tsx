@@ -13,7 +13,7 @@ import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { focusedProjectId, isListedProject, projectLabel, thisProjectId } from '../store/selectors';
+import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
 import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
@@ -82,6 +82,9 @@ export function Sidebar() {
   const showArchive = useItemShown('archived');
   const order = usePrefs((p) => sectionOrder(p));
   const projectCount = useIdx((s) => Object.values(s.projects).filter(isListedProject).length);
+  // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
+  // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
+  const quickCount = useIdx((s) => sidebarChats(s).length);
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -125,7 +128,7 @@ export function Sidebar() {
               {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
               {order.map((id) => (
                 id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
-                : id === 'chats' ? (showChats ? <SectionMenu key={id} label={sidebarItem('chats').label} hideId="chats" moveId={id}><ChatsList /></SectionMenu> : null)
+                : id === 'chats' ? (showChats && quickCount > 0 ? <SectionMenu key={id} label={sidebarItem('chats').label} hideId="chats" moveId={id}><ChatsList /></SectionMenu> : null)
                 : focused || !showOpen ? null : <SectionMenu key={id} label={sidebarItem('openProjects').label} hideId="openProjects" moveId={id}><OtherProjects currentId={current} /></SectionMenu>
               ))}
             </div>

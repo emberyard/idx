@@ -387,7 +387,7 @@ function General() {
       </Row>
       {/* ticket 383: the one layout choice: tabs at the top, or the sidebar alone. */}
       <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
-        <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked })} />
+        <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
       </Row>
       {/* ticket 221 */}
       <Row label={INTERRUPT.setting.label} description={INTERRUPT.setting.description}>
@@ -557,7 +557,7 @@ function SimplerAppearance() {
             <Switch aria-label="Chat columns" checked={prefs.chatColumns} onChange={(e) => prefs.update({ chatColumns: e.target.checked })} />
           </Row>
           <Row label={SIDEBAR_NAV.copy.showTabs} description={SIDEBAR_NAV.copy.showTabsHint}>
-            <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked })} />
+            <Switch aria-label={SIDEBAR_NAV.copy.showTabs} checked={prefs.showProjectTabs} onChange={(e) => prefs.update({ showProjectTabs: e.target.checked, projectTabsChosen: true })} />
           </Row>
         </Card>
       </section>

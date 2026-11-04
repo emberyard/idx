@@ -1,10 +1,14 @@
 import { act, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRODUCT_NAME, PROJECTS_PAGE } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
+import { usePrefs } from '../theme/prefs';
+
+// ticket 879: project tabs are off by default; these tests drive the tab strip, which stays a Settings switch.
+beforeEach(() => usePrefs.setState({ showProjectTabs: true, projectTabsChosen: true }));
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('./App');

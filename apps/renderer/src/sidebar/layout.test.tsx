@@ -58,7 +58,9 @@ describe('sidebar layout (ticket 617)', () => {
   });
 
   it('Move section up / down from the header menu reorders the sections and is remembered', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state });
+    // ticket 879: No project is only drawn when it holds a chat, so this window has one.
+    const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
+    const { user } = renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
     expect(sections().filter((x) => x !== 'needs-you')).toEqual(['this-project', 'quick-chats', 'other-projects']);
     fireEvent.contextMenu(document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!);
     await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveUp }));

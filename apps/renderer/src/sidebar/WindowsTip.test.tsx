@@ -46,4 +46,14 @@ describe('sidebar windows tip (ticket 204)', () => {
     expect(screen.queryByRole('complementary', { name: 'Tip: windows' })).toBeNull();
     expect(localStorage.getItem(RENDERER.storage.windowsTipDismissed)).not.toBeNull();
   });
+  it('ticket 879: shown once: a tip first seen in an earlier launch or window does not come back', () => {
+    localStorage.setItem(RENDERER.storage.windowsTipSeen, String(Date.now() - 60_000));
+    render(<WindowsTip />);
+    expect(screen.queryByRole('complementary', { name: 'Tip: windows' })).toBeNull();
+  });
+  it('ticket 879: the first time it shows, it records that it was seen', () => {
+    render(<WindowsTip />);
+    expect(screen.getByRole('complementary', { name: 'Tip: windows' })).toBeInTheDocument();
+    expect(Number(localStorage.getItem(RENDERER.storage.windowsTipSeen))).toBeGreaterThan(0);
+  });
 });

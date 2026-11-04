@@ -13,6 +13,10 @@ import { createIdxStore } from '../store/store';
 import { NEW_CHAT_TITLE } from './HomeHero';
 import { PROJECTS_PAGE } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { usePrefs } from '../theme/prefs';
+
+// ticket 879: project tabs are off by default; these tests drive the tab strip, which stays a Settings switch.
+beforeEach(() => usePrefs.setState({ showProjectTabs: true, projectTabsChosen: true }));
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('../app/App');

@@ -99,20 +99,21 @@ describe('HomePage', () => {
   };
   const state = { ...ready, projects: P, sessions, attention: [makeAttention({ sessionId: 'wait', projectId: 'p1', kind: 'permission', since: NOW - 5 * MIN })], projectCards: { p2: card({}) }, view: 'home' as const };
 
-  it('fixed sections with rows, the recap line quoted, amber only on Needs you, rows open their chat', async () => {
+  it('fixed sections with rows, the recap line quoted, no amber and no Needs you list (the sidebar has it), rows open their chat', async () => {
     const client = createFakeHost({ 'session.recap': () => recap(), 'project.cards': () => ({ cards: [card({})], refreshing: 0 }) });
     const { user, store } = renderWithIdx(<HomePage />, { client, state });
     const ids = [...document.querySelectorAll('[data-home-section]')].map((e) => e.getAttribute('data-home-section'));
     // IDX-790: a section at 0 is not shown.
     expect(ids).not.toContain('review');
-    expect(ids).toEqual(expect.arrayContaining(['needsYou', 'working', 'unsaved', 'tickets']));
-    expect(document.querySelector('[data-home-section=needsYou] [data-home-row=wait]')).not.toBeNull();
-    expect(document.querySelector('[data-home-row=wait]')?.textContent).not.toMatch(/Approve|Answer/);
+    expect(ids).toEqual(expect.arrayContaining(['working', 'unsaved', 'tickets']));
+    // ticket 879: the sidebar's Needs you list is the one place for a blocked chat; Home does not list it again.
+    expect(ids).not.toContain('needsYou');
+    expect(document.querySelector('[data-home-row=wait]')).toBeNull();
     expect(document.querySelector('[data-home-section=working] [data-home-row=work]')).not.toBeNull();
     expect(document.querySelector('[data-home-section=unsaved] [data-home-unsaved=p2]')).not.toBeNull();
     expect(document.querySelector('[data-home-ticket=IDX-702]')).not.toBeNull();
     await waitFor(() => expect(document.querySelector('[data-home-row=back]')).toHaveTextContent(`${HOME_PAGE.copy.asked}: now the tab strip`));
-    expect(document.querySelectorAll('.bg-attn-needs').length).toBe(1);
+    expect(document.querySelectorAll('.bg-attn-needs').length).toBe(0);
     expect(document.querySelector('[data-home-row=work] .bg-attn-needs')).toBeNull();
     await user.click(document.querySelector('[data-home-row=back]') as HTMLElement);
     await waitFor(() => expect(store.getState().view).toBe('chat'));
@@ -126,14 +127,12 @@ describe('HomePage', () => {
     expect(store.getState().view).toBe('chat');
   });
 
-  it('IDX-790 D21: open projects are listed when the cards are empty', () => {
+  it('ticket 879: open projects with nothing new show one quiet line, not a second project list', () => {
     const projects = { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }) };
     renderWithIdx(<HomePage />, { state: { ...ready, projects, sessions: {}, windowProjectIds: ['p1'], view: 'home' as const } });
-    const row = document.querySelector('[data-home-open=p1]');
-    expect(row).not.toBeNull();
-    expect(row?.textContent).toMatch(/alpha/);
-    expect(row?.textContent).toMatch(/0 chats/);
-    expect(document.querySelector('[data-home-section=needsYou]')).toBeNull();
+    expect(screen.getByTestId('home-quiet')).toHaveTextContent(HOME_PAGE.copy.quiet);
+    expect(document.querySelector('[data-home-open]')).toBeNull();
+    expect(document.querySelector('[data-home-section]')).toBeNull();
   });
 
 });
@@ -148,20 +147,19 @@ describe('Sidebar: Home entry', () => {
   });
 });
 
-describe('ticket 814: Home at 4K', () => {
-  it('from the wide breakpoint a Projects column shows each open project with its last line, and the columns fill the height', async () => {
+describe('ticket 879: Home at 4K', () => {
+  it('the widest layout spreads the sections over three columns and never adds a project grid', async () => {
     const ro = installResizeObserver();
     try {
-      renderWithIdx(<HomePage />, { state: {
-        windowProjectIds: ['p1', 'p2'], projects: P,
-        sessions: { a: makeSession({ id: 'a', projectId: 'p1', status: 'working', preview: 'compiling the parser', ...at(1) }) },
-      } });
-      ro.resizeAll(HOME_PAGE.projectsColumnMinPx + 100);
-      await waitFor(() => expect(document.querySelector('[data-home-wide]')).toBeTruthy());
-      expect(document.querySelector('[data-home-open="p1"] [data-home-last-line]')?.textContent).toContain('compiling the parser');
-      expect(document.querySelector('[data-home-open="p2"] [data-home-last-line]')?.textContent).toBe(HOME_PAGE.copy.noLastLine);
-      ro.resizeAll(HOME_PAGE.projectsColumnMinPx - 100);
-      await waitFor(() => expect(document.querySelector('[data-home-wide]')).toBeNull());
+      const sessions = {
+        a: makeSession({ id: 'a', projectId: 'p1', status: 'working', ...at(1) }),
+        t: makeSession({ id: 't', projectId: 'p1', ...at(300), labels: { ticket: 'IDX-702' } }),
+      };
+      renderWithIdx(<HomePage />, { state: { windowProjectIds: ['p1', 'p2'], projects: P, sessions } });
+      ro.resizeAll(HOME_PAGE.columns[0].minPx + 100);
+      await waitFor(() => expect(document.querySelector('[data-home-columns]')?.getAttribute('data-home-columns')).toBe('3'));
+      expect(document.querySelector('[data-home-open]')).toBeNull();
+      expect(document.querySelector('[data-home-section=openProjects]')).toBeNull();
     } finally { ro.restore(); }
   });
 });

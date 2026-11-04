@@ -34,10 +34,11 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('Needs you (any project) comes first, then This project, then Chats (IDX-564), then Open projects', () => {
+  it('Needs you (any project) comes first, then This project, then Chats (IDX-564) when there is one, then Open projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    expect(names).toEqual(['needs-you', 'this-project', 'quick-chats', 'other-projects']);
+    // ticket 879: an empty No project fold is not drawn.
+    expect(names).toEqual(['needs-you', 'this-project', 'other-projects']);
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText(/Hero copy/)).toBeInTheDocument();
   });
 

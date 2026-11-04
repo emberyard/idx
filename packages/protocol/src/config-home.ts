@@ -8,15 +8,16 @@
 const DAY = 86_400_000;
 
 export const HOME_PAGE = {
-  /** Sections, top to bottom on a narrow page. Never reordered. */
-  sections: ['needsYou', 'review', 'working', 'pickUp', 'unsaved', 'tickets'] as const,
+  /**
+   * Sections, top to bottom on a narrow page. Never reordered. IDX-879: Home says only what the sidebar does not. Needs you is not here
+   * (the sidebar's Needs you list is the one place for blocked chats) and the open projects are not here (the sidebar is the one project list).
+   */
+  sections: ['review', 'working', 'pickUp', 'unsaved', 'tickets'] as const,
   /** Page width (CSS px) from which the sections sit in 2 or 3 columns, and which sections each column holds (top to bottom). */
   columns: [
-    { minPx: 2400, layout: [['needsYou', 'review', 'tickets'], ['working', 'pickUp', 'unsaved']] },
-    { minPx: 1100, layout: [['needsYou', 'review', 'working'], ['pickUp', 'unsaved', 'tickets']] },
+    { minPx: 2400, layout: [['review', 'working'], ['pickUp', 'unsaved'], ['tickets']] },
+    { minPx: 1100, layout: [['review', 'working'], ['pickUp', 'unsaved', 'tickets']] },
   ] as const,
-  /** IDX-814: from this page width (CSS px) the open projects sit in a third column, a grid with each project's last line, and the columns fill the page height and scroll inside. */
-  projectsColumnMinPx: 2400,
   /** Pick up where you left: this many chats you touched last (not already listed above). */
   pickUpMax: 5,
   /** Ready for review: a chat that names a pull request counts for this long after its last activity. */
@@ -30,7 +31,6 @@ export const HOME_PAGE = {
     navLabel: 'Home',
     paletteCommand: 'Home',
     sections: {
-      needsYou: 'Needs you',
       review: 'Ready for review',
       working: 'Working',
       pickUp: 'Pick up where you left',
@@ -38,7 +38,6 @@ export const HOME_PAGE = {
       tickets: 'My tickets',
     },
     empty: {
-      needsYou: 'Nothing waits on you.',
       review: 'No unread replies or pull requests to look at.',
       working: 'No chat is working.',
       pickUp: 'No earlier chats.',
@@ -59,11 +58,8 @@ export const HOME_PAGE = {
     openFolder: 'Open a folder',
     newChat: 'New chat',
     nextHint: 'Or press ⌘P, or drop a folder.',
-    /** IDX-790: projects already open in this window. */
-    openProjects: 'Open projects',
-    openChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
-    /** IDX-814: a project with no chat text yet, in the wide Projects grid. */
-    noLastLine: 'No chats yet',
+    /** IDX-879: projects are open but nothing is ready, working, recent, unsaved or ticketed: one quiet line, not a second project list. */
+    quiet: 'Nothing new here. Your projects and anything that needs you are in the sidebar.',
   },
 } as const;
 
