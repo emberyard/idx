@@ -164,7 +164,8 @@ try {
   check('4 the agent got the commands first, inside a system-reminder, then the typed text', sent.startsWith('<system-reminder>') && sent.includes('$ echo hello') && sent.includes('hello') && sent.includes('$ ls /definitely-not-here-xyz; exit 3\n(exit code 3)') && sent.includes('$ sleep 30.7\n(stopped by the user') && sent.endsWith('</system-reminder>\n\nwhat did you see?'), sent.slice(0, 400));
   check('4 the output of 30000 lines reached the agent cut to its start and end', sent.length < 60000 && /characters left out/.test(sent), sent.length);
   const bubble = await M.eval(`[...document.querySelectorAll('[data-prompt-id]')].map((b) => b.innerText.trim())`);
-  check('4 the chat shows only what was typed, not the commands', bubble.at(-1) === 'what did you see?' && !bubble.some((t) => /system-reminder|\$ echo/.test(t)), bubble);
+  // IDX-955: IDX-823 (#721) each message says who wrote it ("You · This window" under it), so compare the typed text only.
+  check('4 the chat shows only what was typed, not the commands', /^what did you see\?(\n\nYou · [^\n]*)?$/.test(bubble.at(-1) ?? '') && !bubble.some((t) => /system-reminder|\$ echo/.test(t)), bubble);
   await until('rows say read', async () => (await rows()).filter((r) => r.status !== 'running').every((r) => r.open === 'false' || /agent has read/.test(r.facts)), 8000).catch(() => null);
   const afterSend = await rows();
   check('4 the rows then say the agent has read them', afterSend.filter((r) => r.open === 'true' && r.status !== 'running').every((r) => /agent has read/.test(r.facts)), afterSend.map((r) => [r.cmd, r.facts]));

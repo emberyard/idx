@@ -132,6 +132,11 @@ try {
 
   // 2. click the picture
   step('picture');
+  // IDX-955: the thumbnail resizes when its picture loads (it starts at half height), so a click on its first position can miss; wait for it to settle.
+  await until('picture loaded', () => M.eval(`document.querySelector('[data-sent-image] img')?.complete && document.querySelector('[data-sent-image] img')?.naturalWidth > 0 || null`), 10000);
+  // The chat is still scrolling to its end for a moment after the cards load, so click only once the picture has stopped moving.
+  let prevY = null;
+  await until('picture settled', async () => { const q = await pointOf('[data-sent-image]'); const same = q && prevY !== null && Math.abs(q.y - prevY) < 1; prevY = q?.y ?? null; return same || null; }, 15000, 400);
   await click('[data-sent-image]');
   let p = await probe();
   check('2 a click on the picture opens it in Details: no pop-up window, one panel, focus not stolen from a typing place', p.panel.open && p.panel.tab === 'details' && p.dialogs === 0 && p.kind === 'image' && p.item === 'pixel.png', p);
@@ -207,7 +212,8 @@ try {
   step('outside');
   await click('[data-sent-file$="elsewhere.md"]');
   p = await probe();
-  check('9 a text file outside the project opens in the Browser panel, not in a Details dead end (ticket 510)', p.panel.tab === 'browser' && p.kind === null, p);
+  // IDX-955: IDX-917 (#729) a Markdown note outside the project opens in Details as a readable page (raw text in the Browser tab was not readable).
+  check('9 a Markdown file outside the project opens in Details as a page, not as raw text in the Browser panel (tickets 510, 917)', p.panel.tab === 'details' && p.kind === 'markdown' && p.item === 'elsewhere.md', p);
 
   // 10. history is not a surprise: Follow never turned on by itself
   const follow = await probe();

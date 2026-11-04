@@ -242,15 +242,18 @@ async function handlePrompt(m, promptId) {
       done('end_turn');
       return;
     }
+    // IDX-955: a real CLI gives every tool call a new id; a repeated id across turns reads as the same step.
+    const callId = `call_${++plainCalls}`;
     update(sid, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking about it. ' } });
-    update(sid, { sessionUpdate: 'tool_call', toolCallId: 'call_1', title: 'read_file', rawInput: { path: 'README.md' }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
-    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', kind: 'read', title: 'Read README.md', locations: [] });
-    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'call_1', status: 'completed', content: [], rawOutput: { lines: 42 } });
+    update(sid, { sessionUpdate: 'tool_call', toolCallId: callId, title: 'read_file', rawInput: { path: 'README.md' }, _meta: { 'x.ai/tool': { version: 1, name: 'read_file', kind: 'read', namespace: 'grok_build', label: 'Read File', read_only: true } } });
+    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: callId, kind: 'read', title: 'Read README.md', locations: [] });
+    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [], rawOutput: { lines: 42 } });
     update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from ' } });
     update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake Grok (${sessions.get(sid)?.model}).` } });
     done('end_turn');
     return;
 }
+let plainCalls = 0;
 let lastPromptId = null;
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
