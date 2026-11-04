@@ -23,8 +23,9 @@ const state = { ...ready, projects, sessions, attention: [makeAttention({ sessio
 describe('IDX-755 sidebar section names', () => {
   it('Needs you, Chats and Other projects are one sentence-case name each, and the count is spaced', () => {
     expect([NEEDS_YOU.label, GLOSSARY.chats, SIDEBAR_NAV.copy.otherProjects]).toEqual(['Needs you', 'Chats', 'Other projects']);
-    expect(SIDEBAR_NAV.copy.sectionCount(1, 1)).toBe('1 open · 1 needs you');
-    expect(SIDEBAR_NAV.copy.sectionCount(0, 0)).toBe('0');
+    // IDX-755: the header counts projects only; how many chats need you is the Needs you list's count, said once.
+    expect(SIDEBAR_NAV.copy.sectionCount(1)).toBe('1');
+    expect(SIDEBAR_NAV.copy.sectionCount(0)).toBe('0');
   });
 });
 

@@ -17,15 +17,12 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
 /** Files that may mention the raw statuses for a reason that is not a count (each with why). */
 const NOT_A_COUNT: Record<string, string> = {
   'store/needsYou.ts': 'the definition',
-  'store/turn.ts': 'ticket 502: whose turn it is is a different question (it also reads flags and per-CLI signals); it does not count',
   'chat/chatTerminalToggle.ts': 'a disabled-reason for one chat, not a count',
   'chat/liveStatus.ts': 'the status line wording for one chat',
   'chat/TerminalAttention.tsx': 'one terminal chat\'s own attention glyph',
-  'sidebar/SessionRow.tsx': 'row text colour for one chat',
   'palette/CommandPalette.tsx': 'the palette\'s "running" mark, not a Needs-you count',
   'store/actions.ts': 'a mid-turn guard for one chat (midTurn)',
   'sidebar/rowDot.ts': 'ticket 885: picks the dot style for one chat row; it does not count chats',
-  'chat/MeasuredChip.tsx': 'ticket 755: this one chat\'s header clock keeps running while the chat waits; it does not count chats',
 };
 
 const SELF_COUNT = [

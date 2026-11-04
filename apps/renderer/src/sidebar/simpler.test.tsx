@@ -167,8 +167,11 @@ describe('one attention vocabulary', () => {
     expect(container.textContent).toBe('Not sure');
     rerender(<TurnTag info={info('idle', 'none')} variant="header" now={now} column />);
     expect(container.textContent).toBe('');
+    // IDX-755: an error is not a request: the header names it Error; a row carries no word (its dot; the Needs you list says what it needs).
+    rerender(<TurnTag info={info('you', 'error')} variant="header" now={now} />);
+    expect(container.textContent).toBe('Error');
     rerender(<TurnTag info={info('you', 'question')} variant="row" now={now} />);
-    expect(container.textContent).toBe('answer');
+    expect(container.textContent).toBe('');
   });
 });
 

@@ -1,4 +1,3 @@
-import { useWaitingChats } from '../store/useWaiting';
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, PUT_AWAY, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
@@ -30,7 +29,6 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
-  const waitingAll = useWaitingChats();
   const here = useIdx((s) => s.windowProjectIds);
   const sort = useIdx((s) => effectiveProjectSort(s.nav));
   const sortChoice = useIdx((s) => s.nav.projectSort);
@@ -47,14 +45,13 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const expanded = useIdx((s) => s.nav.expanded);
   const ids = ordered;
   useFoldRegion('sidebar', { expand: () => actions.setNav({ expanded: ids }), collapse: () => actions.setNav({ expanded: [] }) });
-  const waiting = useMemo(() => waitingAll.filter((w) => w.projectId !== currentId).length, [waitingAll, currentId]);
   // ticket 652: folded, its projects' chats roll up onto the header (needs you wins, else the new-reply dot). The mark sits beside the label,
   // before the actions, never inside the header button: the button shrinks to its label at narrow widths and would clip it.
   const byProject = useAttentionByProject();
   return (
     <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
       <Fold id="other-projects" defaultOpen title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<SectionLabel label={label} count={SIDEBAR_NAV.copy.sectionCount(ordered.length, waiting)} />}
+        label={<SectionLabel label={label} count={SIDEBAR_NAV.copy.sectionCount(ordered.length)} />}
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {pinned.length > 0 ? (

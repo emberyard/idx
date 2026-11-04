@@ -8,12 +8,17 @@ import { pruneMarks, type TurnMark } from './turnMarks';
 export function useTurn(sessionId: string | null, now: number = Date.now()): TurnInfo | null {
   const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
   const attention = useIdx((s) => s.attention);
+  const permissions = useIdx((s) => (sessionId ? s.permissions[sessionId] : undefined));
+  const archiving = useIdx((s) => (sessionId ? s.pendingArchive[sessionId] : undefined));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] : undefined));
   const profiles = useIdx((s) => s.profiles);
   const marks = usePrefs((s) => s.turnMarks);
   return useMemo(
-    () => (session ? turnFor({ attention, messages: { [session.id]: messages ?? [] }, profiles }, session, marks, now) : null),
-    [session, attention, messages, profiles, marks, now],
+    () => (session ? turnFor({
+      attention, messages: { [session.id]: messages ?? [] }, profiles,
+      permissions: permissions ? { [session.id]: permissions } : {}, pendingArchive: archiving ? { [session.id]: archiving } : {},
+    }, session, marks, now) : null),
+    [session, attention, messages, profiles, permissions, archiving, marks, now],
   );
 }
 

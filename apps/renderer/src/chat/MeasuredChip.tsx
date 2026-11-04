@@ -5,6 +5,7 @@ import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
+import { waitCauseOf } from '../store/needsYou';
 import { useMetered } from './usage';
 
 /** The id of the newest turn summary loaded for a chat (a `worked` / `usage` row): it changes once per finished turn. */
@@ -30,8 +31,11 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   const metered = useMetered(sessionId); // ticket 693 / ticket 147: a dollar figure only for an account billed per token
   const [m, setM] = useState<ChatMeasured | null>(null);
   const [time, setTime] = useState<TimeSessionTotals | null>(null);
-  // ticket 755: the header is the one clock. It runs while this chat is working or waiting, then settles to the stored wall time.
-  const open = status === 'working' || status === 'needs_you';
+  // ticket 755: the header is the one clock. It runs while this chat is working, then settles to the stored wall time.
+  // ticket 755: while the chat waits on you (the Needs you rule, not the raw status) it shows the time so far as "Worked", never "Working for"
+  // next to Needs you; a status left behind with nothing to act on does not keep a clock running for hours.
+  const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && waitCauseOf(s, x) !== null; });
+  const open = status === 'working' || waiting;
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
     let live = true;
@@ -46,7 +50,7 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   const title = m && m.turns > 0 ? [measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
   return (
     <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={title} onPointerEnter={readTime} onFocus={readTime}>
-      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} /> : chatClockLabel(m?.ms ?? 0, false)}
+      {running && !waiting ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} /> : running ? chatClockLabel(chatWallMs(m?.ms ?? 0, { startedAt, now: Date.now() }), false) : chatClockLabel(m?.ms ?? 0, false)}
     </span>
   );
 }

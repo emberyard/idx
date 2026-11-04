@@ -5,6 +5,7 @@ import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
+import { waitCauseOf } from '../store/needsYou';
 import { useAskStop } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph } from '../ui';
@@ -52,11 +53,12 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const activity = useIdx((s) => s.activity[sessionId]);
   const usage = useIdx((s) => s.liveUsage[sessionId]);
   const pending = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).length);
+  const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && waitCauseOf(s, x) !== null; });
   const approval = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).some(isToolApproval));
   const sending = useIdx((s) => s.sending[sessionId] ?? 0);
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const now = Date.now();
-  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, approval, sending, sessionId, now]);
+  const input = useMemo<LiveStatusInput>(() => ({ status, connection, items, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now }), [status, connection, items, messages, activity, usage, pending, waiting, approval, sending, sessionId, now]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
   // ticket 793: while the work fold is open the step row already names the running tool. The header keeps the clock.

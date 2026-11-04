@@ -1,6 +1,7 @@
 import { type AgentChoice, TURN, type TurnCause, type TurnId, type TurnSignal } from '#config';
-import type { AttentionItem, Message, Profile, Session } from '../host/rpc';
+import type { Message, Profile, Session } from '../host/rpc';
 import { agentOfSession } from '../ui/CliMark';
+import { type OneChatFacts, type WaitCause, waitCauseOf } from './needsYou';
 import type { IdxState } from './store';
 import type { TurnMark } from './turnMarks';
 
@@ -8,8 +9,11 @@ export { pruneMarks, type TurnMark } from './turnMarks';
 
 /*
  * ticket 502: whose turn is it, one pure answer per chat for every CLI and surface. The same function serves the sidebar tag, the chat header,
- * the filter and the counts, so a chat never says two things. It reads only what the app already knows (status, attention, restart marker,
- * the person's own marks); it never reads a transcript, so a question asked in plain prose stays "finished" (a hint is not a claim).
+ * the filter and the counts, so a chat never says two things. It reads only what the app already knows (status, restart marker, the person's
+ * own marks); it never reads a transcript, so a question asked in plain prose stays "finished" (a hint is not a claim).
+ * ticket 755: "your turn because something waits on you" is the Needs you rule itself (`waitCauseOf`, store/needsYou.ts), never the raw status:
+ * a chat whose status still says needs_you or error with nothing left to approve, answer or retry is not blocked on you, so no row,
+ * header or count can call it Needs you while the Needs you list leaves it out.
  * Sentences and labels are in `TURN` (config.ts), per CLI.
  */
 
@@ -29,8 +33,8 @@ export interface TurnInfo {
 export interface TurnFacts {
   session: Pick<Session, 'id' | 'kind' | 'status' | 'providerSessionId' | 'handoff' | 'lastEventAt' | 'restartInterrupt' | 'archived'>;
   agent: AgentChoice | null;
-  /** The attention kinds the host holds for this chat. */
-  attention: readonly AttentionItem['kind'][];
+  /** Why the chat waits on you, from the Needs you rule (store/needsYou.ts `waitCauseOf`); null when nothing waits. */
+  waiting: WaitCause | null;
   mark?: TurnMark | undefined;
   /** When the person last wrote in this chat here (null = unknown or never). */
   lastUserAt: number | null;
@@ -55,10 +59,11 @@ export function turnOf(f: TurnFacts): TurnInfo | null {
   const make = (turn: TurnId, cause: TurnCause, basis: TurnSignal = signal): TurnInfo => ({
     turn, cause, agent, basis, text: say(cause), flagged, remindAt, reminderDue: remindAt !== null && remindAt <= f.now,
   });
-  const urgent = f.attention.find((k) => k === 'permission' || k === 'question' || k === 'error');
-  if (s.status === 'error' || urgent === 'error') return make('you', 'error');
-  if (s.status === 'needs_you' || urgent) return make('you', urgent === 'question' ? 'question' : 'approval');
+  if (f.waiting === 'error') return make('you', 'error');
+  if (f.waiting) return make('you', f.waiting === 'question' ? 'question' : 'approval');
   if (s.status === 'working') return make('ai', 'working');
+  // Stopped with an error you have already seen (the host dropped its item): the chat says how it ended, but nothing waits on you.
+  if (s.status === 'error') return make('idle', 'error');
   if (s.restartInterrupt !== undefined) return make('you', 'interrupted');
   const quiet = signal === 'output' && s.providerSessionId !== undefined;
   if (s.status === 'done') {
@@ -77,14 +82,14 @@ export function lastUserAt(messages: readonly Message[] | undefined): number | n
   return at;
 }
 
-type TurnState = Pick<IdxState, 'attention' | 'messages' | 'profiles'>;
+type TurnState = Pick<IdxState, 'messages' | 'profiles'> & OneChatFacts;
 
 /** Everything `turnOf` needs for one chat, from the store state and the person's marks. */
 export function turnFor(st: TurnState, session: Session, marks: Readonly<Record<string, TurnMark>>, now: number): TurnInfo | null {
   const agent = agentOfSession(session, st.profiles as readonly Profile[]);
   return turnOf({
     session, agent, now, mark: marks[session.id],
-    attention: st.attention.filter((a) => a.sessionId === session.id).map((a) => a.kind),
+    waiting: waitCauseOf(st, session),
     lastUserAt: marks[session.id]?.flagAt !== undefined ? lastUserAt(st.messages[session.id]) : null,
   });
 }

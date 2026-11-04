@@ -1,4 +1,4 @@
-import { LAYOUT, LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
+import { ATTENTION_STATE, LAYOUT, LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
 import { X } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { needsYouList, type NeedsYouEntry } from '../store/attention';
@@ -12,6 +12,7 @@ import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
 import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
+import { lookOf } from '../ui/attentionVisual';
 import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
 import { VirtualList } from '../ui/VirtualList';
 import { CliMark } from '../ui/CliMark';
@@ -65,7 +66,10 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
     // ticket 371: a request whose chat is not running is not live: it says so, and opening it offers Resume and send answer.
     const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
     const place = placeOf(projects[a.projectId]);
-    const meta = ` · ${stopped ? `${stopped} · ` : ''}${place}`;
+    // ticket 755: this list is the one place that says what a blocked chat needs (Approve, Answer, Error); its row elsewhere is only a dot.
+    const need = ATTENTION_STATE.reasons[a.reason].word;
+    // A stopped chat's label already says what waits ("question waiting"), so the word is not said twice.
+    const meta = ` · ${stopped ? `${stopped} · ` : `${need} · `}${place}`;
     const full = `${title}${meta}`;
     return (
       // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
@@ -83,7 +87,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           {wide ? (
             <span data-preview className="flex min-w-0 pl-5">
               <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-subtle-foreground">
-                {stopped ? <span className="text-warning-foreground">{stopped} · </span> : null}
+                {stopped ? <span className="text-warning-foreground">{stopped} · </span> : <><span data-needs-word className={lookOf({ state: 'needs_you', reason: a.reason }).text}>{need}</span>{' · '}</>}
                 {place}
               </Truncate>
             </span>

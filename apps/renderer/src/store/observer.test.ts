@@ -11,7 +11,7 @@ const NOW = 1_760_000_000_000;
 const turnFor = (status: 'working' | 'done' | 'error' | 'needs_you' | 'idle', o: { attention?: Array<'permission' | 'question' | 'error'>; handoff?: boolean; restart?: boolean } = {}): TurnInfo | null =>
   turnOf({
     session: { id: 's1', kind: 'claude', status, providerSessionId: 'p', lastEventAt: NOW, archived: false, ...(o.handoff ? { handoff: { since: NOW } } : {}), ...(o.restart ? { restartInterrupt: { at: NOW, was: 'working' as const } } : {}) },
-    agent: 'claude', attention: o.attention ?? [], lastUserAt: null, now: NOW,
+    agent: 'claude', waiting: o.attention?.[0] ?? null, lastUserAt: null, now: NOW,
   });
 const facts = (over: Partial<ObserverFacts> = {}): ObserverFacts => ({
   session: { id: 's1', projectId: 'p1', status: 'working', lastEventAt: NOW - 30 * MIN, archived: false, kind: 'claude' },
@@ -48,7 +48,7 @@ describe('Observer rule: Stuck (IDX-514)', () => {
     expect(observeChat(facts({ lastSignalAt: NOW - 3 * 60 * MIN, awakeSince: NOW - 11 * MIN }))).toHaveLength(1);
   });
   it('only judges a chat the CLI reports on: a terminal judged from output, a chat waiting on you or finished is never "stuck"', () => {
-    expect(observeChat(facts({ turn: turnOf({ session: { id: 's1', kind: 'grok', status: 'working', providerSessionId: 'p', lastEventAt: NOW, archived: false, handoff: { since: NOW } }, agent: 'grok', attention: [], lastUserAt: null, now: NOW }), lastSignalAt: NOW - 90 * MIN }))).toEqual([]);
+    expect(observeChat(facts({ turn: turnOf({ session: { id: 's1', kind: 'grok', status: 'working', providerSessionId: 'p', lastEventAt: NOW, archived: false, handoff: { since: NOW } }, agent: 'grok', waiting: null, lastUserAt: null, now: NOW }), lastSignalAt: NOW - 90 * MIN }))).toEqual([]);
     expect(observeChat(facts({ turn: turnFor('done'), lastSignalAt: NOW - 90 * MIN }))).toEqual([]);
     expect(observeChat(facts({ turn: turnFor('needs_you', { attention: ['permission'] }), lastSignalAt: NOW - 90 * MIN })).map((x) => x.rule)).not.toContain('stuck');
   });

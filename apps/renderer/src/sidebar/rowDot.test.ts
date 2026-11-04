@@ -20,11 +20,16 @@ describe('ticket 887: the dot of a chat row', () => {
   it('a question waiting shows the question square', () => {
     expect(rowDot(facts({ status: 'needs_you', attn: { state: 'needs_you', reason: 'answer' } }))).toMatchObject({ kind: 'answer', blocker: true });
   });
-  it('the host says needs_you before the waiting list has it: still not grey', () => {
-    expect(rowDot(facts({ status: 'needs_you' }))).toMatchObject({ kind: 'approval', blocker: true });
+  it('IDX-755: a needs_you status with nothing to act on (not in the Needs you list) is a calm row, never amber and never called Needs you', () => {
+    const d = rowDot(facts({ status: 'needs_you' }));
+    expect(d).toMatchObject({ kind: 'idle', blocker: false });
+    expect(d.label).not.toBe('Needs you');
   });
-  it('an error is the cross', () => {
-    expect(rowDot(facts({ status: 'error' }))).toMatchObject({ kind: 'error', blocker: true });
+  it('an error waiting in the Needs you list is the cross and a blocker', () => {
+    expect(rowDot(facts({ status: 'error', attn: { state: 'needs_you', reason: 'error' } }))).toMatchObject({ kind: 'error', blocker: true });
+  });
+  it('IDX-755: an error already dismissed keeps the cross (how it ended) but is not a blocker', () => {
+    expect(rowDot(facts({ status: 'error' }))).toMatchObject({ kind: 'error', blocker: false });
   });
   it('a failed start is the cross, with its own words', () => {
     expect(rowDot(facts({ startFailed: true }))).toMatchObject({ kind: 'error', label: 'Did not start', blocker: true });
@@ -37,7 +42,7 @@ describe('ticket 887: the dot of a chat row', () => {
     expect(rowDot(facts({ unread: true, attn: { state: 'new_reply', reason: null } }))).toMatchObject({ kind: 'unread', blocker: false });
   });
   it('no blocker ever maps to the idle kind', () => {
-    const cases: Partial<RowDotFacts>[] = [{ status: 'needs_you' }, { status: 'error' }, { startFailed: true }, { limitTip: 'x' }, { attn: { state: 'needs_you', reason: 'stuck' } }];
+    const cases: Partial<RowDotFacts>[] = [{ status: 'error', attn: { state: 'needs_you', reason: 'error' } }, { startFailed: true }, { limitTip: 'x' }, { attn: { state: 'needs_you', reason: 'stuck' } }];
     for (const c of cases) expect(rowDot(facts(c)).kind).not.toBe('idle');
   });
 });

@@ -37,9 +37,7 @@ import { TurnTag } from '../chat/TurnTag';
 import { ObserverMark } from './ObserverMark';
 import { SubagentTree } from '../subagents/SubagentTree';
 import { useTurn } from '../store/useTurn';
-import { isBlocker } from '../store/turn';
 import { useChatAttention } from '../store/attention';
-import { lookOf } from '../ui/attentionVisual';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement, labelsMeta, rowLineParts, withLabelTicket } from './aboutLine';
 import { useSimpler } from '../store/labs';
@@ -84,12 +82,11 @@ export function sessionRowEntries(a: {
  */
 export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
   const unread = useIdx((s) => isUnread(s, session.id));
-  // ticket 585: a chat waiting on a request shows the shape of its most serious one (the glyph's label stays "Needs you").
-  const worst = useIdx((st) => (session.status === 'needs_you' ? worstRisk(st.permissions[session.id]) : null));
   // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
   // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.
   const attn = useChatAttention(session.id);
-  const look = lookOf(attn);
+  // ticket 585: a chat waiting on a request shows the shape of its most serious one (the glyph's label stays "Needs you").
+  const worst = useIdx((st) => (attn.state === 'needs_you' ? worstRisk(st.permissions[session.id]) : null));
   // ticket 887: the dot is one pure mapping (rowDot.ts): a chat that needs you never wears the grey idle dot.
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model);
@@ -176,9 +173,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const line = rowLineParts(simpler ? beneath : '', simpler ? labelsText : '');
   const rowLine = [line.purpose, line.facts].filter(Boolean).join(CHAT_LABELS.copy.sep);
   const showLine = simpler ? rowLine !== '' : meta.length > 0 && showMeta;
-  // ticket 617: the rail and the turn tag mark a chat blocked on you only (approval, question, error); a finished reply keeps its unread dot, working its spinner.
-  const blocked = isBlocker(turn);
-  const rail = slim || attn.state !== 'needs_you' ? undefined : blocked ? turn!.cause : attn.reason ?? undefined;
   // ticket 617: the row shows title, a quiet age and a mark only when it needs you; the CLI mark, the second line and the mode badge are
   // Settings ▸ General ▸ Sidebar switches (CLI mark and second line off by default). Whatever is hidden is in the row's hover text.
   const hoverText = simpler
@@ -186,7 +180,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     : [named, !showCli && cliName ? cliName : '', ...(showMeta ? [] : meta)].filter(Boolean).join(' \u00b7 ');
   return (
     <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
-      {rail && look.rail ? <span aria-hidden data-turn-rail={rail} className={cn('pointer-events-none absolute inset-y-1.5 left-0 w-px rounded-full opacity-60', look.rail)} /> : null}
       <button
         type="button"
         aria-current={active || undefined}
@@ -216,7 +209,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it; ticket 645: above it the tag is the one-word reason, so the title keeps its room) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
-          {slim || !turn || !(blocked || turn.flagged) ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
+          {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
+          {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
@@ -235,7 +229,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
                 <span data-row-facts className="ml-1.5 hidden max-w-[45%] shrink-0 truncate text-2xs tabular-nums text-sidebar-subtle-foreground @3xs:inline">{line.facts}</span>
               </>
             ) : (
-              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && session.status === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
+              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && attn.state === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
             )}
           </span>
         ) : null}

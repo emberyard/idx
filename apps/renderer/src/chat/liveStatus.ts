@@ -30,6 +30,8 @@ export interface LiveStatusInput {
   usage?: LiveUsage | undefined;
   /** Cards waiting for the person (approvals, questions). */
   pending: number;
+  /** ticket 755: the chat waits on you by the Needs you rule (store/needsYou.ts). Left out (tests) = read from the status. */
+  waiting?: boolean | undefined;
   /** ticket 660: one of them is a tool approval (not a question, plan or form). The thread line does not say so; the header word does. */
   approval?: boolean | undefined;
   /** Sends in flight (the message has left the box, the host has not confirmed it). */
@@ -128,10 +130,11 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   if (behind > 0) extra.push(LIVE_STATUS.copy.alsoRunning(behind));
   const base = { extra, quietMs, since: null as number | null, stoppable: true };
 
-  if ((working || i.status === 'needs_you') && i.connection === 'closed') {
+  const waits = i.waiting ?? i.status === 'needs_you';
+  if ((working || waits) && i.connection === 'closed') {
     return { ...base, kind: 'reconnecting', label: LIVE_STATUS.copy.reconnecting, step: LIVE_STATUS.copy.reconnectingDetail, stoppable: false, quietMs: null };
   }
-  if (i.status === 'needs_you' || (i.pending > 0 && working)) {
+  if (waits || (i.pending > 0 && working)) {
     return { ...base, kind: 'waiting-you', label: LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
   }
   if (working) {
