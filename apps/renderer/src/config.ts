@@ -94,4 +94,5 @@ export { OPEN_PLACE } from '@idx/protocol/config';
 export type { OpenKind, OpenTab } from '@idx/protocol/config';
 export { LAST_USED } from '@idx/protocol/config';
 // ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
+export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-search';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';

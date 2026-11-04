@@ -1,12 +1,17 @@
-import { DAY_MS, RENDERER } from '#config';
+import { DAY_MS, PALETTE_MATCH, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
+import type { ComponentType, ReactNode } from 'react';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  group: 'Projects' | 'Chats' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
+  group: 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
+  /** ticket 935: the heading the row is drawn under when it is not the group's own name (a chat under "Chats in billing-api"). */
+  heading?: string;
   label: string;
   hint?: string;
+  /** ticket 935: right-aligned and the same on every row of a kind: a chat's age (the sidebar's form), a setting's current value. */
+  meta?: ReactNode;
   /** ticket 631: more text a query matches that is not shown (a project's full folder path). */
   match?: string;
   keys?: string;
@@ -29,19 +34,56 @@ export interface PaletteItem {
   marks?: ReadonlyArray<readonly [number, number]>;
   /** ticket 712: the chat a Chats row opens: its CLI mark follows the label (left out for the default CLI, like the sidebar). */
   sessionId?: string;
+  /** ticket 935: the hint when the row ends up alone under its heading (the heading is dropped, so the hint names the project). */
+  loneHint?: string;
   /** ticket 539: the row's frecency score (Labs ▸ Frecency On); absent = no habit known, the usual order. */
   frecency?: number;
+  /** ticket 935: a Settings row's section icon (as in the Settings sidebar). */
+  settingIcon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  /** ticket 935: a score already worked out by the row's own matcher (Settings); ranked beside the rest on the same scale. */
+  score?: number;
 }
-const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, 'Past chats': 5, Archive: 6 } as const;
+const GROUP_ORDER = { Projects: 0, Chats: 1, Settings: 2, 'From terminal': 3, Commands: 4, Messages: 5, 'Past chats': 6, Archive: 7 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 /** ticket 539: what a habit adds to a typed match (small and capped: a better match still wins). */
 export const frecencyBoost = (score: number | undefined): number => (score && score > 0 ? Math.min(FRECENCY.rank.maxBoost, FRECENCY.rank.perDoubling * Math.log2(1 + score)) : 0);
 
+const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * ticket 935: how well `query` names `label`, on one scale for every ⌘K row (higher is better, null = not a match). The tiers, best first:
+ * the whole label, the label's start, every word starting a word of the label, every word inside the label, every word starting a
+ * word of the hint or hidden text; last, the letters in order in the label alone (abbreviations). The hint is never searched letter by letter:
+ * "pricing" scattered across "Export everything to CSV in the background" is not a match.
+ */
+export function matchScore(query: string, label: string, extra = ''): number | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const T = PALETTE_MATCH.tier;
+  const l = label.toLowerCase();
+  const qs = words(q);
+  if (qs.length === 0) return null;
+  const lw = words(l);
+  // Earlier and shorter labels win a tie inside a tier.
+  const tie = (at: number) => -Math.min(T.tieRange, at * PALETTE_MATCH.positionWeight + l.length * PALETTE_MATCH.lengthWeight);
+  if (l === q) return T.exact;
+  if (l.startsWith(q)) return T.prefix + tie(0);
+  if (qs.every((w) => lw.some((x) => x.startsWith(w)))) return T.wordStarts + tie(l.indexOf(qs[0]!));
+  if (qs.every((w) => l.includes(w))) return T.inLabel + tie(l.indexOf(qs[0]!));
+  // In the hint a word must start a word ("launch" is not found in "relaunch"; a folder path's parts are words).
+  const e = extra.toLowerCase();
+  const ew = words(e);
+  if (e && qs.every((w) => l.includes(w) || ew.some((x) => x.startsWith(w)))) return T.inHint + tie(Math.max(0, e.indexOf(qs[0]!)));
+  if (q.length < PALETTE_MATCH.fuzzyMinChars) return null;
+  const f = fuzzyScore(q.replace(/\s+/g, ''), l.replace(/\s+/g, ''));
+  return f !== null && f >= q.length * PALETTE_MATCH.fuzzyMinPerChar ? Math.min(T.inHint - 1, f) : null;
+}
+
 /**
  * Ranks ⌘K rows. With no query, rows come group by group (running first, then newest); `groupCaps` (ticket 76) bounds
  * each group so hundreds of projects or chats cannot crowd out the rest, and `limit` is not applied (the caps are). With
- * a query everything is fuzzy-ranked and cut to `limit`.
+ * a query every row is scored (`matchScore`, or the row's own `score`) and cut to `limit`.
  */
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
@@ -56,10 +98,60 @@ export function rankPalette(items: readonly PaletteItem[], query: string, now: n
     });
   }
   return items
-    .map((i) => ({ i, s: fuzzyScore(query, `${i.label} ${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`) }))
+    .map((i) => ({ i, s: i.score ?? matchScore(query, i.label, `${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`) }))
     .filter((x): x is { i: PaletteItem; s: number } => x.s !== null)
     .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + (x.i.pinned ? 3 : 0) + recencyBoost(x.i.recency, now) + frecencyBoost(x.i.frecency) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.i);
+}
+
+const core = (s: string): string => s.trim().replace(/(\u2026|\.\.\.)$/, '').trim();
+/**
+ * ticket 935: what `hint` adds to `label`. A hint the label already says (a first prompt that became the title) is dropped; one that goes
+ * on past the title keeps only the rest ("hi" + "hi, refactor the billing page" -> "…refactor the billing page").
+ */
+export function distinctHint(label: string, hint: string): string {
+  const l = core(label);
+  const h = core(hint);
+  if (!h) return '';
+  if (!l) return hint;
+  const hl = h.toLowerCase();
+  const ll = l.toLowerCase();
+  if (ll.startsWith(hl)) return '';
+  if (!hl.startsWith(ll)) return hint;
+  // The rest reads as the continuation it is.
+  const rest = hint.trim().slice(l.length).replace(/^[\s\p{P}]+/u, '');
+  return rest ? `\u2026${rest}` : '';
+}
+
+/** ticket 935: the heading a row is drawn under (its own `heading`, else its group). */
+export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? i.group;
+
+/**
+ * ticket 935: a project heading over a single chat is noise (a list of twelve headings for twelve chats): such a row goes back under its
+ * group's own heading and says its project in the hint instead.
+ */
+export function dropLoneHeadings<T extends Pick<PaletteItem, 'group' | 'heading' | 'hint' | 'loneHint'>>(rows: readonly T[]): T[] {
+  const count = new Map<string, number>();
+  for (const r of rows) if (r.heading) count.set(r.heading, (count.get(r.heading) ?? 0) + 1);
+  return rows.map((r) => {
+    if (!r.heading || (count.get(r.heading) ?? 0) > 1) return r;
+    const { heading: _h, loneHint, ...rest } = r;
+    return (loneHint ? { ...rest, hint: loneHint } : { ...rest }) as T;
+  });
+}
+
+/**
+ * ticket 935: the rows in the order they are drawn: each heading once, where its best row ranked, its rows in rank order. The list draws
+ * rows under their headings, so without this the arrow keys followed the ranking and jumped between headings.
+ */
+export function inDrawnOrder<T extends Pick<PaletteItem, 'group' | 'heading'>>(rows: readonly T[]): T[] {
+  const by = new Map<string, T[]>();
+  for (const r of rows) {
+    const h = headingOf(r);
+    const list = by.get(h);
+    if (list) list.push(r); else by.set(h, [r]);
+  }
+  return [...by.values()].flat();
 }

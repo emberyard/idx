@@ -1,0 +1,14 @@
+{
+  "headline": "Find any setting from ⌘K or from the new search box in Settings, and ⌘K results are cleaner.",
+  "new": [
+    "⌘K finds every Settings page and setting by its name or a plainer word (zoom, theme, sound, sleep), shows its current value, and opens it scrolled into view and outlined, with its Advanced fold opened.",
+    "Settings has a search box at the top of its sidebar: arrows move, Return shows the setting, Esc clears."
+  ],
+  "improved": [
+    "⌘K draws chats under their project, keeps one useful hint per row and shows each chat's age the way the sidebar does.",
+    "⌘K no longer matches a chat through scattered letters in its preview, never repeats a chat's own title as its hint, and no longer lists a message from a chat already shown.",
+    "Status marks in ⌘K appear only for chats that are working, need you or failed, in their own colours; the This window tag is gone (Another window stays).",
+    "The arrow keys in ⌘K now move through the results in the order they are drawn, and Return on no results says so again.",
+    "Settings > Appearance starts with Display size and the colour scheme."
+  ]
+}

@@ -40,7 +40,11 @@ it('offers New chat (⌘N): the Home composer, nothing created until the first p
 it('shows an empty state', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'qqqqqq');
-  expect(screen.getByText('No matches')).toBeInTheDocument();
+  // ticket 935: it says what was searched and where; Enter on nothing flashes that note instead of doing nothing.
+  expect(screen.getByTestId('palette-empty')).toHaveTextContent('Nothing matches \u201cqqqqqq\u201d.');
+  expect(screen.getByTestId('palette-empty')).toHaveTextContent('Searched projects, chats, commands, settings and messages.');
+  await user.keyboard('{Enter}');
+  expect(screen.getByTestId('palette-empty')).toHaveAttribute('data-nudge', 'true');
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
 });
@@ -174,8 +178,11 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('60vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-wrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
-  const chats = screen.getByRole('group', { name: 'Chats' });
-  expect(chats).toHaveTextContent('Today'); // same-titled chats carry a time
+  // ticket 935: the chats are drawn under their place (here all chats with no project).
+  const chats = screen.getByRole('group', { name: 'Chats with no project' });
+  // same-titled chats carry a time: each row's age, in the sidebar's form (no second, absolute time beside it)
+  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(within(chats).getAllByRole('option').length);
+  expect(chats).not.toHaveTextContent('Today');
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'billing');
   const hit = screen.getAllByRole('option')[0]!;
   expect(hit).toHaveTextContent('refactor the billing page');
@@ -204,7 +211,8 @@ it('ticket 182 quick switcher (⌘P): projects and chats only, pinned first, ope
   const opts = screen.getAllByRole('option');
   expect(opts[0]).toHaveTextContent('notes');
   expect(opts[0]).toHaveTextContent('Another window');
-  expect(screen.getByRole('option', { name: /idx/ })).toHaveTextContent('This window');
+  // ticket 935: "This window" on every row open here said nothing; only another window is named.
+  expect(screen.getByRole('option', { name: /idx/ })).not.toHaveTextContent('This window');
 });
 
 it('ticket 415 Go to project…: projects only, most recently used first; Enter opens it as a tab in this window', async () => {

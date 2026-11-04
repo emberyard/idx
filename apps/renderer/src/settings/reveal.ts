@@ -1,0 +1,69 @@
+import { SETTINGS_SEARCH } from '#config';
+import { type RefObject, useEffect } from 'react';
+import { create } from 'zustand';
+import type { SettingEntry } from './settingsIndex';
+
+/**
+ * ticket 935: the setting a search result asked to show. The Settings page reads it: the row's Advanced fold opens itself, the row scrolls
+ * to the middle of the page and is ringed for a moment (`data-setting-reveal`). `nonce` lets the same result be chosen twice.
+ */
+type Target = Pick<SettingEntry, 'page' | 'title' | 'row' | 'block' | 'fold' | 'lab' | 'isPage'> & { nonce: number };
+export const useSettingReveal = create<{ target: Target | null; show(e: SettingEntry): void; done(): void }>((set, get) => ({
+  target: null,
+  show: (e) => set({ target: { page: e.page, title: e.title, ...(e.row ? { row: e.row } : {}), ...(e.block ? { block: e.block } : {}), ...(e.fold ? { fold: e.fold } : {}), ...(e.lab ? { lab: e.lab } : {}), ...(e.isPage ? { isPage: true } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
+  done: () => set({ target: null }),
+}));
+
+/** The element a target names on the page in `root`: a Labs row, a titled block, else the row with that label. */
+export function findTarget(root: ParentNode, t: Target): HTMLElement | null {
+  if (t.lab) return root.querySelector<HTMLElement>(`[data-lab="${CSS.escape(t.lab)}"]`);
+  const rowLabel = t.row ?? t.title;
+  // A block (Display size, Color scheme) is found by its heading; it falls back to its first row's label.
+  if (t.block) {
+    const h = [...root.querySelectorAll<HTMLElement>('section > h2')].find((x) => x.textContent?.trim() === t.block);
+    if (h) return h.parentElement;
+  }
+  return [...root.querySelectorAll<HTMLElement>('[data-setting-label]')].find((x) => x.dataset.settingLabel === rowLabel) ?? null;
+}
+
+/** An Advanced fold opens itself when the target sits inside it. */
+export const useFoldWanted = (fold: string): boolean => useSettingReveal((s) => s.target?.fold === fold);
+
+/**
+ * Settings page: when a target arrives for the page in front, wait (a frame at a time, up to `findWithinMs`) for its element (a row of
+ * host settings appears once they load), scroll it to the middle and ring it. A whole page only scrolls to its top.
+ */
+export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null>, page: string): void {
+  const target = useSettingReveal((s) => (s.target?.page === page ? s.target : null));
+  useEffect(() => {
+    if (!target) return;
+    if (target.isPage) { scroller.current?.scrollTo?.({ top: 0 }); useSettingReveal.getState().done(); return; }
+    let frame = 0;
+    const started = performance.now();
+    const look = () => {
+      const el = root.current ? findTarget(root.current, target) : null;
+      if (!el) {
+        if (performance.now() - started < SETTINGS_SEARCH.findWithinMs) frame = requestAnimationFrame(look);
+        else useSettingReveal.getState().done();
+        return;
+      }
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+      ring(el, el.tagName === 'SECTION' ? 'block' : 'row');
+      // The control inside takes the keyboard, so Space or the arrows change the setting right away.
+      el.querySelector<HTMLElement>('[role=switch], [role=tab][aria-selected=true], [role=radio][aria-checked=true], input:checked, button, input')?.focus({ preventScroll: true });
+      useSettingReveal.getState().done();
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [target, root, scroller]);
+}
+
+// One ring at a time, outliving the effect that set it (the target clears as soon as it is found).
+let ringed: { el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null = null;
+function ring(el: HTMLElement, kind: 'row' | 'block'): void {
+  if (ringed) { clearTimeout(ringed.timer); ringed.el.removeAttribute('data-setting-reveal'); }
+  el.style.setProperty('--setting-reveal-ms', `${SETTINGS_SEARCH.highlightMs}ms`);
+  el.setAttribute('data-setting-reveal', kind);
+  ringed = { el, timer: setTimeout(() => { el.removeAttribute('data-setting-reveal'); ringed = null; }, SETTINGS_SEARCH.highlightMs) };
+}

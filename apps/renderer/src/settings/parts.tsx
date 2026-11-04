@@ -1,7 +1,8 @@
 import { SIMPLER } from '#config';
 import { ChevronRight } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useFoldWanted } from './reveal';
 
 /** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
 export const StackContext = createContext(false);
@@ -26,7 +27,8 @@ function Description({ text }: { text: ReactNode }) {
 export function Row({ label, description, compact = false, children }: { label: string; description?: ReactNode | undefined; compact?: boolean; children: ReactNode }) {
   const stack = useContext(StackContext);
   return (
-    <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row
+    // ticket 935: `data-setting-label` is what Settings search and ⌘K find the row by (settingsIndex.ts).
+    <div data-row-layout={stack ? 'stack' : 'split'} data-settings-row data-setting-label={label}
       className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
         stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
       {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
@@ -50,6 +52,9 @@ export const Card = ({ children }: { children: ReactNode }) => <div className="r
  */
 export function Advanced({ id, label, hint, children }: { id: string; label?: string | undefined; hint?: string | undefined; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  // ticket 935: a search result inside the fold opens it.
+  const wanted = useFoldWanted(id);
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   return (
     <div data-advanced={id} className="border-t border-border first:border-t-0">
       <button type="button" aria-expanded={open} data-advanced-toggle={id} onClick={() => setOpen(!open)}

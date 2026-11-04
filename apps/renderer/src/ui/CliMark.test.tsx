@@ -220,7 +220,8 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
         sessions: { a: makeSession({ id: 'a', projectId: 'p1', title: 'Grok work', profileId: 'grk', kind: 'grok' }), b: makeSession({ id: 'b', projectId: 'p1', title: 'Claude work' }) },
       },
     });
-    const chats = screen.getByRole('group', { name: 'Chats' });
+    // ticket 935: two chats of one project are drawn under that project.
+    const chats = screen.getByRole('group', { name: 'Chats in idx' });
     const marks = within(chats).getAllByRole('img', { name: /^Runs on / });
     expect(marks).toHaveLength(1);
     expect(marks[0]).toHaveAttribute('data-cli-mark', 'grok');
