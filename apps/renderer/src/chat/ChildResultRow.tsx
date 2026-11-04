@@ -27,7 +27,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
         {agent ? <CliMark agent={agent} always size="sm" surface="panel" /> : null}
         {part.linkSessionId ? <Button size="xs" variant="ghost-muted" data-child-open onClick={() => { void actions.openChat(projectId, part.linkSessionId!); }}>{C.cardOpen}</Button> : null}
       </div>
-      {/* IDX-940: the child's answer is an answer: tables, lists and code read as such (it showed as raw markdown with pipes and stars). */}
+      {/* ticket 940: the child's answer is an answer: tables, lists and code read as such (it showed as raw markdown with pipes and stars). */}
       {part.detail ? <div data-child-text className="min-w-0 text-sm"><Markdown text={part.detail} /></div> : null}
       <p className="text-xs text-muted-foreground">{C.cardFrom}</p>
     </div>

@@ -47,7 +47,7 @@ export interface Prefs {
   showTurnUsage: boolean;
   /** ticket 926: a reply from background work (a task summary) starts open, as normal text. On by default. */
   openBackgroundReplies: boolean;
-  /** IDX-940: an answer (and a background reply) shows all of its text, tables and code; only a very large one folds. On by default. */
+  /** ticket 940: an answer (and a background reply) shows all of its text, tables and code; only a very large one folds. On by default. */
   showLongAnswersInFull: boolean;
   /** ticket 710: the model menu lists each CLI's newest models first and older ones under More models (On by default). */
   latestModelsFirst: boolean;

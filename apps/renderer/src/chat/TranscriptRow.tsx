@@ -347,7 +347,7 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
     // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
     // reshaped in place (which the browser counted as a layout shift of the whole reply).
     <div key="answer" data-answer className="group/answer relative min-w-0 max-w-full">
-      {/* IDX-940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
+      {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />

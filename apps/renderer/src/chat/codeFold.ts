@@ -12,9 +12,9 @@ function hash(s: string): string {
 export const codeFoldId = (code: string): string => `code-${hash(code)}-${code.length}`;
 
 export const codeLineCount = (code: string): number => code.split('\n').length;
-/** Does a block of this code fold (more than the preview, with room to spare)? IDX-940: inside an answer shown in full, `min` is `CODE_FOLD.answerMinLines`. */
+/** Does a block of this code fold (more than the preview, with room to spare)? ticket 940: inside an answer shown in full, `min` is `CODE_FOLD.answerMinLines`. */
 export const codeFolds = (code: string, min: number = CODE_FOLD.minLines): boolean => codeLineCount(code) > min;
-/** IDX-940: the fold threshold for code blocks below (an answer shown in full raises it). */
+/** ticket 940: the fold threshold for code blocks below (an answer shown in full raises it). */
 export const CodeFoldMinContext = createContext<number>(CODE_FOLD.minLines);
 /** The part shown while folded. */
 export const codePreview = (code: string): string => code.split('\n').slice(0, CODE_FOLD.previewLines).join('\n');

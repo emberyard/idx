@@ -37,11 +37,11 @@ describe('IDX-739 long reply fold (compact: Show long answers in full off)', () 
   });
 });
 
-/** IDX-940: Rahul's answer: a first sentence, then headings, five-column tables, lists and code spans, about 70 lines. */
+/** ticket 940: Rahul's answer: a first sentence, then headings, five-column tables, lists and code spans, about 70 lines. */
 const table = (rows: number) => ['| Model | Price | Status | Context | Repo |', '|---|---|---|---|---|', ...Array.from({ length: rows }, (_, i) => `| m-${i} | $${i}.10 | ok | ${i}k | \`org/m-${i}\` |`)].join('\n');
 const rahul = ['All six primary ids exist; two fallbacks are gated.', '', '## What I checked', '', table(12), '', '- every id looked up live', '- `m-3` returns **404**', '', '## Throughput', '', table(8), '', '## Fallback options', '', table(6), '', '## Recommendation', '', 'Use `m-2` at batch 64.', '- next: run it tonight', '- decision: approve $4'].join('\n');
 
-describe('IDX-940 long answers in full (the default)', () => {
+describe('ticket 940 long answers in full (the default)', () => {
   it('a 70-line answer with tables is never folded (it was cut to its first sentence)', () => {
     expect(rahul.split('\n').length).toBeGreaterThan(50);
     expect(splitLongReply(rahul)).toBeNull();

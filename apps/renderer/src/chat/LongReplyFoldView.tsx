@@ -8,7 +8,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { splitLongReply, type LongReplySplit } from './longReply';
 
 /**
- * IDX-940: a reply written for the person (the turn's answer, a background helper's reply). With Settings ▸ General ▸ Show long answers
+ * ticket 940: a reply written for the person (the turn's answer, a background helper's reply). With Settings ▸ General ▸ Show long answers
  * in full on (the default) all of it shows, tables and code included; only a very large one folds. Off: the old compact fold.
  */
 export function ReplyBody({ id, text }: { id: string; text: string }) {
@@ -23,7 +23,7 @@ export function ReplyBody({ id, text }: { id: string; text: string }) {
 
 /**
  * ticket 739: the opening block of a long reply, then one line that opens the rest (remembered per chat like every fold).
- * IDX-940: the closed line says what it holds ("Show all · 452 more lines · Part 4, Part 5 and 6 more sections"), never a bare count.
+ * ticket 940: the closed line says what it holds ("Show all · 452 more lines · Part 4, Part 5 and 6 more sections"), never a bare count.
  */
 export function LongReplyFold({ id, split }: { id: string; split: LongReplySplit }) {
   const fold = useFold(id, false);

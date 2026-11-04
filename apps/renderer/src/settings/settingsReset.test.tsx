@@ -29,7 +29,7 @@ describe('IDX-589: the Reset model', () => {
     expect(pendingResets('general', values()).map((c) => c.keys)).not.toContainEqual(['showTurnUsage']);
     expect(pendingResets('general', values({ showTurnUsage: true })).map((c) => c.keys)).toEqual([['showTurnUsage']]);
     expect(pendingResets('general', values({ showTurnUsage: true }))[0]).toMatchObject({ from: 'On', to: 'Off' });
-    // IDX-940: Show long answers in full is on by default; turning it off is offered back by Reset.
+    // ticket 940: Show long answers in full is on by default; turning it off is offered back by Reset.
     expect(pendingResets('general', values({ showLongAnswersInFull: false })).map((c) => c.keys)).toEqual([['showLongAnswersInFull']]);
     expect(pendingResets('general', values({ showLongAnswersInFull: false }))[0]).toMatchObject({ from: 'Off', to: 'On' });
   });

@@ -5,11 +5,11 @@ export interface LongReplySplit {
   rest: string;
   /** Non-blank source lines in `rest`. */
   restLines: number;
-  /** IDX-940: the headings inside `rest`, as plain words, so the folded row says what it holds. */
+  /** ticket 940: the headings inside `rest`, as plain words, so the folded row says what it holds. */
   sections: string[];
 }
 
-/** IDX-940: `full` (Settings ▸ Show long answers in full, the default) folds only a very large answer; `compact` is the old opening-block fold. */
+/** ticket 940: `full` (Settings ▸ Show long answers in full, the default) folds only a very large answer; `compact` is the old opening-block fold. */
 export type LongReplyMode = 'full' | 'compact';
 
 const FENCE = /^\s*(```|~~~)/;
@@ -64,7 +64,7 @@ function splitCompact(lines: readonly string[]): number {
 }
 
 /**
- * IDX-940: the fold of a very large answer. It shows at least `LONG_REPLY.hugeHeadLines` non-blank lines and cuts at the next block
+ * ticket 940: the fold of a very large answer. It shows at least `LONG_REPLY.hugeHeadLines` non-blank lines and cuts at the next block
  * boundary after them: a heading, or a blank line outside code and tables. Code and tables are never cut in two.
  */
 function splitHuge(lines: readonly string[]): number {

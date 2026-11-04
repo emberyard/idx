@@ -23,7 +23,7 @@ const stateFor = (msgs: ReturnType<typeof chat>) => ({ state: {
 const state = stateFor(messages);
 afterEach(() => usePrefs.getState().update({ showLongAnswersInFull: true }));
 
-describe('IDX-940 an answer shows in full by default', () => {
+describe('ticket 940 an answer shows in full by default', () => {
   it('a long answer with tables shows every line and no fold', async () => {
     renderWithIdx(<Transcript sessionId="s1" />, state);
     expect(await screen.findByText('fact number 50')).toBeInTheDocument();

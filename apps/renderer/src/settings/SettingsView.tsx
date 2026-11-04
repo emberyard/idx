@@ -386,7 +386,7 @@ function General() {
       <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
         <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
       </Row>
-      {/* IDX-940: an answer shows in full; only a very large one folds. */}
+      {/* ticket 940: an answer shows in full; only a very large one folds. */}
       <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
         <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
       </Row>
@@ -571,7 +571,7 @@ function SimplerAppearance() {
           <Row label={BACKGROUND_REPLY.setting.label} description={BACKGROUND_REPLY.setting.description}>
             <Switch aria-label={BACKGROUND_REPLY.setting.label} checked={prefs.openBackgroundReplies} onChange={(e) => prefs.update({ openBackgroundReplies: e.target.checked })} />
           </Row>
-          {/* IDX-940: an answer shows in full; only a very large one folds. */}
+          {/* ticket 940: an answer shows in full; only a very large one folds. */}
           <Row label={LONG_REPLY.setting.label} description={LONG_REPLY.setting.description}>
             <Switch aria-label={LONG_REPLY.setting.label} checked={prefs.showLongAnswersInFull} onChange={(e) => prefs.update({ showLongAnswersInFull: e.target.checked })} />
           </Row>
