@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -500,6 +500,16 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   dropRepeatedStops(out);
   markRepeatedModels(out);
   if (divider && dividerAt === null) out.push(divider);
+  // The replay stopped the CLI before it answered: prompts at the end of a repaired chat with no reply say so (they are not waiting).
+  if (divider && !rawTranscript && !working) {
+    let end = out.length;
+    while (end > 0 && out[end - 1]!.kind === 'notice') end--; // a restart or stop row after them changes nothing
+    let n = 0;
+    while (n < end && out[end - 1 - n]!.kind === 'user') n++;
+    if (n > 0 && out.indexOf(divider) < end - n) {
+      out.splice(end, 0, { kind: 'notice', id: `${divider.id}:unanswered`, part: { type: 'notice', kind: 'info', title: TRANSCRIPT_REPAIR.copy.unanswered(n) } });
+    }
+  }
   for (const m of queued) {
     let item = queuedCache.get(m);
     if (!item) { item = userItem(m, names); queuedCache.set(m, item); }

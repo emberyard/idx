@@ -25,7 +25,8 @@ const MARKERS = new RegExp(`(?:${GEMINI_CLI.partMarkerPattern})+`, 'g');
 const HAS_MARKER = new RegExp(GEMINI_CLI.partMarkerPattern);
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const isReadBack = (m: Message): boolean => TRANSCRIPT_REPAIR.readBackPrefixes.some((p) => m.id.startsWith(p));
-const promptText = (m: Message): string => norm(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'));
+const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+const promptText = (m: Message): string => norm(textOf(m));
 const isPrompt = (m: Message): boolean => m.role === 'user' && !m.queued && !m.parts.some((p) => p.type === 'tool_result');
 const isSynced = (m: Message): boolean => m.role === 'system' && m.parts.some((p) => p.type === 'synced');
 /** A turn summary that only says how long the turn worked (the replay's own tiny "turns" left these behind). */
@@ -33,20 +34,21 @@ const onlyWorked = (m: Message): boolean => m.role === 'system' && m.parts.lengt
 const prose = (p: Part): p is Extract<Part, { type: 'text' | 'thinking' }> => p.type === 'text' || p.type === 'thinking';
 const isWork = (p: Part): boolean => p.type === 'tool_use' || (prose(p) && p.text.trim() !== '');
 
-/** Cheap check first: no sign of a replay = nothing to repair. */
+/** Cheap check first: no sign of a replay = nothing to repair (a terminal turn read back that repeats nothing is not one). */
 function showsReplay(raw: readonly Message[]): boolean {
   const tools = new Set<string>();
-  let readBack = false;
+  const sent = new Set<string>();
+  const readBack: string[] = [];
   for (const m of raw) {
     if (m.parentToolUseId) continue;
-    if (isReadBack(m)) readBack = true;
+    if (isPrompt(m)) { const t = textOf(m).trim(); if (isReadBack(m)) readBack.push(t); else sent.add(t); continue; }
     if (m.role !== 'assistant') continue;
     for (const p of m.parts) {
       if (p.type === 'tool_use') { if (tools.has(p.id)) return true; tools.add(p.id); }
       else if (p.type === 'text' && p.text.includes('[') && HAS_MARKER.test(p.text)) return true;
     }
   }
-  return readBack;
+  return readBack.some((t) => sent.has(t));
 }
 
 const copies = new WeakMap<Message, { key: string; copy: Message }>();
@@ -59,7 +61,16 @@ function withParts(m: Message, parts: Part[]): Message {
   return copy;
 }
 
+const repaired = new WeakMap<readonly Message[], RepairedTranscript>();
 export function repairReplays(raw: readonly Message[]): RepairedTranscript {
+  const hit = repaired.get(raw);
+  if (hit) return hit;
+  const out = repairOnce(raw);
+  repaired.set(raw, out);
+  return out;
+}
+
+function repairOnce(raw: readonly Message[]): RepairedTranscript {
   if (!showsReplay(raw)) return { messages: raw, hidden: 0, firstHiddenId: null };
   const min = TRANSCRIPT_REPAIR.minRepeatChars;
   // Prompts IDX itself sent (by text): each absorbs one read-back copy of itself.
@@ -111,18 +122,19 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
     if (m.role === 'assistant' && !hide.has(m.id) && (out.get(m.id) ?? m).parts.some(isWork)) work = true;
     if (onlyWorked(m) && !work) hide.add(m.id);
   }
-  raw.forEach((m, i) => {
-    if (!isSynced(m)) return;
-    let rows = 0; let gone = 0;
-    for (let j = i + 1; j < raw.length; j++) {
-      const r = raw[j]!;
-      if (r.ts !== m.ts || isSynced(r)) break;
-      if (r.role === 'tool') continue;
-      rows += 1;
-      if (hide.has(r.id)) gone += 1;
-    }
-    if (rows > 0 && gone === rows) hide.add(m.id);
-  });
+  // A divider and the rows it read back share one time (showSynced); order among equal times is not relied on.
+  const readBackAt = new Map<number, { rows: number; gone: number }>();
+  for (const m of raw) {
+    if (!isReadBack(m) || m.role === 'tool') continue;
+    const c = readBackAt.get(m.ts) ?? { rows: 0, gone: 0 };
+    c.rows += 1;
+    if (hide.has(m.id)) c.gone += 1;
+    readBackAt.set(m.ts, c);
+  }
+  for (const m of raw) {
+    const c = isSynced(m) ? readBackAt.get(m.ts) : undefined;
+    if (c && c.rows > 0 && c.gone === c.rows) hide.add(m.id);
+  }
   if (hide.size === 0 && out.size === 0) return { messages: raw, hidden: 0, firstHiddenId: null };
   const messages: Message[] = [];
   let firstHiddenId: string | null = null;

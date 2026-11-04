@@ -266,10 +266,11 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
     <div className="flex flex-col gap-1.5" data-repaired={item.raw ? 'raw' : 'hidden'}>
       <div role="separator" aria-label={label} className="flex items-center gap-3 text-xs text-muted-foreground">
         <span aria-hidden className="h-hairline flex-1 bg-border" />
-        <span title={c.detail}>{label}</span>
+        <span>{label}</span>
         <Button size="xs" variant="ghost-muted" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>
         <span aria-hidden className="h-hairline flex-1 bg-border" />
       </div>
+      {item.raw ? null : <p data-repaired-note className="text-center text-xs text-muted-foreground">{c.detail}</p>}
     </div>
   );
 }

@@ -655,11 +655,13 @@ export const TRANSCRIPT_REPAIR = {
   /** Store ids of rows read back from a CLI's own session store (they can repeat a row IDX already shows). */
   readBackPrefixes: ['gemini-file:', 'grok-file:'] as readonly string[],
   copy: {
-    hidden: (n: number): string => `${n} repeated ${n === 1 ? 'row' : 'rows'} hidden`,
+    hidden: (n: number): string => `Replayed ${n === 1 ? 'row' : 'rows'} hidden`,
+    /** Prompts at the end of a repaired chat that got no reply (the CLI was stopped before it answered). */
+    unanswered: (n: number): string => (n === 1 ? 'No reply was saved for the message above. Send it again to ask.' : `No reply was saved for the ${n} messages above. Send again to ask.`),
     showRaw: 'Show raw transcript',
     showingRaw: 'Showing the raw transcript',
     hideRepeats: 'Hide repeats',
-    detail: 'The CLI replayed earlier turns into this chat. Each row is shown once; nothing stored was changed.',
+    detail: 'The CLI replayed earlier turns into this chat. Each row now shows once; nothing stored was changed.',
   },
 } as const;
 

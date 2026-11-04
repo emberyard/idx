@@ -66,7 +66,8 @@ describe('repair view of a chat a CLI replay wrote twice (live Gemini chat, 4 No
     });
     expect(screen.queryByText(/Updated from terminal/)).toBeNull();
     expect(screen.queryByText(MARKER)).toBeNull();
-    const divider = screen.getByRole('separator', { name: /repeated rows hidden/ });
+    const divider = screen.getByRole('separator', { name: /Replayed rows hidden/ });
+    expect(screen.getByText(TRANSCRIPT_REPAIR.copy.unanswered(4))).toBeInTheDocument();
     expect(divider).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: TRANSCRIPT_REPAIR.copy.showRaw }));
     expect(screen.getAllByText(/Updated from terminal/).length).toBeGreaterThan(0);
