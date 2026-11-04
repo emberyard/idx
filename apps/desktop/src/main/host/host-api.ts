@@ -164,6 +164,7 @@ export class HostConnection implements HostApi {
   private readonly secretsListeners = new Set<(s: SecretsStatus) => void>();
   private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
   private readonly disconnectListeners = new Set<() => void>();
+  private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -193,6 +194,15 @@ export class HostConnection implements HostApi {
         try { cb(parsed.data); } catch { /* a listener must not break the others */ }
       }
     }));
+    // IDX-932: a CLI asked (through the CLI server) to show a chat or project; main opens it like a notification click.
+    this.unsubs.push(client.on('ui.openChat', (raw) => {
+      const p = raw as { projectId?: unknown; sessionId?: unknown };
+      if (typeof p.projectId !== 'string') return;
+      const out = { projectId: p.projectId, ...(typeof p.sessionId === 'string' ? { sessionId: p.sessionId } : {}) };
+      for (const cb of this.openChatListeners) {
+        try { cb(out); } catch { /* a listener must not break the others */ }
+      }
+    }));
     client.onClose(() => this.onClientClosed(client));
     for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
     for (const cb of this.connectedListeners) {
@@ -203,6 +213,12 @@ export class HostConnection implements HostApi {
   onConnected(cb: () => void): () => void {
     this.connectedListeners.add(cb);
     return () => { this.connectedListeners.delete(cb); };
+  }
+
+  /** IDX-932: show this chat (or project) on the Mac, asked by a CLI through the CLI server. */
+  onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
+    this.openChatListeners.add(cb);
+    return () => { this.openChatListeners.delete(cb); };
   }
 
   /** IDX-699: the host's keep-awake answer, on every change and every few seconds while work runs. */

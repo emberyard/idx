@@ -1,0 +1,102 @@
+/**
+ * IDX-932: the one catalogue of the CLI server's tools. The stdio server registers exactly these (name, help, input schema, hints) and the
+ * host checks every call against the SAME schema again, so a changed or hostile server process gains nothing. A new tool = one row here
+ * plus its case in the host's control service; `control-catalogue.test.ts` fails when the two disagree.
+ * Every input is a strict object (unknown fields are refused), every string and list has a ceiling.
+ */
+import { z } from 'zod';
+import { CONTROL_LIMITS as L, type ControlGroup } from './config-control.js';
+import { CLI_BRIDGE } from './config.js';
+import { PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
+
+const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
+const projectId = ProjectId.describe('A project id from idx_projects_list.');
+const limit = z.number().int().min(1).max(L.listMax).optional().describe(`Most rows to return (default ${L.listDefault}, at most ${L.listMax}).`);
+const idempotencyKey = z.string().min(1).max(L.idempotencyKeyChars).optional()
+  .describe('Any unique text. Repeating a call with the same key returns the first answer and does nothing again.');
+const settingKey = z.string().min(1).max(CLI_BRIDGE.idMaxChars).describe('A setting key from idx_settings_list.');
+const cli = SessionKind.exclude(['shell']).describe('Which CLI runs the chat.');
+const mode = PermissionMode.describe('Permission mode. "bypass" also needs the "Act for me" switch.');
+
+/** What the tool may do, for the hints a client shows: reads change nothing; `undoable` changes are logged with Undo. */
+export type ToolEffect = 'read' | 'change' | 'undoable' | 'dangerous';
+
+export interface ControlTool {
+  name: string;
+  /** The switch that must be on (the settings tools also check the setting's own class). */
+  group: ControlGroup;
+  effect: ToolEffect;
+  title: string;
+  help: string;
+  input: z.ZodObject;
+  /** Same input, same result, no second effect (MCP `idempotentHint`). */
+  idempotent: boolean;
+}
+
+const t = (name: string, group: ControlGroup, effect: ToolEffect, idempotent: boolean, title: string, help: string, shape: z.ZodRawShape): ControlTool =>
+  ({ name, group, effect, idempotent, title, help, input: z.object(shape).strict() });
+
+export const CONTROL_TOOLS: readonly ControlTool[] = [
+  // Read
+  t('idx_about', 'read', 'read', true, 'About the app', 'Version, which switches are on (what you may do), the Labs features that are on, and the tool names.', {}),
+  t('idx_status', 'read', 'read', true, 'Status at a glance', 'Counts of projects and chats, which chats need the person, and spend today and this month when usage is recorded.', {}),
+  t('idx_settings_list', 'read', 'read', true, 'List settings', 'Every setting you may read: key, value, default, whether changing it needs "Act for me", the allowed values (JSON schema) and one line of help. Secret-looking values are masked.', {}),
+  t('idx_settings_get', 'read', 'read', true, 'Read one setting', 'One setting: value, default, access, allowed values (JSON schema), help.', { key: settingKey }),
+  t('idx_projects_list', 'read', 'read', true, 'List projects', 'Projects: id, name, folder, kind, pinned, archived, and how many chats work or need the person.', {
+    includeArchived: z.boolean().optional().describe('Also archived projects.'), limit,
+  }),
+  t('idx_chats_list', 'read', 'read', true, 'List chats', 'Chats, newest activity first: id, project, CLI, model, mode, state (needs_you, working, stopped, idle) and what it needs. Titles only with "Chat titles and text".', {
+    projectId: projectId.optional(), state: z.enum(['needs_you', 'working', 'stopped', 'idle']).optional().describe('Only chats in this state.'),
+    includeArchived: z.boolean().optional().describe('Also archived chats.'), limit,
+  }),
+  t('idx_chat_status', 'read', 'read', true, 'One chat\'s status', 'One chat: state, what it needs, approvals waiting, model, mode, last error, and (with "Chat titles and text") its title and last answer.', { chatId }),
+  t('idx_chat_wait', 'read', 'read', true, 'Wait for a chat', `Wait until a chat stops working (finished, needs the person, or stopped), or the time runs out; then its status. Waiting never stops the chat.`, {
+    chatId, timeoutSec: z.number().int().min(1).max(L.waitMaxSec).optional().describe(`Seconds to wait at most (default ${L.waitDefaultSec}).`),
+  }),
+  t('idx_jobs_list', 'read', 'read', true, 'List background jobs', 'Running chat programs (CLI processes, with memory and why each keeps running) and Claude background agents (when that Labs feature is on).', {}),
+  t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text".', { limit }),
+  t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
+  t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state and plan usage as last reported. Never keys, tokens or environment values.', {}),
+  t('idx_changes_list', 'read', 'read', true, 'List changes made by CLIs', 'The change log: what a CLI changed, when, from which chat, and whether it can still be undone.', { limit }),
+  // Settings
+  t('idx_settings_set', 'settings', 'undoable', true, 'Change a setting', 'Change one setting. The value is checked against the setting\'s allowed values. Returns old and new value and a change id for idx_undo. Setting the value it already has changes nothing.', {
+    key: settingKey, value: z.json().describe('The new value: true/false, a number, a word from the allowed list, or an object/list as idx_settings_get describes.'), idempotencyKey,
+  }),
+  t('idx_settings_reset', 'settings', 'undoable', true, 'Reset a setting', 'Put one setting back to its default. Returns old value, default and a change id for idx_undo.', { key: settingKey, idempotencyKey }),
+  t('idx_alerts_set', 'settings', 'undoable', true, 'Change phone alerts', 'Turn a paired phone\'s alerts on or off, or switch alert kinds. Mac notification switches are settings (notifyAttention, notifySound, notifyFinished).', {
+    deviceId: z.string().min(1).max(128).describe('A phone id from idx_alerts_get.'),
+    enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().strict().optional().describe('Alert kind -> on/off, kinds as idx_alerts_get lists them.'), idempotencyKey,
+  }),
+  t('idx_undo', 'settings', 'change', true, 'Undo a change', 'Undo one change from idx_changes_list, if nothing has changed it since. Needs the switch the change needed.', {
+    changeId: z.string().min(1).max(128).describe('A change id from idx_changes_list or a change answer.'),
+  }),
+  // Chats
+  t('idx_chat_open', 'chats', 'change', true, 'Show a chat on the Mac', 'Bring a chat (or a project) to the front in the app, as a notification click would.', {
+    chatId: chatId.optional(), projectId: projectId.optional(),
+  }),
+  t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Returns its id. Undo archives it.', {
+    projectId, cli, model: z.string().min(1).max(200).optional().describe('A model the CLI offers; empty = its default.'), mode: mode.optional(),
+    accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the project\'s default.'),
+    title: z.string().min(1).max(L.titleMaxChars).optional(), message: z.string().min(1).max(L.textMaxChars).optional().describe('First message to send.'), idempotencyKey,
+  }),
+  t('idx_chat_send', 'chats', 'change', false, 'Send a message', 'Send a message to a chat. delivery: queue (default; read at its next step), now (cuts the answer being written) or redirect (stops it and sends).', {
+    chatId, text: z.string().min(1).max(L.textMaxChars), delivery: z.enum(['queue', 'now', 'redirect']).optional(), idempotencyKey,
+  }),
+  t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
+  t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),
+  t('idx_chat_rename', 'chats', 'undoable', true, 'Rename a chat', 'Give a chat a new title.', { chatId, title: z.string().min(1).max(L.titleMaxChars) }),
+  t('idx_chat_set', 'chats', 'undoable', true, 'Change a chat\'s model or mode', 'Change the model and/or permission mode of a chat. Takes effect at its next turn.', {
+    chatId, model: z.string().min(1).max(200).optional(), mode: mode.optional(),
+  }),
+  t('idx_job_stop', 'chats', 'change', true, 'Stop a background job', 'Stop a chat\'s CLI program (the chat stays and starts again on the next message), or a Claude background agent.', {
+    chatId: chatId.optional().describe('Stop this chat\'s CLI program.'), agentId: z.string().min(1).max(128).optional().describe('A background agent id from idx_jobs_list.'),
+  }),
+  // Dangerous
+  t('idx_approval_answer', 'dangerous', 'dangerous', true, 'Answer an approval', 'Allow or deny an approval, or answer a question, as the person would. A chat cannot answer its own. "Always" rules are left to the person.', {
+    chatId, approvalId: z.string().min(1).max(128).describe('An approval id from idx_approvals_list.'), decision: z.enum(['allow', 'deny']),
+    message: z.string().max(2_000).optional().describe('Why (sent with a deny).'),
+    answers: z.record(z.string().max(500), z.union([z.string().max(2_000), z.array(z.string().max(500)).max(20)])).optional().describe('For a question: question text -> chosen answer(s).'),
+  }),
+];
+
+export const controlTool = (name: string): ControlTool | undefined => CONTROL_TOOLS.find((x) => x.name === name);

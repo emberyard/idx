@@ -52,6 +52,8 @@
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
     "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
     "./compat-snapshot": { "@idx/source": "./src/compat-snapshot.ts", "types": "./dist/compat-snapshot.d.ts", "default": "./dist/compat-snapshot.js" },
+    "./config-control": { "@idx/source": "./src/config-control.ts", "types": "./dist/config-control.d.ts", "default": "./dist/config-control.js" },
+    "./control-tools": { "@idx/source": "./src/control-tools.ts", "types": "./dist/control-tools.d.ts", "default": "./dist/control-tools.js" },
     "./config-bypass": { "@idx/source": "./src/config-bypass.ts", "types": "./dist/config-bypass.d.ts", "default": "./dist/config-bypass.js" },
     "./config-spend": { "@idx/source": "./src/config-spend.ts", "types": "./dist/config-spend.d.ts", "default": "./dist/config-spend.js" },
     "./config-layered-defaults": { "@idx/source": "./src/config-layered-defaults.ts", "types": "./dist/config-layered-defaults.d.ts", "default": "./dist/config-layered-defaults.js" },

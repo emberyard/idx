@@ -1,173 +1,507 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
-import { HostSettings, type LabRow } from '@idx/protocol/schemas';
+import { CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, type ControlGroup } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { methods, type LabRow, type MethodName, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CliBridge } from '../src/cli-bridge/cli-bridge-service.js';
+import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
 import { cliBridgeCommand } from '../src/cli-bridge/command.js';
+import { HIDDEN } from '../src/cli-bridge/guard.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
 
 const SECRET = 'sk-ant-api03-SECRETSECRETSECRET1234567890';
-const TOKEN = 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
+const P1 = '11111111-1111-4111-8111-111111111111';
+const P2 = '22222222-2222-4222-8222-222222222222';
+type R = Awaited<ReturnType<CliBridge['call']>>;
 
-interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; spend: { v: { dayUsd: number; monthUsd: number } | null } }
+/** A small stand-in for the app: the methods the tools call, with the real params and result schemas checked on every call. */
+class FakeApp {
+  calls: Array<{ method: string; params: unknown }> = [];
+  projects: Project[] = [
+    { id: P1, name: 'Alpha project', path: '/work/alpha', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: true, archived: false },
+    { id: P2, name: 'Beta project', path: '/work/beta', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false },
+  ];
+  sessions: Session[] = [
+    this.chat({ id: 's1', projectId: P1, title: 'Fix the login bug', status: 'needs_you', lastEventAt: 30 }),
+    this.chat({ id: 's2', projectId: P1, title: 'Other', status: 'working', lastEventAt: 20 }),
+    this.chat({ id: 's3', projectId: P2, title: 'Idle one', status: 'idle', lastEventAt: 10, model: 'm-small', permissionMode: 'ask' }),
+  ];
+  attention = [{ sessionId: 's1', projectId: P1, kind: 'permission' as const, since: 5 }];
+  pending: Permission[] = [{ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: `curl -H "Authorization: Bearer ${SECRET}" x` }, ts: 4, title: 'Run a command', risk: { level: 'caution', reason: 'network' } }];
+  alerts = { enabled: true, kinds: { approval: true, finished: false, failed: true, stopped: true, supervisor: true } as Record<string, boolean> };
+  nextId = 100;
+  fail: Partial<Record<string, Error>> = {};
+
+  chat(o: Partial<Session> & Pick<Session, 'id' | 'projectId' | 'title' | 'status'>): Session {
+    return { profileId: 'personal', kind: 'claude', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, ...o };
+  }
+  private s(id: string): Session {
+    const x = this.sessions.find((y) => y.id === id);
+    if (!x) throw new RpcError(RpcErrorCode.NotFound, `Session not found: ${id}`);
+    return x;
+  }
+  private answer(m: string, p: Record<string, unknown>): unknown {
+    switch (m) {
+      case 'project.list': return this.projects.filter((x) => p.includeArchived === true || !x.archived);
+      case 'session.list': return this.sessions.filter((x) => (p.includeArchived === true || !x.archived) && (!p.projectId || x.projectId === p.projectId));
+      case 'attention.list': return this.attention;
+      case 'session.messages': this.s(p.id as string); return { messages: [], pendingPermissions: this.pending.filter((x) => x.sessionId === p.id) };
+      case 'session.result': return null;
+      case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
+      case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
+      case 'bgAgents.stop': return { enabled: true, state: 'ok', agents: [], dropped: 0, claudePath: null, readAt: 1, stopped: p.id === 'ag1' ? 'stopped' : 'not-listed' };
+      case 'phone.status': return { enabled: true, lan: false, port: 7777, listening: 'loopback', lanUrls: [], tailscale: { installed: false, running: false, serveCommand: '' }, devices: [{ id: 'ph1', name: 'Phone', pairedAt: 1, connected: 0 }] };
+      case 'phone.alerts.get': return { deviceId: p.deviceId, publicKey: 'pk', subscribed: true, channels: ['webpush'], enabled: this.alerts.enabled, kinds: this.alerts.kinds, custom: false };
+      case 'phone.alerts.set': {
+        if (p.enabled !== undefined) this.alerts.enabled = p.enabled as boolean;
+        if (p.kinds) this.alerts.kinds = { ...this.alerts.kinds, ...(p.kinds as Record<string, boolean>) };
+        return this.answer('phone.alerts.get', p);
+      }
+      case 'profile.list': return [{ id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
+      case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
+      case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
+      case 'session.create': {
+        const x = this.chat({ id: `c${this.nextId++}`, projectId: p.projectId as string, title: (p.title as string | undefined) ?? 'New chat', status: 'idle', kind: p.kind as 'claude', ...(p.model ? { model: p.model as string } : {}), ...(p.permissionMode ? { permissionMode: p.permissionMode as 'ask' } : {}) });
+        this.sessions.push(x);
+        return x;
+      }
+      case 'session.send': this.s(p.id as string); return { messageId: `m${this.nextId++}` };
+      case 'session.interrupt': this.s(p.id as string).status = 'idle'; return { ok: true };
+      case 'session.archive': { const x = this.s(p.id as string); x.archived = true; return x; }
+      case 'session.unarchive': { const x = this.s(p.id as string); x.archived = false; return x; }
+      case 'session.rename': { const x = this.s(p.id as string); x.title = p.title as string; return x; }
+      case 'session.setModel': { const x = this.s(p.id as string); x.model = p.model as string; return x; }
+      case 'session.setMode': { const x = this.s(p.id as string); x.permissionMode = p.mode as 'ask'; return x; }
+      case 'processes.stop': return { stopped: true };
+      case 'session.answerPermission': {
+        const perm = this.pending.find((x) => x.id === p.permissionId)!;
+        perm.resolvedAs = p.decision as 'allow';
+        return perm;
+      }
+      default: throw new Error(`fake app has no ${m}`);
+    }
+  }
+  rpc(settings: SettingsService): HostRpc {
+    return (async (method: MethodName, params: unknown) => {
+      const spec = methods[method];
+      const parsed = spec.params.parse(params ?? {}) as Record<string, unknown>;
+      this.calls.push({ method, params: parsed });
+      if (this.fail[method]) throw this.fail[method];
+      if (method === 'settings.set') return settings.set(parsed);
+      if (method === 'settings.reset') return settings.reset(parsed.keys as never);
+      return spec.result.parse(this.answer(method, parsed));
+    }) as HostRpc;
+  }
+  acting(): string[] { return this.calls.map((c) => c.method).filter((m) => !/\.(list|get|messages|result|status|lastStatus|usage)$/.test(m)); }
+}
+
+interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; spend: { v: { dayUsd: number; monthUsd: number } | null } }
 function rig(env: TestEnv): Rig {
   const settings = new SettingsService(env.deps);
   const lab = { on: true };
+  const app = new FakeApp();
+  const revealed: unknown[] = [];
   const spend: Rig['spend'] = { v: { dayUsd: 1.5, monthUsd: 20 } };
   const labRows = (): LabRow[] => [
     { id: 'a', name: 'Alpha', what: '', writes: '', since: '0.1.0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null },
     { id: 'b', name: 'Beta', what: '', writes: '', since: '0.1.0', ships: 'off', limited: { kind: 'projects' }, state: 'off', projects: [], cap: null },
   ];
   const bridge = new CliBridge({
-    db: env.deps.db, now: env.deps.now, log: () => undefined, allowed: () => lab.on, labs: () => ({ features: labRows() }), settings,
-    projects: { list: () => [{ id: 'p1', name: 'Alpha project' }, { id: 'p2', name: 'Beta project' }] },
-    sessions: { list: () => [{ id: 's1', projectId: 'p1', title: 'Fix the login bug', status: 'needs_you' }, { id: 's2', projectId: 'p1', title: 'Other', status: 'working' }, { id: 's3', projectId: 'p2', title: 'Idle one', status: 'idle' }] },
-    attention: { list: () => [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }] },
+    db: env.deps.db, now: env.deps.now, log: (m, e) => { if (process.env.BRIDGE_DEBUG) console.error(m, e); }, allowed: () => lab.on, labs: () => ({ features: labRows() }), settings,
+    projects: { list: () => app.projects.map((p) => ({ id: p.id, name: p.name })) },
+    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status })) },
+    attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
+    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); },
+    sleep: async (ms) => { env.tick(ms); },
   });
-  return { bridge, settings, env, lab, spend };
+  return { bridge, settings, env, lab, app, revealed, spend };
 }
-const ok = (r: ReturnType<CliBridge['call']>): Record<string, unknown> => { expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, unknown> }).data; };
-const err = (r: ReturnType<CliBridge['call']>): string => { expect(r.ok).toBe(false); return (r as { error: string }).error; };
+const ok = async (p: Promise<R>): Promise<Record<string, unknown>> => { const r = await p; expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, unknown> }).data; };
+const err = async (p: Promise<R>, code?: string): Promise<string> => {
+  const r = await p;
+  expect(r.ok, JSON.stringify(r)).toBe(false);
+  if (code) expect((r as { code?: string }).code, JSON.stringify(r)).toBe(code);
+  return (r as { error: string }).error;
+};
+const on = (r: Rig, ...groups: ControlGroup[]): void => { r.settings.set(Object.fromEntries(groups.map((g) => [CONTROL_GROUPS[g].setting, true]))); };
+/** The smallest valid arguments for every tool, so loops can call each one. */
+const VALID: Record<string, Record<string, unknown>> = {
+  idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
+  idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
+  idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
+  idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
+  idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
+};
+const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 
-describe('ticket 831 CLI bridge (host side)', () => {
+describe('IDX-932 CLI control surface (host side)', () => {
   let env: TestEnv; let r: Rig;
   beforeEach(() => { env = makeTestEnv(); r = rig(env); });
   afterEach(() => env.cleanup());
 
-  it('idx_about: name, version, running, only the Labs switches that are on, the switches and the tool names', () => {
-    const d = ok(r.bridge.call('idx_about', {}));
-    expect(d).toMatchObject({ version: '9.9.9', hostStatus: 'running', features: ['Alpha'], cliAccess: { readTools: true, writeSettings: false, chatTitles: false } });
-    expect(d.tools).toEqual(CLI_BRIDGE.tools.map((t) => t.name));
+  describe('reads', () => {
+    it('idx_about: version, the switches with their words, only Labs features that are on, every tool name, the limits', async () => {
+      const d = await ok(r.bridge.call('idx_about', {}));
+      expect(d).toMatchObject({ version: '9.9.9', hostStatus: 'running', features: ['Alpha'], cliAccess: { readTools: true, writeSettings: false, chatTitles: false } });
+      expect(d.tools).toEqual(CONTROL_TOOLS.map((t) => t.name));
+      expect(Object.keys(d.switches as object)).toEqual(Object.keys(CONTROL_GROUPS));
+      expect((d.switches as Record<string, { on: boolean }>).dangerous?.on).toBe(false);
+    });
+
+    it('idx_status: counts, the chats that need you, spend; titles only with "Chat titles and text"', async () => {
+      const d = await ok(r.bridge.call('idx_status', {}));
+      expect(d).toMatchObject({ projects: 2, chats: 3, working: 1, needYou: 1, usage: { todayUsd: 1.5, monthUsd: 20 } });
+      expect(d.needYouList).toEqual([{ kind: 'permission', project: 'Alpha project', since: 5, chatId: 's1' }]);
+      on(r, 'chatText');
+      expect((await ok(r.bridge.call('idx_status', {}))).needYouList).toEqual([{ kind: 'permission', project: 'Alpha project', since: 5, chatId: 's1', title: 'Fix the login bug' }]);
+    });
+
+    it('idx_settings_list: every setting a CLI may see (never the CLI switches or bookkeeping), with value, default, access, schema and help', async () => {
+      const list = (await ok(r.bridge.call('idx_settings_list', {}))).settings as Array<Record<string, unknown>>;
+      const keys = list.map((x) => x.key);
+      expect(keys).toEqual(Object.entries(CONTROL_SETTINGS).filter(([, x]) => x.access !== 'hidden').map(([k]) => k));
+      for (const hidden of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'intelFiles', 'autonomousOffer', 'approvalBypassOffered', 'shellModeExplained']) expect(keys).not.toContain(hidden);
+      for (const x of list) {
+        expect(typeof x.help, String(x.key)).toBe('string');
+        expect(x.help).not.toBe('');
+        expect(x.schema, String(x.key)).toBeTypeOf('object');
+      }
+      expect(list.find((x) => x.key === 'claudePath')?.access).toBe('needs "Act for me"');
+      expect(list.find((x) => x.key === 'composerVim')).toMatchObject({ value: false, default: false, isDefault: true, access: 'change', schema: { type: 'boolean' } });
+    });
+
+    it('idx_settings_get: value, default, limits from the setting\'s own schema; a hidden or unknown key is refused', async () => {
+      r.settings.set({ chatIdleStopMinutes: 30 });
+      const one = await ok(r.bridge.call('idx_settings_get', { key: 'chatIdleStopMinutes' }));
+      expect(one).toMatchObject({ key: 'chatIdleStopMinutes', value: 30, default: -1, isDefault: false, schema: { type: 'integer', minimum: -1 } });
+      expect(await err(r.bridge.call('idx_settings_get', { key: 'mcpDangerous' }), 'not_allowed')).toContain('not a setting a CLI may use');
+      expect(await err(r.bridge.call('idx_settings_get', { key: 'nope' }), 'not_allowed')).toContain('not a setting a CLI may use');
+    });
+
+    it('idx_projects_list and idx_chats_list: counts in the shared vocabulary, newest first, filters, limit and truncation', async () => {
+      const p = await ok(r.bridge.call('idx_projects_list', {}));
+      expect(p.projects).toEqual([
+        expect.objectContaining({ id: P1, name: 'Alpha project', chats: 2, working: 1, needYou: 1, pinned: true }),
+        expect.objectContaining({ id: P2, chats: 1, working: 0, needYou: 0 }),
+      ]);
+      const c = await ok(r.bridge.call('idx_chats_list', {}));
+      expect((c.chats as Array<Record<string, unknown>>).map((x) => [x.id, x.state, x.needs])).toEqual([['s1', 'needs_you', 'approve'], ['s2', 'working', undefined], ['s3', 'idle', undefined]]);
+      expect((c.chats as Array<Record<string, unknown>>).every((x) => x.title === undefined)).toBe(true);
+      expect(((await ok(r.bridge.call('idx_chats_list', { state: 'working' }))).chats as unknown[]).length).toBe(1);
+      expect(((await ok(r.bridge.call('idx_chats_list', { projectId: P2 }))).chats as Array<{ id: string }>).map((x) => x.id)).toEqual(['s3']);
+      const one = await ok(r.bridge.call('idx_chats_list', { limit: 1 }));
+      expect(one).toMatchObject({ total: 3, truncated: true });
+      on(r, 'chatText');
+      expect(((await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ title?: string }>)[0]?.title).toBe('Fix the login bug');
+    });
+
+    it('idx_chat_status: approvals waiting, last error; unknown chat is not_found', async () => {
+      const d = await ok(r.bridge.call('idx_chat_status', { chatId: 's1' }));
+      expect(d).toMatchObject({ id: 's1', state: 'needs_you', needs: 'approve', approvalsWaiting: 1, questionsWaiting: 0, lastError: null });
+      expect(await err(r.bridge.call('idx_chat_status', { chatId: 'zz' }), 'not_found')).toContain('No chat');
+    });
+
+    it('idx_chat_wait: returns as soon as the chat is not working, else after the timeout, and never stops it', async () => {
+      expect(await ok(r.bridge.call('idx_chat_wait', { chatId: 's3' }))).toMatchObject({ state: 'idle', timedOut: false, waitedMs: 0 });
+      const timed = await ok(r.bridge.call('idx_chat_wait', { chatId: 's2', timeoutSec: 3 }));
+      expect(timed).toMatchObject({ state: 'working', timedOut: true });
+      expect(timed.waitedMs).toBeGreaterThanOrEqual(3000);
+      expect(r.app.acting()).toEqual([]);
+    });
+
+    it('idx_jobs_list, idx_accounts_list, idx_alerts_get: plain facts, never keys or environment values', async () => {
+      const j = await ok(r.bridge.call('idx_jobs_list', {}));
+      expect(j.programs).toEqual([expect.objectContaining({ pid: 42, cli: 'claude', chatId: 's2', memoryMb: 100, keepsRunningBecause: 'working' })]);
+      expect(j.backgroundAgents).toBeNull();
+      const a = await ok(r.bridge.call('idx_accounts_list', {}));
+      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, resetsAt: null, status: null }] })]);
+      expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
+      expect(JSON.stringify(a)).not.toContain('SECRET');
+      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
+    });
+
+    it('idx_approvals_list: what is waiting; what it asks only with "Chat titles and text", and secrets in it are masked', async () => {
+      const bare = await ok(r.bridge.call('idx_approvals_list', {}));
+      expect(bare.approvals).toEqual([{ chatId: 's1', approvalId: 'perm1', kind: 'approval', tool: 'Bash', since: 4, risk: 'caution' }]);
+      on(r, 'chatText');
+      const full = await ok(r.bridge.call('idx_approvals_list', {}));
+      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: HIDDEN });
+      expect(JSON.stringify(full)).not.toContain('SECRETSECRET');
+    });
   });
 
-  it('idx_status: counts, the chats that need you, spend; titles only with the chat-titles switch', () => {
-    const d = ok(r.bridge.call('idx_status', {}));
-    expect(d).toMatchObject({ projects: 2, chats: 3, working: 1, needYou: 1, usage: { todayUsd: 1.5, monthUsd: 20 } });
-    expect(d.needYouList).toEqual([{ kind: 'permission', project: 'Alpha project', since: 5 }]);
-    r.settings.set({ mcpReadChats: true });
-    expect(ok(r.bridge.call('idx_status', {})).needYouList).toEqual([{ kind: 'permission', project: 'Alpha project', since: 5, title: 'Fix the login bug' }]);
-    r.spend.v = null;
-    expect(ok(r.bridge.call('idx_status', {})).usage).toBeNull();
+  describe('settings', () => {
+    it('set: needs "Change settings"; returns old/new and a change id; same value changes nothing; Undo puts it back', async () => {
+      expect(await err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
+      expect(r.settings.get().tidyEmptyChats).toBe(false);
+      on(r, 'settings');
+      const d = await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }));
+      expect(d).toMatchObject({ key: 'tidyEmptyChats', old: false, new: true, changed: true });
+      expect(r.settings.get().tidyEmptyChats).toBe(true);
+      expect(await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }))).toMatchObject({ changed: false });
+      const log = r.bridge.state().changes;
+      expect(log).toHaveLength(1);
+      expect(log[0]).toMatchObject({ key: 'tidyEmptyChats', from: false, to: true, id: d.changeId, group: 'settings' });
+      expect(await ok(r.bridge.call('idx_undo', { changeId: String(d.changeId) }))).toMatchObject({ undone: true });
+      expect(r.settings.get().tidyEmptyChats).toBe(false);
+      expect(await err(r.bridge.call('idx_undo', { changeId: String(d.changeId) }), 'conflict')).toBeTruthy();
+    });
+
+    it('reset: back to the default, logged, undoable; a setting already at its default changes nothing', async () => {
+      on(r, 'settings');
+      expect(await ok(r.bridge.call('idx_settings_reset', { key: 'keepAwake' }))).toMatchObject({ changed: false });
+      await ok(r.bridge.call('idx_settings_set', { key: 'keepAwake', value: 'never' }));
+      const d = await ok(r.bridge.call('idx_settings_reset', { key: 'keepAwake' }));
+      expect(d).toMatchObject({ key: 'keepAwake', old: 'never', new: 'ac', default: 'ac', changed: true });
+      expect(r.settings.get().keepAwake).toBeUndefined();
+      await r.bridge.undo(String(d.changeId));
+      expect(r.settings.get().keepAwake).toBe('never');
+    });
+
+    it('a setting that could act for the person needs "Act for me" too; hidden ones are never reachable', async () => {
+      on(r, 'settings');
+      expect(await err(r.bridge.call('idx_settings_set', { key: 'agentsControlMacApps', value: true }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
+      expect(await err(r.bridge.call('idx_settings_set', { key: 'claudePath', value: '/bin/sh' }), 'switch_off')).toBeTruthy();
+      for (const key of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'intelFiles', 'notExisting']) {
+        expect(await err(r.bridge.call('idx_settings_set', { key, value: true }), 'not_allowed'), key).toContain('not a setting a CLI may use');
+        expect(await err(r.bridge.call('idx_settings_reset', { key }), 'not_allowed'), key).toBeTruthy();
+      }
+      on(r, 'dangerous');
+      expect(await ok(r.bridge.call('idx_settings_set', { key: 'agentsControlMacApps', value: true }))).toMatchObject({ changed: true });
+      expect(r.bridge.state().changes[0]?.group).toBe('dangerous');
+      expect(r.settings.get().mcpControlChats).toBeUndefined();
+    });
+
+    it('validates against the setting\'s own schema (type, range, enum, object shape) and size', async () => {
+      on(r, 'settings');
+      for (const [key, value] of [['tidyEmptyChats', 1], ['sandboxCleanupDays', true], ['sandboxCleanupDays', 1.5], ['sandboxCleanupDays', 1_000_000], ['chatIdleStopMinutes', -50],
+        ['keepAwake', 'sometimes'], ['spendAlerts', { dayUsd: -1 }], ['supervisorOff', ['nope']], ['composerVim', null]] as Array<[string, unknown]>) {
+        expect(await err(r.bridge.call('idx_settings_set', { key, value }), 'bad_input'), `${key}=${JSON.stringify(value)}`).toContain('was not changed');
+      }
+      expect(await err(r.bridge.call('idx_settings_set', { key: 'trackerBaseUrl', value: 'x'.repeat(L.valueMaxBytes + 1) }), 'too_big')).toBeTruthy();
+      expect(r.bridge.state().changes).toEqual([]);
+      expect(await ok(r.bridge.call('idx_settings_set', { key: 'spendAlerts', value: { dayUsd: 5, atMonthLimit: 'warn' } }))).toMatchObject({ new: { dayUsd: 5, atMonthLimit: 'warn' } });
+    });
+
+    it('undo refuses when the setting has moved since', async () => {
+      on(r, 'settings');
+      const d = await ok(r.bridge.call('idx_settings_set', { key: 'sandboxCleanupDays', value: 14 }));
+      r.settings.set({ sandboxCleanupDays: 3 });
+      await expect(r.bridge.undo(String(d.changeId))).rejects.toThrow('changed since');
+      expect(r.settings.get().sandboxCleanupDays).toBe(3);
+    });
+
+    it('phone alerts: set, logged with Undo; an unknown phone is not_found', async () => {
+      on(r, 'settings');
+      const d = await ok(r.bridge.call('idx_alerts_set', { deviceId: 'ph1', kinds: { finished: true } }));
+      expect(d).toMatchObject({ changed: true, kinds: { finished: true } });
+      await ok(r.bridge.call('idx_undo', { changeId: String(d.changeId) }));
+      expect(r.app.alerts.kinds.finished).toBe(false);
+      expect(await err(r.bridge.call('idx_alerts_set', { deviceId: 'nope', enabled: false }), 'not_found')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_alerts_set', { deviceId: 'ph1', kinds: { bogus: true } }), 'bad_input')).toBeTruthy();
+    });
   });
 
-  it('idx_settings_list and idx_settings_get: allow-listed keys only, with value, default, help and limits', () => {
-    const list = ok(r.bridge.call('idx_settings_list', {})).settings as Array<Record<string, unknown>>;
-    expect(list.map((x) => x.key)).toEqual(CLI_BRIDGE.settings.map((x) => x.key));
-    expect(list.every((x) => typeof x.help === 'string' && x.help !== '')).toBe(true);
-    r.settings.set({ chatIdleStopMinutes: 30 });
-    const one = ok(r.bridge.call('idx_settings_get', { key: 'chatIdleStopMinutes' }));
-    expect(one).toMatchObject({ key: 'chatIdleStopMinutes', value: 30, default: -1, type: 'int' });
-    expect(typeof one.min).toBe('number');
-    expect(typeof one.max).toBe('number');
-    expect(ok(r.bridge.call('idx_settings_get', { key: 'usageTracking' }))).toMatchObject({ value: true, default: true });
-    expect(err(r.bridge.call('idx_settings_get', { key: 'claudePath' }))).toContain('not a setting a CLI may use');
-    expect(err(r.bridge.call('idx_settings_get', {}))).toContain('not a setting a CLI may use');
+  describe('chats', () => {
+    beforeEach(() => { on(r, 'chats'); });
+
+    it('create: in a project with CLI, model, mode, title and first message; Undo archives it (never deletes)', async () => {
+      const d = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', model: 'm-large', mode: 'accept-edits', title: 'Helper', message: 'Do the thing' }));
+      expect(d).toMatchObject({ projectId: P1, cli: 'claude', model: 'm-large', mode: 'accept-edits', messageId: expect.any(String) });
+      expect(r.app.acting()).toEqual(['session.create', 'session.send']);
+      await ok(r.bridge.call('idx_undo', { changeId: String(d.changeId) }));
+      expect(r.app.sessions.find((x) => x.id === d.chatId)?.archived).toBe(true);
+      expect(await err(r.bridge.call('idx_chat_create', { projectId: '33333333-3333-4333-8333-333333333333', cli: 'claude' }), 'not_found')).toBeTruthy();
+    });
+
+    it('Bypass needs "Act for me" (create and set); a metered account the person has not confirmed answers needs_person', async () => {
+      expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
+      expect(await err(r.bridge.call('idx_chat_set', { chatId: 's3', mode: 'bypass' }), 'switch_off')).toBeTruthy();
+      r.app.fail['session.create'] = new RpcError(RpcErrorCode.Conflict, 'This account is billed per token: confirm it for this project first');
+      expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude' }), 'needs_person')).toContain('billed per token');
+    });
+
+    it('send, interrupt, archive (Undo brings it back), rename and model/mode with Undo; open shows it on the Mac', async () => {
+      expect(await ok(r.bridge.call('idx_chat_send', { chatId: 's3', text: 'hello', delivery: 'now' }))).toMatchObject({ delivery: 'now' });
+      expect(r.app.calls.find((c) => c.method === 'session.send')?.params).toEqual({ id: 's3', input: { text: 'hello', delivery: 'now' } });
+      expect(await ok(r.bridge.call('idx_chat_interrupt', { chatId: 's2' }))).toMatchObject({ stopped: true });
+      expect(await ok(r.bridge.call('idx_chat_interrupt', { chatId: 's3' }))).toMatchObject({ stopped: false });
+      const a = await ok(r.bridge.call('idx_chat_archive', { chatId: 's3' }));
+      expect(await ok(r.bridge.call('idx_chat_archive', { chatId: 's3' }))).toMatchObject({ changed: false });
+      expect(await err(r.bridge.call('idx_chat_send', { chatId: 's3', text: 'x' }), 'conflict')).toContain('archived');
+      await ok(r.bridge.call('idx_undo', { changeId: String(a.changeId) }));
+      expect(r.app.sessions.find((x) => x.id === 's3')?.archived).toBe(false);
+      const n = await ok(r.bridge.call('idx_chat_rename', { chatId: 's3', title: 'Renamed' }));
+      await ok(r.bridge.call('idx_undo', { changeId: String(n.changeId) }));
+      expect(r.app.sessions.find((x) => x.id === 's3')?.title).toBe('Idle one');
+      const m = await ok(r.bridge.call('idx_chat_set', { chatId: 's3', model: 'm-large', mode: 'plan' }));
+      expect(m).toMatchObject({ model: 'm-large', mode: 'plan', changed: true });
+      await ok(r.bridge.call('idx_undo', { changeId: String(m.changeId) }));
+      expect(r.app.sessions.find((x) => x.id === 's3')).toMatchObject({ model: 'm-small', permissionMode: 'ask' });
+      expect(await ok(r.bridge.call('idx_chat_open', { chatId: 's3' }))).toMatchObject({ shown: true });
+      expect(r.revealed).toEqual([{ projectId: P2, sessionId: 's3' }]);
+      expect(await err(r.bridge.call('idx_chat_open', {}), 'bad_input')).toBeTruthy();
+    });
+
+    it('jobs: stop a chat\'s program or a background agent; exactly one of the two', async () => {
+      expect(await ok(r.bridge.call('idx_job_stop', { chatId: 's2' }))).toMatchObject({ chatId: 's2' });
+      expect(await ok(r.bridge.call('idx_job_stop', { agentId: 'ag1' }))).toMatchObject({ stopped: 'stopped' });
+      expect(await err(r.bridge.call('idx_job_stop', { agentId: 'zz' }), 'not_found')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_job_stop', {}), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_job_stop', { chatId: 's2', agentId: 'ag1' }), 'bad_input')).toBeTruthy();
+    });
+
+    it('a chat cannot act on itself (send, stop, archive, change, answer)', async () => {
+      on(r, 'dangerous');
+      for (const [tool, a] of [['idx_chat_send', { chatId: 's1', text: 'x' }], ['idx_chat_interrupt', { chatId: 's1' }], ['idx_chat_archive', { chatId: 's1' }],
+        ['idx_chat_set', { chatId: 's1', model: 'x' }], ['idx_job_stop', { chatId: 's1' }], ['idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }]] as Array<[string, Record<string, unknown>]>) {
+        expect(await err(r.bridge.call(tool, a, 's1'), 'not_allowed'), tool).toBe('A chat cannot do this to itself.');
+      }
+      expect(r.app.acting()).toEqual([]);
+    });
   });
 
-  it('idx_settings_set: writes when allowed, returns old and new, logs the change, and can be undone', () => {
-    r.settings.set({ mcpWriteSettings: true });
-    const d = ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }));
-    expect(d).toMatchObject({ key: 'tidyEmptyChats', old: false, new: true });
-    expect(r.settings.get().tidyEmptyChats).toBe(true);
-    const log = r.bridge.state().changes;
-    expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ key: 'tidyEmptyChats', from: false, to: true, id: d.changeId });
-    const after = r.bridge.undo(log[0]!.id);
-    expect(r.settings.get().tidyEmptyChats).toBe(false);
-    expect(after.changes[0]?.undoneAt).toBeTypeOf('number');
-    expect(() => r.bridge.undo(log[0]!.id)).toThrow();
+  describe('approvals ("Act for me")', () => {
+    it('answering needs "Act for me"; then allow/deny reaches the chat once; a second answer is a conflict; unknown is not_found', async () => {
+      expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
+      on(r, 'dangerous');
+      expect(await ok(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 'other-chat'))).toMatchObject({ answered: 'allow' });
+      expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'conflict')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'nope', decision: 'deny' }), 'not_found')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'always' }), 'bad_input')).toBeTruthy();
+      expect(r.bridge.state().changes[0]).toMatchObject({ tool: 'idx_approval_answer', caller: 'other-chat', group: 'dangerous', what: 'Allowed Bash in a chat' });
+    });
   });
 
-  it('undo refuses when the setting has moved since', () => {
-    r.settings.set({ mcpWriteSettings: true });
-    const d = ok(r.bridge.call('idx_settings_set', { key: 'sandboxCleanupDays', value: 14 }));
-    r.settings.set({ sandboxCleanupDays: 3 });
-    expect(() => r.bridge.undo(String(d.changeId))).toThrow(CLI_BRIDGE.copy.undoFailed);
-    expect(r.settings.get().sandboxCleanupDays).toBe(3);
+  describe('guards', () => {
+    it('Labs off refuses every tool with code off; Read off refuses every tool; nothing reaches the app', async () => {
+      for (const g of Object.keys(CONTROL_GROUPS) as ControlGroup[]) on(r, g);
+      r.lab.on = false;
+      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, args(t.name)), 'off'), t.name).toBe(CLI_BRIDGE.copy.off);
+      r.lab.on = true;
+      r.settings.set({ mcpReadTools: false });
+      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toBeTruthy();
+      expect(r.app.calls).toEqual([]);
+      expect(await err(r.bridge.call('nope', {}), 'not_found')).toContain('Unknown tool');
+    });
+
+    it('each group\'s switch gates its tools (defaults: only Read on), and the refusal names the switch', async () => {
+      for (const t of CONTROL_TOOLS.filter((x) => x.group !== 'read' && x.name !== 'idx_undo')) {
+        expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toContain(CONTROL_GROUPS[t.group].label);
+      }
+      expect(r.app.acting()).toEqual([]);
+      expect(r.bridge.state().changes).toEqual([]);
+    });
+
+    it('bad input: unknown fields, wrong types, missing fields, too long text, are refused before anything runs', async () => {
+      for (const g of Object.keys(CONTROL_GROUPS) as ControlGroup[]) on(r, g);
+      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, { ...args(t.name), bogus: 1 }), 'bad_input'), t.name).toBeTruthy();
+      expect(await err(r.bridge.call('idx_chat_send', { chatId: 's3' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_chat_send', { chatId: 's3', text: 'x'.repeat(L.textMaxChars + 1) }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_chat_create', { projectId: 'not-a-uuid', cli: 'claude' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'shell' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_chats_list', { limit: L.listMax + 1 }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_chat_wait', { chatId: 's3', timeoutSec: L.waitMaxSec + 1 }), 'bad_input')).toBeTruthy();
+      expect(r.app.acting()).toEqual([]);
+    });
+
+    it('a too-big answer is refused with too_big and a hint, not truncated silently', async () => {
+      r.app.projects = Array.from({ length: 150 }, (_, i) => ({ ...r.app.projects[0]!, id: `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`, path: `/w/${'x'.repeat(1500)}${i}` }));
+      expect(await err(r.bridge.call('idx_projects_list', { limit: 150 }), 'too_big')).toContain('fewer rows');
+      expect(await ok(r.bridge.call('idx_projects_list', { limit: 5 }))).toMatchObject({ total: 150, truncated: true });
+    });
+
+    it('rate limits: per group, and starts/sends across callers; the refusal says when to retry', async () => {
+      on(r, 'chats');
+      const sends = await Promise.all(Array.from({ length: L.sendsPerMinute + 3 }, (_, i) => r.bridge.call('idx_chat_send', { chatId: 's3', text: `m${i}` })));
+      expect(sends.filter((x) => x.ok)).toHaveLength(L.sendsPerMinute);
+      const limited = sends.filter((x) => !x.ok) as Array<{ code?: string; retryAfterMs?: number }>;
+      expect(limited.map((x) => x.code)).toEqual(['rate_limited', 'rate_limited', 'rate_limited']);
+      expect(limited[0]?.retryAfterMs).toBeGreaterThan(0);
+      env.tick(61_000);
+      expect((await r.bridge.call('idx_chat_send', { chatId: 's3', text: 'again' })).ok).toBe(true);
+    });
+
+    it('concurrent calls with one idempotency key run the change once and all get the same answer', async () => {
+      on(r, 'chats');
+      const same = await Promise.all(Array.from({ length: 8 }, () => r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'k-1' })));
+      const ids = new Set(same.map((x) => (x as { data: { chatId: string } }).data.chatId));
+      expect(ids.size).toBe(1);
+      expect(r.app.calls.filter((c) => c.method === 'session.create')).toHaveLength(1);
+      expect(same.filter((x) => (x as { data: { replayed?: boolean } }).data.replayed === true)).toHaveLength(7);
+      expect(r.bridge.state().changes.filter((c) => c.tool === 'idx_chat_create')).toHaveLength(1);
+    });
+
+    it('a refusal is not remembered under its key: a retry after fixing the switch really runs', async () => {
+      const first = await r.bridge.call('idx_settings_set', { key: 'composerVim', value: true, idempotencyKey: 'k-2' });
+      expect(first.ok).toBe(false);
+      on(r, 'settings');
+      expect(await ok(r.bridge.call('idx_settings_set', { key: 'composerVim', value: true, idempotencyKey: 'k-2' }))).toMatchObject({ changed: true });
+    });
+
+    it('concurrent changes to different chats and settings all land, each logged once', async () => {
+      on(r, 'chats', 'settings');
+      const res = await Promise.all([
+        r.bridge.call('idx_chat_rename', { chatId: 's3', title: 'A' }), r.bridge.call('idx_chat_archive', { chatId: 's2' }),
+        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'notifySound', value: true }),
+      ]);
+      expect(res.every((x) => x.ok)).toBe(true);
+      expect(r.bridge.state().changes.map((c) => c.tool).sort()).toEqual(['idx_chat_archive', 'idx_chat_rename', 'idx_settings_set', 'idx_settings_set']);
+    });
+
+    it('secrets never appear: setting values that look like keys are masked; the last guard still withholds anything left', async () => {
+      on(r, 'settings', 'chatText', 'dangerous');
+      r.settings.set({ claudePath: `/x/${SECRET}`, trackerBaseUrl: `https://t.example/${SECRET}/{key}` });
+      const outputs: string[] = [];
+      for (const t of CONTROL_TOOLS.filter((x) => x.effect === 'read')) outputs.push(JSON.stringify(await r.bridge.call(t.name, args(t.name))));
+      outputs.push(JSON.stringify(r.bridge.state()));
+      const all = outputs.join('\n');
+      expect(all).not.toContain('SECRETSECRET');
+      expect(all).toContain(HIDDEN);
+      const leaky = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, projects: { list: () => [{ id: 'p1', name: 'x'.repeat(5) }] }, labs: () => ({ features: [{ id: 'z', name: 'deadbeef'.repeat(8), what: '', writes: '', since: '0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }) });
+      expect(JSON.stringify(await leaky.call('idx_about', {}))).not.toContain('deadbeefdeadbeef');
+    });
+
+    it('an app failure is a plain failed refusal with no stack; an app NotFound keeps its code', async () => {
+      r.app.fail['attention.list'] = new Error('boom at /secret/path.ts:12');
+      expect(await err(r.bridge.call('idx_chats_list', {}), 'failed')).toBe('The app could not do that.');
+      r.app.fail['attention.list'] = new RpcError(RpcErrorCode.NotFound, 'gone');
+      expect(await err(r.bridge.call('idx_chats_list', {}), 'not_found')).toBe('gone');
+    });
   });
 
-  it('writes are refused while the write switch is off (the default) and change nothing', () => {
-    expect(err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }))).toBe(CLI_BRIDGE.copy.writeOff);
-    expect(r.settings.get().tidyEmptyChats).toBe(false);
-    expect(r.bridge.state().changes).toEqual([]);
+  describe('change log', () => {
+    it('keeps the newest rows; a corrupt log is ignored; rows from before this version still undo', async () => {
+      env.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(CLI_BRIDGE.changesKey, '{not json');
+      expect(r.bridge.state().changes).toEqual([]);
+      const old = [{ id: 'old1', at: 1, key: 'composerVim', from: false, to: true }];
+      r.settings.set({ composerVim: true });
+      env.deps.db.prepare('UPDATE settings SET value = ? WHERE key = ?').run(JSON.stringify(old), CLI_BRIDGE.changesKey);
+      await r.bridge.undo('old1');
+      expect(r.settings.get().composerVim).toBe(false);
+      on(r, 'settings');
+      for (let i = 0; i < L.auditMax + 3; i++) { env.tick(2_100); await ok(r.bridge.call('idx_settings_set', { key: 'composerVim', value: i % 2 === 0 })); }
+      expect(r.bridge.state().changes).toHaveLength(L.auditMax);
+      const listed = await ok(r.bridge.call('idx_changes_list', { limit: 2 }));
+      expect(listed.changes).toEqual([expect.objectContaining({ tool: 'idx_settings_set', canUndo: true }), expect.objectContaining({ canUndo: true })]);
+    });
+
+    it('a send or an answer is logged but cannot be undone', async () => {
+      on(r, 'chats');
+      await ok(r.bridge.call('idx_chat_send', { chatId: 's3', text: 'x' }));
+      const id = r.bridge.state().changes[0]!.id;
+      expect(await err(r.bridge.call('idx_undo', { changeId: id }), 'not_allowed')).toContain('cannot be undone');
+      expect(((await ok(r.bridge.call('idx_changes_list', {}))).changes as Array<{ canUndo: boolean }>)[0]?.canUndo).toBe(false);
+    });
   });
 
-  it('writes are refused for every key that is not allow-listed, even with the write switch on', () => {
-    r.settings.set({ mcpWriteSettings: true });
-    const forbidden = ['claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'approvalTimeoutSec', 'approvalCautionWhenAway', 'approvalAlwaysAsk', 'approvalBypassAllowed', 'autonomousStart',
-      'approvalBypassAskSecrets', 'agentsControlMacApps', 'shellMode', 'trackerBaseUrl', 'mcpWriteSettings', 'mcpReadTools', 'mcpReadChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'notExisting'];
-    for (const key of forbidden) {
-      expect(err(r.bridge.call('idx_settings_set', { key, value: true })), key).toContain('not a setting a CLI may use');
-    }
-    const s = r.settings.get();
-    expect(s.mcpWriteSettings).toBe(true);
-    expect(s.approvalCautionWhenAway).toBeUndefined();
-    expect(s.autonomousStart).toBeUndefined();
-    expect(r.bridge.state().changes).toEqual([]);
-  });
-
-  it('validates against the setting\'s own type and limits', () => {
-    r.settings.set({ mcpWriteSettings: true });
-    expect(err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: 1 }))).toContain('true or false');
-    expect(err(r.bridge.call('idx_settings_set', { key: 'sandboxCleanupDays', value: true }))).toContain('whole number');
-    expect(err(r.bridge.call('idx_settings_set', { key: 'sandboxCleanupDays', value: 1.5 }))).toContain('whole number');
-    expect(err(r.bridge.call('idx_settings_set', { key: 'sandboxCleanupDays', value: 1_000_000 }))).toContain('was not changed');
-    expect(err(r.bridge.call('idx_settings_set', { key: 'chatIdleStopMinutes', value: -50 }))).toContain('was not changed');
-    expect(r.bridge.state().changes).toEqual([]);
-  });
-
-  it('everything is refused while the Labs switch is off, and read tools obey their own switch', () => {
-    r.lab.on = false;
-    for (const t of CLI_BRIDGE.tools) expect(err(r.bridge.call(t.name, {})), t.name).toBe(CLI_BRIDGE.copy.off);
-    r.lab.on = true;
-    r.settings.set({ mcpReadTools: false });
-    for (const t of CLI_BRIDGE.tools.filter((x) => x.kind === 'read')) expect(err(r.bridge.call(t.name, {})), t.name).toBe(CLI_BRIDGE.copy.readOff);
-    expect(err(r.bridge.call('nope', {}))).toContain('Unknown tool');
-  });
-
-  it('secrets never appear in any tool output', () => {
-    r.settings.set({ mcpWriteSettings: true, mcpReadChats: true, claudePath: `/x/${SECRET}`, trackerBaseUrl: `https://t.example/${SECRET}/{key}` });
-    env.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('secret-ish', JSON.stringify(SECRET));
-    const outputs: string[] = [];
-    for (const t of CLI_BRIDGE.tools) outputs.push(JSON.stringify(r.bridge.call(t.name, { key: 'claudePath', value: true })));
-    for (const x of CLI_BRIDGE.settings) outputs.push(JSON.stringify(r.bridge.call('idx_settings_get', { key: x.key })));
-    outputs.push(JSON.stringify(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true })), JSON.stringify(r.bridge.state()));
-    const all = outputs.join('\n');
-    for (const needle of [SECRET, 'SECRETSECRET', 'secret-ish', 'trackerBaseUrl', 'claudePath"', TOKEN, 'token']) expect(all, needle).not.toContain(needle);
-  });
-
-  it('the last guard withholds an answer that looks like a secret, whatever built it', () => {
-    const leaky = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, projects: { list: () => [{ id: 'p1', name: SECRET }] } });
-    expect(err(leaky.call('idx_status', {}))).toBe(CLI_BRIDGE.copy.withheld);
-  });
-
-  it('there is no tool that answers an approval or a question, sends a message or starts a chat', () => {
-    const names = CLI_BRIDGE.tools.map((t) => t.name);
-    expect(names).toEqual(['idx_about', 'idx_status', 'idx_settings_list', 'idx_settings_get', 'idx_settings_set']);
-    for (const n of names) expect(n).not.toMatch(/approv|deny|answer|send|start|message|chat_/i);
-    expect(CLI_BRIDGE.tools.filter((t) => t.kind === 'write').map((t) => t.name)).toEqual(['idx_settings_set']);
-  });
-
-  it('the allow-list holds plain booleans and whole numbers that exist in the host settings, never a path, key, trust or approval setting', () => {
-    const shape = HostSettings.shape as Record<string, unknown>;
-    for (const x of CLI_BRIDGE.settings) {
-      expect(shape[x.key], x.key).toBeDefined();
-      expect(typeof x.default).toBe(x.type === 'boolean' ? 'boolean' : 'number');
-      expect(x.key).not.toMatch(/path|token|key|secret|approval|autonomous|trust|mcp|url|account|env/i);
-    }
-  });
-
-  it('the command registers the server once, for the user, pinned to this data folder', () => {
-    expect(r.bridge.state().command).toBe("claude mcp add idx --scope user -e ELECTRON_RUN_AS_NODE=1 -- '/App/IDX' '/App/mcp/bin.js' --data-dir '/data'");
+  it('Settings state: every group with its switch and default; the command registers the server once, for the user, pinned to this data folder', () => {
+    const st = r.bridge.state();
+    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', false, true], ['settings', false, true], ['chats', false, true], ['dangerous', false, true]]);
+    expect(st.tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
+    expect(st.command).toBe("claude mcp add idx --scope user -e ELECTRON_RUN_AS_NODE=1 -- '/App/IDX' '/App/mcp/bin.js' --data-dir '/data'");
     expect(cliBridgeCommand({ dataDir: "/d'x", execPath: '/usr/bin/node', binPath: '/b.js', embedded: false })).toBe("claude mcp add idx --scope user -- '/usr/bin/node' '/b.js' --data-dir '/d'\\''x'");
-  });
-
-  it('a corrupt change log is ignored, and the log keeps only the newest entries', () => {
-    env.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(CLI_BRIDGE.changesKey, '{not json');
-    expect(r.bridge.state().changes).toEqual([]);
-    r.settings.set({ mcpWriteSettings: true });
-    for (let i = 0; i < CLI_BRIDGE.changesMax + 3; i++) ok(r.bridge.call('idx_settings_set', { key: 'composerVim', value: i % 2 === 0 }));
-    expect(r.bridge.state().changes).toHaveLength(CLI_BRIDGE.changesMax);
   });
 });

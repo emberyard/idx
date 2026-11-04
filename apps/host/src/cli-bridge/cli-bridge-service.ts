@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION } from '@idx/protocol/config';
+import {
+  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, controlChatState,
+  type ControlGroup, type SettingRow,
+} from '@idx/protocol/config-control';
+import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot } from '@idx/protocol/schemas';
+import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
+import { z } from 'zod';
 import type { Db } from '../db/database.js';
+import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
 
 type Json = boolean | number | string | null | Json[] | { [k: string]: Json };
-type SettingDef = (typeof CLI_BRIDGE.settings)[number];
-type SettingValue = boolean | number;
+type Data = Record<string, Json>;
+type Switches = Record<ControlGroup, boolean>;
+/** Calls a host method exactly as a window of the app does (same checks, same side effects). */
+export type HostRpc = <M extends MethodName>(method: M, params: MethodParams<M>) => Promise<MethodResult<M>>;
 
 export interface CliBridgeDeps {
   db: Db;
@@ -14,7 +25,7 @@ export interface CliBridgeDeps {
   /** The Labs switch for the whole feature. */
   allowed: () => boolean;
   labs: () => LabsSnapshot;
-  settings: { get(): HostSettings; set(patch: Partial<HostSettings>): HostSettings };
+  settings: { get(): HostSettings; set(patch: Partial<HostSettings>): HostSettings; reset?(keys: Array<keyof HostSettings>): HostSettings };
   projects: { list(): Array<{ id: string; name: string }> };
   sessions: { list(): Array<{ id: string; projectId: string; title: string; status: string }> };
   attention: { list(): Array<{ sessionId: string; projectId: string; kind: string; since: number }> };
@@ -23,92 +34,193 @@ export interface CliBridgeDeps {
   version: string;
   /** The exact `claude mcp add` line for this app. */
   command: () => string;
+  /** IDX-932: the app's own methods. Absent (old test wiring) = only the read and settings tools work; the others answer `failed`. */
+  rpc?: HostRpc | undefined;
+  /** IDX-932: bring a chat or project to the front on the Mac. */
+  reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
+  /** idx_chat_wait's pause between looks (tests make it instant). */
+  sleep?: ((ms: number) => Promise<void>) | undefined;
 }
 
-const fail = (error: string): CliBridgeCallResult => ({ ok: false, error });
+const fail = (error: string, code: NonNullable<Extract<CliBridgeCallResult, { ok: false }>['code']> = 'failed', retryAfterMs?: number): CliBridgeCallResult =>
+  ({ ok: false, error, code, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
+const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
+const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
 
 /**
- * Ticket 831: the host's side of "Let CLIs talk to the app". One door (`call`) for the stdio server; the host enforces the Labs switch, the
- * three switches and the allow-list, so a changed or hostile server process gains nothing. Answers are built field by field from the
- * allow-list and the host's own counts, never from a settings dump, so a secret cannot ride along; a final pattern guard backs that up.
- * There is deliberately no tool that answers an approval or a question, sends a message or starts a chat.
+ * Ticket 831 / IDX-932: the host's side of "Let CLIs talk to the app". One door (`call`) for the stdio server. The host enforces the Labs
+ * switch, the five group switches (CONTROL_GROUPS), each setting's class, the input schema (the same one the server registered), rate and
+ * size limits, and same-key replays; so a changed or hostile server process gains nothing. Tools act through `rpc`, the methods the app's
+ * own windows call, so a tool does exactly what the same click does. Every change lands in the change log the person sees in Settings, with
+ * Undo where the change can be reversed. Nothing here ever asks the person: a switch that is off is a plain refusal naming it. Chats are
+ * never deleted (archive only). Answers are built field by field; anything that looks like a key or token is masked, and a final pattern
+ * guard withholds an answer that still looks like one.
  */
 export class CliBridge {
-  constructor(private readonly d: CliBridgeDeps) {}
+  private readonly rate: RateLimiter;
+  private readonly once: Idempotency<CliBridgeCallResult>;
 
-  private switches(): { readTools: boolean; writeSettings: boolean; readChats: boolean } {
-    const s = this.d.settings.get();
-    return {
-      readTools: s.mcpReadTools ?? CLI_BRIDGE.defaults.readTools,
-      writeSettings: s.mcpWriteSettings ?? CLI_BRIDGE.defaults.writeSettings,
-      readChats: s.mcpReadChats ?? CLI_BRIDGE.defaults.readChats,
-    };
+  constructor(private readonly d: CliBridgeDeps) {
+    this.rate = new RateLimiter(d.now);
+    this.once = new Idempotency(d.now, L.idempotencyMs, L.idempotencyMax);
+  }
+
+  private switches(): Switches {
+    const s = this.d.settings.get() as Record<string, unknown>;
+    return Object.fromEntries(CONTROL_GROUP_IDS.map((g) => {
+      const v = s[CONTROL_GROUPS[g].setting];
+      return [g, typeof v === 'boolean' ? v : CONTROL_GROUPS[g].default];
+    })) as Switches;
   }
 
   state(): CliBridgeState {
     const sw = this.switches();
+    const stored = this.d.settings.get() as Record<string, unknown>;
     return {
-      on: this.d.allowed(), ...sw, command: this.d.command(),
-      tools: CLI_BRIDGE.tools.map((t) => ({ name: t.name, kind: t.kind, help: t.help })),
+      on: this.d.allowed(), readTools: sw.read, writeSettings: sw.settings, readChats: sw.chatText, command: this.d.command(),
+      groups: CONTROL_GROUP_IDS.map((g) => ({
+        id: g, setting: CONTROL_GROUPS[g].setting, label: CONTROL_GROUPS[g].label, help: CONTROL_GROUPS[g].help, on: sw[g],
+        isDefault: stored[CONTROL_GROUPS[g].setting] === undefined || stored[CONTROL_GROUPS[g].setting] === CONTROL_GROUPS[g].default,
+      })),
+      tools: [
+        ...CONTROL_TOOLS.map((t) => ({ name: t.name, kind: t.effect === 'read' ? 'read' as const : 'write' as const, help: t.help, group: t.group, title: t.title })),
+        ...CLI_BRIDGE.tools.filter((t) => !controlTool(t.name)).map((t) => ({ name: t.name, kind: t.kind, help: t.help })),
+      ],
       later: [...CLI_BRIDGE.later],
-      allowed: CLI_BRIDGE.settings.map((x) => ({ key: x.key, help: x.help })),
+      allowed: Object.entries(CONTROL_SETTINGS).filter(([, r]) => r.access === 'change').map(([key, r]) => ({ key, help: r.help })),
       changes: this.changes(),
     };
   }
 
-  call(tool: string, args: Record<string, unknown>): CliBridgeCallResult {
-    const C = CLI_BRIDGE.copy;
-    const def = CLI_BRIDGE.tools.find((t) => t.name === tool);
-    if (!def) return fail(C.unknownTool(tool.slice(0, CLI_BRIDGE.idMaxChars)));
-    if (!this.d.allowed()) return fail(C.off);
+  /** One tool call. Never throws: every outcome is `{ ok: true, data }` or a refusal with a code. */
+  async call(tool: string, args: Record<string, unknown>, caller?: string): Promise<CliBridgeCallResult> {
+    const def = controlTool(tool);
+    const legacy = def ? undefined : CLI_BRIDGE.tools.find((t) => t.name === tool);
+    if (!def && !legacy) return fail(CLI_BRIDGE.copy.unknownTool(tool.slice(0, CLI_BRIDGE.idMaxChars)), 'not_found');
+    if (!this.d.allowed()) return fail(CLI_BRIDGE.copy.off, 'off');
     const sw = this.switches();
-    if (def.kind === 'read' && !sw.readTools) return fail(C.readOff);
+    if (!sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
+    if (!def) return this.finish(() => this.legacy(tool, args));
+    const parsed = def.input.safeParse(args);
+    if (!parsed.success) return fail(clip(z.prettifyError(parsed.error), 600), 'bad_input');
+    const a = parsed.data as Record<string, unknown>;
+    // idx_undo needs the switch the change needed; it is checked against the change itself.
+    if (def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
+    const wait = this.rate.take(def.group, L.perMinute[def.group]);
+    if (wait !== null) return fail(CONTROL_COPY.rateLimited(Math.ceil(wait / 1000)), 'rate_limited', wait);
+    const key = typeof a.idempotencyKey === 'string' ? `${def.name}\u0000${a.idempotencyKey}` : null;
+    const run = () => this.finish(() => this.control(def, a, sw, caller));
+    if (!key) return run();
+    const r = this.once.run(key, async () => {
+      const out = await run();
+      if (!out.ok) throw out; // a refusal is not remembered: a retry really retries
+      return out;
+    });
     try {
-      const data = this.run(tool, args, sw);
-      if ('error' in data && typeof data.error === 'string') return fail(data.error);
+      const out = await r.p;
+      return r.replayed && out.ok ? { ok: true, data: { ...(out.data as Data), replayed: true } } : out;
+    } catch (out) {
+      return out as CliBridgeCallResult;
+    }
+  }
+
+  /** Masks, guards and caps the answer; turns a thrown ControlError / RpcError into a refusal with a code. */
+  private async finish(fn: () => Data | Promise<Data>): Promise<CliBridgeCallResult> {
+    try {
+      const data = maskSecrets(await fn());
+      if ('error' in data && typeof data.error === 'string') return fail(data.error, 'not_allowed');
       const text = JSON.stringify(data);
-      if (CLI_BRIDGE.secretPatterns.some((p) => p.test(text))) return fail(C.withheld);
+      if (CLI_BRIDGE.secretPatterns.some((p) => p.test(text))) return fail(CLI_BRIDGE.copy.withheld, 'not_allowed');
+      if (text.length > L.answerMaxBytes) return fail(CONTROL_COPY.tooBig, 'too_big');
       return { ok: true, data };
     } catch (err) {
-      this.d.log(`cli bridge ${tool} failed`, err);
-      return fail('The app could not answer that.');
-    }
-  }
-
-  private run(tool: string, args: Record<string, unknown>, sw: { readChats: boolean; writeSettings: boolean }): Record<string, Json> {
-    switch (tool) {
-      case 'idx_about': return this.about();
-      case 'idx_status': return this.status(sw.readChats);
-      case 'idx_settings_list': return { settings: CLI_BRIDGE.settings.map((x) => this.describe(x)) };
-      case 'idx_settings_get': {
-        const def = this.def(args.key);
-        return typeof def === 'string' ? { error: def } : this.describe(def);
+      if (err instanceof ControlError) return fail(err.message, err.code, err.retryAfterMs);
+      if (err instanceof RpcError) {
+        const code = err.code === RpcErrorCode.NotFound ? 'not_found' : err.code === RpcErrorCode.InvalidParams ? 'bad_input' : err.code === RpcErrorCode.Conflict ? 'conflict' : 'failed';
+        return fail(clip(err.message, 600), code);
       }
-      default: return this.set(args, sw.writeSettings);
+      this.d.log('cli bridge call failed', err);
+      return fail(CONTROL_COPY.failed);
     }
   }
 
-  private about(): Record<string, Json> {
-    const sw = this.switches();
+  /** Tools other features register in CLI_BRIDGE.tools without a catalogue row (they check their own switches). */
+  private legacy(tool: string, _args: Record<string, unknown>): Data {
+    return { error: CLI_BRIDGE.copy.unknownTool(tool) };
+  }
+
+  private rpc(): HostRpc {
+    if (!this.d.rpc) throw new ControlError('failed', CONTROL_COPY.failed);
+    return this.d.rpc;
+  }
+
+  private need(sw: Switches, g: ControlGroup): void {
+    if (!sw[g]) throw new ControlError('switch_off', CONTROL_COPY.switchOff(CONTROL_GROUPS[g].label));
+  }
+
+  private brake(bucket: 'send' | 'create'): void {
+    const wait = this.rate.take(bucket, bucket === 'send' ? L.sendsPerMinute : L.createsPerMinute);
+    if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / 1000)), wait);
+  }
+
+  private async control(def: ControlTool, a: Record<string, unknown>, sw: Switches, caller: string | undefined): Promise<Data> {
+    const s = (k: string): string | undefined => (typeof a[k] === 'string' ? a[k] as string : undefined);
+    const lim = (): number => Math.min(typeof a.limit === 'number' ? a.limit : L.listDefault, L.listMax);
+    switch (def.name) {
+      case 'idx_about': return this.about(sw);
+      case 'idx_status': return this.status(sw.chatText);
+      case 'idx_settings_list': return { settings: this.visibleSettings().map(([k, r]) => this.describe(k, r)) };
+      case 'idx_settings_get': return this.describe(s('key')!, this.settingRow(s('key')!));
+      case 'idx_projects_list': return this.projects(a.includeArchived === true, lim());
+      case 'idx_chats_list': return this.chats({ projectId: s('projectId'), state: s('state'), includeArchived: a.includeArchived === true, limit: lim(), titles: sw.chatText });
+      case 'idx_chat_status': return this.chatStatus(s('chatId')!, sw.chatText);
+      case 'idx_chat_wait': return this.wait(s('chatId')!, typeof a.timeoutSec === 'number' ? a.timeoutSec : L.waitDefaultSec, sw.chatText);
+      case 'idx_jobs_list': return this.jobs(sw.chatText);
+      case 'idx_approvals_list': return this.approvals(lim(), sw.chatText);
+      case 'idx_alerts_get': return this.alerts();
+      case 'idx_accounts_list': return this.accounts();
+      case 'idx_changes_list': return { changes: this.changes().slice(0, lim()).map((c) => this.changeRow(c)) };
+      case 'idx_settings_set': return this.setSetting(s('key')!, a.value, sw, caller);
+      case 'idx_settings_reset': return this.resetSetting(s('key')!, sw, caller);
+      case 'idx_alerts_set': return this.setAlerts(a, caller);
+      case 'idx_undo': return this.undoFor(s('changeId')!, sw);
+      case 'idx_chat_open': return this.open(s('chatId'), s('projectId'), caller);
+      case 'idx_chat_create': return this.create(a, sw, caller);
+      case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, caller);
+      case 'idx_chat_interrupt': return this.interrupt(s('chatId')!, caller);
+      case 'idx_chat_archive': return this.archive(s('chatId')!, caller);
+      case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
+      case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, caller);
+      case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), caller);
+      case 'idx_approval_answer': return this.answer(a, caller);
+      default: throw new ControlError('not_found', CLI_BRIDGE.copy.unknownTool(def.name));
+    }
+  }
+
+  // ── Read ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private about(sw: Switches): Data {
     return {
       name: PRODUCT_NAME,
       version: this.d.version,
       protocol: PROTOCOL_VERSION,
       hostStatus: 'running',
       features: this.d.labs().features.filter((f) => !f.retired && f.state !== 'off').map((f) => f.name),
-      cliAccess: { readTools: sw.readTools, writeSettings: sw.writeSettings, chatTitles: sw.readChats },
-      tools: CLI_BRIDGE.tools.map((t) => t.name),
+      cliAccess: { readTools: sw.read, writeSettings: sw.settings, chatTitles: sw.chatText },
+      switches: Object.fromEntries(CONTROL_GROUP_IDS.map((g) => [g, { on: sw[g], label: CONTROL_GROUPS[g].label, help: CONTROL_GROUPS[g].help }])),
+      tools: this.state().tools.map((t) => t.name),
+      limits: { listMax: L.listMax, textMaxChars: L.textMaxChars, perMinute: { ...L.perMinute }, sendsPerMinute: L.sendsPerMinute, createsPerMinute: L.createsPerMinute },
     };
   }
 
-  private status(titles: boolean): Record<string, Json> {
+  private status(titles: boolean): Data {
     const names = new Map(this.d.projects.list().map((p) => [p.id, p.name]));
     const sessions = this.d.sessions.list();
     const byId = new Map(sessions.map((s) => [s.id, s]));
     const needs = this.d.attention.list().slice(0, CLI_BRIDGE.needsYouMax).map((a) => {
       const title = byId.get(a.sessionId)?.title ?? '';
       return {
-        kind: a.kind, project: names.get(a.projectId) ?? '', since: a.since,
+        kind: a.kind, project: names.get(a.projectId) ?? '', since: a.since, chatId: a.sessionId,
         ...(titles && title ? { title: title.slice(0, CLI_BRIDGE.titleMaxChars) } : {}),
       };
     });
@@ -123,56 +235,472 @@ export class CliBridge {
     };
   }
 
-  private def(key: unknown): SettingDef | string {
-    const def = typeof key === 'string' ? CLI_BRIDGE.settings.find((x) => x.key === key) : undefined;
-    return def ?? CLI_BRIDGE.copy.notAllowed(typeof key === 'string' ? key.slice(0, CLI_BRIDGE.idMaxChars) : '');
+  private visibleSettings(): Array<[string, SettingRow]> {
+    return Object.entries(CONTROL_SETTINGS).filter(([k, r]) => r.access !== 'hidden' && settingShape(k) !== undefined);
   }
 
-  private value(def: SettingDef): SettingValue {
-    const v = (this.d.settings.get() as Record<string, unknown>)[def.key];
-    return typeof v === 'boolean' || typeof v === 'number' ? v : def.default;
+  private settingRow(key: string): SettingRow {
+    const row = Object.hasOwn(CONTROL_SETTINGS, key) ? CONTROL_SETTINGS[key] : undefined;
+    if (!row || row.access === 'hidden' || !settingShape(key)) throw new ControlError('not_allowed', CONTROL_COPY.hiddenSetting(key.slice(0, CLI_BRIDGE.idMaxChars)));
+    return row;
   }
 
-  private describe(def: SettingDef): Record<string, Json> {
-    const out: Record<string, Json> = { key: def.key, type: def.type, value: this.value(def), default: def.default, help: def.help };
-    if (def.type === 'int') {
-      const field = (HostSettings.shape as Record<string, unknown>)[def.key] as { unwrap?: () => unknown; minValue?: number | null; maxValue?: number | null };
-      const inner = (typeof field.unwrap === 'function' ? field.unwrap() : field) as { minValue?: number | null; maxValue?: number | null };
-      if (typeof inner.minValue === 'number' && Number.isFinite(inner.minValue)) out.min = inner.minValue;
-      if (typeof inner.maxValue === 'number' && Number.isFinite(inner.maxValue)) out.max = inner.maxValue;
+  private stored(): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const r of this.d.db.prepare('SELECT key FROM settings').all() as Array<{ key: string }>) out[r.key] = true;
+    return out;
+  }
+
+  private value(key: string, row: SettingRow): Json {
+    const v = (this.d.settings.get() as Record<string, unknown>)[key];
+    return (v === undefined ? row.default ?? null : v) as Json;
+  }
+
+  private describe(key: string, row: SettingRow): Data {
+    const shape = settingShape(key)!;
+    let schema: Json = null;
+    try {
+      const j = z.toJSONSchema(shape, { unrepresentable: 'any', io: 'input' }) as Record<string, Json>;
+      delete j.$schema;
+      schema = j;
+    } catch { schema = null; }
+    return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
+  }
+
+  private async projects(includeArchived: boolean, limit: number): Promise<Data> {
+    const rpc = this.rpc();
+    const [projects, sessions, attention] = await Promise.all([rpc('project.list', { includeArchived }), rpc('session.list', {}), rpc('attention.list', {})]);
+    const waiting = new Set(attention.filter((x) => NEEDS[x.kind] !== undefined).map((x) => x.sessionId));
+    const rows = projects.slice(0, limit).map((p) => {
+      const mine = sessions.filter((x) => x.projectId === p.id && !x.archived);
+      return {
+        id: p.id, name: p.name, folder: p.path, kind: p.kind, pinned: p.pinned === true, archived: p.archived === true,
+        chats: mine.length, working: mine.filter((x) => x.status === 'working' && !waiting.has(x.id)).length, needYou: mine.filter((x) => waiting.has(x.id)).length,
+      };
+    });
+    return { projects: rows, total: projects.length, truncated: projects.length > limit };
+  }
+
+  private async liveChats(includeArchived: boolean, projectId?: string) {
+    const rpc = this.rpc();
+    const [sessions, attention, projects] = await Promise.all([
+      rpc('session.list', { ...(projectId ? { projectId } : {}), includeArchived }), rpc('attention.list', {}), rpc('project.list', { includeArchived: true }),
+    ]);
+    const needs = new Map<string, 'approve' | 'answer' | 'error'>();
+    for (const x of attention) { const n = NEEDS[x.kind]; if (n && !needs.has(x.sessionId)) needs.set(x.sessionId, n); }
+    return { sessions, needs, names: new Map(projects.map((p) => [p.id, p.name])) };
+  }
+
+  private chatRow(x: MethodResult<'session.list'>[number], needs: Map<string, string>, names: Map<string, string>, titles: boolean): Data {
+    const state = controlChatState(x.status, needs.has(x.id));
+    return {
+      id: x.id, projectId: x.projectId, project: names.get(x.projectId) ?? '', cli: x.kind, model: x.model ?? null, mode: x.permissionMode ?? null, state,
+      ...(state === 'needs_you' && needs.get(x.id) ? { needs: needs.get(x.id)! } : {}),
+      archived: x.archived, pinned: x.pinned, lastActivityAt: x.lastActivityAt ?? x.lastEventAt,
+      ...(titles ? { title: clip(x.title, L.titleMaxChars) } : {}),
+    };
+  }
+
+  private async chats(o: { projectId?: string | undefined; state?: string | undefined; includeArchived: boolean; limit: number; titles: boolean }): Promise<Data> {
+    const { sessions, needs, names } = await this.liveChats(o.includeArchived, o.projectId);
+    const rows = sessions
+      .slice().sort((x, y) => (y.lastActivityAt ?? y.lastEventAt) - (x.lastActivityAt ?? x.lastEventAt))
+      .map((x) => this.chatRow(x, needs, names, o.titles))
+      .filter((r) => !o.state || r.state === o.state);
+    return { chats: rows.slice(0, o.limit), total: rows.length, truncated: rows.length > o.limit };
+  }
+
+  private async session(id: string): Promise<MethodResult<'session.list'>[number]> {
+    const all = await this.rpc()('session.list', { includeArchived: true });
+    const x = all.find((y) => y.id === id);
+    if (!x) throw new ControlError('not_found', CONTROL_COPY.notFound('chat', clip(id, 64)));
+    return x;
+  }
+
+  private async chatStatus(id: string, titles: boolean): Promise<Data> {
+    const rpc = this.rpc();
+    const x = await this.session(id);
+    const { needs, names } = await this.liveChats(false);
+    const pending = (await rpc('session.messages', { id, limit: 1 })).pendingPermissions.filter((p) => !p.resolvedAs);
+    const out: Data = {
+      ...this.chatRow(x, needs, names, titles),
+      approvalsWaiting: pending.filter((p) => !(p.isQuestion === true || p.tool === 'AskUserQuestion')).length,
+      questionsWaiting: pending.filter((p) => p.isQuestion === true || p.tool === 'AskUserQuestion').length,
+      lastError: x.lastError ? clip(x.lastError, 400) : null,
+    };
+    if (titles) {
+      const r = await rpc('session.result', { id }).catch(() => null);
+      out.lastAnswer = r ? { outcome: r.outcome, finishedAt: r.finishedAt, summary: r.spokenSummary ? clip(r.spokenSummary, L.answerTextChars) : null, filesChanged: r.files.count } : null;
     }
     return out;
   }
 
-  private set(args: Record<string, unknown>, writeOn: boolean): Record<string, Json> {
-    const C = CLI_BRIDGE.copy;
-    if (!writeOn) return { error: C.writeOff };
-    const def = this.def(args.key);
-    if (typeof def === 'string') return { error: def };
-    const wanted = args.value;
-    if (def.type === 'boolean' ? typeof wanted !== 'boolean' : !(typeof wanted === 'number' && Number.isInteger(wanted))) {
-      return { error: C.badValue(def.key, def.type === 'boolean' ? 'it must be true or false.' : 'it must be a whole number.') };
+  /**
+   * Looks every `waitPollMs` until the chat has settled: not working, and its newest message is not a prompt still waiting for its turn
+   * (a send returns before the CLI starts, so "idle" right after a send is not an answer). A chat that needs the person or stopped has
+   * settled whatever its last message. The clock is the host's own (tests pass `sleep`).
+   */
+  private async wait(id: string, timeoutSec: number, titles: boolean): Promise<Data> {
+    const started = this.d.now();
+    for (;;) {
+      const x = await this.session(id);
+      let done = x.status !== 'working';
+      if (done && x.status !== 'needs_you' && x.status !== 'error') {
+        const last = (await this.rpc()('session.messages', { id, limit: 1 })).messages.at(-1);
+        if (last?.role === 'user') done = false;
+      }
+      if (done || this.d.now() - started >= timeoutSec * 1000) {
+        return { ...(await this.chatStatus(id, titles)), waitedMs: this.d.now() - started, timedOut: !done };
+      }
+      await (this.d.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))))(L.waitPollMs);
     }
-    const shape = (HostSettings.shape as Record<string, { safeParse(v: unknown): { success: boolean; error?: { issues: Array<{ message: string }> } } }>)[def.key];
-    const checked = shape?.safeParse(wanted);
-    if (!shape || !checked?.success) return { error: C.badValue(def.key, checked?.error?.issues[0]?.message ?? 'not a valid value.') };
-    const old = this.value(def);
-    this.d.settings.set({ [def.key]: wanted } as Partial<HostSettings>);
-    const change: CliBridgeChange = { id: randomUUID(), at: this.d.now(), key: def.key, from: old, to: wanted as SettingValue };
-    this.save([change, ...this.changes()].slice(0, CLI_BRIDGE.changesMax));
-    return { key: def.key, old, new: wanted as SettingValue, changeId: change.id };
   }
 
-  /** Puts back the value from before a CLI's change, unless something else has changed the setting since. */
-  undo(id: string): CliBridgeState {
-    const list = this.changes();
-    const change = list.find((c) => c.id === id);
-    const def = change ? CLI_BRIDGE.settings.find((x) => x.key === change.key) : undefined;
-    if (!change || !def || change.undoneAt !== undefined) throw new Error(CLI_BRIDGE.copy.undoFailed);
-    if (this.value(def) !== change.to) throw new Error(CLI_BRIDGE.copy.undoFailed);
-    this.d.settings.set({ [def.key]: change.from } as Partial<HostSettings>);
-    this.save(list.map((c) => (c.id === id ? { ...c, undoneAt: this.d.now() } : c)));
+  private async jobs(titles: boolean): Promise<Data> {
+    const rpc = this.rpc();
+    const [procs, bg] = await Promise.all([rpc('processes.list', {}), rpc('bgAgents.list', {}).catch(() => null)]);
+    return {
+      programs: procs.processes.filter((p) => p.kind !== 'probe').map((p) => ({
+        pid: p.pid, cli: p.kind, chatId: p.sessionId ?? null, project: p.projectName ?? null, memoryMb: Math.round(p.rssBytes / 1_048_576),
+        startedAt: p.startedAt, idleMs: p.idleMs ?? null, keepsRunningBecause: p.busy ?? null, ...(titles && p.title ? { title: clip(p.title, L.titleMaxChars) } : {}),
+      })),
+      terminals: procs.terminals.count,
+      backgroundAgents: bg?.enabled ? bg.agents.map((g) => ({ id: g.id, status: g.status, startedAt: g.startedAt, projectId: g.projectId, ...(titles ? { name: clip(g.name, L.titleMaxChars), lastLine: g.lastLine } : {}) })) : null,
+      backgroundAgentsState: bg ? bg.state : 'unreadable',
+    };
+  }
+
+  private async approvals(limit: number, detail: boolean): Promise<Data> {
+    const rpc = this.rpc();
+    const attention = (await rpc('attention.list', {})).filter((x) => x.kind === 'permission' || x.kind === 'question');
+    const ids = [...new Set(attention.map((x) => x.sessionId))];
+    const rows: Data[] = [];
+    for (const id of ids) {
+      const pending = (await rpc('session.messages', { id, limit: 1 }).catch(() => ({ pendingPermissions: [] }))).pendingPermissions.filter((p) => !p.resolvedAs);
+      for (const p of pending) {
+        const question = p.isQuestion === true || p.tool === 'AskUserQuestion';
+        const f = (v: unknown): Json => (typeof v === 'string' ? clip(v, L.approvalFieldChars) : null);
+        const input = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>;
+        rows.push({
+          chatId: id, approvalId: p.id, kind: p.elicitation ? 'form' : question ? 'question' : 'approval', tool: p.tool, since: p.ts,
+          risk: p.risk ? p.risk.level : null,
+          ...(detail ? {
+            title: f(p.title ?? p.displayName), description: f(p.description), command: f(input.command), path: f(input.file_path ?? input.path ?? p.blockedPath),
+            questions: question && Array.isArray(input.questions) ? (input.questions as Array<Record<string, unknown>>).slice(0, 10).map((q) => ({
+              question: f(q.question), options: Array.isArray(q.options) ? (q.options as Array<Record<string, unknown>>).slice(0, 10).map((o) => f(o.label)) : [], multiSelect: q.multiSelect === true,
+            })) : null,
+          } : {}),
+        });
+      }
+    }
+    rows.sort((x, y) => (x.since as number) - (y.since as number));
+    return { approvals: rows.slice(0, limit), total: rows.length, truncated: rows.length > limit };
+  }
+
+  private async alerts(): Promise<Data> {
+    const rpc = this.rpc();
+    const s = this.d.settings.get();
+    const phone = await rpc('phone.status', {});
+    const phones: Data[] = [];
+    for (const dev of phone.devices) {
+      const st = await rpc('phone.alerts.get', { deviceId: dev.id }).catch(() => null);
+      phones.push({ deviceId: dev.id, name: dev.name, enabled: st?.enabled ?? null, kinds: st ? { ...st.kinds } : null, subscribed: st?.subscribed ?? null });
+    }
+    return {
+      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished ?? false },
+      phones,
+    };
+  }
+
+  private async accounts(): Promise<Data> {
+    const rpc = this.rpc();
+    const [profiles, statuses, usage] = await Promise.all([rpc('profile.list', {}), rpc('account.lastStatus', {}).catch(() => []), rpc('account.usage', {}).catch(() => [])]);
+    const st = new Map(statuses.map((x) => [x.id, x]));
+    const us = new Map(usage.map((x) => [x.accountId, x]));
+    return {
+      accounts: profiles.map((p) => ({
+        id: p.id, label: p.label, cli: p.provider, kind: p.kind ?? null, billedPerToken: p.metered === true,
+        signedIn: st.get(p.id)?.state ?? null, checkedAt: st.get(p.id)?.checkedAt ?? null,
+        usage: (us.get(p.id)?.windows ?? []).map((w) => ({ window: w.id, percent: w.percent ?? null, resetsAt: w.resetsAt ?? null, status: w.status ?? null })),
+      })),
+      note: 'Keys, tokens and environment values are never returned.',
+    };
+  }
+
+  // ── Settings ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private async applySettings(patch: Record<string, unknown>): Promise<void> {
+    if (this.d.rpc) await this.d.rpc('settings.set', patch as MethodParams<'settings.set'>);
+    else this.d.settings.set(patch as Partial<HostSettings>);
+  }
+
+  private async resetSettings(keys: string[]): Promise<void> {
+    if (this.d.rpc) await this.d.rpc('settings.reset', { keys: keys as Array<keyof HostSettings> });
+    else if (this.d.settings.reset) this.d.settings.reset(keys as Array<keyof HostSettings>);
+    else throw new ControlError('failed', CONTROL_COPY.failed);
+  }
+
+  private settingGroup(row: SettingRow, sw: Switches): ControlGroup {
+    if (row.access === 'dangerous') this.need(sw, 'dangerous');
+    return row.access === 'dangerous' ? 'dangerous' : 'settings';
+  }
+
+  private async setSetting(key: string, value: unknown, sw: Switches, caller: string | undefined): Promise<Data> {
+    const row = this.settingRow(key);
+    const group = this.settingGroup(row, sw);
+    if (JSON.stringify(value ?? null).length > L.valueMaxBytes) throw new ControlError('too_big', CONTROL_COPY.badValue(key, 'the value is too big.'));
+    const checked = settingShape(key)!.safeParse(value);
+    if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed (use idx_settings_reset for the default).' : clip(z.prettifyError(checked.error), 400)));
+    const wasSet = this.stored()[key] !== undefined;
+    const old = this.value(key, row);
+    if (wasSet && sameJson(old, checked.data)) return { key, old, new: old, changed: false };
+    await this.applySettings({ [key]: checked.data });
+    const now = this.value(key, row);
+    const change = this.record({ key, from: old, to: now, tool: 'idx_settings_set', what: `Changed setting ${key}`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
+    return { key, old, new: now, changed: true, changeId: change.id };
+  }
+
+  private async resetSetting(key: string, sw: Switches, caller: string | undefined): Promise<Data> {
+    const row = this.settingRow(key);
+    const group = this.settingGroup(row, sw);
+    const old = this.value(key, row);
+    if (this.stored()[key] === undefined) return { key, old, default: (row.default ?? null) as Json, changed: false };
+    await this.resetSettings([key]);
+    const now = this.value(key, row);
+    const change = this.record({ key, from: old, to: now, tool: 'idx_settings_reset', what: `Reset setting ${key} to its default`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet: true } } });
+    return { key, old, new: now, default: (row.default ?? null) as Json, changed: true, changeId: change.id };
+  }
+
+  private async setAlerts(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    const rpc = this.rpc();
+    const deviceId = a.deviceId as string;
+    const phone = await rpc('phone.status', {});
+    if (!phone.devices.some((x) => x.id === deviceId)) throw new ControlError('not_found', CONTROL_COPY.notFound('phone', clip(deviceId, 64)));
+    const before = await rpc('phone.alerts.get', { deviceId });
+    const kinds = a.kinds as Record<string, boolean> | undefined;
+    if (a.enabled === undefined && !kinds) throw new ControlError('bad_input', 'Give enabled, kinds or both.');
+    const after = await rpc('phone.alerts.set', { deviceId, ...(a.enabled !== undefined ? { enabled: a.enabled as boolean } : {}), ...(kinds ? { kinds } : {}) });
+    const from = { enabled: before.enabled, kinds: { ...before.kinds } } as Json;
+    const to = { enabled: after.enabled, kinds: { ...after.kinds } } as Json;
+    if (sameJson(from, to)) return { deviceId, changed: false, enabled: after.enabled, kinds: { ...after.kinds } };
+    const change = this.record({ key: 'phone alerts', from, to, tool: 'idx_alerts_set', what: 'Changed phone alerts', caller, group: 'settings', undo: { kind: 'alerts', target: deviceId, data: from } });
+    return { deviceId, changed: true, enabled: after.enabled, kinds: { ...after.kinds }, changeId: change.id };
+  }
+
+  // ── Chats ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private notSelf(caller: string | undefined, chatId: string): void {
+    if (caller !== undefined && caller === chatId) throw new ControlError('not_allowed', CONTROL_COPY.selfTarget);
+  }
+
+  private async open(chatId: string | undefined, projectId: string | undefined, caller: string | undefined): Promise<Data> {
+    if (!chatId && !projectId) throw new ControlError('bad_input', 'Give chatId or projectId.');
+    let pid = projectId;
+    if (chatId) pid = (await this.session(chatId)).projectId;
+    else if (!(await this.rpc()('project.list', { includeArchived: false })).some((p) => p.id === pid)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(pid!, 64)));
+    if (!this.d.reveal) throw new ControlError('failed', CONTROL_COPY.failed);
+    this.d.reveal({ projectId: pid!, ...(chatId ? { sessionId: chatId } : {}) });
+    this.record({ key: 'idx_chat_open', tool: 'idx_chat_open', what: chatId ? 'Showed a chat on the Mac' : 'Showed a project on the Mac', caller, group: 'chats' });
+    return { shown: true, projectId: pid!, chatId: chatId ?? null };
+  }
+
+  private async create(a: Record<string, unknown>, sw: Switches, caller: string | undefined): Promise<Data> {
+    const rpc = this.rpc();
+    if (a.mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
+    this.brake('create');
+    const projectId = a.projectId as string;
+    if (!(await rpc('project.list', { includeArchived: false })).some((p) => p.id === projectId)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', projectId));
+    if (typeof a.message === 'string') this.brake('send');
+    const session = await rpc('session.create', {
+      projectId, kind: a.cli as 'claude',
+      ...(typeof a.model === 'string' ? { model: a.model } : {}),
+      ...(typeof a.mode === 'string' ? { permissionMode: a.mode as 'ask' } : {}),
+      ...(typeof a.title === 'string' ? { title: a.title } : {}),
+      ...(typeof a.accountId === 'string' ? { profileId: a.accountId } : {}),
+    }).catch((err: unknown) => {
+      if (err instanceof RpcError && /metered|billed per token|consent/i.test(err.message)) throw new ControlError('needs_person', CONTROL_COPY.needsMetered);
+      throw err;
+    });
+    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${a.cli as string} chat`, caller, group: a.mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
+    let messageId: string | null = null;
+    if (typeof a.message === 'string') messageId = (await rpc('session.send', { id: session.id, input: { text: a.message } })).messageId;
+    return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, messageId, changeId: change.id };
+  }
+
+  private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(caller, chatId);
+    const x = await this.session(chatId);
+    if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
+    this.brake('send');
+    const r = await this.rpc()('session.send', { id: chatId, input: { text, ...(delivery ? { delivery } : {}) } });
+    this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters)`, caller, group: 'chats' });
+    return { chatId, messageId: r.messageId, delivery: delivery ?? 'queue' };
+  }
+
+  private async interrupt(chatId: string, caller: string | undefined): Promise<Data> {
+    this.notSelf(caller, chatId);
+    const x = await this.session(chatId);
+    if (x.status !== 'working' && x.status !== 'needs_you') return { chatId, stopped: false, state: controlChatState(x.status, false) };
+    await this.rpc()('session.interrupt', { id: chatId });
+    this.record({ key: 'idx_chat_interrupt', tool: 'idx_chat_interrupt', what: 'Stopped a chat\'s turn', caller, group: 'chats' });
+    return { chatId, stopped: true };
+  }
+
+  private async archive(chatId: string, caller: string | undefined): Promise<Data> {
+    this.notSelf(caller, chatId);
+    const x = await this.session(chatId);
+    if (x.archived) return { chatId, archived: true, changed: false };
+    await this.rpc()('session.archive', { id: chatId });
+    const change = this.record({ key: 'idx_chat_archive', tool: 'idx_chat_archive', what: 'Archived a chat', caller, group: 'chats', undo: { kind: 'unarchive', target: chatId } });
+    return { chatId, archived: true, changed: true, changeId: change.id };
+  }
+
+  private async rename(chatId: string, title: string, caller: string | undefined): Promise<Data> {
+    const x = await this.session(chatId);
+    if (x.title === title) return { chatId, changed: false };
+    await this.rpc()('session.rename', { id: chatId, title });
+    const change = this.record({ key: 'idx_chat_rename', from: x.title, to: title, tool: 'idx_chat_rename', what: 'Renamed a chat', caller, group: 'chats', undo: { kind: 'rename', target: chatId } });
+    return { chatId, changed: true, changeId: change.id };
+  }
+
+  private async setChat(chatId: string, model: string | undefined, mode: string | undefined, sw: Switches, caller: string | undefined): Promise<Data> {
+    if (model === undefined && mode === undefined) throw new ControlError('bad_input', 'Give model, mode or both.');
+    if (mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
+    this.notSelf(caller, chatId);
+    const rpc = this.rpc();
+    const x = await this.session(chatId);
+    const from = { model: x.model ?? null, mode: x.permissionMode ?? null };
+    let now = x;
+    if (model !== undefined && model !== x.model) now = await rpc('session.setModel', { id: chatId, model });
+    if (mode !== undefined && mode !== x.permissionMode) now = await rpc('session.setMode', { id: chatId, mode: mode as 'ask' });
+    const to = { model: now.model ?? null, mode: now.permissionMode ?? null };
+    if (sameJson(from, to)) return { chatId, changed: false, ...to };
+    const change = this.record({ key: 'idx_chat_set', from, to, tool: 'idx_chat_set', what: 'Changed a chat\'s model or mode', caller, group: mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'chat', target: chatId } });
+    return { chatId, changed: true, ...to, changeId: change.id };
+  }
+
+  private async stopJob(chatId: string | undefined, agentId: string | undefined, caller: string | undefined): Promise<Data> {
+    if ((chatId === undefined) === (agentId === undefined)) throw new ControlError('bad_input', 'Give exactly one of chatId or agentId.');
+    const rpc = this.rpc();
+    if (chatId) {
+      this.notSelf(caller, chatId);
+      await this.session(chatId);
+      const r = await rpc('processes.stop', { sessionId: chatId });
+      this.record({ key: 'idx_job_stop', tool: 'idx_job_stop', what: 'Stopped a chat\'s program', caller, group: 'chats' });
+      return { chatId, result: r as unknown as Json };
+    }
+    const r = await rpc('bgAgents.stop', { id: agentId! });
+    if (!r.enabled) throw new ControlError('switch_off', 'Background agents are off in Labs.');
+    if (r.stopped === 'not-listed') throw new ControlError('not_found', CONTROL_COPY.notFound('background agent', clip(agentId!, 64)));
+    this.record({ key: 'idx_job_stop', tool: 'idx_job_stop', what: 'Stopped a background agent', caller, group: 'chats' });
+    return { agentId: agentId!, stopped: r.stopped ?? null };
+  }
+
+  // ── Act for me ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private async answer(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    const chatId = a.chatId as string;
+    const approvalId = a.approvalId as string;
+    this.notSelf(caller, chatId);
+    const rpc = this.rpc();
+    await this.session(chatId);
+    const pending = (await rpc('session.messages', { id: chatId, limit: 1 })).pendingPermissions;
+    const p = pending.find((x) => x.id === approvalId);
+    if (!p) throw new ControlError('not_found', CONTROL_COPY.notFound('approval waiting', clip(approvalId, 64)));
+    if (p.resolvedAs) throw new ControlError('conflict', 'That approval was already answered.');
+    const r = await rpc('session.answerPermission', {
+      id: chatId, permissionId: approvalId, decision: a.decision as 'allow' | 'deny',
+      ...(typeof a.message === 'string' ? { message: a.message } : {}),
+      ...(a.answers ? { answers: a.answers as Record<string, string | string[]> } : {}),
+    });
+    this.record({ key: 'idx_approval_answer', tool: 'idx_approval_answer', what: `${a.decision === 'allow' ? 'Allowed' : 'Denied'} ${p.tool} in a chat`, caller, group: 'dangerous' });
+    return { chatId, approvalId, answered: r.resolvedAs ?? (a.decision as string) };
+  }
+
+  // ── Change log and Undo ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private record(c: Omit<CliBridgeChange, 'id' | 'at'> & { caller?: string | undefined }): CliBridgeChange {
+    const { caller, ...rest } = c;
+    const change: CliBridgeChange = { id: randomUUID(), at: this.d.now(), ...rest, ...(caller ? { caller } : {}) };
+    this.save([change, ...this.changes()].slice(0, L.auditMax));
+    return change;
+  }
+
+  private changeRow(c: CliBridgeChange): Data {
+    return {
+      changeId: c.id, at: c.at, what: c.what ?? `Changed setting ${c.key}`, tool: c.tool ?? 'idx_settings_set', key: c.key,
+      from: (c.from ?? null) as Json, to: (c.to ?? null) as Json, fromChat: c.caller ?? null,
+      canUndo: c.undo !== undefined || c.tool === undefined ? c.undoneAt === undefined : false, undoneAt: c.undoneAt ?? null,
+    };
+  }
+
+  private async undoFor(id: string, sw: Switches): Promise<Data> {
+    const change = this.changes().find((c) => c.id === id);
+    if (!change) throw new ControlError('not_found', CONTROL_COPY.notFound('change', clip(id, 64)));
+    const group = (change.group ?? 'settings') as ControlGroup;
+    this.need(sw, group);
+    await this.undoChange(change);
+    return { changeId: id, undone: true };
+  }
+
+  /** Puts a CLI's change back, unless something else has changed it since. Settings > Connections' Undo and idx_undo both come here. */
+  async undo(id: string): Promise<CliBridgeState> {
+    const change = this.changes().find((c) => c.id === id);
+    if (!change) throw new Error(CLI_BRIDGE.copy.undoFailed);
+    await this.undoChange(change).catch((err: unknown) => { throw new Error(err instanceof ControlError ? err.message : CLI_BRIDGE.copy.undoFailed); });
     return this.state();
+  }
+
+  private async undoChange(change: CliBridgeChange): Promise<void> {
+    if (change.undoneAt !== undefined) throw new ControlError('conflict', CLI_BRIDGE.copy.undoFailed);
+    // A change from before IDX-932 has no `undo`: it is a setting with from/to.
+    const u = change.undo ?? (change.tool === undefined ? { kind: 'setting' as const, target: change.key, data: { wasSet: true } } : undefined);
+    if (!u) throw new ControlError('not_allowed', CONTROL_COPY.undoNotPossible);
+    const stale = (): never => { throw new ControlError('conflict', CONTROL_COPY.undoStale); };
+    switch (u.kind) {
+      case 'setting': {
+        const row = Object.hasOwn(CONTROL_SETTINGS, u.target) ? CONTROL_SETTINGS[u.target] : undefined;
+        if (!row || row.access === 'hidden') throw new ControlError('not_allowed', CONTROL_COPY.undoNotPossible);
+        if (!sameJson(this.value(u.target, row), change.to ?? null)) stale();
+        const wasSet = (u.data as { wasSet?: boolean } | undefined)?.wasSet !== false;
+        if (wasSet && change.from !== undefined && change.from !== null) await this.applySettings({ [u.target]: change.from });
+        else await this.resetSettings([u.target]);
+        break;
+      }
+      case 'unarchive': {
+        const x = await this.session(u.target);
+        if (!x.archived) stale();
+        await this.rpc()('session.unarchive', { id: u.target });
+        break;
+      }
+      case 'archive': {
+        const x = await this.session(u.target);
+        if (!x.archived) await this.rpc()('session.archive', { id: u.target });
+        break;
+      }
+      case 'rename': {
+        const x = await this.session(u.target);
+        if (x.title !== change.to) stale();
+        await this.rpc()('session.rename', { id: u.target, title: String(change.from) });
+        break;
+      }
+      case 'chat': {
+        const x = await this.session(u.target);
+        const from = change.from as { model: string | null; mode: string | null };
+        if (!sameJson({ model: x.model ?? null, mode: x.permissionMode ?? null }, change.to)) stale();
+        if (from.model && from.model !== x.model) await this.rpc()('session.setModel', { id: u.target, model: from.model });
+        if (from.mode && from.mode !== x.permissionMode) await this.rpc()('session.setMode', { id: u.target, mode: from.mode as 'ask' });
+        break;
+      }
+      case 'alerts': {
+        const now = await this.rpc()('phone.alerts.get', { deviceId: u.target });
+        if (!sameJson({ enabled: now.enabled, kinds: { ...now.kinds } }, change.to)) stale();
+        const from = u.data as { enabled: boolean; kinds: Record<string, boolean> };
+        await this.rpc()('phone.alerts.set', { deviceId: u.target, enabled: from.enabled, kinds: from.kinds });
+        break;
+      }
+    }
+    this.save(this.changes().map((c) => (c.id === change.id ? { ...c, undoneAt: this.d.now() } : c)));
   }
 
   private changes(): CliBridgeChange[] {

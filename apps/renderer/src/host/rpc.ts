@@ -167,6 +167,8 @@ export interface RpcMap {
   'intel.apply': { params: { projectId: string }; result: IntelPreview };
   'intel.remove': { params: { projectId?: string }; result: IntelRemoveResult };
   'settings.set': { params: Partial<HostSettings>; result: HostSettings };
+  /** IDX-932: back to the default (the stored row goes). */
+  'settings.reset': { params: { keys: Array<keyof HostSettings> }; result: HostSettings };
   /** ticket 47 pre-flight (Home, Settings ▸ Claude Code). `ignoreSetting` = Detect. */
   'claude.check': { params: { ignoreSetting?: boolean }; result: ClaudeCheck };
   'gemini.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: GeminiCheck };

@@ -23,14 +23,14 @@ export function readHost(root: string): HostLock {
   }
 }
 
-/** One short connection per call: a restarted app is found again, with its new port and token. */
-export function hostCall(root: string): BridgeCall {
+/** One short connection per call: a restarted app is found again, with its new port and token. `caller`: the chat this CLI runs in, if known. */
+export function hostCall(root: string, caller?: string): BridgeCall {
   return async (tool, args) => {
     const lock = readHost(root);
     const client = createRpcClient(new WebSocket(hostUrl(lock.port, lock.token, lock.address)));
     try {
       await client.ready;
-      return await client.call('mcp.call', { tool, args });
+      return await client.call('mcp.call', { tool, args, ...(caller ? { caller } : {}) });
     } catch {
       throw new Error(CLI_BRIDGE.copy.notRunning);
     } finally {

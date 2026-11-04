@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
@@ -87,6 +87,8 @@ export const events = {
   'context.changed': ContextChanged,
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */
   'phone.changed': PhoneRemoteStatus,
+  /** IDX-932: a CLI asked to show this chat (or project) on the Mac; desktop main opens it like a notification click. */
+  'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional() }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;
