@@ -16,6 +16,8 @@ export interface HostInfo { version: string; protocol: number }
 export interface V2State {
   /** The Labs switch is On on the Mac (Limited counts as Off: it is per project, which a phone screen is not). */
   on: boolean;
+  /** IDX-922: the Mac has answered (or failed to answer) `labs.get` this visit; until then the phone does not hide Usage and Settings. */
+  checked: boolean;
   usage: AccountUsage[] | null;
   usageAt: number | null;
   host: HostInfo | null;
@@ -23,7 +25,7 @@ export interface V2State {
   theme: ThemeChoice;
 }
 
-export const useV2 = create<V2State>(() => ({ on: false, usage: null, usageAt: null, host: null, models: {}, theme: readTheme() }));
+export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, models: {}, theme: readTheme() }));
 
 export function readTheme(): ThemeChoice {
   try {
@@ -48,7 +50,7 @@ export async function loadV2(conn: Connection): Promise<void> {
   const labs = await conn.call('labs.get', {}).catch(() => null);
   // An older Mac, or any odd answer, reads Off: this load never throws into Home. A snapshot that omits the finished row is On.
   const features = Array.isArray(labs?.features) ? labs.features : null;
-  useV2.setState({ on: phoneLabFromSnapshot(features, V.labId, { limited: 'off' }) });
+  useV2.setState({ on: phoneLabFromSnapshot(features, V.labId, { limited: 'off' }), checked: true });
   const host = await conn.call('host.version', {}).catch(() => null);
   if (host && typeof host.version === 'string' && typeof host.protocol === 'number') useV2.setState({ host });
 }

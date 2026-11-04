@@ -6,15 +6,17 @@ import { ACCOUNT_KIND_INFO, CLI_MARK, SNOOZE, type AgentChoice } from '@idx/prot
 import { BRAND_COLOUR, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
 import { useConn } from '../app';
 import { usePhone } from '../store';
+import { Icon } from './icons';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 
 const A = PHONE_REMOTE.app;
 
 export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
-      {back ? <button type="button" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}>‹</button> : null}
+      {back ? <button type="button" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></button> : null}
       <div className="bar-title">
-        <h1>{title}</h1>
+        <h1 dir="auto">{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}
       </div>
       {action ?? <span className="bar-spacer" />}
@@ -72,6 +74,11 @@ export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { on
   );
 }
 
+/** IDX-922: a time on its own in a row ("now", "5m"): under ten seconds is "now", since "0s" reads like a glitch. */
+export function when(ms: number, now = Date.now()): string {
+  return now - ms < 10_000 ? PHONE_WEB.copy.now : ago(ms, now);
+}
+
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return `${s}s`;
@@ -80,11 +87,12 @@ export function ago(ms: number, now = Date.now()): string {
   return `${Math.round(s / 86400)}d`;
 }
 
-export function Section({ title, count, children, action }: { title: string; count?: number; children: ReactNode; action?: ReactNode }) {
+/** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */
+export function Section({ title, count, children, action, tone = 'quiet' }: { title: string; count?: number; children: ReactNode; action?: ReactNode; tone?: 'needs' | 'quiet' }) {
   return (
     <section className="section">
       <div className="section-head">
-        <h2>{title}{count ? <span className="count">{count}</span> : null}</h2>
+        <h2>{title}{count ? <span className={`count count-${tone}`}>{count}</span> : null}</h2>
         {action}
       </div>
       {children}
@@ -112,7 +120,7 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
         {items.map(({ chat, snooze }) => (
           <li key={chat.id} className="row row-snoozed" data-testid="snoozed-chat">
             <a className="row-main" href={hrefFor(chat.id)}>
-              <span className="row-title">{chat.title || GLOSSARY.newChat}</span>
+              <span dir="auto" className="row-title">{chat.title || GLOSSARY.newChat}</span>
               <span className="row-sub">{SNOOZE.copy.phoneState} · {snoozeWhen(snooze)}</span>
             </a>
             <button type="button" className="btn btn-small" data-testid="snooze-wake" onClick={() => void conn.call('snooze.wake', { sessionId: chat.id }).catch(() => undefined)}>{SNOOZE.copy.phoneWake}</button>

@@ -1,0 +1,85 @@
+import { useMemo } from 'react';
+import { projectRows, type ProjectRow } from '@idx/phone-core';
+import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { go, hrefOf } from '../app';
+import { chatsOf, unreadIds, usePhone } from '../store';
+import { MacCard } from '../parts/MacCard';
+import { Icon } from '../parts/icons';
+import { when } from '../parts/ui';
+import { Skeleton, useListsKnown } from './Home';
+
+const A = PHONE_REMOTE.app;
+const W = PHONE_WEB.copy;
+
+/** "3 chats · 1 needs you · 2 running": counts in words, the waiting one in amber. Nothing about a state that is zero. */
+function Facts({ row, fresh }: { row: ProjectRow; fresh: number }) {
+  const F = W.projectFacts;
+  return (
+    <span className="row-meta row-meta-wrap">
+      {row.needs > 0 ? <span className="word word-needs">{F.needs(row.needs)}</span> : null}
+      {row.running > 0 ? <span>{F.running(row.running)}</span> : null}
+      {fresh > 0 ? <span className="word word-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
+      <span>{F.chats(row.chats)}</span>
+      <span>{when(row.lastAt)}</span>
+    </span>
+  );
+}
+
+/**
+ * IDX-922: the Projects tab (the iPhone app's tab, same shared order: pinned first, then by last activity). Each row says what needs you
+ * and what runs in words; chats with no project are one row. New project is a full-size button, never a 36 px pill.
+ */
+export function ProjectsScreen() {
+  const projects = usePhone((s) => s.projects);
+  const sessions = usePhone((s) => s.sessions);
+  const attention = usePhone((s) => s.attention);
+  const loadedAt = usePhone((s) => s.loadedAt);
+  const state = usePhone((s) => s.conn);
+  const known = useListsKnown();
+  const rows = useMemo(() => projectRows({ projects, sessions, attention }), [projects, sessions, attention]);
+  const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
+  const quick = projects.filter((p) => p.quick && !p.archived).map((p) => ({ p, chats: chatsOf({ sessions }, p.id) })).filter((x) => x.chats.length > 0);
+  const all = [...rows.pinned, ...rows.rest];
+  const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
+
+  return (
+    <main className="screen screen-root">
+      <header className="large-bar">
+        <h1>{W.tabs.projects}</h1>
+        <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
+      </header>
+      <MacCard />
+      {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
+        <section className="section">
+          {all.length === 0 && quick.length === 0 ? (known ? <p className="empty" data-testid="no-projects">{W.projectsEmpty}</p> : null) : (
+            <ul className="list" data-testid="projects">
+              {all.map((r) => (
+                <li key={r.project.id}>
+                  <a className="row row-two" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined}>
+                    <span className="row-main">
+                      <span dir="auto" className="row-title">{r.project.name}</span>
+                      <Facts row={r} fresh={freshOf(r.project.id)} />
+                    </span>
+                    <Icon name="chevron" className="chev" />
+                  </a>
+                </li>
+              ))}
+              {quick.map(({ p, chats }) => (
+                <li key={p.id}>
+                  <a className="row row-two" href={hrefOf({ name: 'project', id: p.id })} data-testid="quick-chats">
+                    <span className="row-main">
+                      <span dir="auto" className="row-title">{GLOSSARY.chats}</span>
+                      <span className="row-meta"><span>{W.projectFacts.chats(chats.length)}</span><span>{when(chats[0]!.lastEventAt)}</span></span>
+                    </span>
+                    <Icon name="chevron" className="chev" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </main>
+  );
+}

@@ -69,7 +69,7 @@ describe('the switch', () => {
 });
 
 describe('New chat sheet', () => {
-  it('one sheet: start sends the chosen project, CLI, model and mode; a template fills the box and sends nothing; Run on agents is disabled', async () => {
+  it('one sheet: start sends the chosen project, CLI, model and mode; a template fills the box and sends nothing; no Run on agents placeholder', async () => {
     useV2.setState({ on: true });
     seed({ profiles: [profile('a'), profile('g', { provider: 'gemini', kind: 'gemini-google' })] });
     const { spy } = withConn((m) => {
@@ -80,7 +80,7 @@ describe('New chat sheet', () => {
     const user = userEvent.setup();
     await screen.findByRole('option', { name: 'Opus' });
     expect((screen.getByTestId('start-chat') as HTMLButtonElement).disabled).toBe(true); // no prompt yet
-    expect((screen.getByTestId('sheet-agents') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('sheet-agents')).toBeNull();
     await user.click(screen.getByTestId('template-review'));
     const box = screen.getByTestId('first-message') as HTMLTextAreaElement;
     expect(box.value).toBe(V.newChat.templatesList.find((t) => t.id === 'review')!.text);
@@ -173,11 +173,10 @@ describe('Usage', () => {
     expect(document.body.textContent).not.toContain('0%');
   });
 
-  it('Home shows a one-line glance only when On and something was reported', () => {
-    seed();
-    useV2.setState({ on: true, usage: [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: 1 }] });
-    withConn(() => ({}), <Home />);
-    expect(screen.getByTestId('v2-usage').textContent).toContain('42%');
+  it('the glance names the fullest window across accounts, and nothing when nothing was reported', () => {
+    const rows = usageRows([profile('a')], [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: 1 }] as AccountUsage[], Date.now());
+    expect(usageGlanceLine(rows)).toContain('42%');
+    expect(usageGlanceLine(usageRows([profile('a')], [], Date.now()))).toBeNull();
   });
 });
 

@@ -592,6 +592,29 @@ exports[`toCss > is stable 1`] = `
   --idx-effect-disabled-opacity: 0.64;
   --idx-effect-backdrop-blur: 4px;
   --idx-effect-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --idx-ios-largeTitle: 34px;
+  --idx-ios-leading-largeTitle: 41px;
+  --idx-ios-title: 28px;
+  --idx-ios-leading-title: 34px;
+  --idx-ios-title3: 20px;
+  --idx-ios-leading-title3: 25px;
+  --idx-ios-headline: 17px;
+  --idx-ios-leading-headline: 22px;
+  --idx-ios-body: 17px;
+  --idx-ios-leading-body: 22px;
+  --idx-ios-prose: 17px;
+  --idx-ios-leading-prose: 25px;
+  --idx-ios-callout: 16px;
+  --idx-ios-leading-callout: 21px;
+  --idx-ios-subhead: 15px;
+  --idx-ios-leading-subhead: 20px;
+  --idx-ios-footnote: 13px;
+  --idx-ios-leading-footnote: 18px;
+  --idx-ios-caption: 12px;
+  --idx-ios-leading-caption: 16px;
+  --idx-ios-code: 14px;
+  --idx-ios-leading-code: 20px;
+  --idx-ios-button: 50px;
 }
 :root[data-look="v2"]:not([data-theme]),
 :root[data-look="v2"][data-theme="light"],

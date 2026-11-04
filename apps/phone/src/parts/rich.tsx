@@ -1,4 +1,4 @@
-import { ANSWER_MARKUP } from '@idx/protocol/config';
+import { ANSWER_MARKUP, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 
 /** One bundled renderer, loaded only when a diagram fence is on screen. */
@@ -134,8 +134,16 @@ function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
   );
 }
 
+/**
+ * IDX-922: a fenced block wraps (no sideways scroll) and a long one opens at its first lines with "Show N more lines" (the iPhone app's
+ * limit), so a 300-line paste does not bury the rest of the answer. Copy always takes all of it.
+ */
 function CodeFence({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState(false);
+  const [all, setAll] = useState(false);
+  const lines = text.split('\n');
+  const max = PHONE_CHAT_V2.diffMaxLines;
+  const cut = !all && lines.length > max;
   return (
     <div className="md-code" data-testid="code-block">
       <div className="md-code-bar">
@@ -144,7 +152,12 @@ function CodeFence({ lang, text }: { lang: string; text: string }) {
           {copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode}
         </button>
       </div>
-      <pre><code>{text}</code></pre>
+      <pre><code>{cut ? lines.slice(0, max).join('\n') : text}</code></pre>
+      {lines.length > max ? (
+        <button type="button" className="md-more" data-testid="code-more" onClick={() => setAll((v) => !v)}>
+          {all ? PHONE_CHAT_V2.copy.showLess : PHONE_CHAT_V2.copy.showMore(lines.length - max)}
+        </button>
+      ) : null}
     </div>
   );
 }

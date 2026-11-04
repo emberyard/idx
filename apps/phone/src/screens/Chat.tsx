@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import type { Message } from '@idx/protocol/schemas';
 import { loadChat, loadResult, loadSafety, useConn } from '../app';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
@@ -7,10 +9,32 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { ResultCard, resultRepeats } from '../parts/ResultCard';
 import { ResultDetail } from '../parts/ResultDetail';
 import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, startOf, statusWord, useCliName } from '../parts/ui';
+import { BypassSheet, Header, ModeBadge, ago, startOf, statusWord, useCliName } from '../parts/ui';
+import { Icon } from '../parts/icons';
+import { Skeleton } from './Home';
+import { stepTitle } from '../steps';
 
 const A = PHONE_REMOTE.app;
+const W = PHONE_WEB.copy;
 const NEAR_BOTTOM_PX = 120;
+
+/**
+ * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
+ * instead of a bare grey "Working". Pure, so a test can pin it.
+ */
+export function workingLine(messages: readonly Message[], now: number): string {
+  let since: number | null = null;
+  let step: string | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (step === null && m.role === 'assistant') {
+      const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
+      if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
+    }
+    if (m.role === 'user') { since = m.ts; break; }
+  }
+  return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
+}
 
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
 export function ChatScreen({ id }: { id: string }) {
@@ -109,6 +133,12 @@ export function ChatScreen({ id }: { id: string }) {
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!working) return undefined;
+    const t = setInterval(() => setNow(Date.now()), UNITS.secondMs * 15);
+    return () => clearInterval(t);
+  }, [working]);
   const agent = useCliName(session);
   const word = session ? statusWord(session.status) : null;
 
@@ -116,38 +146,42 @@ export function ChatScreen({ id }: { id: string }) {
     <main className="screen screen-chat">
       <Header back title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, agent, word].filter(Boolean).join(' · ')}
         action={session ? (
-          <button type="button" className="btn btn-small mode-btn" data-testid="mode-button" aria-label={A.changeMode} onClick={() => setPicking((v) => !v)}>
+          <button type="button" className="chip-btn mode-btn" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
             <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
             {session.permissionMode === startOf(safety, session.projectId) || !session.permissionMode ? <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span> : null}
           </button>
         ) : undefined} />
       {picking ? (
-        <fieldset className="pick mode-pick" data-testid="mode-picker">
-          <legend>{A.mode}</legend>
-          {PHONE_REMOTE.modes.map((m) => (
-            <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
-              <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
-            </button>
-          ))}
-        </fieldset>
+        <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
+          <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
+            <legend>{A.mode}</legend>
+            {PHONE_REMOTE.modes.map((m) => (
+              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
+                <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
+              </button>
+            ))}
+          </fieldset>
+        </div>
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
+        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <p className="working" role="status">{A.working}</p> : null}
+        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
         <div className="composer-row">
           <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="btn" data-testid="stop" onClick={stop}>{A.stop}</button> : null}
-          <button type="submit" className="btn btn-primary" data-testid="send" disabled={!online || sending || !text.trim()}>{A.send}</button>
+          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
+          <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
         </div>
       </form>
     </main>

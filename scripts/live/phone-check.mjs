@@ -16,7 +16,7 @@
 // reached over CDP) opens that chat; New reply marks on Home and the project, cleared by reading the chat; the phone asleep
 // (page frozen) while the gateway restarts reconnects on wake and shows what it missed; Remove deletes the subscription.
 // IDX-674 P0 (results, quiet): a finished answer's result card (spoken-length summary, files) and its read-only changes view; the
-// catch-up list on Home and Clear; alerts held while you are at the Mac (desktop presence overridden through IDX_TEST_POWER_HOOK, so the
+// Done today on the Inbox; alerts held while you are at the Mac (desktop presence overridden through IDX_TEST_POWER_HOOK, so the
 // real idle time of this Mac never decides a check) and sent when you step away, only if they still apply.
 // Screenshots (PNG, 3x) go to outDir. Exit 0 only when every check passes.
 import { execFileSync, spawn } from 'node:child_process';
@@ -158,6 +158,8 @@ try {
   check('the Mac lists the phone as connected', !!st, st?.devices);
   // IDX-746: a phone of this version is compatible, so Settings ▸ Phone shows no update notice for it.
   check('no update notice for a current phone', !!st && st.devices.every((d) => d.compat === undefined), st?.devices);
+  // IDX-922: projects live on their own tab.
+  await P.send('Page.navigate', { url: `${base}/#/projects` });
   await until('project listed', () => P.eval(`document.body.innerText.includes('alpha')`), 10000);
   await shot('1-home');
   check('paired: a missing file is 404, never the app page', (await P.eval(`fetch('/missing.png', { cache: 'no-store' }).then((r) => r.status)`)) === 404);
@@ -198,6 +200,8 @@ try {
   });
   const alwaysBtn = await tapText('button', '^Always allow$');
   if (!alwaysBtn) await tap('[data-testid=allow]');
+  // IDX-922: anything above low risk asks once more in a sheet that shows the whole command.
+  if (await until('confirm sheet', () => has('[data-testid=allow-confirm-send]'), 3000).catch(() => false)) await tap('[data-testid=allow-confirm-send]');
   await until('approval gone, answer in', async () => !(await has('[data-testid=permission]')) && (await P.eval(`document.querySelectorAll('[data-testid=msg-agent]').length`)) > 0, 20000);
   check('Allow on the phone answers the request and the reply arrives live', true);
   check('chat markdown styles are on the page (code block, sticky table column)', await P.eval(`!![...document.styleSheets].some((s) => { try { return [...s.cssRules].some((r) => (r.selectorText || '').includes('.md-code') && [...s.cssRules].some((q) => (q.selectorText || '').includes('.md-sticky'))); } catch { return false; } })`));
@@ -228,9 +232,10 @@ try {
   await shot('6a-bypass-chat');
 
   // S2. Alerts: the service worker, Turn on alerts, a test alert, chat alerts (names and state only), switches, a tap.
-  await P.send('Page.navigate', { url: `${base}/#/` });
-  await until('alerts link', () => has('[data-testid=open-alerts]'), 10000);
-  await tap('[data-testid=open-alerts]');
+  // IDX-922: Alerts open from Settings (a tab).
+  await P.send('Page.navigate', { url: `${base}/#/settings` });
+  await until('alerts link', () => has('[data-testid=settings-alerts]'), 10000);
+  await tap('[data-testid=settings-alerts]');
   await until('alerts screen', () => has('[data-testid=alerts-on]'), 15000);
   const swOk = await until('service worker active', () => P.eval(`navigator.serviceWorker.getRegistration('/').then((r) => !!r?.active)`), 15000).catch(() => false);
   check('S2: the service worker registers at /sw.js (scope /)', !!swOk, swOk ? undefined : await P.eval(`navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => 'registered now', (e) => String(e)).then((r) => r + ' | secure=' + isSecureContext + ' | ' + typeof PushManager)`).catch((e) => String(e)));
@@ -273,7 +278,7 @@ try {
     check('S2: a push makes the service worker show a notification (title = project, body = chat · state)', !!shown && shown.some((t) => t.startsWith('alpha | ')), shown);
     // A tap: the worker focuses the app and tells it which chat (headless Chrome cannot click a notification; this is the same path).
     await P.send('Page.navigate', { url: `${base}/#/` });
-    await until('home again', () => has('[data-testid=projects]'), 10000);
+    await until('home again', () => has('[data-testid=tabbar]'), 10000);
     await swCdp.eval(`__idxOpen(${JSON.stringify(`/#/c/${encodeURIComponent(sA.id)}`)})`);
     const opened = await until('chat from tap', async () => (await P.eval('location.hash')) === `#/c/${encodeURIComponent(sA.id)}`, 10000).catch(() => false);
     check('S2: tapping an alert opens that chat', !!opened, await P.eval('location.hash'));
@@ -306,7 +311,7 @@ try {
   // Unread: B finished while nobody read it -> New reply on the project row and the chat row; reading it clears it everywhere.
   await host.call('session.send', { id: sB.id, input: { text: 'one more' } });
   await until('B done again', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === sB.id && a.kind === 'done'), 15000);
-  await P.send('Page.navigate', { url: `${base}/#/` });
+  await P.send('Page.navigate', { url: `${base}/#/projects` });
   const projUnread = await until('project unread', () => P.eval(`document.querySelector('[data-testid=project-unread]')?.innerText ?? null`), 10000).catch(() => null);
   check('S2: Home shows the project has a new reply', !!projUnread && /new/.test(projUnread), projUnread);
   await shot('s2-3-home-unread');
@@ -350,22 +355,12 @@ try {
   check('P0: the changes view offers no revert or undo', await P.eval(`![...document.querySelectorAll('button')].some((b) => /revert|undo/i.test(b.innerText))`));
   await shot('p0-2-changes');
 
-  // IDX-674 P0: the catch-up list on Home (what finished while you were away), and Clear.
+  // IDX-674 P0 / IDX-922: what finished shows in the Inbox's Done today, with the answer's own summary.
   await P.send('Page.navigate', { url: `${base}/#/` });
-  const caught = await until('catch-up list with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=catch-up]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
-    .catch(() => P.eval(`document.querySelector('[data-testid=catch-up]')?.innerText ?? null`));
-  check('P0: Home lists what finished while you were away, with its summary', !!caught && caught.includes('Notes edit') && caught.includes(resR?.spokenSummary ?? '\u0000'), caught?.slice(0, 200));
+  const caught = await until('done today with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=done]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
+    .catch(() => P.eval(`document.querySelector('[data-testid=done]')?.innerText ?? null`));
+  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && caught.includes(resR?.spokenSummary ?? '\u0000'), caught?.slice(0, 200));
   await shot('p0-3-catch-up');
-  await tap('[data-testid=catch-up-clear]');
-  await until('catch-up cleared', async () => !(await has('[data-testid=catch-up]')), 5000);
-  const since = await P.eval(`localStorage.getItem('idx.phone.catchUpSince')`);
-  // Home reads the list again each time it shows: away and back must not bring the cleared rows back.
-  await P.send('Page.navigate', { url: `${base}/#/alerts` });
-  await until('alerts screen again', () => has('[data-testid=alerts-test], [data-testid=alerts-on]'), 10000);
-  await P.send('Page.navigate', { url: `${base}/#/` });
-  await until('home again', () => has('[data-testid=projects]'), 10000);
-  await sleep(800);
-  check('P0: Clear empties the catch-up list, remembers when, and Home shown again stays empty', !!since && !(await has('[data-testid=catch-up]')), since);
 
   // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.
   await presence({ idleMs: 0, locked: false, asleep: false });

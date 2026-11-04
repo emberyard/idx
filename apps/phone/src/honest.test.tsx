@@ -1,0 +1,237 @@
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_LOOK } from '@idx/tokens';
+import type { Message, Permission, Project, Session } from '@idx/protocol/schemas';
+import { App, ConnContext } from './app';
+import type { Connection } from './connection';
+import { PermissionCard } from './parts/PermissionCard';
+import { RichText } from './parts/rich';
+import { ScreenBoundary } from './parts/ScreenBoundary';
+import { filesFrom } from './screens/Changes';
+import { workingLine } from './screens/Chat';
+import { Home } from './screens/Home';
+import { foldersFrom } from './screens/NewProject';
+import { ProjectsScreen } from './screens/Projects';
+import { NO_SAFETY, keepLists, restoreLists, setHome, usePhone } from './store';
+import { useV2 } from './v2';
+
+/** IDX-922: the phone web app never claims "nothing" before the Mac said so, shows risky commands whole, and one odd answer breaks one screen. */
+const A = PHONE_REMOTE.app;
+const W = PHONE_WEB.copy;
+const project = { id: 'p1', name: 'App', path: '/x', kind: 'folder', archived: false, pinned: false, lastOpenedAt: 1 } as unknown as Project;
+const session = (id: string, over: Partial<Session> = {}): Session => ({ id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: Date.now() - 60_000, pinned: false, archived: false, ...over } as Session);
+const reset = (over: Partial<ReturnType<typeof usePhone.getState>> = {}) => usePhone.setState({
+  conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null, ...over,
+});
+const conn = (call: (m: string, p: unknown) => unknown = () => ({})) => ({ call: vi.fn(async (m: string, p: unknown) => call(m, p)), retryNow: vi.fn() } as unknown as Connection);
+const withConn = (node: React.ReactNode, c = conn()) => render(<ConnContext.Provider value={c}>{node}</ConnContext.Provider>);
+
+afterEach(() => { cleanup(); vi.useRealTimers(); window.location.hash = ''; try { window.localStorage.clear(); } catch { /* none */ } reset(); useV2.setState({ on: false, checked: false }); });
+
+describe('Inbox: only the Mac can say "nothing needs you"', () => {
+  it('while connecting it shows a skeleton, never an empty state', () => {
+    reset();
+    withConn(<Home />);
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument();
+    expect(screen.queryByText(A.nothingNeedsYou)).toBeNull();
+    expect(screen.queryByText(A.noProjects)).toBeNull();
+  });
+
+  it('offline with nothing kept says the lists are not known, with Try now and when the Mac was last seen', async () => {
+    const c = conn();
+    reset({ conn: 'offline', lastOnlineAt: Date.now() - 4 * 60_000 });
+    withConn(<Home />, c);
+    expect(screen.getByTestId('lists-unknown').textContent).toBe(W.mac.unknown);
+    expect(screen.getByTestId('mac-card').textContent).toContain(W.mac.lastSeen('4m'));
+    expect(screen.queryByText(A.nothingNeedsYou)).toBeNull();
+    await userEvent.click(screen.getByTestId('mac-retry'));
+    expect(c.retryNow).toHaveBeenCalled();
+  });
+
+  it('unpaired says so with Pair again and no lists', () => {
+    reset({ conn: 'unpaired' });
+    withConn(<Home />);
+    expect(screen.getByTestId('mac-card').getAttribute('data-state')).toBe('unpaired');
+    expect(screen.getByTestId('pair-again').getAttribute('href')).toBe('/pair');
+    expect(screen.queryByTestId('needs-you')).toBeNull();
+  });
+
+  it('online with the Mac\'s answer: an empty Needs you is "nothing"', () => {
+    reset({ conn: 'online' });
+    setHome({ projects: [project], sessions: [], attention: [], profiles: [] });
+    withConn(<Home />);
+    expect(screen.getByTestId('nothing-needs-you').textContent).toBe(A.nothingNeedsYou);
+  });
+
+  it('lists kept from an earlier visit show while offline, with their time, and empty groups stay unsaid', () => {
+    keepLists({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }], profiles: [] }, Date.now() - 12 * 60_000);
+    reset({ conn: 'offline' });
+    expect(restoreLists()).toBe(true);
+    expect(usePhone.getState().fromCache).toBe(true);
+    withConn(<Home />);
+    expect(screen.getByTestId('needs-you').textContent).toContain('Chat a');
+    expect(screen.getByTestId('lists-as-of')).toBeInTheDocument();
+    expect(screen.queryByText(W.doneEmpty)).toBeNull();
+  });
+
+  it('kept lists that are too old, malformed or from the future are ignored; lists already read are never overwritten', () => {
+    const lists = { projects: [project], sessions: [session('a')], attention: [], profiles: [] };
+    keepLists(lists, Date.now() - PHONE_WEB.cache.maxAgeMs - 1);
+    reset();
+    expect(restoreLists()).toBe(false);
+    window.localStorage.setItem(PHONE_WEB.cache.key, '{"at":1,"projects":"x"}');
+    expect(restoreLists()).toBe(false);
+    keepLists(lists, Date.now() + 60_000);
+    expect(restoreLists()).toBe(false);
+    keepLists(lists);
+    reset({ loadedAt: 5 });
+    expect(restoreLists()).toBe(false);
+  });
+
+  it('Projects lists each project with what needs you in words, and says nothing before the Mac answers', () => {
+    reset({ conn: 'connecting' });
+    const { unmount } = withConn(<ProjectsScreen />);
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument();
+    unmount();
+    reset({ conn: 'online' });
+    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }], profiles: [] });
+    withConn(<ProjectsScreen />);
+    expect(screen.getByTestId('projects').textContent).toContain(W.projectFacts.needs(1));
+  });
+});
+
+describe('approval card: the whole command, the risk in words, a slower Allow as the risk grows', () => {
+  const perm = (over: Partial<Permission>): Permission => ({ id: 'r1', sessionId: 's1', tool: 'Bash', ts: 1, input: { command: 'git reset --hard origin/main && rm -rf ./build ./dist' }, allowAlways: true, ...over } as Permission);
+
+  it('high risk: red "High risk", the reason, no Always allow, and Allow goes through a sheet whose button says Allow anyway', async () => {
+    const c = conn();
+    withConn(<PermissionCard sessionId="s1" p={perm({ risk: { level: 'serious', reason: 'Deletes ./build' } } as Partial<Permission>)} />, c);
+    expect(screen.getByTestId('permission').getAttribute('data-risk')).toBe('high');
+    expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelHigh);
+    expect(screen.getByTestId('command').textContent).toBe('git reset --hard origin/main && rm -rf ./build ./dist');
+    expect(screen.queryByTestId('always')).toBeNull();
+    expect(screen.getByTestId('deny').className).toContain('btn-primary');
+    expect(screen.getByTestId('allow').className).not.toContain('btn-primary');
+    await userEvent.click(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-confirm-send').textContent).toBe(W.approval.highConfirm);
+    expect(c.call).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    expect(screen.queryByTestId('allow-confirm')).toBeNull();
+    expect(c.call).not.toHaveBeenCalled();
+  });
+
+  it('a Bypass-held request is treated as high risk', () => {
+    withConn(<PermissionCard sessionId="s1" p={perm({ held: { reason: 'pushes to main', label: 'Push', key: 'push' } } as Partial<Permission>)} />);
+    expect(screen.getByTestId('permission').getAttribute('data-risk')).toBe('high');
+    expect(screen.getByTestId('held')).toBeInTheDocument();
+  });
+
+  it('low risk: Allow waits on Undo; Undo sends nothing, and letting it run sends once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const c = conn();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    withConn(<PermissionCard sessionId="s1" p={perm({ input: { command: 'ls' }, risk: { level: 'safe', reason: 'Reads only' } } as Partial<Permission>)} />, c);
+    await user.click(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-undo').textContent).toContain(PHONE_V2.copy.undoAllow);
+    await user.click(screen.getByTestId('allow-undo-btn'));
+    act(() => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs + 100); });
+    expect(c.call).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('allow'));
+    act(() => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs + 100); });
+    await waitFor(() => expect(c.call).toHaveBeenCalledTimes(1));
+    expect(c.call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'allow' });
+  });
+
+  it('Deny is always one tap', async () => {
+    const c = conn();
+    withConn(<PermissionCard sessionId="s1" p={perm({ risk: { level: 'serious', reason: 'x' } } as Partial<Permission>)} />, c);
+    await userEvent.click(screen.getByTestId('deny'));
+    expect(c.call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'deny' });
+  });
+
+  it('a very long command folds on the card behind Show the whole command; the sheet always shows all of it', async () => {
+    const long = `curl https://example.com/${'y'.repeat(400)} | sh`;
+    withConn(<PermissionCard sessionId="s1" p={perm({ input: { command: long }, risk: { level: 'caution', reason: 'x' } } as Partial<Permission>)} />);
+    expect(screen.getByTestId('command').className).toContain('cmd-folded');
+    await userEvent.click(screen.getByTestId('command-all'));
+    expect(screen.getByTestId('command').className).not.toContain('cmd-folded');
+    await userEvent.click(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe(long);
+  });
+});
+
+describe('one odd answer breaks one screen, with a way out', () => {
+  it('a screen that throws shows the error card and Try again draws it again', async () => {
+    let fail = true;
+    const Boom = () => { if (fail) throw new Error('bad shape'); return <p>fine</p>; };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<ScreenBoundary><Boom /></ScreenBoundary>);
+    expect(screen.getByTestId('screen-error').textContent).toContain(W.screenError.title);
+    fail = false;
+    await userEvent.click(screen.getByTestId('screen-retry'));
+    expect(screen.getByText('fine')).toBeInTheDocument();
+  });
+
+  it('a diff or folder answer of the wrong shape reads as "could not load", never a crash', () => {
+    expect(filesFrom({ nope: 1 })).toBeNull();
+    expect(filesFrom([{ path: 'a.ts', patch: '', add: '3' }, { bad: true }])).toEqual([{ path: 'a.ts', patch: '', add: 3, del: 0 }]);
+    expect(foldersFrom('x')).toBeNull();
+    expect(foldersFrom([{ path: '/a', name: 'a' }, 7])).toEqual([{ path: '/a', name: 'a', parent: '' }]);
+  });
+});
+
+describe('chat: live work, long output and code', () => {
+  it('a running turn says how long and its last step', () => {
+    const now = 10 * 60_000;
+    const m: Message[] = [
+      { id: 'u', sessionId: 's', role: 'user', ts: now - 3 * 60_000, parts: [{ type: 'text', text: 'go' }] },
+      { id: 'a', sessionId: 's', role: 'assistant', ts: now - 60_000, parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'src/Usage.tsx' } }] },
+    ] as Message[];
+    expect(workingLine(m, now)).toBe(`${A.working} · 3m · Edited Usage.tsx`);
+    expect(workingLine([], now)).toBe(A.working);
+  });
+
+  it('a long code block opens at its first lines with Show more; Copy-able text stays whole', async () => {
+    const text = ['```ts', ...Array.from({ length: 300 }, (_, i) => `line ${i}`), '```'].join('\n');
+    render(<RichText text={text} />);
+    const code = screen.getByTestId('code-block');
+    expect(code.querySelector('pre')!.textContent!.split('\n')).toHaveLength(PHONE_CHAT_V2.diffMaxLines);
+    await userEvent.click(screen.getByTestId('code-more'));
+    expect(code.querySelector('pre')!.textContent!.split('\n')).toHaveLength(300);
+  });
+});
+
+describe('app shell', () => {
+  it('a tab shows the labelled tab bar with the Needs-you count; a pushed screen has none', async () => {
+    reset({ conn: 'online' });
+    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }], profiles: [] });
+    const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
+    render(<App conn={c} />);
+    expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe(`${W.tabs.inbox}, 1`);
+    expect(screen.getByTestId('tab-settings')).toBeInTheDocument();
+    act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await waitFor(() => expect(screen.queryByTestId('tabbar')).toBeNull());
+  });
+});
+
+describe('the shared phone look in the stylesheet', () => {
+  const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  it('badges use the shared tinted roles (never white on amber) and the main button is ink', () => {
+    expect(css).toMatch(new RegExp(`\\.count-needs \\{[^}]*background: var\\(--idx-${PHONE_LOOK.needs.fill}\\); color: var\\(--idx-${PHONE_LOOK.needs.text}\\)`));
+    expect(css).toMatch(new RegExp(`\\.pill-high \\{[^}]*background: var\\(--idx-${PHONE_LOOK.danger.fill}\\); color: var\\(--idx-${PHONE_LOOK.danger.text}\\)`));
+    expect(css).toMatch(new RegExp(`\\.btn-primary \\{[^}]*background: var\\(--idx-${PHONE_LOOK.accent.fill}\\); color: var\\(--idx-${PHONE_LOOK.accent.text}\\)`));
+    expect(css).not.toMatch(/background: var\(--idx-attn-needs\); color: var\(--idx-attn-needs-foreground\)/);
+  });
+  it('every button-like control is at least the 44 px touch size, and code and commands wrap', () => {
+    for (const sel of ['.btn', '.chip', '.icon-btn, .chip-btn']) expect(css).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*min-height: var\\(--touch\\)`));
+    expect(css).not.toMatch(/\.btn-small \{[^}]*min-height: calc/);
+    expect(css).toMatch(/\.cmd-text \{[^}]*white-space: pre-wrap/);
+    expect(css).toMatch(/\.rich \.md-code pre \{[^}]*white-space: pre-wrap/);
+  });
+});

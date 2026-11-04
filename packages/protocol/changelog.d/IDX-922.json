@@ -1,0 +1,24 @@
+{
+  "headline": "The phone web app no longer says nothing needs you before your Mac has answered, and risky commands are shown in full before you allow them.",
+  "new": [
+    "Phone web app: a tab bar with Inbox, Projects, Usage and Settings, the same tabs as the iPhone app.",
+    "Phone web app: the Inbox groups chats into Needs you, Running and Done today, and shows whether your Mac is connected, when it was last seen and a Try now button.",
+    "Phone web app: when your Mac is not reachable, the lists from your last visit stay on screen with their time."
+  ],
+  "improved": [
+    "Phone web app: an approval shows the whole command, wrapped, with its risk in words. Low risk sends after a short Undo; medium and high risk ask once more with the full command. High risk has a red edge and never offers Always allow.",
+    "Phone web app: every button is at least thumb size, and badges are readable in light and dark.",
+    "Phone web app: New chat starts with the message box; where it runs and how are chips under it, with Start at the bottom.",
+    "Phone web app: a failed step shows its last lines of output, code blocks wrap, and a long code block opens at its first lines.",
+    "Phone web app: Changes opens the first files, shows totals, and says when it is loading, offline or could not load, with Try again."
+  ],
+  "fixed": [
+    "Phone web app: a reply from the Mac in an unexpected shape no longer blanks the whole app; that one screen says so and offers Try again."
+  ],
+  "removed": [
+    "Phone web app: the disabled \"Run on agents\" placeholder on New chat, and the address and protocol number from the main Settings view (they are under Connection details)."
+  ],
+  "behind": [
+    "The phone look (ink actions, amber only for Needs you, red only for danger) and the iPhone type steps are now shared tokens in the tokens package, with a contrast test."
+  ]
+}

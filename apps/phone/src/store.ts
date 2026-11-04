@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
 
@@ -26,23 +27,66 @@ export interface PhoneState {
   results: Record<string, ChatResult | null>;
   /** IDX-674 P0: what finished since you last cleared the catch-up list, newest first. */
   catchUp: ChatResult[];
+  /**
+   * IDX-922: when the lists were last read from the Mac (null = not yet, this visit or a kept copy). An empty list means "nothing"
+   * only when this is set and `fromCache` is false; otherwise the screen says it does not know yet.
+   */
+  loadedAt: number | null;
+  /** IDX-922: the lists on screen were kept on this phone from an earlier visit (the Mac has not answered yet). */
+  fromCache: boolean;
+  /** IDX-922: the last moment the socket was known to be up (Mac card: "Last seen 4m ago"). */
+  lastOnlineAt: number | null;
 }
 
 export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [] }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, fromCache: false, lastOnlineAt: null }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
-export function setHome(data: { projects: Project[]; sessions: Session[]; attention: Attention[]; profiles: Profile[] }): void {
+export interface Lists { projects: Project[]; sessions: Session[]; attention: Attention[]; profiles: Profile[] }
+
+export function setHome(data: Lists, now = Date.now()): void {
   usePhone.setState({
     projects: data.projects,
     sessions: Object.fromEntries(data.sessions.map((x) => [x.id, x])),
     attention: data.attention,
     profiles: data.profiles,
+    loadedAt: now,
+    fromCache: false,
   });
+  keepLists(data, now);
+}
+
+/**
+ * IDX-922: keep the lists on this phone (newest chats first, capped) so the next open while the Mac is away shows them with their time
+ * instead of "nothing". Browser storage on the person's own phone; a private window or full storage keeps nothing and that is fine.
+ */
+export function keepLists(data: Lists, now = Date.now()): void {
+  const C = PHONE_WEB.cache;
+  const sessions = [...data.sessions].sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, C.maxSessions);
+  const ids = new Set(sessions.map((x) => x.id));
+  try {
+    window.localStorage.setItem(C.key, JSON.stringify({ at: now, projects: data.projects, sessions, attention: data.attention.filter((a) => ids.has(a.sessionId)), profiles: data.profiles }));
+  } catch { /* private mode or full: nothing kept */ }
+}
+
+/** IDX-922: the kept lists, when they are recent enough and well formed; null otherwise. Never overwrites lists already read from the Mac. */
+export function restoreLists(now = Date.now()): boolean {
+  if (usePhone.getState().loadedAt !== null) return false;
+  let kept: unknown;
+  try { kept = JSON.parse(window.localStorage.getItem(PHONE_WEB.cache.key) ?? 'null'); } catch { return false; }
+  if (!kept || typeof kept !== 'object') return false;
+  const k = kept as Partial<Lists> & { at?: unknown };
+  if (typeof k.at !== 'number' || now - k.at > PHONE_WEB.cache.maxAgeMs || now < k.at) return false;
+  if (![k.projects, k.sessions, k.attention, k.profiles].every(Array.isArray)) return false;
+  usePhone.setState({
+    projects: k.projects!, sessions: Object.fromEntries(k.sessions!.map((x) => [x.id, x])), attention: k.attention!, profiles: k.profiles!,
+    loadedAt: k.at, fromCache: true,
+  });
+  return true;
 }
 
 export function setChat(id: string, messages: Message[], pending: Permission[]): void {
@@ -195,8 +239,4 @@ export function catchUpSince(): number | undefined {
   } catch {
     return undefined;
   }
-}
-export function clearCatchUp(now = Date.now()): void {
-  try { window.localStorage.setItem(CATCH_UP_KEY, String(now)); } catch { /* private mode: the list clears for this visit only */ }
-  usePhone.setState({ catchUp: [] });
 }

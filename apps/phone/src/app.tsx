@@ -2,7 +2,10 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, setChat, setHome, usePhone } from './store';
+import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { ScreenBoundary } from './parts/ScreenBoundary';
+import { TabBar } from './parts/TabBar';
+import { ProjectsScreen } from './screens/Projects';
 import { AlertsScreen } from './screens/Alerts';
 import { ChangesScreen } from './screens/Changes';
 import { Home } from './screens/Home';
@@ -23,6 +26,7 @@ export function useConn(): Connection {
 
 export type Route =
   | { name: 'home' }
+  | { name: 'projects' }
   | { name: 'project'; id: string }
   | { name: 'chat'; id: string }
   | { name: 'changes'; id: string; summaryId: string }
@@ -38,6 +42,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
   if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
   if (a === 'new-chat') return { name: 'new-chat', projectId: b ? decodeURIComponent(b) : '' };
+  if (a === 'projects') return { name: 'projects' };
   if (a === 'usage') return { name: 'usage' };
   if (a === 'settings') return { name: 'settings' };
   if (a === 'new-project') return { name: 'new-project' };
@@ -47,6 +52,7 @@ export function parseRoute(hash: string): Route {
 
 export function hrefOf(r: Route): string {
   switch (r.name) {
+    case 'projects': return '#/projects';
     case 'project': return `#/p/${encodeURIComponent(r.id)}`;
     case 'chat': return `#/c/${encodeURIComponent(r.id)}`;
     case 'changes': return `#/c/${encodeURIComponent(r.id)}/changes/${encodeURIComponent(r.summaryId)}`;
@@ -112,9 +118,16 @@ export async function loadChat(conn: Connection, id: string): Promise<void> {
   setChat(id, messages, pendingPermissions);
 }
 
-function Banner() {
+/** IDX-922: the screens a tab opens; they show the Mac card themselves (unpaired included), so the slim line is for the other screens only. */
+const ROOT: ReadonlySet<Route['name']> = new Set(['home', 'projects', 'usage', 'settings']);
+
+/**
+ * The slim connection line on screens that are not a tab (a chat, Changes, New chat): one line, never a second "not reachable"
+ * (the composer says what happens to a message). Unpaired is said in full: nothing on this phone works until it pairs again.
+ */
+function Banner({ route }: { route: Route }) {
   const conn = usePhone((s) => s.conn);
-  if (conn === 'online') return null;
+  if (conn === 'online' || ROOT.has(route.name)) return null;
   const a = PHONE_REMOTE.app;
   if (conn === 'unpaired') {
     return (
@@ -132,8 +145,11 @@ export function App({ conn }: { conn: Connection }) {
   const route = useRoute();
   const [, setTick] = useState(0);
   useEffect(() => {
+    // IDX-922: until the Mac answers, show the lists this phone kept from its last visit (with their time), never an empty Inbox.
+    restoreLists();
     const offs = [
-      conn.onState((s) => usePhone.setState({ conn: s })),
+      // The Mac was last heard from when the socket was up, and at the moment it went away.
+      conn.onState((s) => usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt }))),
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); setTick((t) => t + 1); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
@@ -165,20 +181,28 @@ export function App({ conn }: { conn: Connection }) {
   // Usage and Settings open on a current Mac: the finished phone-screens row is omitted, which means On.
   // A capture that landed on Home was taken before that, or before labs.get answered. An older Mac that still says Off keeps Home.
   const v2On = useV2((s) => s.on);
+  const v2Checked = useV2((s) => s.checked);
   useEffect(() => { applyTheme(useV2.getState().theme); }, []);
 
-  return (
-    <ConnContext.Provider value={conn}>
-      <Banner />
-      {route.name === 'project' ? <ProjectScreen id={route.id} />
-        : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
-          : route.name === 'changes' ? <ChangesScreen key={`${route.id}:${route.summaryId}`} id={route.id} summaryId={route.summaryId} />
+  const screen = route.name === 'projects' ? <ProjectsScreen />
+    : route.name === 'project' ? <ProjectScreen id={route.id} />
+      : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
+        : route.name === 'changes' ? <ChangesScreen key={`${route.id}:${route.summaryId}`} id={route.id} summaryId={route.summaryId} />
           : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
             : route.name === 'new-project' ? <NewProject />
               : route.name === 'alerts' ? <AlertsScreen />
-                : route.name === 'usage' && v2On ? <UsageScreen />
-                  : route.name === 'settings' && v2On ? <SettingsScreen />
-                    : <Home />}
+                : route.name === 'usage' && (v2On || !v2Checked) ? <UsageScreen />
+                  : route.name === 'settings' && (v2On || !v2Checked) ? <SettingsScreen />
+                    : <Home />;
+  // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
+  const more = v2On || !v2Checked;
+  const tab = route.name === 'home' || route.name === 'projects' || route.name === 'usage' || route.name === 'settings' ? (route.name === 'usage' || route.name === 'settings') && !more ? 'home' : route.name : null;
+  return (
+    <ConnContext.Provider value={conn}>
+      <Banner route={route} />
+      {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
+      <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
+      {tab ? <TabBar current={tab} more={more} /> : null}
     </ConnContext.Provider>
   );
 }

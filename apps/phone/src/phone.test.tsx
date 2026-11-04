@@ -16,7 +16,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [] };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, fromCache: false, lastOnlineAt: 1 };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {
@@ -99,13 +99,16 @@ describe('routes, steps and questions', () => {
 describe('approval card on the phone', () => {
   const conn = (call: ReturnType<typeof vi.fn>) => ({ call } as unknown as Connection);
 
-  it('Allow answers the request with the host', async () => {
+  it('Allow on an unrated request shows the whole command in a confirm sheet, then answers the request with the host', async () => {
     const call = vi.fn().mockResolvedValue({});
     render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={{ id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1, allowAlways: true } as Permission} /></ConnContext.Provider>);
-    expect(screen.getByText('npm test')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: PHONE_REMOTE.app.allow }));
-    expect(call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'allow' });
+    expect(screen.getByTestId('command').textContent).toBe('npm test');
     expect(screen.getByRole('button', { name: PHONE_REMOTE.app.always })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('allow'));
+    expect(call).not.toHaveBeenCalled();
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('npm test');
+    await userEvent.click(screen.getByTestId('allow-confirm-send'));
+    expect(call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'allow' });
   });
 
   it('a question sends the picked option as its answer', async () => {
