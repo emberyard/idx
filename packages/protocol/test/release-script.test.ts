@@ -307,3 +307,30 @@ describe('release.mjs phase times and check verdict (IDX-845, IDX-844)', () => {
     expect(body).not.toContain('renderer-test 1-4');
   });
 });
+
+describe('release.mjs merge step (IDX-921)', () => {
+  const run = (mergeFails: boolean, view: string | null) => {
+    const calls: string[][] = [];
+    const sh = (_c: string, a: string[]) => {
+      calls.push(a);
+      if (a[1] === 'merge' && mergeFails) throw new Error('GraphQL: Reference does not exist (HTTP 404) deleteBranch');
+      if (a[1] === 'view') { if (view === null) throw new Error('gh failed'); return view; }
+      return '';
+    };
+    return { calls, sh };
+  };
+  it('goes on when the merge call errors on the branch delete but the PR is merged', () => {
+    const { sh, calls } = run(true, '{"state":"MERGED","mergedAt":"2026-11-04T07:20:00Z"}');
+    expect(() => lib.mergePr('734', sh)).not.toThrow();
+    expect(calls.map((a) => a[1])).toEqual(['merge', 'view']);
+  });
+  it('still throws the merge error when the PR is not merged or its state is unreadable', () => {
+    expect(() => lib.mergePr('734', run(true, '{"state":"OPEN","mergedAt":null}').sh)).toThrow(/404/);
+    expect(() => lib.mergePr('734', run(true, null).sh)).toThrow(/404/);
+  });
+  it('does not read the PR state when the merge call succeeds', () => {
+    const { sh, calls } = run(false, null);
+    lib.mergePr('734', sh);
+    expect(calls).toHaveLength(1);
+  });
+});

@@ -10,7 +10,7 @@
 //   6 wait        the PR's required checks green (RELEASE.requiredChecks: `gate` and `ticket-key`; `gate` already needs every other job). IDX-844: a version-bump PR takes
 //                 the CI fast lane (scripts/ci/classify-changes.mjs), so `check` and the renderer shards show SKIPPED and `release-bump-fast` runs instead. Any failed or cancelled check stops the script.
 //                 IDX-845: the PR's checks ran the same code main will have, so nothing waits for a CI run on main before this step.
-//   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass)
+//   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass). IDX-921: if that call errors (for example a 404 because GitHub already deleted the branch), the PR state is read; merged means go on, anything else stops.
 //   7b phone      IDX-866: right after the merge, if phone code changed since the last release (scripts/release/phone-policy.mjs), start the TestFlight build
 //                 in the background (scripts/release/phone-build.sh). Log path is printed. --no-phone or IDX_RELEASE_PHONE=off skips it. A failed phone build never fails the release.
 //   8 tag         IDX-865 default: tag and push immediately. The build uploads a DRAFT while the post-merge `gate` runs. The live feed stays put until the gate is green.
@@ -344,7 +344,7 @@ export async function main(argv) {
     say(`gh pr merge ${pr} --squash --delete-branch   (never --admin)`);
     let sha = '<merge commit>';
     if (!o.dry) {
-      sh('gh', ['pr', 'merge', pr, '--repo', RELEASE.repo, '--squash', '--delete-branch']);
+      mergePr(pr, sh);
       sha = sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid']);
       if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not read the merge commit of PR ${pr}`);
     }
@@ -406,6 +406,19 @@ export function checkVerdict(rows, required = RELEASE.requiredChecks) {
   const failed = rows.filter((r) => ['fail', 'cancel'].includes(r.bucket)).map((r) => r.name);
   const waiting = required.filter((n) => by.get(n) !== 'pass');
   return { failed, waiting };
+}
+
+/**
+ * IDX-921: squash-merges the PR. `gh pr merge --delete-branch` can fail AFTER the merge went through (a 404 on the branch delete when GitHub already removed it),
+ * so a failed call is not the verdict: the PR state is. Merged -> carry on; not merged (or unreadable) -> throw the original error.
+ */
+export function mergePr(pr, sh) {
+  try { sh('gh', ['pr', 'merge', pr, '--repo', RELEASE.repo, '--squash', '--delete-branch']); return; } catch (e) {
+    let merged = false;
+    try { const v = JSON.parse(sh('gh', ['pr', 'view', pr, '--repo', RELEASE.repo, '--json', 'state,mergedAt'])); merged = v.state === 'MERGED' && Boolean(v.mergedAt); } catch { /* unreadable: treat as not merged */ }
+    if (!merged) throw e;
+    console.log(`PR ${pr} is merged; the merge command still errored (${String(e.message).split('\n')[0]}), most likely the branch delete. Going on.`);
+  }
 }
 
 /** Polls the PR's checks until every required one passed; throws on a failure or after 90 minutes. */
