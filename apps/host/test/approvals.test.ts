@@ -151,6 +151,29 @@ describe('smart approvals (ticket 179)', () => {
     expect(ApprovalService.withoutLearned({ pr1: ['a'] })).toEqual({});
   });
 
+  it('IDX-891: "Always allow" on a held card sticks: the same held key does not come back in that project (any kind, spend included)', () => {
+    mode = 'bypass';
+    const store: Partial<HostSettings> = { approvalBypassHeld: [...ALL_HELD] };
+    const a = new ApprovalService({
+      now: () => now, log: () => {}, home: '/Users/me', file: null,
+      settings: { get: () => ({ sandboxCleanupDays: 14, ...store }), set: (p) => { Object.assign(store, p); return { sandboxCleanupDays: 14, ...store }; } },
+      session: () => ({ cwd: '/Users/me/proj', mode, projectId: 'pr1' }), allow: async () => {},
+    });
+    const run = { command: 'modal run --detach /tmp/bench/modal_bench.py' };
+    expect(a.bypassAllows('s1', req('m1', 'Bash', run))).toBe(false);
+    expect(a.resolved('m1', 'always')).toBeUndefined(); // no learn offer on top of it
+    expect(store.approvalBypassAllowed).toEqual({ pr1: ['spend:modal run /tmp/bench/modal_bench.py'] });
+    expect(a.bypassAllows('s1', req('m2', 'Bash', run))).toBe('noted'); // same key, same project: runs
+    expect(a.bypassAllows('s1', req('m3', 'Bash', { command: 'modal run --detach /tmp/bench/other.py' }))).toBe(false); // another file is another key
+    expect(a.bypassAllows('s2', { ...req('m4', 'Bash', run) })).toBe('noted');
+    a.bypassAllows('s1', req('p1', 'Bash', { command: 'npm publish' }));
+    expect(a.resolved('p1', 'allow')).toBeUndefined(); // a plain Allow remembers nothing
+    expect(a.bypassAllows('s1', req('p2', 'Bash', { command: 'npm publish' }))).toBe(false);
+    a.bypassAllows('s1', req('p3', 'Bash', { command: 'npm publish' }));
+    a.resolved('p3', 'deny');
+    expect(store.approvalBypassAllowed).toEqual({ pr1: ['spend:modal run /tmp/bench/modal_bench.py'] });
+  });
+
   it('IDX-739: "Always ask for this kind" is held in Bypass too', () => {
     mode = 'bypass';
     settings = { approvalAlwaysAsk: ['dev.run'] };

@@ -9594,6 +9594,11 @@ export const QUIET_FILE_CHOICES = ['once', 'always', 'never'] as const;
 export type QuietFileChoice = (typeof QUIET_FILE_CHOICES)[number];
 
 export const QUIET_FILES = {
+  /**
+   * IDX-851: ask before IDX answers "trust this folder" for a project the person added? Off by default: IDX does it quietly (backup first, listed
+   * in Settings > Files IDX changed with Undo). The setting `quietFilesAskFirst` overrides it; Reset in Settings goes back to this.
+   */
+  askFirstDefault: false,
   /** Inside the IDX data folder: the list of changes, the per-project answers, and the backups. */
   dir: 'files-changed',
   ledgerFile: 'ledger.json',
@@ -9616,6 +9621,9 @@ export const QUIET_FILES = {
     showChange: 'Show change',
     hideChange: 'Hide change',
     waiting: 'Waiting for your answer',
+    askFirstLabel: 'Ask before each change',
+    askFirstHelp: `Off: ${PRODUCT_NAME} lets Claude Code and Gemini CLI skip their "trust this folder" question for your projects without asking, and lists each change below with Undo. On: ${PRODUCT_NAME} asks first.`,
+    askFirstReset: 'Reset',
     section: `Files ${PRODUCT_NAME} changed`,
     sectionHelp: `Changes ${PRODUCT_NAME} made in other programs' own files, with your OK. Each one was backed up first. Undo puts back what was there.`,
     empty: `${PRODUCT_NAME} has not changed any other program's files.`,

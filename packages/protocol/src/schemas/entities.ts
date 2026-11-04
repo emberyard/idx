@@ -1276,6 +1276,8 @@ export const HostSettings = z.object({
   autonomousOffer: z.enum(['yes', 'later']).optional(),
   /** IDX-742 / IDX-786: minutes a non-critical question or plan waits while the person is away. 0 or absent = wait for the person. */
   approvalAwayMinutes: z.number().min(AWAY_ANSWER.offMinutes).max(AWAY_ANSWER.maxMinutes).optional(),
+  /** IDX-851: ask before IDX lets Claude Code / Gemini CLI skip their "trust this folder" question (absent = QUIET_FILES.askFirstDefault, off). */
+  quietFilesAskFirst: z.boolean().optional(),
   /** IDX-660: in Bypass, still ask before a command sends a secret file off this Mac (default on). */
   approvalBypassAskSecrets: z.boolean().optional(),
   /** ticket 838: the kinds Bypass holds (default: BYPASS_HELD.defaultHeld). */

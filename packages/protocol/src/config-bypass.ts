@@ -39,6 +39,11 @@ export const BYPASS_HELD = {
   /** Deploy CLIs: held unless the first positional word is one of these (local or read-only work). */
   deployClis: ['vercel', 'netlify', 'wrangler', 'firebase', 'heroku', 'railway', 'surge', 'now'] as readonly string[],
   deployReadSubs: ['dev', 'whoami', 'login', 'logout', 'ls', 'list', 'logs', 'log', 'inspect', 'status', 'info', 'help', 'version', 'env', 'pull', 'link', 'serve', 'emulators:start', 'emulators:exec', 'tail', 'init', 'build', 'types', 'open', 'projects', 'teams'] as readonly string[],
+  /**
+   * IDX-859: a `curl -X DELETE` to one of these is the person tearing down their own paid sandbox (it saves money), never "delete in
+   * another service". Each word that looks like a URL on the command must match one (source strings, tested as RegExp).
+   */
+  teardownUrls: ['^https://app\\.daytona\\.io/api/sandbox/[\\w${}-]+(\\?[\\w=&.-]*)?$'] as readonly string[],
   /** `gh <group> <action>` that are held; `*` = every action except `ghReadActions`. */
   ghHeld: { release: '*', repo: ['create', 'delete', 'archive', 'unarchive', 'rename', 'transfer'], workflow: ['run', 'enable', 'disable'] } as Readonly<Record<string, '*' | readonly string[]>>,
   ghReadActions: ['view', 'list', 'ls', 'download', 'status', '--help', '-h', 'help'] as readonly string[],
@@ -96,7 +101,7 @@ export const BYPASS_HELD = {
     allowedTitle: 'Runs without asking',
     learnedTitle: 'You said stop asking',
     learnedEmpty: 'Nothing yet. After you allow the same kind 3 times in a project, Bypass offers once to stop asking there (never for spending, secrets or deletes outside the project).',
-    neverLearned: 'Always asks',
+    neverLearned: 'Asks each time, unless you pick Always allow',
     remove: 'Ask again',
     reset: 'Reset',
     resetConfirm: 'Bypass asks again for every kind you said stop asking for, in every project.',

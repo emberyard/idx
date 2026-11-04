@@ -30,6 +30,51 @@ describe('splitSteps', () => {
   });
 });
 
+describe('IDX-857 / 858 / 861 / 863: the reader gives plain tags to help, stops, background jobs, comments and shell words', () => {
+  const words = (s: string) => s.split(' ');
+  const tags = (c: string): string[] => describeCommand(c).steps.map((s) => s.tag);
+  it('help and version only read', () => {
+    expect(tags('daytona create --help 2>&1 | head -50')).toEqual(['read', 'read']);
+    expect(tags('modal --help')).toEqual(['read']);
+    expect(tags('opencode run --help')).toEqual(['read']);
+    expect(tags('rm -rf ~ --help')).toEqual(['delete']);
+    expect(tags('modal run --detach x.py')).toEqual(['spend']);
+  });
+  it('stop is "stops or checks", not a spend; launch is still a spend; a delete is still a delete', () => {
+    expect(cloudAction(words('modal app stop ap-1'))).toMatchObject({ verb: 'manage', provider: 'Modal' });
+    expect(cloudAction(words('aws ec2 stop-instances --instance-ids i-1'))).toMatchObject({ verb: 'manage' });
+    expect(cloudAction(words('modal billing summary'))).toMatchObject({ verb: 'read' });
+    expect(tags('modal app stop -y ap-1')).toEqual(['manage']);
+    expect(tags('pkill -f "modal run"')).toEqual(['manage']);
+    expect(tags('kill -0 $(cat /tmp/p.pid)')).toEqual(['read']);
+    expect(tags('modal run --detach x.py')).toEqual(['spend']);
+    expect(tags('aws ec2 terminate-instances --instance-ids i-1')).toEqual(['delete']);
+    expect(describeCommand('modal app stop ap-1').danger).toBe(false);
+  });
+  it('a background job shows its purpose (disown is not a command to read)', () => {
+    const d = describeCommand('nohup python3 serve.py > /tmp/o.log 2>&1 & disown');
+    expect(d.steps.map((s) => s.tag)).toEqual(['files', 'read']); // the log redirect writes a file; `disown` is a listed, uncounted word
+    expect(d.counted.map((s) => s.tag)).toEqual(['files']);
+    expect(describeCommand('nohup python3 serve.py &  disown').steps.map((s) => s.tag)).not.toContain('unknown');
+    expect(describeCommand('nohup python3 serve.py & disown').counted.map((s) => s.tag)).toEqual(['runs']);
+    expect(commandHeadline(describeCommand('nohup python3 serve.py & disown'), 'Claude')).toBe('Claude wants to run a command that runs code');
+    expect(tags('sleep 3 & disown; echo started')).not.toContain('unknown');
+  });
+  it('comments, case arms, `command -v`, local, function definitions are not unknown commands', () => {
+    expect(tags('# upload the token\nls')).toEqual(['read', 'read']);
+    expect(tags('case "$T" in *:*) A="$T";; *) A="x:$T";; esac')).not.toContain('unknown');
+    expect(tags('command -v gcloud')).toEqual(['read']);
+    expect(tags('f() {\nlocal url="$1"\n}')).not.toContain('unknown');
+    expect(tags('for c in a b; do command -v $c >/dev/null && echo ok; done')).not.toContain('unknown');
+  });
+  it('a `)` glued to /dev/null closes the group, it is not a file written', () => {
+    expect(tags('(cat x 2>/dev/null)')).toEqual(['read']);
+    expect(tags('(sleep 9; echo hi) >/tmp/o 2>&1')).toEqual(['files']);
+    expect(tags('cat x 2>/dev/null)')).toEqual(['read']);
+    expect(tags('(echo x > out.txt)')).toEqual(['files']);
+  });
+});
+
 describe('cloudAction', () => {
   const words = (s: string) => s.split(' ');
   it('reads the verb, not the CLI name', () => {
