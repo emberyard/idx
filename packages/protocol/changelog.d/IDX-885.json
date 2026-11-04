@@ -1,7 +1,0 @@
-{
-  "headline": "Chat rows now say what each chat is for, and chats that need you stand out from idle ones.",
-  "behind": [
-    "The line under a chat title shows what the chat is about first, with the files and lines changed after it in smaller text.",
-    "A chat waiting for an approval or a question, one that failed to start or send, and one at its account limit get their own clear mark instead of the grey idle dot."
-  ]
-}
