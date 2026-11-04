@@ -7058,9 +7058,9 @@ export const CLI_FEATURES = {
  * Model descriptions are quoted from the CLI's own model list (Grok: "Fast variant. 2x the price."); the app writes no prices.
  */
 export const CHAT_SETTINGS = {
-  title: 'Chat settings',
-  /** The chip's visible word (a compact toolbar shows the icon only). */
-  chip: 'Settings',
+  title: 'Chat options',
+  /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
+  chip: 'Chat options',
   rows: { cli: 'CLI', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
   on: 'On',
   off: 'Off',
@@ -7803,7 +7803,8 @@ export const LIMIT_REACHED = {
     cancelWait: 'Cancel reminder',
     openUsage: 'Open usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
-    stopped: (_window: string) => 'Stopped at limit',
+    /** IDX-926: names the limit (the reset time, Switch account and Wait live in the banner above the message box while it is on). */
+    stopped: (window: string) => `Stopped at the ${window.toLowerCase()} limit`,
     stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
     resume: 'Resume',
     resumeAfter: (when: string) => `You can resume after ${when}`,
