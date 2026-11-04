@@ -596,6 +596,8 @@ exports[`toCss > is stable 1`] = `
   --idx-ios-leading-largeTitle: 41px;
   --idx-ios-title: 28px;
   --idx-ios-leading-title: 34px;
+  --idx-ios-title2: 22px;
+  --idx-ios-leading-title2: 28px;
   --idx-ios-title3: 20px;
   --idx-ios-leading-title3: 25px;
   --idx-ios-headline: 17px;
@@ -610,10 +612,10 @@ exports[`toCss > is stable 1`] = `
   --idx-ios-leading-subhead: 20px;
   --idx-ios-footnote: 13px;
   --idx-ios-leading-footnote: 18px;
-  --idx-ios-caption: 12px;
+  --idx-ios-caption: 13px;
   --idx-ios-leading-caption: 16px;
-  --idx-ios-code: 14px;
-  --idx-ios-leading-code: 20px;
+  --idx-ios-code: 13px;
+  --idx-ios-leading-code: 19px;
   --idx-ios-button: 50px;
   --idx-phone-link: var(--idx-info-foreground);
   --idx-phone-raised: var(--idx-popover);
