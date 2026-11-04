@@ -14,7 +14,7 @@ describe('Your turn first (IDX-599)', () => {
     ask: mk('ask', { status: 'needs_you' }),
     quest: mk('quest', { status: 'needs_you' }),
   };
-  const attention = [makeAttention({ sessionId: 'ask', kind: 'permission' }), makeAttention({ sessionId: 'quest', kind: 'question' })];
+  const attention = [makeAttention({ sessionId: 'ask', kind: 'permission' }), makeAttention({ sessionId: 'quest', kind: 'question' }), makeAttention({ sessionId: 'err', kind: 'error' })];
   const ids = ['idle', 'working', 'done', 'err', 'quest', 'ask'];
 
   it('orders approval, question, error, finished, then AI working, then the rest; recency order kept inside a rank', () => {

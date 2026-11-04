@@ -312,8 +312,10 @@ export function chatsByProject(s: Pick<IdxState, 'sessions' | 'pendingArchive'>)
 }
 
 /** Genuine activity only (a chat event, or the project being created): opening or clicking never changes it. */
+/** ticket 755: a project's time is its newest chat's, the same time its chat rows show; only a project with no chats falls back to when it was added
+ * (adding or re-opening a folder of hours-old chats must not make the project say "now" above them). */
 export const activityOf = (p: Project, chats: readonly Session[] | undefined): number =>
-  Math.max(p.createdAt, ...(chats ?? []).map(activityAt));
+  chats && chats.length > 0 ? Math.max(...chats.map(activityAt)) : p.createdAt;
 
 export interface ProjectInfo { project: Project; status: ProjectStatus; waiting: number; chats: number; activity: number; lastAt: number }
 /** projectSummary for many projects at once (one pass over sessions + attention). */

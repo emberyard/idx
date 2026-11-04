@@ -78,38 +78,16 @@ describe('chat identity row (ticket 599)', () => {
     expect(within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
     expect(within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Claude/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'claude');
   });
-  it('Your turn names its cause in words and in the accessible name; a shape and a word, never colour alone', () => {
+  it('IDX-755: a blocked row carries one mark, its dot: no cause word, no rail (the Needs you list says what it needs)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const tag = (re: RegExp, cause: string) => {
-      const el = within(rowOf(re)).getByRole('img', { name: CHAT_IDENTITY.copy.turnAria(SIMPLER.copy.turnLabel.you, cause) });
-      // IDX-645: the row shows the cause word alone; "Your turn" stays in the accessible name and the tooltip.
-      expect(el.textContent).toBe(cause);
-    };
-    tag(/rerun the corpus dedupe/, SIMPLER.copy.turnCause.approval!);
-    tag(/summarise the release notes/, SIMPLER.copy.turnCause.error!);
-    // ticket 617: a finished reply and a working chat say nothing on the row (the unread dot and the spinner do).
-    expect(rowOf(/rename columns/).querySelector('[data-turn-cause-word]')).toBeNull();
+    for (const re of [/rerun the corpus dedupe/, /summarise the release notes/]) {
+      const r = rowOf(re);
+      expect(r.querySelector('[data-turn-tag]')).toBeNull();
+      expect(r.querySelector('[data-glyph]')?.getAttribute('data-glyph')).not.toBe('idle');
+    }
+    expect(document.querySelector('[data-turn-rail]')).toBeNull();
+    // ticket 617: a finished reply and a working chat say nothing on the row either (the unread dot and the spinner do).
     expect(within(rowOf(/fix the sidebar overflow/)).queryByRole('img', { name: TURN.label.ai })).toBeNull();
-  });
-  it('a rail by cause sits at the row edge, hidden from screen readers; a chat with nothing pending has none', () => {
-    renderWithIdx(<Sidebar />, { state: state() });
-    const rail = (id: string) => document.querySelector(`[data-chat-row="${id}"] [data-turn-rail]`);
-    expect(rail('c')).toHaveAttribute('data-turn-rail', 'approval');
-    expect(rail('c')).toHaveAttribute('aria-hidden', 'true');
-    expect(rail('d')).toHaveAttribute('data-turn-rail', 'error');
-    expect(rail('e')).toBeNull(); // ticket 617: finished is not blocked
-    expect(rail('a')).toBeNull(); // working: the spinner says it
-    expect(rail('b')).toBeNull();
-  });
-  it('IDX-645: the row tag is the cause word alone, coloured from ATTENTION_VISUAL, so the title keeps its room', () => {
-    renderWithIdx(<Sidebar />, { state: state() });
-    const tag = within(rowOf(/rerun the corpus dedupe/)).getByRole('img', { name: /Needs you, approve/ });
-    expect(tag.textContent).toBe('approve');
-    expect(tag.textContent).not.toContain(SIMPLER.copy.turnLabel.you);
-    expect(tag.className).toContain('text-attn-needs-foreground');
-    const err = within(rowOf(/summarise the release notes/)).getByRole('img', { name: /Needs you, error/ });
-    expect(err.className).toContain('text-attn-error-foreground');
-    expect(tag.closest('[data-turn-tag]')?.getAttribute('title')).toContain(SIMPLER.copy.turnLead.you);
   });
   it('IDX-608: a window under the wide threshold keeps one-line rows: no about line, the CLI mark stays', () => {
     mockMatchMedia((q) => !q.includes(`${LAYOUT.wide.minWidth}px`));
@@ -128,9 +106,6 @@ describe('chat identity row (ticket 599)', () => {
     expect(trail.querySelector('[data-turn-tag]')).toBeNull();
     expect(trail.querySelector('[data-cli-mark]')).not.toBeNull();
     expect(trail.querySelector('[data-cli-mark]')!.compareDocumentPosition(trail.querySelector('[data-age]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(r.querySelector('[data-turn-tag]')?.className).toContain('min-w-0');
-    expect(r.querySelector('[data-turn-tag]')).toHaveAttribute('title');
-    expect(r.querySelector('[data-turn-cause-word] .truncate')).toHaveTextContent('approve');
     expect(r.querySelector('[data-age]')?.parentElement?.className).toContain('shrink-0');
   });
   it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {

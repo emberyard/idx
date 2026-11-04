@@ -1,6 +1,5 @@
-import { CHAT_IDENTITY, SIMPLER, TURN, type AttentionReasonId } from '#config';
+import { ATTENTION_STATE, SIMPLER, TURN } from '#config';
 import { isSimpler, useSimpler } from '../store/labs';
-import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { Loader } from '../ui/Loader';
@@ -16,18 +15,6 @@ export function turnTitle(info: TurnInfo, now: number): string {
     `${lead[info.turn]}.`, info.text, info.basis === 'output' ? TURN.fromOutput : '',
     info.flagged ? (when === null || when === TURN.flag.due ? TURN.flag.tip : TURN.flag.tipReminder(when)) : '',
   ].filter(Boolean).join(' ');
-}
-
-/** ticket 614: a finished reply is not urgent, so on a row it reads as quiet as the AI tag (the word stays; the accent is kept for approvals, questions and errors). */
-const TONE_QUIET = 'bg-hover text-muted-foreground';
-
-/** ticket 645: a row's cause word takes its colour from the one state -> visual map (amber for approval / question, red for error). */
-const CAUSE_REASON: Partial<Record<TurnInfo['cause'], AttentionReasonId>> = { approval: 'approve', question: 'answer', error: 'error' };
-function rowCauseTone(info: TurnInfo): string {
-  if (info.cause === 'finished') return TONE_QUIET;
-  const reason = CAUSE_REASON[info.cause];
-  const text = reason ? ATTENTION_VISUAL.reason[reason].text : undefined;
-  return cn('bg-hover', text ?? 'text-muted-foreground');
 }
 
 const TONE: Record<TurnInfo['turn'], string> = {
@@ -52,7 +39,9 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // (the unread dot and the spinner do). ticket 632 (H1): the header of the chat you are reading says the same: a tag only for a blocker
   // (Your turn, Nothing pending and Not sure were words about a chat already in front); working is the one loader (ticket 651). An unfocused column keeps every state.
   const working = variant === 'header' && !column && info.turn === 'ai';
-  const shown = variant === 'row' || !column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler);
+  // ticket 755: a row carries one mark for a blocked chat, its dot; what it needs is said once, in the Needs you list. The row tag is only the
+  // person's own come-back flag.
+  const shown = variant === 'row' ? false : !column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler);
   const title = turnTitle(info, now);
   if (working) {
     return (
@@ -63,15 +52,12 @@ export function TurnTag({ info, variant, now, className, compact = false, column
     );
   }
   if (!shown && !info.flagged) return null;
-  // ticket 599: on a row, "Your turn" says why (approval, question, error, finished).
-  // ticket 645: a row shows the cause word alone ("approval"); the glyph, the rail and the colour already say it is your turn, and the full
-  // "Your turn, approval" stays in the accessible name and the tooltip, so the chat title keeps its room at every sidebar width.
-  const cause = variant === 'row' && info.turn === 'you' ? (simpler ? SIMPLER.copy.turnCause[info.cause] : CHAT_IDENTITY.cause[info.cause]) : undefined;
-  const rowTone = variant === 'row' && info.turn === 'you' ? rowCauseTone(info) : null;
+  // ticket 755: an error is not a request: the header says Error (the word of the Needs you list), not Needs you.
+  const label = info.turn === 'you' && info.cause === 'error' ? ATTENTION_STATE.reasons.error.word : compact ? SHORT[info.turn] : LABEL[info.turn];
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
       {shown ? (
-        <span role="img" aria-label={CHAT_IDENTITY.copy.turnAria(LABEL[info.turn], cause)} data-turn-cause-word={cause} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', variant === 'row' && 'min-w-0 max-w-full', rowTone ?? TONE[info.turn])}>{variant === 'row' ? <span className="min-w-0 truncate">{cause ?? SHORT[info.turn]}</span> : compact ? SHORT[info.turn] : LABEL[info.turn]}</span>
+        <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-2xs font-medium', info.cause === 'error' ? 'bg-hover text-attn-error-foreground' : TONE[info.turn])}>{label}</span>
       ) : null}
       {info.flagged ? <FlagMark info={info} header={variant === 'header'} compact={compact} /> : null}
     </span>

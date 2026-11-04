@@ -45,6 +45,30 @@ const listed = (x: Session, pendingArchive: NonNullable<WaitFacts['pendingArchiv
 
 const causeOf = (p: Permission): WaitCause => (p.isQuestion === true || p.tool === 'AskUserQuestion' || p.elicitation !== undefined ? 'question' : 'permission');
 
+/** The facts about ONE chat that decide whether it waits: its urgent attention items and its pending requests. */
+export type OneChatFacts = Pick<IdxState, 'attention'> & Partial<Pick<IdxState, 'permissions' | 'pendingArchive'>>;
+
+/**
+ * Whether one listed chat waits on you, and why. The single rule (see the top of this file); `waitingChats` and every one-chat reader
+ * (whose turn it is, a row's dot, the status line) call this, so a chat can never be "Needs you" in one place and calm in another.
+ */
+function waitOf(session: Session, items: readonly AttentionItem[], requestsIn: readonly Permission[]): Omit<WaitingChat, 'session' | 'sessionId' | 'projectId'> | null {
+  const urgent = session.status === 'working' ? [] : items;
+  const requests = [...requestsIn].sort((a, b) => b.ts - a.ts);
+  if (urgent.length === 0 && requests.length === 0) return null;
+  const newest = [...urgent].sort((a, b) => b.since - a.since)[0];
+  const since = Math.min(...urgent.map((a) => a.since), ...requests.map((p) => p.ts));
+  const cause: WaitCause = newest && URGENT_ATTENTION_KINDS.includes(newest.kind as WaitCause) ? (newest.kind as WaitCause) : requests[0] ? causeOf(requests[0]) : 'permission';
+  return { cause, since, requests, attention: newest };
+}
+
+/** Why one chat waits on you (null = it does not). Same rule as the Needs you list, for one chat. */
+export function waitCauseOf(s: OneChatFacts, session: Session): WaitCause | null {
+  if (!listed(session, s.pendingArchive ?? {})) return null;
+  const items = s.attention.filter((a) => a.sessionId === session.id && isUrgentAttention(a));
+  return waitOf(session, items, s.permissions?.[session.id] ?? [])?.cause ?? null;
+}
+
 /** Every chat waiting on you, oldest first. `projectIds` limits it to those projects. */
 export function waitingChats(s: WaitFacts, projectIds?: readonly string[]): WaitingChat[] {
   const urgent = new Map<string, AttentionItem[]>();
@@ -52,13 +76,8 @@ export function waitingChats(s: WaitFacts, projectIds?: readonly string[]): Wait
   const out: WaitingChat[] = [];
   for (const session of Object.values(s.sessions)) {
     if (!listed(session, s.pendingArchive ?? {}) || (projectIds && !projectIds.includes(session.projectId))) continue;
-    const items = session.status === 'working' ? [] : (urgent.get(session.id) ?? []);
-    const requests = [...(s.permissions?.[session.id] ?? [])].sort((a, b) => b.ts - a.ts);
-    if (items.length === 0 && requests.length === 0) continue;
-    const newest = [...items].sort((a, b) => b.since - a.since)[0];
-    const since = Math.min(...items.map((a) => a.since), ...requests.map((p) => p.ts));
-    const cause: WaitCause = newest && URGENT_ATTENTION_KINDS.includes(newest.kind as WaitCause) ? (newest.kind as WaitCause) : requests[0] ? causeOf(requests[0]) : 'permission';
-    out.push({ session, sessionId: session.id, projectId: session.projectId, cause, since, requests, attention: newest });
+    const w = waitOf(session, urgent.get(session.id) ?? [], s.permissions?.[session.id] ?? []);
+    if (w) out.push({ session, sessionId: session.id, projectId: session.projectId, ...w });
   }
   return out.sort((a, b) => a.since - b.since || a.sessionId.localeCompare(b.sessionId));
 }

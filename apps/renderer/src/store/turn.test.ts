@@ -6,7 +6,7 @@ import { flagActive, inTerminal, isBlocker, lastUserAt, matchesTurnFilter, prune
 
 const NOW = 1_760_000_100_000;
 const facts = (over: Omit<Partial<TurnFacts>, 'session'> & { session?: Partial<TurnFacts['session']> } = {}): TurnFacts => ({
-  agent: 'claude', attention: [], lastUserAt: null, now: NOW, ...over,
+  agent: 'claude', waiting: null, lastUserAt: null, now: NOW, ...over,
   session: { id: 's1', kind: 'claude', status: 'idle', providerSessionId: 'prov', lastEventAt: NOW - 1000, archived: false, ...over.session },
 });
 const AGENTS: Array<[AgentChoice, TurnFacts['session']['kind']]> = [['claude', 'claude'], ['gemini', 'gemini'], ['grok', 'grok'], ['cursor', 'cursor'], ['antigravity', 'gemini']];
@@ -16,9 +16,12 @@ describe('whose turn it is (IDX-502)', () => {
     const f = (status: TurnFacts['session']['status'], extra: Partial<TurnFacts> = {}) => turnOf(facts({ agent, session: { kind, status }, ...extra }));
     const view = agent === 'antigravity' ? 'quiet' : 'finished'; // Antigravity is only a terminal
     expect(f('working')).toMatchObject({ turn: 'ai', cause: 'working', text: TURN.cli[agent].working });
-    expect(f('needs_you', { attention: ['permission'] })).toMatchObject({ turn: 'you', cause: 'approval', text: TURN.cli[agent].approval });
-    expect(f('needs_you', { attention: ['question'] })).toMatchObject({ turn: 'you', cause: 'question', text: TURN.cli[agent].question });
-    expect(f('error')).toMatchObject({ turn: 'you', cause: 'error', text: TURN.cli[agent].error });
+    expect(f('needs_you', { waiting: 'permission' })).toMatchObject({ turn: 'you', cause: 'approval', text: TURN.cli[agent].approval });
+    expect(f('needs_you', { waiting: 'question' })).toMatchObject({ turn: 'you', cause: 'question', text: TURN.cli[agent].question });
+    expect(f('error', { waiting: 'error' })).toMatchObject({ turn: 'you', cause: 'error', text: TURN.cli[agent].error });
+    // IDX-755: a status with nothing to act on (not in the Needs you list) is never your turn.
+    expect(f('error')).toMatchObject({ turn: 'idle', cause: 'error' });
+    expect(f('needs_you')?.turn).not.toBe('you');
     expect(f('done')).toMatchObject(agent === 'antigravity' ? { turn: 'unknown', cause: view } : { turn: 'you', cause: view, text: TURN.cli[agent].finished });
     expect(turnOf(facts({ agent, session: { kind, status: 'idle', providerSessionId: undefined } }))).toMatchObject({ turn: 'idle', cause: 'new' });
   });
@@ -40,7 +43,7 @@ describe('whose turn it is (IDX-502)', () => {
       expect(turnOf(facts({ agent, session: { kind, status: 'idle', handoff } }))).toMatchObject({ turn: 'unknown', cause: 'quiet' });
       expect(turnOf(facts({ agent, session: { kind, status: 'working', handoff } }))).toMatchObject({ turn: 'ai', basis: 'output' });
       // An approval screen read from the output still needs you (the product already treats it so).
-      expect(turnOf(facts({ agent, attention: ['permission'], session: { kind, status: 'needs_you', handoff } }))).toMatchObject({ turn: 'you', cause: 'approval', basis: 'output' });
+      expect(turnOf(facts({ agent, waiting: 'permission', session: { kind, status: 'needs_you', handoff } }))).toMatchObject({ turn: 'you', cause: 'approval', basis: 'output' });
     }
     expect(turnOf(facts({ session: { status: 'done', handoff } }))).toMatchObject({ turn: 'you', cause: 'finished', basis: 'exact' });
     // The same Grok chat in the chat view is exact.
@@ -64,7 +67,7 @@ describe('whose turn it is (IDX-502)', () => {
     expect(turnOf(facts({ session: done, mark: { handledAt: NOW - 1000 } }))).toMatchObject({ turn: 'idle', cause: 'handled' });
     expect(turnOf(facts({ session: { ...done, lastEventAt: NOW }, mark: { handledAt: NOW - 1000 } }))).toMatchObject({ turn: 'you', cause: 'finished' });
     // A waiting request is never closed out by it.
-    expect(turnOf(facts({ session: { status: 'needs_you', lastEventAt: NOW - 1000 }, attention: ['permission'], mark: { handledAt: NOW } }))).toMatchObject({ turn: 'you' });
+    expect(turnOf(facts({ session: { status: 'needs_you', lastEventAt: NOW - 1000 }, waiting: 'permission', mark: { handledAt: NOW } }))).toMatchObject({ turn: 'you' });
   });
 
   it('the flag is sticky until the person writes in the chat, and carries its reminder', () => {
@@ -89,7 +92,8 @@ describe('whose turn it is (IDX-502)', () => {
   it('counts and filters', () => {
     const list = [
       { info: turnOf(facts({ session: { status: 'done' } }))! }, { info: turnOf(facts({ session: { status: 'working' } }))! },
-      { info: turnOf(facts({ mark: { flagAt: NOW } }))! }, { info: turnOf(facts({ session: { status: 'error' } }))! },
+      { info: turnOf(facts({ mark: { flagAt: NOW } }))! }, { info: turnOf(facts({ session: { status: 'error' }, waiting: 'error' }))! },
+      { info: turnOf(facts({ session: { status: 'error' } }))! }, // IDX-755: a dismissed error is not a blocker
     ];
     // ticket 617: only a blocker (approval, question, error) counts as Your turn; a finished reply does not.
     expect(turnCounts(list)).toEqual({ you: 1, ai: 1, flagged: 1 });
@@ -97,7 +101,8 @@ describe('whose turn it is (IDX-502)', () => {
     expect(isBlocker(list[0]!.info)).toBe(false);
     expect(isBlocker(list[3]!.info)).toBe(true);
     expect(list.filter((x) => matchesTurnFilter(x.info, 'flagged'))).toHaveLength(1);
-    expect(list.filter((x) => matchesTurnFilter(x.info, 'all'))).toHaveLength(4);
+    expect(isBlocker(list[4]!.info)).toBe(false);
+    expect(list.filter((x) => matchesTurnFilter(x.info, 'all'))).toHaveLength(5);
   });
 
   it('reminders: none, in an hour, the next 09:00', () => {

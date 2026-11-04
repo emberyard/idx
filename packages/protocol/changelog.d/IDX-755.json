@@ -1,0 +1,11 @@
+{
+  "headline": "A chat says Needs you only when there is something to approve, answer or retry, and says it the same way everywhere.",
+  "behind": [
+    "The chat header, the sidebar row, the counts and the Needs you list now follow one rule, so a chat can no longer be Needs you in one place and calm in another.",
+    "Chats left marked as waiting with nothing to act on, and errors you already dismissed, no longer show an amber mark or an approve tag.",
+    "A blocked chat's row shows one mark, its dot. The Needs you list says what it needs: Approve, Answer or Error.",
+    "An error says Error in the chat header, not Needs you, and a waiting chat's clock says Worked instead of Working for.",
+    "A project's time is its newest chat's time, so a folder of old chats no longer says now.",
+    "Section headers count projects only; how many chats need you is said once, in the Needs you list."
+  ]
+}

@@ -46,8 +46,9 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     expect(within(row(/Fix login/)).queryByRole('img', { name: new RegExp(`^${SIMPLER.copy.turnLabel.you}`) })).toBeNull();
     expect(row(/Fix login/).parentElement!.querySelector('[data-turn-rail]')).toBeNull();
     expect(within(row(/Write docs/)).queryByText(SIMPLER.copy.turnLabel.ai)).toBeNull();
-    expect(within(row(/Old idea/)).getByRole('img', { name: `${SIMPLER.copy.turnLabel.you}, answer` })).toHaveTextContent(/^answer$/);
-    expect(row(/Old idea/).parentElement!.querySelector('[data-turn-rail]')).toHaveAttribute('data-turn-rail', 'question');
+    // IDX-755: the blocked row's one mark is its dot (the question square); the Needs you list says what it needs.
+    expect(row(/Old idea/).querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
+    expect(row(/Old idea/).parentElement!.querySelector('[data-turn-tag]')).toBeNull();
   });
 
   it('nothing to say: no filter row on a quiet sidebar', () => {
@@ -59,8 +60,11 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a request that waits is Needs you and agrees with the attention item', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
-    const row = screen.getAllByRole('button', { name: /Old idea/ }).find((b) => b.querySelector('[data-turn-tag]'))!;
-    expect(row.querySelector('[data-turn-tag="you"]')).toHaveAttribute('data-turn-cause', 'question');
+    // IDX-755: the row and the Needs you list read one rule: the list has it with its word, the row has its dot.
+    const inList = document.querySelector('[data-needs-row="i"]')!;
+    expect(inList).toHaveAttribute('data-needs-reason', 'answer');
+    const row = screen.getAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
+    expect(row.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
   });
 
   it('the row menu has no Come back, Clear come-back or Mark as handled', () => {
