@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CLI_BRIDGE, PROTOCOL_VERSION } from '@idx/protocol/config';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { startRpcServer } from '@idx/protocol/rpc/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { dataRoot, hostCall, readHost } from '../src/host-client.js';
 import { createBridgeServer, type BridgeCall } from '../src/server.js';
 
@@ -18,55 +20,80 @@ async function connect(reply: BridgeCall): Promise<Client> {
   return client;
 }
 const text = (r: unknown): string => ((r as { content: Array<{ text: string }> }).content[0])!.text;
+/** Minimal valid arguments for each tool (forwarding checks). */
+const MIN: Record<string, Record<string, unknown>> = {
+  idx_settings_get: { key: 'composerVim' }, idx_settings_set: { key: 'composerVim', value: true }, idx_settings_reset: { key: 'composerVim' },
+  idx_chat_status: { chatId: 'c1' }, idx_chat_wait: { chatId: 'c1' }, idx_alerts_set: { deviceId: 'd1', enabled: true }, idx_undo: { changeId: 'x' }, idx_chat_open: { chatId: 'c1' },
+  idx_chat_create: { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' }, idx_chat_send: { chatId: 'c1', text: 'hi' }, idx_chat_interrupt: { chatId: 'c1' },
+  idx_chat_archive: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
+  idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
+};
 
-describe('ticket 831 CLI server (fake transport)', () => {
-  it('offers exactly the tools in the catalogue, with their help text', async () => {
+describe('IDX-932 CLI server (fake transport)', () => {
+  it('offers exactly the catalogue, in order, with title, help, a strict input schema and honest hints', async () => {
     const c = await connect(async () => ({ ok: true, data: {} }));
     const tools = (await c.listTools()).tools;
-    expect(tools.map((t) => t.name).sort()).toEqual(CLI_BRIDGE.tools.map((t) => t.name).sort());
-    for (const t of tools) expect(t.description).toBe(CLI_BRIDGE.tools.find((x) => x.name === t.name)?.help);
+    expect(tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
+    for (const t of tools) {
+      const def = CONTROL_TOOLS.find((x) => x.name === t.name)!;
+      expect(t.description).toBe(def.help);
+      expect(t.title).toBe(def.title);
+      expect(t.inputSchema.additionalProperties, t.name).toBe(false);
+      expect(t.annotations).toMatchObject({ readOnlyHint: def.effect === 'read', destructiveHint: def.effect === 'dangerous', idempotentHint: def.idempotent, openWorldHint: false });
+      const own = z.toJSONSchema(def.input, { io: 'input' }) as { properties?: object; required?: string[] };
+      expect(Object.keys(t.inputSchema.properties ?? {}), t.name).toEqual(Object.keys(own.properties ?? {}));
+      expect(t.inputSchema.required ?? [], t.name).toEqual(own.required ?? []);
+    }
   });
 
-  it.each([
-    ['idx_about', {}],
-    ['idx_status', {}],
-    ['idx_settings_list', {}],
-    ['idx_settings_get', { key: 'usageTracking' }],
-    ['idx_settings_set', { key: 'composerVim', value: true }],
-  ])('%s forwards its arguments to the app and returns the answer', async (tool, args) => {
+  it.each(CONTROL_TOOLS.map((t) => [t.name]))('%s forwards its arguments to the app and returns structured content and text', async (tool) => {
     const calls: Calls = [];
     const c = await connect(async (t, a) => { calls.push({ tool: t, args: a }); return { ok: true, data: { answered: t } }; });
+    const args = MIN[tool] ?? {};
     const r = await c.callTool({ name: tool, arguments: args });
     expect(calls).toEqual([{ tool, args }]);
     expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toEqual({ answered: tool });
     expect(JSON.parse(text(r))).toEqual({ answered: tool });
   });
 
-  it('shows a refusal from the app as an error with its words, and a lost connection as one too', async () => {
-    const refused = await connect(async () => ({ ok: false, error: CLI_BRIDGE.copy.writeOff }));
+  it('a refusal from the app is isError with its words and a code; a lost connection says the app is not running', async () => {
+    const refused = await connect(async () => ({ ok: false, error: 'off in Settings', code: 'switch_off' }));
     const r = await refused.callTool({ name: 'idx_settings_set', arguments: { key: 'composerVim', value: true } });
     expect(r.isError).toBe(true);
-    expect(text(r)).toBe(CLI_BRIDGE.copy.writeOff);
+    expect(text(r)).toBe('off in Settings');
+    expect(r.structuredContent).toEqual({ error: { code: 'switch_off', message: 'off in Settings' } });
+    const limited = await connect(async () => ({ ok: false, error: 'slow down', code: 'rate_limited', retryAfterMs: 5000 }));
+    expect((await limited.callTool({ name: 'idx_status', arguments: {} })).structuredContent).toEqual({ error: { code: 'rate_limited', message: 'slow down', retryAfterMs: 5000 } });
     const down = await connect(async () => { throw new Error(CLI_BRIDGE.copy.notRunning); });
     const d = await down.callTool({ name: 'idx_about', arguments: {} });
     expect(d.isError).toBe(true);
     expect(text(d)).toBe(CLI_BRIDGE.copy.notRunning);
+    expect(d.structuredContent).toMatchObject({ error: { code: 'not_running' } });
   });
 
-  it('rejects bad arguments before anything reaches the app', async () => {
+  it('rejects bad arguments (missing, wrong type, unknown field, too long) before anything reaches the app', async () => {
     const calls: Calls = [];
     const c = await connect(async (t, a) => { calls.push({ tool: t, args: a }); return { ok: true, data: {} }; });
-    const missing = await c.callTool({ name: 'idx_settings_get', arguments: {} }).catch((e: unknown) => ({ isError: true, e }));
-    const wrong = await c.callTool({ name: 'idx_settings_set', arguments: { key: 'x', value: 'yes' } }).catch((e: unknown) => ({ isError: true, e }));
-    expect((missing as { isError?: boolean }).isError).toBe(true);
-    expect((wrong as { isError?: boolean }).isError).toBe(true);
+    const bad: Array<[string, Record<string, unknown>]> = [
+      ['idx_settings_get', {}], ['idx_settings_set', { key: 'x' }], ['idx_chat_send', { chatId: 'c1', text: 'x'.repeat(20_001) }],
+      ['idx_chat_send', { chatId: 'c1', text: 'hi', extra: true }], ['idx_chat_create', { projectId: 'nope', cli: 'claude' }],
+      ['idx_approval_answer', { chatId: 'c1', approvalId: 'p', decision: 'always' }], ['idx_chats_list', { limit: 0 }], ['idx_about', { unexpected: 1 }],
+    ];
+    for (const [name, args] of bad) {
+      const r = await c.callTool({ name, arguments: args }).catch((e: unknown) => ({ isError: true, e }));
+      expect((r as { isError?: boolean }).isError, `${name} ${JSON.stringify(args).slice(0, 60)}`).toBe(true);
+    }
     expect(calls).toEqual([]);
   });
 
-  it('has no tool beyond the catalogue (nothing approves, answers, sends or starts)', async () => {
-    const c = await connect(async () => ({ ok: true, data: {} }));
-    const names = (await c.listTools()).tools.map((t) => t.name);
-    for (const n of names) expect(n).toMatch(/^idx_(about|status|settings_(list|get|set))$/);
+  it('many calls at once are each forwarded once and answered in their own order', async () => {
+    const c = await connect(async (t, a) => {
+      await new Promise((r) => setTimeout(r, Math.random() * 10));
+      return { ok: true, data: { tool: t, n: (a as { chatId?: string }).chatId ?? null } };
+    });
+    const res = await Promise.all(Array.from({ length: 40 }, (_, i) => c.callTool({ name: 'idx_chat_status', arguments: { chatId: `c${i}` } })));
+    expect(res.map((r) => (r.structuredContent as { n: string }).n)).toEqual(Array.from({ length: 40 }, (_, i) => `c${i}`));
   });
 });
 
@@ -75,19 +102,20 @@ describe('ticket 831 CLI server (real loopback to an app stand-in)', () => {
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) await c(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  it('reads the lockfile, connects with its token, calls mcp.call, and reports a missing app plainly', async () => {
+  it('reads the lockfile, connects with its token, calls mcp.call with the caller, and reports a missing app or a wrong token plainly', async () => {
     const root = mkdtempSync(join(tmpdir(), 'idx-mcp-'));
     dirs.push(root);
     expect(() => readHost(root)).toThrow(CLI_BRIDGE.copy.notRunning);
     const token = 'tokentokentokentoken1234567890';
-    const seen: Array<{ tool: string; args: unknown }> = [];
+    const seen: Array<{ tool: string; args: unknown; caller?: string | undefined }> = [];
     const server = await startRpcServer({ host: '127.0.0.1', port: 0, token });
     closers.push(() => server.close());
-    server.handle('mcp.call', (p) => { seen.push({ tool: p.tool, args: p.args }); return { ok: true, data: { hi: 1 } }; });
+    server.handle('mcp.call', (p) => { seen.push({ tool: p.tool, args: p.args, caller: p.caller }); return { ok: true, data: { hi: 1 } }; });
     writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port: server.port, token, version: '7.7.7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     expect(readHost(root).version).toBe('7.7.7');
     expect(await hostCall(root)('idx_status', { a: 1 })).toEqual({ ok: true, data: { hi: 1 } });
-    expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 } }]);
+    expect(await hostCall(root, 'chat-9')('idx_about', {})).toEqual({ ok: true, data: { hi: 1 } });
+    expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 }, caller: undefined }, { tool: 'idx_about', args: {}, caller: 'chat-9' }]);
     writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, token: 'wrongwrongwrongwrong', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     await expect(hostCall(root)('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
   });

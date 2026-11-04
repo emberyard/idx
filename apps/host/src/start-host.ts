@@ -853,11 +853,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const cliBridge = new CliBridge({
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
+    // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
+    rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p),
   });
-  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args));
+  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller));
   server.handle('mcp.state', () => cliBridge.state());
-  server.handle('mcp.undo', (p) => {
-    try { return cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
+  server.handle('mcp.undo', async (p) => {
+    try { return await cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
   });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,

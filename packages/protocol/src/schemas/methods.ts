@@ -872,6 +872,8 @@ export const methods = {
   /** IDX additions: host-applied settings (sandbox cleanup). `set` merges a partial update. */
   'settings.get': { params: Empty, result: HostSettings },
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
+  /** IDX-932: put settings back to their default (the stored row is removed). Unknown keys are refused. */
+  'settings.reset': { params: z.object({ keys: z.array(z.enum(Object.keys(HostSettings.shape) as [keyof typeof HostSettings.shape, ...Array<keyof typeof HostSettings.shape>])).min(1).max(100) }), result: HostSettings },
   /** IDX-547: the working rules as resolved for the user layer, or for a project (project > user > built-in). */
   'rules.get': { params: z.object({ projectId: Id.optional() }), result: WorkingRulesState },
   /** IDX-509: layered defaults for the user layer or a project (project > user > remote > built-in), each item with its source layer. */

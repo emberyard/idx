@@ -36,6 +36,13 @@ export class SettingsService {
     return true;
   }
 
+  /** IDX-932: back to the default: the stored rows go, so `get` falls back to DEFAULTS or "absent". */
+  reset(keys: readonly Key[]): HostSettings {
+    const del = this.deps.db.prepare('DELETE FROM settings WHERE key = ?');
+    for (const key of keys) if (Object.hasOwn(HostSettings.shape, key)) del.run(key);
+    return this.get();
+  }
+
   set(patch: { [K in Key]?: HostSettings[K] | undefined }): HostSettings {
     const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<HostSettings>;
     const next = HostSettings.parse({ ...this.get(), ...defined });

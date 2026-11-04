@@ -16,7 +16,7 @@ const SPEC_METHODS = [
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version', 'host.hello',
 ];
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.repair', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
-  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'rules.get', 'rules.forChat', 'defaults.get', 'defaults.set', 'defaults.texts', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',
+  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'settings.reset', 'rules.get', 'rules.forChat', 'defaults.get', 'defaults.set', 'defaults.texts', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'search.status', 'search.setEnabled', 'search.rebuild', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.contextChanges', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'mcp.call', 'mcp.state', 'mcp.undo', 'connections.overview', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
@@ -64,7 +64,7 @@ describe('rpc contract', () => {
     for (const m of PHONE_REMOTE.methods) expect(methods).toHaveProperty([m]);
     for (const e of PHONE_REMOTE.events) expect(events).toHaveProperty([e]);
     const phone = new Set<string>(PHONE_REMOTE.methods);
-    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'safety.set', 'labs.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
+    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'settings.reset', 'safety.set', 'labs.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
       expect(phone.has(m)).toBe(false);
     }
     // IDX-679: Bypass is allowed from a phone (with its confirmation); Don't ask and Auto stay on the Mac, and so does writing safety prefs.

@@ -622,6 +622,9 @@ async function main(): Promise<void> {
     windows.focus(r.windowId);
   };
 
+  // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
+  host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
+
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
     setBadge: setDockBadge,

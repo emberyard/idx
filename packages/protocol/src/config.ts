@@ -7103,6 +7103,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
+    statusFailedTitle: 'Tool servers did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
     disable: 'Turn off',
@@ -11863,8 +11864,6 @@ export const CLI_BRIDGE = {
   labId: 'settings.cli-bridge',
   /** The name the CLI registers the server under (`claude mcp add idx …`). */
   serverName: 'idx',
-  /** Newest changes kept in the "recent changes by a CLI" list. */
-  changesMax: 50,
   /** Longest tool name, key or id the host accepts. */
   idMaxChars: 64,
   /** Longest chat title returned in a Needs-you list. */
@@ -11875,52 +11874,27 @@ export const CLI_BRIDGE = {
   dataDirFlag: '--data-dir',
   /** Where the host keeps the change log (one JSON row of the settings table). */
   changesKey: 'cli-bridge:changes',
-  /** Default positions of the three switches (host settings `mcpReadTools`, `mcpWriteSettings`, `mcpReadChats`). */
-  defaults: { readTools: true, writeSettings: false, readChats: false },
   /** A tool answer that matches one of these is withheld, whatever built it (a last guard; answers are built from allow-lists). */
   secretPatterns: [/sk-[a-z0-9_-]{10,}/i, /gh[pousr]_[a-z0-9]{20,}/i, /xox[abprs]-[a-z0-9-]{10,}/i, /bearer\s+[a-z0-9._-]{16,}/i, /-----BEGIN [A-Z ]*PRIVATE KEY/, /[a-f0-9]{48,}/i] as readonly RegExp[],
-  tools: [
-    { name: 'idx_about', kind: 'read', help: `What ${PRODUCT_NAME} is: version, whether the background service is running, the Labs switches that are on, and these tools.` },
-    { name: 'idx_status', kind: 'read', help: 'Counts of projects and chats, which chats need you, and spend today and this month when usage is recorded.' },
-    { name: 'idx_settings_list', kind: 'read', help: 'Every setting a CLI may read or change, with its value, default and a one-line help.' },
-    { name: 'idx_settings_get', kind: 'read', help: 'One allowed setting: value, default, help.' },
-    { name: 'idx_settings_set', kind: 'write', help: 'Change one allowed setting. Needs the settings-write switch. Returns the old and the new value.' },
-  ] as readonly { name: string; kind: 'read' | 'write'; help: string }[],
+  /**
+   * Tools another feature registers itself (its own zod shape in the stdio server, its own case in the host). IDX-932: the CLI server's own
+   * tools are the catalogue `CONTROL_TOOLS` (control-tools.ts); add a row there instead whenever the tool fits it.
+   */
+  tools: [] as readonly { name: string; kind: 'read' | 'write'; help: string }[],
   /** Not built yet; Settings lists them as Later. */
-  later: ['Send a message to a chat', 'Start a chat', 'Read a chat\'s messages', 'Open a project or a window'] as readonly string[],
-  /** The only settings a CLI may touch: plain booleans and whole numbers. Never paths, accounts, keys, trust, approvals or anything that runs a program. Limits come from the host's own setting schema. */
-  settings: [
-    { key: 'sandboxCleanupDays', type: 'int', default: SANDBOX_CLEANUP_DEFAULT_DAYS, help: 'Archive scratch folders idle this many days when the app starts. 0 = never.' },
-    { key: 'tidyEmptyChats', type: 'boolean', default: false, help: 'Archive chats that never got a message after they sat idle.' },
-    { key: 'agentProgressSummaries', type: 'boolean', default: true, help: 'A running sub-agent shows a short progress line.' },
-    { key: 'chatIdleStopMinutes', type: 'int', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s CLI stops after this many idle minutes. 0 = never, -1 = automatic.' },
-    { key: 'dailyRealCliCheck', type: 'boolean', default: false, help: 'Once a day, send one tiny prompt to each installed CLI to see that it answers.' },
-    { key: 'usageTracking', type: 'boolean', default: true, help: 'Record each turn\'s usage on this Mac.' },
-    { key: 'readAgyUsage', type: 'boolean', default: true, help: 'Read Antigravity plan usage.' },
-    { key: 'readGrokUsage', type: 'boolean', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
-    { key: 'readCursorUsage', type: 'boolean', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
-    { key: 'notifyAttention', type: 'boolean', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
-    { key: 'notifySound', type: 'boolean', default: false, help: 'The notification plays a sound.' },
-    { key: 'notifyFinished', type: 'boolean', default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
-    { key: 'composerVim', type: 'boolean', default: false, help: 'Vim keys in the message box.' },
-  ] as readonly { key: string; type: 'boolean' | 'int'; default: boolean | number; help: string }[],
+  later: ['Start a helper chat in its own copy and merge it back'] as readonly string[],
   copy: {
     section: `Let CLIs talk to ${PRODUCT_NAME}`,
-    blurb: `Lets Claude Code (or another CLI) read about ${PRODUCT_NAME} and change a few plain settings, through a small local server. It never sees keys, tokens or accounts, and it cannot answer a permission request or a question.`,
-    master: 'Allow CLIs to connect',
-    masterOff: `Off. Turning it on lets a CLI you add the command to talk to ${PRODUCT_NAME} on this Mac only.`,
-    readTools: 'Read tools', readToolsHelp: `About ${PRODUCT_NAME}, status counts and the list of settings.`,
-    writeSettings: 'Settings-write tool', writeSettingsHelp: 'Lets a CLI change the allowed settings below. Every change shows under Recent changes, with Undo.',
-    readChats: 'Chat titles', readChatsHelp: 'Shows chat titles in the Needs-you list. Chat messages are never shared in this version.',
+    blurb: `Lets Claude Code or another CLI read and run ${PRODUCT_NAME} on this Mac through a small local server. Each switch opens one kind of access. Keys and tokens are never shared, and every change is listed below with Undo.`,
+    master: `Let CLIs talk to ${PRODUCT_NAME}`,
+    masterOff: `Off. The same switch as in Labs. Turning it on lets a CLI you add the command to talk to ${PRODUCT_NAME} on this Mac only.`,
+    switchesTitle: 'What a CLI may do', resetSwitches: 'Reset switches', resetSwitchesHelp: 'Back to the defaults: only Read on.', switchesReset: 'Switches reset', actsAsYou: 'Acts as you:',
     command: 'Add it to Claude Code', commandHelp: 'Run this in a terminal once. The same server works for any CLI that supports MCP.',
     copyCommand: 'Copy command', copied: 'Command copied', copyFailed: 'Could not copy the command', saveFailed: 'Could not save that switch',
-    toolsTitle: 'Tools a CLI gets', laterTitle: 'Later', allowedTitle: 'Settings a CLI may change',
-    changesTitle: 'Recent changes by a CLI', noChanges: 'No changes yet.', undo: 'Undo', undone: 'Undone', undoFailed: 'Could not undo: the setting has changed since.',
+    toolsTitle: 'Tools a CLI gets', toolsHint: 'Each needs the switch it is listed under.', laterTitle: 'Later', toolsByGroup: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
+    changesTitle: 'Recent changes by a CLI', noChanges: 'No changes yet.', undo: 'Undo', undone: 'Undone', undoFailed: 'Could not undo: it has changed since.', fromChat: 'from a chat',
     off: 'The CLI connection is off. Turn it on in Settings > Connections.',
     readOff: 'Read tools are off in Settings > Connections.',
-    writeOff: 'Settings-write is off in Settings > Connections.',
-    notAllowed: (key: string) => `"${key}" is not a setting a CLI may use. Call idx_settings_list for the allowed ones.`,
-    badValue: (key: string, why: string) => `"${key}" was not changed: ${why}`,
     unknownTool: (name: string) => `Unknown tool "${name}".`,
     withheld: 'Withheld: the answer looked like it held a secret.',
     notRunning: `${PRODUCT_NAME} is not running on this Mac. Open it, then try again.`,
@@ -12005,8 +11979,8 @@ export const LABS = {
     {
       // Ticket 831: a local server other programs can call, so it is a Labs feature (Off).
       id: 'settings.cli-bridge', name: `Let CLIs talk to ${PRODUCT_NAME}`,
-      what: `Claude Code or another CLI can ask ${PRODUCT_NAME} what it is, how many projects and chats there are and which need you, and (if you allow it) change a short list of plain settings. Settings > Connections shows the command to add, three switches and every change a CLI made, with Undo.`,
-      writes: 'Starts nothing and sends nothing. Reads counts and settings; changes one of the listed settings only when the settings-write switch is on, and logs the old value. Never keys, tokens, accounts, chat messages, approvals or questions.',
+      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Accounts & CLIs > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
+      writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
@@ -12041,6 +12015,7 @@ export const LABS = {
   links: [
     { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
     { phrase: 'Settings > Trust', section: 'permissions' },
+    { phrase: 'Settings > Accounts & CLIs > Connections', section: 'connections' },
   ] as const,
 } as const;
 

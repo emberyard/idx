@@ -624,13 +624,23 @@ export function registerCoreHandlers(
   server.handle('intel.apply', (p) => intel().apply(p.projectId));
   server.handle('intel.remove', (p) => intel().remove(p.projectId));
   server.handle('settings.get', () => s.settings.get());
+  const settingsApplied = (keys: readonly string[]): void => {
+    const has = (k: string): boolean => keys.includes(k);
+    if (has('claudePath')) s.claudeCli.invalidate(); // IDX-47: a new path applies to the next launch
+    if (has('geminiPath')) s.geminiCli.invalidate();
+    if (has('grokPath')) s.grokCli.invalidate();
+    if (has('cursorPath')) s.cursorCli?.invalidate();
+    if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
+  };
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);
-    if (p.claudePath !== undefined) s.claudeCli.invalidate(); // IDX-47: a new path applies to the next launch
-    if (p.geminiPath !== undefined) s.geminiCli.invalidate();
-    if (p.grokPath !== undefined) s.grokCli.invalidate();
-    if (p.cursorPath !== undefined) s.cursorCli?.invalidate();
-    if (p.keepAwake !== undefined) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
+    settingsApplied(Object.keys(p).filter((k) => (p as Record<string, unknown>)[k] !== undefined));
+    return next;
+  });
+  // IDX-932: Reset to default (the CLI server's settings tools and Settings > Connections' Reset).
+  server.handle('settings.reset', (p) => {
+    const next = s.settings.reset(p.keys);
+    settingsApplied(p.keys);
     return next;
   });
   server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));

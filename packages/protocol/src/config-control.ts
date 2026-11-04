@@ -1,0 +1,163 @@
+/**
+ * IDX-932: the CLI server as a control surface. Words, limits, permission groups and the settings catalogue live here; the tools themselves
+ * (names, input schemas, help) are in `control-tools.ts`. Its own file so other work on config.ts does not collide with it.
+ * Browser-safe: no node built-ins.
+ */
+import { BYPASS_HELD } from './config-bypass.js';
+import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS } from './config.js';
+
+/**
+ * Who may do what. Each group is one switch in Settings > Connections (a host setting); the Labs switch for the whole server sits above them.
+ * `read` and `chatText` decide what a CLI may see, `settings` and `chats` what it may change, `dangerous` what could cost money, leak work or
+ * act for the person. A group never turns another on. Nothing here ever asks the person: a switch that is off is a plain refusal that names it.
+ */
+export const CONTROL_GROUPS = {
+  read: { setting: 'mcpReadTools', default: true, label: 'Read', help: `Status, settings, projects, chats (no titles), jobs, approvals waiting, alerts and accounts (never keys).` },
+  chatText: { setting: 'mcpReadChats', default: false, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what a CLI reads.' },
+  settings: { setting: 'mcpWriteSettings', default: false, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
+  chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
+  dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Bypass, and change approval, trust and program-path settings.' },
+} as const;
+export type ControlGroup = keyof typeof CONTROL_GROUPS;
+export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
+
+/** The chat a CLI server runs for, when the app started that CLI and set it (sent as `caller`; a claim used for the log and the "not on itself" rule). */
+export const ENV_CONTROL_CALLER = 'IDX_CHAT_ID';
+
+/** Error codes every tool may return (the `code` of a refusal). Stable words an agent can branch on. */
+export const CONTROL_ERROR_CODES = ['off', 'switch_off', 'not_allowed', 'bad_input', 'not_found', 'conflict', 'rate_limited', 'too_big', 'needs_person', 'not_running', 'failed'] as const;
+export type ControlErrorCode = (typeof CONTROL_ERROR_CODES)[number];
+
+export const CONTROL_LIMITS = {
+  /** Calls per rolling minute, per group of the tool (a busy agent loop is slowed, never the app). */
+  perMinute: { read: 240, chatText: 240, settings: 30, chats: 30, dangerous: 20 } as Readonly<Record<ControlGroup, number>>,
+  /** Messages sent and chats started per rolling minute, across every caller (a runaway loop cannot start fifty chats). */
+  sendsPerMinute: 12,
+  createsPerMinute: 6,
+  /** A message a CLI sends. */
+  textMaxChars: 20_000,
+  titleMaxChars: 200,
+  /** Rows in one list answer; `limit` is clamped to this. */
+  listMax: 200,
+  listDefault: 50,
+  /** A whole answer, as JSON. Bigger is refused with `too_big` and a hint to ask for less. */
+  answerMaxBytes: 128_000,
+  /** One setting value, as JSON. */
+  valueMaxBytes: 32_000,
+  /** The last-answer text in a chat status. */
+  answerTextChars: 4_000,
+  /** What an approval asks for (command, path), per field. */
+  approvalFieldChars: 600,
+  /** Repeat a change with the same key within this time and the first answer comes back (nothing runs twice). */
+  idempotencyMs: 10 * 60 * 1000,
+  idempotencyMax: 500,
+  idempotencyKeyChars: 128,
+  /** Rows kept in the change log (Settings > Connections > Recent changes). */
+  auditMax: 200,
+  /** idx_chat_wait: longest and default wait, and how often it looks. */
+  waitMaxSec: 120,
+  waitDefaultSec: 30,
+  waitPollMs: 1_000,
+  /** An id echoed back in an error; app error text; a chat's last error; a value in a change sentence. */
+  echoIdChars: 64,
+  errorChars: 600,
+  lastErrorChars: 400,
+  shownValueChars: 40,
+  /** Questions and options listed per question in an approval. */
+  questionsMax: 10,
+  optionsMax: 10,
+  /** The chat a CLI says it is speaking from. */
+  callerChars: 64,
+} as const;
+
+/** One state per chat, the same four words everywhere (phone, sidebar filter, tools): needs you > working > stopped (ended with an error) > idle. */
+export type ControlChatState = 'needs_you' | 'working' | 'stopped' | 'idle';
+export function controlChatState(status: string, waiting: boolean): ControlChatState {
+  if (waiting || status === 'needs_you') return 'needs_you';
+  if (status === 'working') return 'working';
+  if (status === 'error') return 'stopped';
+  return 'idle';
+}
+
+/**
+ * Every host setting, and what a CLI may do with it. `change` = the settings switch; `dangerous` = the settings switch AND "Act for me";
+ * `hidden` = never listed, read or written by a CLI (the CLI server's own switches, bookkeeping and records). A setting added to the schema
+ * without a row here fails `control-catalogue.test.ts`, so nothing new becomes reachable by accident.
+ * `default` is what the app uses when the setting was never set (`null` = the built-in behaviour described in `help`).
+ */
+export type SettingAccess = 'change' | 'dangerous' | 'hidden';
+export interface SettingRow { access: SettingAccess; help: string; default: unknown }
+export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
+  sandboxCleanupDays: { access: 'change', default: SANDBOX_CLEANUP_DEFAULT_DAYS, help: 'Archive scratch folders idle this many days when the app starts. 0 = never.' },
+  claudePath: { access: 'dangerous', default: '', help: 'The claude program to run. Empty = find it automatically.' },
+  geminiPath: { access: 'dangerous', default: '', help: 'The gemini program to run. Empty = find it automatically.' },
+  grokPath: { access: 'dangerous', default: '', help: 'The grok program to run. Empty = find it automatically.' },
+  cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
+  mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
+  mcpWriteSettings: { access: 'hidden', default: CONTROL_GROUPS.settings.default, help: '' },
+  mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },
+  mcpControlChats: { access: 'hidden', default: CONTROL_GROUPS.chats.default, help: '' },
+  mcpDangerous: { access: 'hidden', default: CONTROL_GROUPS.dangerous.default, help: '' },
+  grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
+  readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
+  readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
+  readCursorUsage: { access: 'change', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
+  phoneAccessDefault: { access: 'change', default: PHONE_ACCESS.defaultChoice, help: 'Whether new chats can be reached from the phone.' },
+  chatIdleStopMinutes: { access: 'change', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s CLI stops after this many idle minutes. 0 = never, -1 = automatic.' },
+  approvalTimeoutSec: { access: 'dangerous', default: null, help: 'Seconds before a safe request is allowed for you (0 = never).' },
+  approvalCautionWhenAway: { access: 'dangerous', default: false, help: 'Also allow caution requests on timeout while no window is in front.' },
+  autonomousStart: { access: 'dangerous', default: false, help: 'New chats start in Autonomous (Bypass with the held list).' },
+  autonomousOffer: { access: 'hidden', default: null, help: '' },
+  approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a question or plan waits while you are away before it is answered for you. 0 = wait for you.' },
+  quietFilesAskFirst: { access: 'dangerous', default: QUIET_FILES.askFirstDefault, help: 'Ask before letting a CLI skip its "trust this folder" question.' },
+  approvalBypassAskSecrets: { access: 'hidden', default: null, help: '' },
+  approvalBypassHeld: { access: 'dangerous', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of risky action set to "Hold and ask" in Bypass; every other kind runs and you are told.' },
+  bypassNoticeEmail: { access: 'dangerous', default: '', help: 'Where Bypass emails what it ran. Empty = no email.' },
+  bypassNoticeEmailFrom: { access: 'dangerous', default: '', help: 'The sender of those emails.' },
+  bypassNoticeKeyFile: { access: 'dangerous', default: '', help: 'A file holding the email service key (the key itself is never read by a CLI).' },
+  tidyEmptyChats: { access: 'change', default: false, help: 'Archive chats that never got a message after they sat idle.' },
+  dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed CLI to see that it answers.' },
+  usageTracking: { access: 'change', default: true, help: 'Record each turn\'s usage on this Mac.' },
+  spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
+  trackerBaseUrl: { access: 'change', default: '', help: 'Where tickets live, for Open ticket: an https:// address with {key} for the ticket key.' },
+  supervisorOff: { access: 'change', default: [], help: 'Supervisor rules turned off (stuck, failing, loop, budget).' },
+  supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
+  notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
+  notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
+  notifyFinished: { access: 'change', default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
+  approvalAlwaysAsk: { access: 'dangerous', default: [], help: 'Kinds of request you are always asked about.' },
+  approvalBypassAllowed: { access: 'dangerous', default: null, help: 'Per project, the held kinds Bypass stopped asking about.' },
+  approvalBypassOffered: { access: 'hidden', default: null, help: '' },
+  agentsControlMacApps: { access: 'dangerous', default: false, help: 'Agents may script other Mac apps (osascript).' },
+  agentProgressSummaries: { access: 'change', default: true, help: 'A running sub-agent shows a short progress line.' },
+  shellMode: { access: 'change', default: true, help: '! shell mode in the message box.' },
+  composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
+  shellModeExplained: { access: 'hidden', default: false, help: '' },
+  autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
+  autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
+  workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
+  workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
+  workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },
+  layeredDefaults: { access: 'dangerous', default: null, help: 'Your templates and instructions (item id -> text). Sent to chats.' },
+  layeredDefaultsByProject: { access: 'dangerous', default: null, help: 'Per project templates and instructions.' },
+  intelFilesEnabled: { access: 'dangerous', default: false, help: 'Write context pointers into project folders.' },
+  intelFiles: { access: 'hidden', default: null, help: '' },
+};
+
+export const CONTROL_COPY = {
+  switchOff: (label: string) => `"${label}" is off in Settings > Connections > Let CLIs talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
+  hiddenSetting: (key: string) => `"${key}" is not a setting a CLI may use. Call idx_settings_list for the ones it may.`,
+  badValue: (key: string, why: string) => `"${key}" was not changed: ${why}`,
+  notFound: (what: string, id: string) => `No ${what} with id "${id}". List them first.`,
+  rateLimited: (seconds: number) => `Too many calls. Try again in ${seconds} s.`,
+  tooBig: 'The answer is too big. Ask for fewer rows (limit) or one item.',
+  selfTarget: 'A chat cannot do this to itself.',
+  needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
+  bypassNeedsDangerous: `Starting or switching a chat to Bypass needs "${CONTROL_GROUPS.dangerous.label}".`,
+  replayed: 'Same key as an earlier call: the first answer is returned and nothing ran again.',
+  undoNotPossible: 'This change cannot be undone.',
+  undoStale: 'Not undone: it has changed since.',
+  undoDone: 'Undone.',
+  failed: 'The app could not do that.',
+} as const;

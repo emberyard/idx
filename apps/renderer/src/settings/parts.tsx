@@ -48,15 +48,15 @@ export const Card = ({ children }: { children: ReactNode }) => <div className="r
  * ticket 737 (Simpler layout): the rows whose default suits most days, folded at the end of a card. Closed by default; the rows inside keep
  * their own Reset. `data-advanced` marks what the settings budget (SIMPLER.maxVisibleRows) does not count.
  */
-export function Advanced({ id, children }: { id: string; children: ReactNode }) {
+export function Advanced({ id, label, hint, children }: { id: string; label?: string | undefined; hint?: string | undefined; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-advanced={id} className="border-t border-border first:border-t-0">
       <button type="button" aria-expanded={open} data-advanced-toggle={id} onClick={() => setOpen(!open)}
         className="flex min-h-row-slim w-full items-center gap-2 px-4 py-2 text-left text-sm font-medium text-muted-foreground transition-quick hover:text-foreground">
         <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />
-        <span className="flex-1">{SIMPLER.copy.advanced}</span>
-        <span className="min-w-0 truncate text-xs font-normal" title={SIMPLER.copy.advancedHint}>{SIMPLER.copy.advancedHint}</span>
+        <span className="flex-1">{label ?? SIMPLER.copy.advanced}</span>
+        <span className="min-w-0 truncate text-xs font-normal" title={hint ?? SIMPLER.copy.advancedHint}>{hint ?? SIMPLER.copy.advancedHint}</span>
       </button>
       {open ? <div data-advanced-rows={id} className="border-t border-border">{children}</div> : null}
     </div>

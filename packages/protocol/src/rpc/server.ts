@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
 import { events, type EventName, type EventPayload } from '../schemas/events.js';
-import { methods, type MethodName, type MethodParamsParsed, type MethodResult, type MethodSpec } from '../schemas/methods.js';
+import { methods, type MethodName, type MethodParams, type MethodParamsParsed, type MethodResult, type MethodSpec } from '../schemas/methods.js';
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeNotification, encodeResult, toRpcError } from './wire.js';
 
 export interface RpcClientInfo { readonly clientId: number }
@@ -13,6 +13,9 @@ export type RpcHandler<M extends MethodName> = (
   client: RpcClientInfo,
 ) => MethodResult<M> | Promise<MethodResult<M>>;
 type AnyHandler = (params: unknown, client: RpcClientInfo) => unknown;
+
+/** IDX-932: the client a host-internal `invoke` runs as (socket clients count from 1). */
+export const INTERNAL_CLIENT: RpcClientInfo = { clientId: 0 };
 
 export interface RpcServerOptions {
   host: string;
@@ -24,6 +27,11 @@ export interface RpcServerOptions {
 export interface RpcServer {
   readonly port: number;
   handle<M extends MethodName>(method: M, handler: RpcHandler<M>): void;
+  /**
+   * IDX-932: call a registered method from inside the host, through the same params and result checks a socket call gets. The CLI server's
+   * tools use it so a tool does exactly what the same click in the app does. The caller is `INTERNAL_CLIENT`.
+   */
+  invoke<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>>;
   broadcast<E extends EventName>(event: E, payload: EventPayload<E>): void;
   clientCount(): number;
   close(): Promise<void>;
@@ -96,6 +104,14 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
     port,
     handle(method, handler) {
       handlers.set(method, handler as unknown as AnyHandler);
+    },
+    async invoke(method, params) {
+      const spec: MethodSpec | undefined = (methods as Record<string, MethodSpec>)[method];
+      const handler = handlers.get(method);
+      if (!spec || !handler) throw new RpcError(RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
+      const parsed = spec.params.safeParse(params ?? {});
+      if (!parsed.success) throw new RpcError(RpcErrorCode.InvalidParams, z.prettifyError(parsed.error));
+      return spec.result.parse(await handler(parsed.data, INTERNAL_CLIENT)) as never;
     },
     broadcast(event, payload) {
       const schema: z.ZodType = events[event];

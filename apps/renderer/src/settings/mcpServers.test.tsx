@@ -5,6 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { useToasts } from '../ui';
 import { renderWithIdx } from '../test/render';
 import { McpServers } from './McpServers';
+import { MCP } from '#config';
 
 const base: McpServer[] = [
   { name: 'github', status: 'connected', scope: 'user', toolCount: 12, toolNames: ['create_issue', 'list_prs'], serverVersion: '1.2.0' },
@@ -16,6 +17,12 @@ const calls = (client: { calls: { method: string; params: unknown }[] }, m: stri
 
 describe('ticket 201: MCP servers, state and Reconnect', () => {
   beforeEach(() => useToasts.setState({ items: [] }));
+  it('a failed status read says so in plain words, never the program error', async () => {
+    const client = createFakeHost({ 'mcp.status': () => { throw new Error("Cannot read properties of undefined (reading 'map')"); } });
+    renderWithIdx(<McpServers sessionId="s1" />, { client });
+    expect(await screen.findByText(MCP.copy.statusFailedTitle)).toBeInTheDocument();
+    expect(screen.queryByText(/Cannot read properties/)).toBeNull();
+  });
   it('shows state in plain words, error text, tools, and what each state means', async () => {
     const client = createFakeHost({ 'mcp.status': () => ({ sessionId: 's1', servers: base }) });
     renderWithIdx(<McpServers sessionId="s1" />, { client });

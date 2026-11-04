@@ -1,0 +1,767 @@
+[
+  {
+    "name": "idx_about",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_status",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_settings_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_settings_get",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A setting key from idx_settings_list."
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_projects_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "includeArchived": {
+          "description": "Also archived projects.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chats_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "description": "A project id from idx_projects_list."
+        },
+        "state": {
+          "description": "Only chats in this state.",
+          "type": "string",
+          "enum": [
+            "needs_you",
+            "working",
+            "stopped",
+            "idle"
+          ]
+        },
+        "includeArchived": {
+          "description": "Also archived chats.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_status",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        }
+      },
+      "required": [
+        "chatId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_wait",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "timeoutSec": {
+          "description": "Seconds to wait at most (default 30).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        }
+      },
+      "required": [
+        "chatId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_jobs_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_approvals_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_alerts_get",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_accounts_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_changes_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_settings_set",
+    "group": "settings",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A setting key from idx_settings_list."
+        },
+        "value": {
+          "description": "The new value: true/false, a number, a word from the allowed list, or an object/list as idx_settings_get describes.",
+          "$ref": "#/$defs/__schema0"
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "additionalProperties": false,
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "idx_settings_reset",
+    "group": "settings",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A setting key from idx_settings_list."
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_alerts_set",
+    "group": "settings",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A phone id from idx_alerts_get."
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "kinds": {
+          "description": "Alert kind -> on/off, kinds as idx_alerts_get lists them.",
+          "type": "object",
+          "properties": {
+            "approval": {
+              "type": "boolean"
+            },
+            "finished": {
+              "type": "boolean"
+            },
+            "failed": {
+              "type": "boolean"
+            },
+            "stopped": {
+              "type": "boolean"
+            },
+            "supervisor": {
+              "default": true,
+              "type": "boolean"
+            },
+            "limit": {
+              "default": true,
+              "type": "boolean"
+            },
+            "bypass": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "deviceId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_undo",
+    "group": "settings",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "changeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A change id from idx_changes_list or a change answer."
+        }
+      },
+      "required": [
+        "changeId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_open",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "description": "A project id from idx_projects_list."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_create",
+    "group": "chats",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "description": "A project id from idx_projects_list."
+        },
+        "cli": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "gemini",
+            "grok",
+            "cursor"
+          ],
+          "description": "Which CLI runs the chat."
+        },
+        "model": {
+          "description": "A model the CLI offers; empty = its default.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "accept-edits",
+            "plan",
+            "auto",
+            "dont-ask",
+            "bypass"
+          ],
+          "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
+        },
+        "accountId": {
+          "description": "An account id from idx_accounts_list; empty = the project's default.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "message": {
+          "description": "First message to send.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "projectId",
+        "cli"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_send",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "delivery": {
+          "type": "string",
+          "enum": [
+            "queue",
+            "now",
+            "redirect"
+          ]
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "chatId",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_interrupt",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        }
+      },
+      "required": [
+        "chatId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_archive",
+    "group": "chats",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        }
+      },
+      "required": [
+        "chatId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_rename",
+    "group": "chats",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "chatId",
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chat_set",
+    "group": "chats",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "accept-edits",
+            "plan",
+            "auto",
+            "dont-ask",
+            "bypass"
+          ],
+          "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
+        }
+      },
+      "required": [
+        "chatId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_job_stop",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "description": "Stop this chat's CLI program.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "agentId": {
+          "description": "A background agent id from idx_jobs_list.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_approval_answer",
+    "group": "dangerous",
+    "effect": "dangerous",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "approvalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "An approval id from idx_approvals_list."
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "message": {
+          "description": "Why (sent with a deny).",
+          "type": "string",
+          "maxLength": 2000
+        },
+        "answers": {
+          "description": "For a question: question text -> chosen answer(s).",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "chatId",
+        "approvalId",
+        "decision"
+      ],
+      "additionalProperties": false
+    }
+  }
+]
