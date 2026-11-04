@@ -10,6 +10,11 @@ export interface Judgement { level: ApprovalLevel; ruleId: string; reason: strin
 export interface JudgeContext {
   cwd: string;
   home: string;
+  /**
+   * IDX-916: where relative paths start when a `cd` earlier in the same line moved away from `cwd` (the project root stays `cwd`).
+   * `UNKNOWN_DIR` = a `cd` to a folder IDX cannot resolve: every relative path is unknown. Absent = `cwd`.
+   */
+  base?: string | undefined;
   /** Absolute path → real path (symlinks resolved). Default: unchanged. */
   resolvePath?: ((p: string) => string) | undefined;
 }
@@ -23,7 +28,7 @@ const credOk = new RegExp(APPROVALS.credentialFileOk, 'i');
 
 type Zone = 'credential' | 'safeguard' | 'dotfile' | 'project' | 'scratch' | 'cli-scratch' | 'home' | 'outside' | 'unknown';
 
-function normalize(p: string): string {
+export function normalize(p: string): string {
   const out: string[] = [];
   for (const part of p.split('/')) {
     if (part === '' || part === '.') continue;
@@ -32,12 +37,16 @@ function normalize(p: string): string {
   return '/' + out.join('/');
 }
 
+/** IDX-916: `JudgeContext.base` after a `cd` IDX cannot resolve. */
+export const UNKNOWN_DIR = '\u0000unknown-dir';
+
 export function zoneOf(raw: string, ctx: JudgeContext): Zone {
   if (APPROVALS.deviceSinks.includes(raw)) return 'scratch';
   if (/\$|`|\*|\?|\{/.test(raw.replace(/^\$HOME(?=\/|$)/, ''))) return raw.includes('*') || raw.includes('?') ? zoneOfGlob(raw, ctx) : 'unknown';
   let p = raw.replace(/^\$HOME(?=\/|$)/, ctx.home).replace(/^~(?=\/|$)/, ctx.home);
   if (p.startsWith('~')) return 'unknown';
-  p = normalize(p.startsWith('/') ? p : `${ctx.cwd}/${p}`);
+  if (!p.startsWith('/') && ctx.base === UNKNOWN_DIR) return 'unknown';
+  p = normalize(p.startsWith('/') ? p : `${ctx.base ?? ctx.cwd}/${p}`);
   p = (ctx.resolvePath ?? ((x) => x))(p);
   const low = p.toLowerCase() + '/';
   const base = p.split('/').pop() ?? '';
@@ -211,7 +220,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
       if (z === 'project') {
         const base = t.replace(/\/+$/, '').split('/').pop() ?? '';
         const wild = /[*?]/.test(t);
-        const root = normalize(t.startsWith('/') ? t : `${ctx.cwd}/${t}`) === ctx.cwd;
+        const root = normalize(t.startsWith('/') ? t : `${ctx.base ?? ctx.cwd}/${t}`) === ctx.cwd;
         each = root || t === '.' || t === '..' ? j('serious', 'delete.outside', 'Deletes the whole project folder')
           : recursive && !(APPROVALS.disposableDirs as readonly string[]).includes(base) ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`)
           : wild && recursive ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`) : j('safe', 'delete.project', 'Inside the project');

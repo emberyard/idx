@@ -37,6 +37,7 @@ import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
 import { ApprovalService } from './approvals/approval-service.js';
+import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { realpathSync } from 'node:fs';
 import { SessionService, type AnswerExtra } from './sessions/session-service.js';
 import { LastUsedStore } from './sessions/last-used.js';
@@ -202,6 +203,8 @@ export interface StartHostOptions {
   phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
   /** IDX-624 S2 tests: a fake push service (no real Apple / Google call). */
   phonePushTransport?: PushTransport | undefined;
+  /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
+  bypassEmailTransport?: EmailTransport | undefined;
 }
 
 export interface HostContext {
@@ -436,6 +439,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
   await budget.refresh().catch(() => undefined);
   const lifecycle = chatLifecycle(settings, budget);
+  // IDX-916: what Bypass ran without asking reaches the person (phone alert, email, Diagnostics). The phone is wired once it exists.
+  let phonePushRef: { bypassAlert(sessionId: string, line: string): boolean } | null = null;
+  let phoneBaseRef: (() => Promise<string | null>) | null = null;
+  const bypassNotifier = new BypassNotifier({
+    now, log: (m) => log(m), settings, env: process.env,
+    describe: (sessionId) => {
+      try {
+        const s = sessionsRef?.get(sessionId);
+        if (!s) return null;
+        const p = projects.get(s.projectId);
+        return { project: p.quick ? PHONE_REMOTE.push.copy.noProject : p.name, chat: s.title || DEFAULT_SESSION_TITLE };
+      } catch { return null; }
+    },
+    phone: (sessionId, line) => phonePushRef?.bypassAlert(sessionId, line) ?? false,
+    openBase: () => phoneBaseRef?.() ?? Promise.resolve(null),
+    ...(options.bypassEmailTransport ? { transport: options.bypassEmailTransport } : {}),
+  });
   // ticket 190: smart approvals; `allow` is wired once the session service exists.
   let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
   const approvals = new ApprovalService({
@@ -447,6 +467,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
     answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
+    ran: (r) => bypassNotifier.add(r),
   });
   let sessionsRef: SessionService | null = null;
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
@@ -765,6 +786,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
   });
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); };
+  phonePushRef = phone.push;
+  phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
   macPresence.start();
@@ -820,7 +843,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.unsubscribe', (p) => phone.alertsChanged(phone.push.unsubscribe(p.deviceId, p.channel)));
   server.handle('phone.alerts.test', async (p) => phone.alertsChanged(await phone.push.test(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept) } });
+  const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept), bypassLog: () => bypassNotifier.entries() } });
   // IDX-736 Shared instructions: point the other CLIs at the person's own CLAUDE.md. status/preview write nothing; apply is one click per CLI.
   const sharedInstructions = new SharedInstructionsService({ home: homedir(), projects, quiet: quietFiles, now, log });
   server.handle('instructions.status', (p) => sharedInstructions.status(p));

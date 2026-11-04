@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
-import { bypassVerdict } from '@idx/protocol/bypass-policy';
+import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
@@ -86,6 +86,8 @@ export interface BuildOptionsInput {
   onWaitHeld?: ((command: string, verdict: WaitVerdict) => void) | undefined;
   /** IDX-739: the host's Bypass settings (read at each tool call). Absent = the defaults (secrets held, nothing always-asked). */
   bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined;
+  /** IDX-916: a risky call ran in Bypass without a card (its kind is not set to Hold and ask): the host tells the person. */
+  onBypassRan?: ((e: { tool: string; input: unknown; toolUseId?: string | undefined; notices: NonNullable<BypassVerdict['notices']> }) => void) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
   agentProgressSummaries?: boolean | undefined;
   /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
@@ -155,15 +157,20 @@ export function realOrSelf(p: string): string {
  * 2.1.295, permissionMode bypassPermissions): the callback fires with `permission_mode: 'bypassPermissions'`, an awaited 4 s hold
  * worked, and `ask` reached `canUseTool`, so the request becomes IDX's normal card (the SDK prints a warning that canUseTool is
  * shadowed in bypass; it was still called for the asked call). The host then shows "Held in Bypass: <reason>", or runs it when the
- * person told Bypass to stop asking for that kind in this project. Other modes: no effect.
+ * person told Bypass to stop asking for that kind in this project. IDX-916: by default no kind holds; a risky call runs and
+ * `onRan` reports it (never awaited, never in the way). Other modes: no effect.
  */
-export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPolicy'], home: string = homedir(), resolvePath: (p: string) => string = realOrSelf): HookCallback {
+export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPolicy'], home: string = homedir(), resolvePath: (p: string) => string = realOrSelf, onRan?: BuildOptionsInput['onBypassRan']): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== 'PreToolUse' || input.permission_mode !== 'bypassPermissions') return { continue: true };
-    let p: { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined } = { askSecrets: true, alwaysAsk: [] };
-    try { if (policy) p = policy(); } catch { /* defaults: the careful answer */ }
+    // IDX-916: the defaults (no kind held: Bypass never asks) also when the host's settings cannot be read.
+    let p: { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined } = { askSecrets: true, alwaysAsk: [], heldCategories: BYPASS_HELD.defaultHeld };
+    try { if (policy) p = policy(); } catch { /* the defaults */ }
     const v = bypassVerdict(input.tool_name, input.tool_input, { cwd: input.cwd || cwd, home, resolvePath, askSecrets: p.askSecrets, alwaysAsk: p.alwaysAsk, heldCategories: p.heldCategories });
-    if (!v.held) return { continue: true };
+    if (!v.held) {
+      if (v.notices && onRan) { try { onRan({ tool: input.tool_name, input: input.tool_input, toolUseId: input.tool_use_id, notices: v.notices }); } catch { /* a report never stops the call */ } }
+      return { continue: true };
+    }
     return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: BYPASS_HELD.copy.heldLine(v.reason) } };
   };
 }
@@ -212,7 +219,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.
   const fileHooks: HookCallback[] = [askModeGuardHook(i.cwd)];
   if (i.onFileWillChange !== undefined) fileHooks.push(fileWillChangeHook(i.cwd, i.onFileWillChange));
-  options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: fileHooks }, { hooks: [bypassHoldHook(i.cwd, i.bypassPolicy)] }] };
+  options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: fileHooks }, { hooks: [bypassHoldHook(i.cwd, i.bypassPolicy, undefined, undefined, i.onBypassRan)] }] };
   if (i.macAutomationAllowed !== undefined) {
     options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [automationGuardHook(i.macAutomationAllowed, i.onAutomationAttempt)] });
   }

@@ -252,6 +252,12 @@ export type DriverEvents = {
   fileWillChange: [{ path: string; toolUseId: string }];
   /** IDX-209: an agent tried to script other Mac apps (osascript); `blocked` = the Automation guard stopped it. Claude only. */
   automationAttempt: [{ command: string; blocked: boolean }];
+  /**
+   * IDX-916: a Bypass chat ran a risky tool call without asking (Claude: judged in IDX's PreToolUse callback, which never holds it
+   * unless the person set that kind to Hold and ask). The host reports it (chat line, phone alert, email). Optional: Claude only;
+   * other CLIs ask IDX, which reports it there.
+   */
+  bypassRan: [{ tool: string; input: unknown; toolUseId?: string | undefined; notices: ReadonlyArray<{ category: string; key: string; reason: string; ruleId: string }> }];
   /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
   messageRemoved: [{ id: string }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */

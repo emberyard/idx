@@ -27,7 +27,7 @@ export type { ChatTimeline, HealthNotice, HealthSummary };
 import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
 export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
-import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, BypassNoticeLogEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy };
 export type { ChatMeasured };
 export type { ApprovalEntry };
@@ -505,6 +505,8 @@ export interface RpcMap {
   'approvals.alwaysAsk': { params: { ruleId: string; on: boolean }; result: { alwaysAsk: string[] } };
   /** ticket 739: the answer to "Stop asking for <kind> in this project?". */
   'approvals.bypassOffer': { params: { sessionId: string; messageId: string; accept: boolean }; result: { ok: boolean } };
+  /** ticket 916: what Bypass ran without asking (Diagnostics ▸ What Bypass did). */
+  'approvals.bypassLog': { params: Empty; result: { entries: BypassNoticeLogEntry[] } };
   'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
   'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };
   'yantra.detect': { params: Empty; result: { found: boolean } };

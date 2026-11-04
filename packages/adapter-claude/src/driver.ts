@@ -495,6 +495,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
       bypassPolicy: this.#cfg.bypassPolicy,
+      onBypassRan: (e) => { this.events.emit('bypassRan', e); },
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },

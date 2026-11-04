@@ -1,6 +1,6 @@
 import { APPROVALS, PHONE_REMOTE } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
-import { BYPASS_HELD, type HeldCategory, type SettableHeld } from '@idx/protocol/config-bypass';
+import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
@@ -20,11 +20,9 @@ export function ApprovalRows() {
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
   const sec = settings.data?.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
   const caution = settings.data?.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway;
-  const secrets = settings.data?.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets;
   const stored = settings.data?.approvalAwayMinutes;
   const awayMin = stored ?? AWAY_ANSWER.offMinutes;
-  const held = settings.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
-  const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean; approvalBypassAskSecrets?: boolean; approvalBypassHeld?: SettableHeld[] }) => {
+  const save = (patch: { approvalAwayMinutes?: number; approvalTimeoutSec?: number; approvalCautionWhenAway?: boolean }) => {
     void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   return (
@@ -44,24 +42,6 @@ export function ApprovalRows() {
       </Row>
       <Row label={C.cautionLabel} description={C.cautionHelp}>
         <Switch aria-label={C.cautionLabel} checked={caution} onChange={(e) => save({ approvalCautionWhenAway: e.target.checked })} />
-      </Row>
-      <Row label={C.bypassSecretsLabel} description={C.bypassSecretsHelp}>
-        <div className="flex items-center gap-2">
-          {secrets !== APPROVALS.bypassAskSecrets ? <Button size="xs" variant="ghost-muted" onClick={() => save({ approvalBypassAskSecrets: APPROVALS.bypassAskSecrets })}>{C.reset}</Button> : null}
-          <Switch aria-label={C.bypassSecretsLabel} checked={secrets} onChange={(e) => save({ approvalBypassAskSecrets: e.target.checked })} />
-        </div>
-      </Row>
-      <Row label={C.bypassHeldTitle} description={C.bypassHeldHelp}>
-        <div className="flex flex-col gap-1.5" data-bypass-held>
-          {(Object.keys(BYPASS_HELD.categories) as HeldCategory[]).filter((k): k is SettableHeld => k !== 'always-ask').map((k) => (
-            <label key={k} className="flex items-center justify-between gap-3 text-sm" title={BYPASS_HELD.categories[k].examples}>
-              <span>{BYPASS_HELD.categories[k].label}</span>
-              <Switch aria-label={C.bypassHeldOn(BYPASS_HELD.categories[k].label)} checked={held.includes(k)}
-                onChange={(e) => save({ approvalBypassHeld: e.target.checked ? [...held.filter((x) => x !== k), k] : held.filter((x) => x !== k) })} />
-            </label>
-          ))}
-          {BYPASS_HELD.defaultHeld.some((k) => !held.includes(k)) || held.some((k) => !BYPASS_HELD.defaultHeld.includes(k)) ? <Button size="xs" variant="ghost-muted" onClick={() => save({ approvalBypassHeld: [...BYPASS_HELD.defaultHeld] })}>{C.reset}</Button> : null}
-        </div>
       </Row>
     </>
   );
@@ -93,6 +73,31 @@ export function ApprovalsLog() {
               {asked.has(e.ruleId) ? C.askedAlready : C.alwaysAsk}
             </Button>
           </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * ticket 916: Settings ▸ Diagnostics ▸ What Bypass did: each risky request Bypass ran without asking (newest first): when, which chat, the
+ * kinds, the whole command on demand, and how the person was told (phone, email). Kept in memory since the app started.
+ */
+export function BypassLog() {
+  const client = useClient();
+  const log = useAsync(() => client.call('approvals.bypassLog', {}), [client]);
+  const entries = log.data?.entries ?? [];
+  if (log.status === 'ready' && entries.length === 0) return <p data-bypass-log-empty className="text-sm text-muted-foreground">{BYPASS_HELD.copy.logEmpty}</p>;
+  return (
+    <ul data-bypass-log className="rounded-xl border border-border bg-card">
+      {entries.slice(0, APPROVALS.logShown).map((e) => (
+        <li key={e.id} data-bypass-log-row className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{e.kinds.map((k) => BYPASS_HELD.categories[k as HeldCategory]?.label ?? k).join(', ')}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{e.chat ? ` · ${e.project} · ${e.chat}` : ''}</span>
+          </div>
+          <code className="min-w-0 truncate text-xs" title={e.command}>{e.command}</code>
+          <span className="text-xs text-muted-foreground">{e.reasons[0]}{e.told.length > 0 ? ` · ${BYPASS_HELD.copy.logSent(e.told.join(', '))}` : ''}</span>
         </li>
       ))}
     </ul>

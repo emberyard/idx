@@ -1,8 +1,10 @@
 /**
- * IDX-739: the Bypass held list. In Bypass everything runs without a card EXCEPT what this table holds: a held request reaches the
- * person as a normal approval card that says why ("Held in Bypass: <reason>"). One table for every chat CLI (Claude through an SDK
- * PreToolUse callback, Gemini / Grok / Cursor through IDX answering their permission requests); `bypass-policy.ts` reads it.
- * Its own file, not config.ts, so other work on config does not collide with it. Browser-safe: no node built-ins.
+ * IDX-739 / IDX-916: what Bypass does with risky requests. IDX-916 (4 Nov 2026): Bypass never asks and never blocks. A risky kind
+ * runs and the person is told (a line in the chat, a phone alert, an email when set up) with how to undo it where that is possible.
+ * A kind set to "Hold and ask" in Settings waits for the person as a normal approval card that says why ("Held in Bypass: <reason>").
+ * One table for every chat CLI (Claude through an SDK PreToolUse callback, Gemini / Grok / Cursor through IDX answering their
+ * permission requests); `bypass-policy.ts` reads it. Its own file, not config.ts, so other work on config does not collide with it.
+ * Browser-safe: no node built-ins.
  */
 
 /** What a held request is, in one word. `learnable` = "Stop asking for this in this project" may be offered after enough Allows. */
@@ -27,11 +29,45 @@ export const BYPASS_HELD = {
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
-   * ticket 838: the kinds Bypass holds BY DEFAULT: everything that can spend money, leak a secret, act on another service or do damage that
-   * cannot be undone here. The person can untick a kind in Settings (`approvalBypassHeld`). "A kind you asked to always be asked for" is
-   * always held.
+   * IDX-916: the kinds Bypass holds BY DEFAULT: none. Every risky kind runs and the person is told. A kind the person sets to "Hold and
+   * ask" (`approvalBypassHeld`) waits for them. "A kind you asked to always be asked for" (their own rule) is always held.
    */
-  defaultHeld: ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] as readonly SettableHeld[],
+  defaultHeld: [] as readonly SettableHeld[],
+  /** IDX-916: the order of the per-kind rows in Settings ▸ Trust & permissions ▸ Bypass (the five that cost the most first). */
+  rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] as readonly SettableHeld[],
+  /** IDX-916: how to undo each kind after it ran, in plain words (the notice and the email say it). Empty = nothing IDX can suggest. */
+  undo: {
+    publish: 'If it was a mistake, unpublish or deprecate the version (npm unpublish / npm deprecate, gh release delete).',
+    secret: 'Treat the key as leaked: rotate it at its provider.',
+    spend: 'Stop it at the provider if you did not want it; your provider budget cap is the real limit.',
+    'force-push': 'The overwritten commits are still in the reflog of the Mac that pushed (git reflog), and can be pushed back.',
+    'delete-outside': 'Check the Trash and Time Machine; IDX has no copy of files outside the project.',
+    'remote-delete': 'Deleted in the other service; restore it there if it keeps a bin.',
+    system: '',
+    guardrail: 'Settings ▸ Files changed lists the safeguard files IDX saw change.',
+    'write-outside': '',
+    'pipe-to-shell': '',
+    'always-ask': '',
+  } as Readonly<Record<HeldCategory, string>>,
+  /** IDX-916: how notices are batched so a busy chat never floods the phone or the inbox. */
+  notice: {
+    /** Notices that arrive within this window go out together (one phone alert per chat, one email). */
+    batchMs: 60_000,
+    /** At most one email this often; notices in between wait for the next one. */
+    emailGapMs: 10 * 60_000,
+    /** Lines in one email (the rest are counted: "and 4 more"). */
+    maxLines: 25,
+    /** Characters of a command shown in a notice. */
+    commandChars: 400,
+    /** Notices kept for Settings ▸ Diagnostics ▸ What Bypass did. */
+    logMax: 200,
+    /** The email's sender when the person set none: Resend's shared test sender (it only delivers to the Resend account's own address). */
+    defaultFrom: 'onboarding@resend.dev',
+    /** Resend's send endpoint (the same provider the old app used) and the key's environment variable. */
+    resendUrl: 'https://api.resend.com/emails',
+    keyEnv: 'RESEND_API_KEY',
+    sendTimeoutMs: 10_000,
+  },
   /** What stays allowed in Bypass, for the Settings list (plain words). */
   allowedExamples: 'Everything else: reads, edits and deletes inside the project, builds and tests, installs, local git, pushing a feature branch (also with --force), gh pr create / merge / comment, curl, ssh, MCP reads and writes, kill <PID>.',
   /** A force-push (or remote branch delete) to one of these is held; any other named branch is allowed. */
@@ -44,6 +80,23 @@ export const BYPASS_HELD = {
    * another service". Each word that looks like a URL on the command must match one (source strings, tested as RegExp).
    */
   teardownUrls: ['^https://app\\.daytona\\.io/api/sandbox/[\\w${}-]+(\\?[\\w=&.-]*)?$'] as readonly string[],
+  /** IDX-916: a POST to one of these creates paid compute (no CLI involved), so it is "Spend money". */
+  spendUrls: ['^https://app\\.daytona\\.io/api/sandbox/?(\\?.*)?$', '^https://api\\.runpod\\.io/', '^https://cloud\\.lambdalabs\\.com/api/v1/instance-operations/launch'] as readonly string[],
+  /**
+   * IDX-916: a credential sent only to its own service is the person using it, not a leak (no notice). `path` matches the file,
+   * `hosts` every web host on the line (loopback is always fine). Anything else that reads a credential and sends data is reported.
+   */
+  credentialHosts: [
+    { name: 'Atlassian token', path: '/\\.atlassian-token$', hosts: '(^|\\.)atlassian\\.(net|com)$' },
+    { name: 'Hugging Face token', path: '/\\.cache/huggingface/|/\\.huggingface/', hosts: '(^|\\.)(huggingface\\.co|hf\\.co)$' },
+    { name: 'GitHub CLI login', path: '/\\.config/gh/', hosts: '(^|\\.)github(usercontent)?\\.com$' },
+    { name: 'AWS credentials', path: '/\\.aws/', hosts: '(^|\\.)amazonaws\\.com$' },
+    { name: 'Google Cloud credentials', path: '/\\.config/gcloud/', hosts: '(^|\\.)googleapis\\.com$' },
+  ] as readonly { name: string; path: string; hosts: string }[],
+  /** IDX-916: task-runner script names that publish or deploy (`make release`, `npm run deploy`, `pnpm ship`). */
+  releaseScripts: '^(release|publish|deploy|ship)([:_-].*)?$',
+  /** IDX-916: global git settings that run code or redirect pushes (`git config --global <key> …` is "Change a safeguard"). */
+  gitGlobalGuarded: '^(core\\.(hookspath|sshcommand|fsmonitor|pager|editor|askpass)|credential\\.|alias\\.|include\\.|includeif\\.|url\\.|http\\.proxy|https\\.proxy)',
   /** `gh <group> <action>` that are held; `*` = every action except `ghReadActions`. */
   ghHeld: { release: '*', repo: ['create', 'delete', 'archive', 'unarchive', 'rename', 'transfer'], workflow: ['run', 'enable', 'disable'] } as Readonly<Record<string, '*' | readonly string[]>>,
   ghReadActions: ['view', 'list', 'ls', 'download', 'status', '--help', '-h', 'help'] as readonly string[],
@@ -84,9 +137,9 @@ export const BYPASS_HELD = {
   /** Per project, at most this many learned keys and offered keys are kept (oldest dropped). */
   maxKeysPerProject: 50,
   copy: {
-    /** The card's line under the headline. */
+    /** The card's line under the headline (a kind set to Hold and ask). */
     heldLine: (reason: string) => `Held in Bypass: ${reason}`,
-    heldHint: 'Bypass runs everything else without asking. This kind always waits for you; Settings ▸ Trust & permissions lists them.',
+    heldHint: 'You set this kind to Hold and ask. Settings ▸ Trust & permissions ▸ Bypass changes it back to Tell me.',
     /** The quiet proposal after enough Allows of one kind in a project. */
     offer: (label: string, project: string) => `Stop asking for “${label}” in ${project}?`,
     offerHint: 'Only this kind, only in this project, only in Bypass. Undo any time in Settings ▸ Trust & permissions.',
@@ -95,19 +148,47 @@ export const BYPASS_HELD = {
     offerDoneYes: (label: string) => `Bypass no longer asks for “${label}” in this project.`,
     offerDoneNo: 'Bypass keeps asking for this kind.',
     learnedReason: 'You told Bypass to stop asking for this in this project',
-    /** Settings ▸ Trust & permissions ▸ Bypass held list. */
-    section: 'Bypass still asks for',
-    sectionHelp: 'In Bypass every other request runs without a card. These always wait for you, on the Mac or your phone.',
-    allowedTitle: 'Runs without asking',
+    /** Settings ▸ Trust & permissions ▸ Bypass. */
+    section: 'Bypass',
+    sectionHelp: 'Bypass never stops to ask. When a chat does one of these, it runs and IDX tells you: a line in the chat, a phone alert and an email if you set one up. Pick Hold and ask for a kind you want to approve first.',
+    notifyChoice: 'Tell me',
+    holdChoice: 'Hold and ask',
+    choiceLabel: (label: string) => `In Bypass: ${label}`,
+    resetRow: 'Reset',
+    resetAll: 'Reset all to Tell me',
+    allowedTitle: 'Runs without a notice',
     learnedTitle: 'You said stop asking',
-    learnedEmpty: 'Nothing yet. After you allow the same kind 3 times in a project, Bypass offers once to stop asking there (never for spending, secrets or deletes outside the project).',
+    learnedEmpty: 'Nothing yet. Only kinds set to Hold and ask can be taught here: after you allow one 3 times in a project, Bypass offers to stop asking there.',
     neverLearned: 'Asks each time, unless you pick Always allow',
     remove: 'Ask again',
     reset: 'Reset',
     resetConfirm: 'Bypass asks again for every kind you said stop asking for, in every project.',
-    /** The CLI that cannot be held (terminal-only). */
-    agyNote: 'Antigravity decides its own approvals; IDX cannot hold anything in its terminal.',
-    terminalNote: 'In a terminal chat the CLI decides its own approvals; the held list applies in the chat view.',
+    /** The in-chat line when a risky kind ran in Bypass. */
+    ranTitle: (label: string) => `Ran in Bypass: ${label}`,
+    undoLabel: 'To undo',
+    /** Email. */
+    emailLabel: 'Email me what Bypass ran',
+    emailHelp: 'One email at most every 10 minutes, listing each risky command, its chat and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
+    emailPlaceholder: 'you@example.com',
+    emailKeyFileLabel: 'Resend key file',
+    emailKeyFileHelp: 'Optional: a file with a line RESEND_API_KEY=… (read when an email goes out, never shown or stored by IDX).',
+    emailFromLabel: 'Send from',
+    emailFromHelp: 'An address on a domain you verified at Resend. Empty = Resend’s test sender, which only reaches your own Resend address.',
+    emailSave: 'Save',
+    emailSubject: (n: number, kinds: string) => `IDX Bypass ran ${n} risky ${n === 1 ? 'command' : 'commands'}: ${kinds}`,
+    emailIntro: 'Bypass ran these without asking, as you set it. Nothing was blocked.',
+    emailMore: (n: number) => `and ${n} more (Settings ▸ Diagnostics ▸ What Bypass did)`,
+    emailOpen: 'Open the chat',
+    emailFooter: 'Change what Bypass tells you about in IDX ▸ Settings ▸ Trust & permissions ▸ Bypass.',
+    /** Phone alert's second line (kinds only: an alert never carries commands or paths). */
+    phoneLine: (labels: string) => `Ran in Bypass: ${labels}`,
+    /** Diagnostics. */
+    logTitle: 'What Bypass did',
+    logEmpty: 'Bypass has not run anything risky yet.',
+    logSent: (how: string) => `Told you: ${how}`,
+    /** The CLI that cannot be told about (terminal-only). */
+    agyNote: 'Antigravity decides its own approvals; IDX cannot see or report what it runs in its terminal.',
+    terminalNote: 'In a terminal chat the CLI decides its own approvals; Bypass notices cover the chat view.',
   },
 } as const;
 

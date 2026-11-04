@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { TRUST } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
-import type { HostSettings, MacPane } from '@idx/protocol/schemas';
+import type { BypassNoticeLogEntry, HostSettings, MacPane } from '@idx/protocol/schemas';
 import { ApprovalService } from '../approvals/approval-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { fullDiskAccess } from './macos.js';
@@ -17,6 +17,8 @@ export interface ApprovalsRpc {
   settings: { get(): HostSettings; set(p: { approvalAlwaysAsk: string[] }): HostSettings };
   /** IDX-739: the answer to a "Stop asking for <kind> here?" row (the session service updates the row and the setting). */
   answerBypassOffer?: ((sessionId: string, messageId: string, accept: boolean) => boolean) | undefined;
+  /** IDX-916: what Bypass ran without asking (Diagnostics ▸ What Bypass did). */
+  bypassLog?: (() => BypassNoticeLogEntry[]) | undefined;
 }
 
 export interface TrustDeps {
@@ -69,6 +71,7 @@ export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): 
     const next = ApprovalService.toggleAlwaysAsk(ap.settings.get().approvalAlwaysAsk ?? [], p.ruleId, p.on);
     return { alwaysAsk: ap.settings.set({ approvalAlwaysAsk: next }).approvalAlwaysAsk ?? [] };
   });
+  server.handle('approvals.bypassLog', () => ({ entries: ap?.bypassLog?.() ?? [] }));
   server.handle('approvals.bypassOffer', (p) => ({ ok: ap?.answerBypassOffer?.(p.sessionId, p.messageId, p.accept) ?? false }));
   server.handle('permissions.macos', () => ({ platform: process.platform, fullDisk: fullDiskAccess() }));
   server.handle('permissions.openPane', (p: { pane: MacPane }) => {

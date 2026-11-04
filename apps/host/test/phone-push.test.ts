@@ -293,6 +293,25 @@ describe('phone alerts end to end', () => {
     expect(pushes.filter((p) => p.payload.kind === 'limit')).toHaveLength(1);
   });
 
+  it('IDX-916: a Bypass chat running something risky alerts the phone once per batch with the kinds only (never the command); the per-kind switch turns it off', async () => {
+    const port = await freePort();
+    await desk!.call('phone.configure', { enabled: true, port });
+    const { c, id } = await phone(port, 'iPhone');
+    await subscribe(c, 'a');
+    const project = await desk!.call('project.createSandbox', { name: 'Alpha', asProject: true });
+    const s = await desk!.call('session.create', { projectId: project.id, kind: 'claude', title: 'Ship it', permissionMode: 'bypass' });
+    const push = host!.context.phone.push;
+    expect(push.bypassAlert(s.id, 'Ran in Bypass: Publish or deploy')).toBe(true);
+    await settle();
+    const alert = pushes.find((p) => p.payload.kind === 'bypass')!;
+    expect(alert.payload).toMatchObject({ title: project.name, body: 'Ship it · Ran in Bypass: Publish or deploy', url: PHONE_REMOTE.push.chatUrl(s.id), sessionId: s.id });
+    expect(alert.headers.urgency).toBe('normal');
+    await c.call('phone.alerts.set', { deviceId: id, kinds: { bypass: false } });
+    expect(push.bypassAlert(s.id, 'Ran in Bypass: Spend money')).toBe(false);
+    await settle();
+    expect(pushes.filter((p) => p.payload.kind === 'bypass')).toHaveLength(1);
+  });
+
   it('IDX-747 P6: phone.usage lists every account, with Unknown (no windows) where nothing was reported, labels and no ids', async () => {
     const port = await freePort();
     await desk!.call('phone.configure', { enabled: true, port });

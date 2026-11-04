@@ -42,11 +42,10 @@ describe('IDX-739 Bypass held list in the window', () => {
     expect(screen.getByText(BYPASS_HELD.copy.offerDoneYes('Publish or deploy: vercel deploy'))).toBeInTheDocument();
   });
 
-  it('Settings lists every held kind, marks the never-learned ones, and lists learned kinds with Ask again', async () => {
+  it('Settings lists every kind a row can switch, and lists learned kinds with Ask again', async () => {
     const host = createFakeHost({ 'settings.get': () => ({ approvalBypassAllowed: { p1: ['publish:vercel deploy'] } }), 'settings.set': () => ({}) } as never);
     const { user, client } = renderWithIdx(<BypassHeldList />, { client: host, state: { projects: { p1: { id: 'p1', name: 'site' } as never } } });
-    for (const c of Object.values(BYPASS_HELD.categories)) expect(screen.getByText(c.label)).toBeInTheDocument();
-    expect(screen.getAllByText(BYPASS_HELD.copy.neverLearned).length).toBe(Object.values(BYPASS_HELD.categories).filter((c) => !c.learnable).length);
+    for (const k of BYPASS_HELD.rowOrder) expect(await screen.findByText(BYPASS_HELD.categories[k].label)).toBeInTheDocument();
     expect(await screen.findByText('Publish or deploy: vercel deploy')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: BYPASS_HELD.copy.remove }));
     expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ approvalBypassAllowed: {} }]);

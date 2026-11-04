@@ -1,6 +1,7 @@
 {
   "_about": "IDX-517: places where a name, domain or path in shipped code is the PUBLISHER identity, not one person's data. Each entry: the file, the exact text that may appear (a substring of the line), and why. Add a line here only with a reason; anything else fails scripts/check-personal-strings.mjs.",
   "allow": [
+    { "file": "packages/protocol/src/config-bypass.ts", "text": "onboarding@resend.dev", "why": "IDX-916: Resend's documented shared test sender, the default From for Bypass notice emails; the same for every user (each sets their own From in Settings)." },
     { "file": "packages/protocol/src/config.ts", "text": "dev.emberyard.idx", "why": "The macOS bundle id (publisher reverse-DNS), the same for every user." },
     { "file": "packages/protocol/src/config.ts", "text": "Copyright © 2026 Rahul Soni", "why": "The copyright holder shown in About; a legal notice, not user data." },
     { "file": "packages/protocol/src/config.ts", "text": "emberyard.github.io/idx-site", "why": "The public site, terms and privacy pages." },

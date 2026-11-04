@@ -26,7 +26,7 @@ export function hookSettings(url: string): Record<string, unknown> {
     allowedEnvVars: ['IDX_HOOK_TOKEN', 'IDX_TERMINAL_ID'],
   }
   // Flag layer: a tab's `claude` must not register a phone session from the user's global setting; `--remote-control` still can.
-  return { ...PHONE_ACCESS.startupOverride, hooks: Object.fromEntries(CLAUDE_HOOKS.events.map((e) => [e, [{ hooks: [hook] }]])) }
+  return { ...PHONE_ACCESS.startupOverride, ...CLAUDE_HOOKS.bypassSettings, hooks: Object.fromEntries(CLAUDE_HOOKS.events.map((e) => [e, [{ hooks: [hook] }]])) }
 }
 
 const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? v.slice(0, max) : undefined)
