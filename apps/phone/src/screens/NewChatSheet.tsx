@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { BrandIcon } from '../parts/ui';
-import { go, loadSafety, useConn } from '../app';
+import { go, hrefOf, loadSafety, useConn } from '../app';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
 import { BypassSheet } from '../parts/ui';
@@ -9,6 +11,7 @@ import { accountFor, agentsOf } from './NewChat';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.v2.newChat;
+const E = PHONE_WEB.copy.newChatEmpty;
 
 /**
  * IDX-746 P7 (lab screen 6, variant A): New chat as one sheet. Project, CLI, model, mode and the prompt on one screen, with starter
@@ -19,6 +22,7 @@ const N = PHONE_REMOTE.v2.newChat;
  */
 export function NewChatSheet({ projectId: initialProject }: { projectId: string }) {
   const conn = useConn();
+  const known = useListsKnown();
   const projects = usePhone((s) => s.projects);
   const profiles = usePhone((s) => s.profiles);
   const safety = usePhone((s) => s.safety);
@@ -90,14 +94,20 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
           {N.templatesList.map((t) => <button key={t.id} type="button" className="chip" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</button>)}
         </div>
-        {choices.length === 0 ? <p className="empty">{N.noProjects}</p> : (
+        {/* IDX-922: before the Mac answers there is nothing to pick yet (never "no agent is set up"); with no projects, add one here. */}
+        {choices.length === 0 ? (known ? (
+          <div className="empty-block" data-testid="new-chat-no-projects">
+            <p>{E.noProjectsYet}</p>
+            <a className="btn btn-primary" href={hrefOf({ name: 'new-project' })}>{A.newProject}</a>
+          </div>
+        ) : <p className="empty" data-testid="new-chat-unknown">{E.unknownYet}</p>) : (
           <label className="pick-row"><span className="pick-label">{N.project}</span>
             <select className="field select" data-testid="sheet-project" value={pid} onChange={(e) => changeProject(e.target.value)}>
               {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
         )}
-        {agents.length === 0 ? <p className="empty">{A.noAgents}</p> : (
+        {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : null) : (
           <fieldset className="pick pick-row-chips">
             <legend>{N.cli}</legend>
             {agents.map((k) => <button key={k} type="button" className="chip chip-big" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>)}

@@ -89,6 +89,8 @@ describe('changes view (read only)', () => {
     expect(files).toHaveLength(2);
     expect(within(files[0]!).getByTestId('diff-lines').textContent).toContain('+new');
     expect(within(files[1]!).getByText(A.binaryFile)).toBeTruthy();
+    // IDX-922: a binary file says so on its row instead of "+0 −0".
+    expect(files[1]!.querySelector('summary')!.textContent).not.toContain('+0');
     expect(screen.getByText(A.changesReadOnly)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /revert|undo/i })).toBeNull();
   });

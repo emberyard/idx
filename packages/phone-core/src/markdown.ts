@@ -36,6 +36,11 @@ export function tableCells(line: string): string[] | null {
 }
 const isSep = (line: string): boolean => /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line.trim());
 
+/** IDX-922: the inline pass alone (bold, italic, code, links, bare URLs, paths), so the web app renders the same runs as the iPhone. */
+export function parseInline(src: string): Inline[] {
+  return inlines(src);
+}
+
 function inlines(src: string): Inline[] {
   const out: Inline[] = [];
   let i = 0;

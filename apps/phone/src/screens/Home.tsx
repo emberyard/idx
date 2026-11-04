@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inboxV2Of } from '@idx/phone-core';
+import { inboxV2Of, searchLocal } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -36,6 +36,49 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading }: {
 /** The chats waiting on a request (permission or question), as one stable key for the effect that reads their requests. */
 const inbox0Ids = (attention: ReadonlyArray<{ sessionId: string; kind: string }>): string =>
   [...new Set(attention.filter((a) => a.kind === 'permission' || a.kind === 'question').map((a) => a.sessionId))].sort().join(',');
+
+/** IDX-922: chats and projects on this phone whose name matches (the shared phone-core search, the iPhone Search tab's local half). */
+function SearchResults({ query, now }: { query: string; now: number }) {
+  const projects = usePhone((s) => s.projects);
+  const sessions = usePhone((s) => s.sessions);
+  const attention = usePhone((s) => s.attention);
+  const hit = useMemo(() => {
+    const local = searchLocal(query, { projects, sessions, attention }, {}, now);
+    // Also the chat's first message (the Mac sends it as `preview`), so an old chat is found by what you asked, not only its title.
+    const seen = new Set(local.chats.map((c) => c.id));
+    const q = query.trim().toLowerCase();
+    const more = Object.values(sessions).filter((c) => !seen.has(c.id) && !c.archived && c.kind !== 'shell' && (c.preview ?? '').toLowerCase().includes(q)).sort((a, b) => b.lastEventAt - a.lastEventAt);
+    return { chats: [...local.chats, ...more], projects: local.projects };
+  }, [query, projects, sessions, attention, now]);
+  if (hit.chats.length === 0 && hit.projects.length === 0) return <p className="empty empty-pad" data-testid="search-none">{W.search.none}</p>;
+  return (
+    <>
+      {hit.chats.length > 0 ? (
+        <Section title={W.search.chats(hit.chats.length)}>
+          <ul className="list" data-testid="search-chats">
+            {hit.chats.slice(0, 50).map((c) => (
+              <li key={c.id}><a className="row row-two" href={hrefOf({ name: 'chat', id: c.id })}>
+                <span className="row-main"><span dir="auto" className="row-title">{c.title || GLOSSARY.newChat}</span>
+                  <span className="row-meta"><CliMark session={c} /><span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></span></span>
+                <Icon name="chevron" className="chev" /></a></li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      {hit.projects.length > 0 ? (
+        <Section title={W.search.projects(hit.projects.length)}>
+          <ul className="list">
+            {hit.projects.map((r) => (
+              <li key={r.project.id}><a className="row" href={hrefOf({ name: 'project', id: r.project.id })}>
+                <span className="row-main"><span dir="auto" className="row-title">{r.project.name}</span><span className="row-sub">{W.projectFacts.chats(r.chats)}</span></span>
+                <Icon name="chevron" className="chev" /></a></li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+    </>
+  );
+}
 
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
 function doneLine(session: Session, r: ChatResult | undefined, failed: boolean): string {
@@ -74,6 +117,7 @@ export function Home() {
   const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
+  const [query, setQuery] = useState('');
   const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
@@ -86,7 +130,12 @@ export function Home() {
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       <MacCard />
-      {nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
+      {nothingYet ? null : (
+        <div className="search" role="search">
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
+        </div>
+      )}
+      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">

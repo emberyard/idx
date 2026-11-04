@@ -41,7 +41,8 @@ function FileView({ f, open }: { f: FileDiff; open: boolean }) {
     <details className="diff-file" data-testid="diff-file" open={open}>
       <summary className="row">
         <span className="row-main"><PathLabel path={f.path} /></span>
-        <span className="diff-count"><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></span>
+        {f.kind === 'binary' || f.kind === 'too_large' ? <span className="diff-count notice">{f.kind === 'binary' ? PHONE_WEB.copy.changes.binary : PHONE_WEB.copy.changes.tooLarge}</span>
+          : <span className="diff-count"><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></span>}
       </summary>
       {f.kind === 'binary' ? <p className="muted">{A.binaryFile}</p>
         : f.kind === 'too_large' ? <p className="muted">{A.tooLargeFile}</p>

@@ -1,5 +1,6 @@
 import { ANSWER_MARKUP, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { parseInline } from '@idx/phone-core';
 
 /** One bundled renderer, loaded only when a diagram fence is on screen. */
 let mermaidReady: Promise<typeof import('mermaid').default> | null = null;
@@ -17,6 +18,7 @@ function loadMermaid() {
 type Block =
   | { kind: 'p'; text: string }
   | { kind: 'h'; level: number; text: string }
+  | { kind: 'hr' }
   | { kind: 'code'; lang: string; text: string }
   | { kind: 'quote'; text: string }
   | { kind: 'list'; ordered: boolean; items: Item[] }
@@ -37,10 +39,11 @@ function cellsOf(line: string): string[] {
   return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 }
 
-const HEADING = /^(#{1,3})\s+(.*)$/;
+const HEADING = /^(#{1,6})\s+(.*)$/;
+const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 
 function blockStart(line: string): boolean {
-  return FENCE.test(line) || /^\s*\|/.test(line) || /^>\s?/.test(line) || LIST.test(line) || HEADING.test(line);
+  return FENCE.test(line) || /^\s*\|/.test(line) || /^>\s?/.test(line) || LIST.test(line) || HEADING.test(line) || RULE.test(line);
 }
 
 /** ticket 801: fences, tables, lists, quotes and paragraphs. No HTML from the answer is kept. */
@@ -90,9 +93,11 @@ export function blocksOf(src: string): Block[] {
       out.push({ kind: 'list', ordered, items });
       continue;
     }
+    if (RULE.test(line)) { out.push({ kind: 'hr' }); i += 1; continue; }
     const heading = HEADING.exec(line);
     if (heading) {
-      out.push({ kind: 'h', level: (heading[1] ?? '#').length, text: heading[2] ?? '' });
+      // #### and deeper read as the smallest heading on a phone (never as raw marks).
+      out.push({ kind: 'h', level: Math.min(3, (heading[1] ?? '#').length), text: heading[2] ?? '' });
       i += 1;
       continue;
     }
@@ -105,18 +110,29 @@ export function blocksOf(src: string): Block[] {
   return out;
 }
 
+/**
+ * IDX-922: inline runs from the shared phone parser (phone-core `parseInline`, the iPhone app's), so **bold**, *italic*, `code`,
+ * links and bare URLs read the same on both phones and never show their marks. Links open in a new tab; only http(s) is ever a link.
+ */
 function inline(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  const re = /`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g;
-  let at = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    if (m.index > at) out.push(text.slice(at, m.index));
-    if (m[1] !== undefined) out.push(<code key={m.index} className="inline">{m[1]}</code>);
-    else out.push(<a key={m.index} href={m[3]} className="md-link">{m[2]}</a>);
-    at = m.index + m[0].length;
-  }
-  if (at < text.length) out.push(text.slice(at));
-  return out;
+  // ~~struck~~ is split off first (the shared parser has no strike run); each piece then goes through the shared runs.
+  const parts = text.split(/~~([^~\n]+)~~/);
+  if (parts.length > 1) return parts.map((t, i) => (i % 2 === 1 ? <del key={`s${i}`}>{runs(t)}</del> : <span key={`s${i}`}>{runs(t)}</span>));
+  return runs(text);
+}
+
+function runs(text: string): ReactNode[] {
+  return parseInline(text).map((r, i) => {
+    switch (r.t) {
+      case 'strong': return <strong key={i}>{r.s}</strong>;
+      case 'em': return <em key={i}>{r.s}</em>;
+      case 'code': return <code key={i} className="inline">{r.s}</code>;
+      case 'path': return <code key={i} className="inline">{r.s}</code>;
+      case 'link': return <a key={i} href={r.href} className="md-link" target="_blank" rel="noopener noreferrer">{r.s}</a>;
+      case 'url': return <a key={i} href={r.href} className="md-link" target="_blank" rel="noopener noreferrer">{r.href}</a>;
+      default: return r.s;
+    }
+  });
 }
 
 function Items({ items, ordered }: { items: Item[]; ordered: boolean }) {
@@ -203,6 +219,7 @@ function BlockView({ block }: { block: Block }) {
       </div>
     );
   }
+  if (block.kind === 'hr') return <hr />;
   if (block.kind === 'h') {
     const Tag = (`h${block.level}` as 'h1' | 'h2' | 'h3');
     return <Tag>{inline(block.text)}</Tag>;
