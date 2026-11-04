@@ -37,7 +37,7 @@ export function estimateUsd(u: { model?: string | undefined; inputTokens: number
   if (!row) return undefined;
   const p = row.then && now >= Date.parse(row.then.from) ? row.then : row;
   const cached = Math.min(u.cacheReadTokens ?? 0, u.inputTokens);
-  const usd = ((u.inputTokens - cached) * p.in + cached * p.cached + (u.outputTokens + (u.reasoningTokens ?? 0)) * p.out) / 1_000_000;
+  const usd = ((u.inputTokens - cached) * p.in + cached * p.cached + (u.outputTokens + (u.reasoningTokens ?? 0)) * p.out) / PRICE_TABLE.perTokens;
   return { usd, name: row.name };
 }
 

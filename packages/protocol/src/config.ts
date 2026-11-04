@@ -9312,6 +9312,8 @@ export const CHAT_HEADER_METER = {
  */
 export const PRICE_TABLE = {
   checked: '2026-11-04',
+  /** The prices below are per this many tokens. */
+  perTokens: 1_000_000,
   sources: {
     gemini: 'https://aistudio.google.com/docs/pricing',
     claude: 'https://platform.claude.com/docs/en/about-claude/pricing',

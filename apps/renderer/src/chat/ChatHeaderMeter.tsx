@@ -36,7 +36,7 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   const kind = profile ? (accountKind(profile).split('-')[0] as string) : undefined;
   const totals = useMemo(() => chatTotals(messages, now), [messages, now]);
   const asked = messages.some((m) => m.role === 'user');
-  // IDX-941: a CLI that reports no context says so; one that does says it is waiting for its first reading. Nothing is guessed.
+  // A CLI that reports no context says so; one that does says it is waiting for its first reading. Nothing is guessed.
   const reports = kind === undefined ? undefined : CHAT_HEADER_METER.reports[kind];
   const gap = context !== undefined || reports === undefined ? undefined : reports ? (asked ? CHAT_HEADER_METER.waiting : undefined) : CHAT_HEADER_METER.none;
   const cost = totals.reported || totals.estimated ? formatUsd(totals.costUsd) : undefined;
