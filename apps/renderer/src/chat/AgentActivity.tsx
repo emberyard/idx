@@ -15,8 +15,7 @@ import { blockOfNotice, isHookBlockNotice, parseHookDenial, type HookBlock } fro
 import { usePrefs } from '../theme/prefs';
 import { stripInlineMarkdown } from './inlineMarkdown';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
-import { LongReplyFold } from './LongReplyFoldView';
-import { splitLongReply } from './longReply';
+import { ReplyBody } from './LongReplyFoldView';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -212,7 +211,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       {open && detail && reply ? (
         // ticket 926: a reply reads like any answer: markdown at the reading size, full height (a very long one folds after its opening block).
         <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 border-l-2 border-border pl-3 text-foreground">
-          <BackgroundReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
+          <ReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
       ) : open && detail ? (
         <pre {...fold.panelProps} className="mb-1 ml-6 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
@@ -222,10 +221,6 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
 }
 export const NoticeRow = memo(NoticeRowImpl);
 
-function BackgroundReplyBody({ id, text }: { id: string; text: string }) {
-  const split = splitLongReply(text);
-  return split ? <LongReplyFold id={id} head={split.head} rest={split.rest} lines={split.restLines} /> : <Markdown text={text} />;
-}
 
 /** ticket 62: the quiet "Retrying… (2/10)" / "Compacting conversation…" line under a working turn. */
 export function ActivityLine({ sessionId }: { sessionId: string }) {

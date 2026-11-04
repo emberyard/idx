@@ -1,4 +1,4 @@
-import { CHAT_SYNC, LONG_REPLY, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -6,7 +6,6 @@ import { useActions, useIdx } from '../store/context';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
 import { isCorrection } from '@idx/protocol/config-correct-course';
-import { splitLongReply } from './longReply';
 import { useRewind } from '../rewind/rewindStore';
 import { DROP_LINE } from '../sidebar/reorder';
 import { liveReorder } from '../lib/liveReorder';
@@ -30,7 +29,7 @@ import { ShellRunRow } from './ShellRunRow';
 import { StoppedRow } from './StoppedRow';
 import { RestartedRow } from './RestartedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
-import { LongReplyFold } from './LongReplyFoldView';
+import { ReplyBody } from './LongReplyFoldView';
 import type { TimelineItem } from './timeline';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
@@ -341,8 +340,6 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
   const stripped = useMemo(() => withoutExpectation(item.text), [item.text]);
   const text = stripped.trim() === '' ? item.text : stripped;
-  // ticket 739: a long finished answer shows its opening block and folds the rest (display only; Copy answer keeps all of it).
-  const split = useMemo(() => (item.answer && !item.streaming ? splitLongReply(text) : null), [item.answer, item.streaming, text]);
   if (stripped.trim() === '' && !item.answer) return null;
   // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
   // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
@@ -350,7 +347,8 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
     // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
     // reshaped in place (which the browser counted as a layout shift of the whole reply).
     <div key="answer" data-answer className="group/answer relative min-w-0 max-w-full">
-      {split ? <LongReplyFold id={`${item.id}:rest`} head={split.head} rest={split.rest} lines={split.restLines} /> : <Markdown text={text} />}
+      {/* IDX-940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
+      <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
     </div>

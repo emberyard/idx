@@ -1,4 +1,4 @@
-import { DETAIL_LEVEL, type DetailLevelId } from '#config';
+import { CODE_FOLD, DETAIL_LEVEL, type DetailLevelId } from '#config';
 import { createContext, useContext } from 'react';
 import { foldMemory, useFoldLevel } from '../store/foldMemory';
 import { usePrefs } from '../theme/prefs';
@@ -55,8 +55,9 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); } }
     // ticket 258: a sub-agent is a chip; its steps live in Details (their folds keep these ids).
     else if (item.kind === 'agent') entries(item.id, item.steps);
-    // ticket 253: a long code block in an answer is a fold too (Expand all / Collapse all reach it).
-    else if (item.kind === 'text') ids.push(...fencedCodeIds(item.text));
+    // ticket 253: a long code block in an answer is a fold too (Expand all / Collapse all reach it). IDX-940: an answer shown in full
+    // folds only very long blocks.
+    else if (item.kind === 'text') ids.push(...fencedCodeIds(item.text, item.answer && usePrefs.getState().showLongAnswersInFull ? CODE_FOLD.answerMinLines : CODE_FOLD.minLines));
     else if (item.kind === 'shell') ids.push(item.id);
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
