@@ -10,7 +10,7 @@ import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
 import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
-import { Badge, Fold, StatusGlyph, Truncate } from '../ui';
+import { Fold, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
 import { preload } from '../host/preload';
@@ -185,8 +185,8 @@ export function ChatsList() {
         headerClassName={SECTION_HEADER} panelClassName="flex flex-col gap-px"
         label={<>
           <SectionLabel label={GLOSSARY.noProject} count={rows.length} />
-          {waiting > 0 ? <span className="ml-1"><Badge tone="warning">{waiting} waiting</Badge></span> : null}
-          {/* ticket 652: folded, an unread reply in one of these chats shows the new-reply dot (the waiting badge above already says needs you). */}
+          {/* ticket 879: no "N waiting" badge: a waiting chat keeps its row (and its dot) while the fold is closed, and the Needs you list counts it. */}
+          {/* ticket 652: folded, an unread reply in one of these chats shows the new-reply dot. */}
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (

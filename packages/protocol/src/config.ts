@@ -2799,7 +2799,7 @@ export const RENDERER = {
   newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.
@@ -3421,7 +3421,7 @@ export const SIDEBAR_NAV = {
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
     showTabs: 'Project tabs',
-    showTabsHint: 'Show the projects you have open as tabs at the top of the window. Off: the sidebar alone lists your projects (same order, same actions).',
+    showTabsHint: 'Also show your open projects as tabs at the top of the window. Off (the default): the sidebar is the one list of projects; \u23181\u2026\u23189 and \u2318K still switch.',
   },
   /**
    * IDX-383 project order: ONE order per window, shared by the tab strip and the sidebar. `manual` = the order you set (drag in either
@@ -11303,7 +11303,7 @@ export const SETTINGS_RESET = {
       { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
       { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['showProjectTabs'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
+      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
       { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
       { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },

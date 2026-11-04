@@ -158,3 +158,12 @@ describe('cross-window prefs (IDX-386, audit S6)', () => {
     expect(cautiousSafety()).toEqual({ trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: 'ask' });
   });
 });
+
+describe('ticket 879: project tabs are off by default', () => {
+  it('a fresh start and an older build\'s stored On (never chosen) are Off; a choice the person made is kept', () => {
+    expect(sanitizePrefs({}).showProjectTabs).toBe(false);
+    expect(sanitizePrefs({ showProjectTabs: true }).showProjectTabs).toBe(false);
+    expect(sanitizePrefs({ showProjectTabs: true, projectTabsChosen: true })).toMatchObject({ showProjectTabs: true, projectTabsChosen: true });
+    expect(sanitizePrefs({ showProjectTabs: false, projectTabsChosen: true }).showProjectTabs).toBe(false);
+  });
+});

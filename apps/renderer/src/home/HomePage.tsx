@@ -147,14 +147,12 @@ const unsavedKey = (u: HomeUnsaved) => u.projectId;
 const ticketKey = (t: HomeTicket) => t.key;
 
 function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, ReactNode> {
-  const needsYou = useHeld(s.needsYou, chatKey);
   const review = useHeld(s.review, chatKey);
   const working = useHeld(s.working, chatKey);
   const pickUp = useHeld(s.pickUp, chatKey);
   const unsaved = useHeld(s.unsaved, unsavedKey);
   const tickets = useHeld(s.tickets, ticketKey);
   return {
-    needsYou: <Section id="needsYou" count={needsYou.length} empty={needsYou.length === 0}>{needsYou.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     review: <Section id="review" count={review.length + s.more.review} empty={review.length === 0} foot={more(s.more.review)}>{review.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     working: <Section id="working" count={working.length} empty={working.length === 0}>{working.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
     pickUp: <Section id="pickUp" count={pickUp.length} empty={pickUp.length === 0}>{pickUp.map((r) => <ChatRow key={r.session.id} r={r} now={now} />)}</Section>,
@@ -180,48 +178,9 @@ function EmptyNext() {
   );
 }
 
-function OpenProjects({ wide = false }: { wide?: boolean }) {
-  const actions = useActions();
-  const ids = useIdx((s) => s.windowProjectIds);
-  const projects = useIdx((s) => s.projects);
-  const sessions = useIdx((s) => s.sessions);
-  const attention = useIdx((s) => s.attention);
-  const permissions = useIdx((s) => s.permissions);
-  const pendingArchive = useIdx((s) => s.pendingArchive);
-  const rows = ids.filter((id) => projects[id] && !projects[id]!.quick && !projects[id]!.archived);
-  if (rows.length === 0) return null;
-  return (
-    <section aria-label={C.openProjects} data-home-section="openProjects" className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2">
-      <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
-        {C.openProjects}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{rows.length}</span>
-      </h2>
-      <ul className={cn('gap-px', wide ? 'grid grid-cols-2 gap-2' : 'flex flex-col')}>
-        {rows.map((id) => {
-          const project = projects[id]!;
-          const chats = Object.values(sessions).filter((s) => s.projectId === id && !s.archived);
-          const working = chats.some((s) => s.status === 'working');
-          const needs = waitingCount({ sessions, attention, permissions, pendingArchive }, [id]) > 0;
-          const word = needs ? ATTENTION_STATE.states.needs_you.word : working ? ATTENTION_STATE.states.running.word : '';
-          const name = projectLabel(project);
-          const front = wide ? chats.reduce<(typeof chats)[number] | undefined>((b, s) => (!b || activityAt(s) > activityAt(b) ? s : b), undefined) : undefined;
-          const last = front ? (stripInlineMarkdown(front.preview ?? '').trim() || sessionLabel(front)) : C.noLastLine;
-          return (
-            <li key={id}>
-              <button type="button" data-home-open={id} onClick={() => void actions.openChat(id)}
-                className={cn('flex w-full gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', wide ? 'flex-col items-stretch border border-border' : 'items-center')}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <PlaceIcon project={project} className="size-icon-sm shrink-0 text-muted-foreground" />
-                  <Truncate text={name} className="min-w-0 flex-1 text-sm text-foreground" />
-                  <span className="shrink-0 text-xs text-muted-foreground">{[word, C.openChats(chats.length)].filter(Boolean).join(' · ')}</span>
-                </span>
-                {wide ? <Truncate text={last} data-home-last-line className="block text-xs text-muted-foreground" /> : null}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
+/** ticket 879: projects are open but nothing is ready, working, recent, unsaved or ticketed. One line; the sidebar already lists the projects. */
+function Quiet() {
+  return <p data-testid="home-quiet" className="max-w-prose text-sm text-muted-foreground">{C.quiet}</p>;
 }
 
 function Body({ width }: { width: number | null }) {
@@ -245,23 +204,19 @@ function Body({ width }: { width: number | null }) {
   last.current = s;
   const blocks = useSectionBlocks(s, now);
   const counts: Record<HomeSectionId, number> = {
-    needsYou: s.needsYou.length, review: s.review.length + s.more.review, working: s.working.length,
+    review: s.review.length + s.more.review, working: s.working.length,
     pickUp: s.pickUp.length, unsaved: s.unsaved.length + s.more.unsaved, tickets: s.tickets.length + s.more.tickets,
   };
   const any = HOME_PAGE.sections.some((id) => counts[id] > 0);
-  const openKey = useIdx((st) => st.windowProjectIds.filter((id) => st.projects[id] && !st.projects[id]!.quick).join('\n'));
-  const openIds = openKey ? openKey.split('\n') : [];
-  if (!any && openIds.length === 0) return <EmptyNext />;
-  const wideHome = width !== null && width >= HOME_PAGE.projectsColumnMinPx;
-  if (!any) return wideHome ? <div data-home-columns={1} data-home-wide className="grid min-h-0 flex-1 gap-3 overflow-y-auto pb-3"><OpenProjects wide /></div> : <OpenProjects />;
+  const anyOpen = useIdx((st) => st.windowProjectIds.some((id) => st.projects[id] && !st.projects[id]!.quick));
+  if (!any) return anyOpen ? <Quiet /> : <EmptyNext />;
+  // ticket 879: Home says only what the sidebar does not: no Needs you list and no project grid here (the sidebar has both, once).
   const layout = HOME_PAGE.columns.find((c) => width !== null && width >= c.minPx)?.layout ?? [HOME_PAGE.sections];
   const shown = layout.map((col) => col.filter((id) => counts[id] > 0)).filter((col) => col.length > 0);
   return (
-    <div data-home-columns={shown.length + (wideHome ? 1 : 0)} data-home-wide={wideHome || undefined}
-      className={cn('grid min-h-0 flex-1 gap-3 pb-3', wideHome ? 'items-stretch overflow-hidden' : 'items-start overflow-y-auto')}
-      style={{ gridTemplateColumns: `repeat(${shown.length + (wideHome ? 1 : 0)}, minmax(0, 1fr))` }}>
-      {shown.map((col, i) => <div key={i} className={cn('flex min-w-0 flex-col gap-3', wideHome && 'min-h-0 overflow-y-auto')}>{col.map((id) => <div key={id}>{blocks[id]}</div>)}</div>)}
-      {wideHome ? <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto"><OpenProjects wide /></div> : null}
+    <div data-home-columns={shown.length} className="grid min-h-0 flex-1 items-start gap-3 overflow-y-auto pb-3"
+      style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+      {shown.map((col, i) => <div key={i} className="flex min-w-0 flex-col gap-3">{col.map((id) => <div key={id}>{blocks[id]}</div>)}</div>)}
     </div>
   );
 }

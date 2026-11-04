@@ -7,8 +7,16 @@ import { IconButton } from '../ui';
 
 const KEY = RENDERER.storage.windowsTipDismissed;
 const COLLAPSED_KEY = RENDERER.storage.windowsTipCollapsed;
+const SEEN_KEY = RENDERER.storage.windowsTipSeen;
+/** When this window's page loaded: a tip first seen before it was seen in an earlier window or launch. */
+const PAGE_START = Date.now();
+/** ticket 879: a tip shows once. It is gone when dismissed, or when it was already on screen in an earlier window or launch. */
 function readDismissed(): boolean {
-  try { return localStorage.getItem(KEY) !== null; } catch { return false; }
+  try {
+    if (localStorage.getItem(KEY) !== null) return true;
+    const seen = Number(localStorage.getItem(SEEN_KEY));
+    return Number.isFinite(seen) && seen > 0 && seen < PAGE_START;
+  } catch { return false; }
 }
 /** The user's own choice ('open' | 'closed'), or null when they never touched it. */
 function readChoice(): 'open' | 'closed' | null {
@@ -17,7 +25,7 @@ function readChoice(): 'open' | 'closed' | null {
 
 /**
  * ticket 61 first-run tip: windows and pop-outs are the app's least discoverable power. Three lines at the foot of the
- * sidebar until dismissed once (remembered for every window). Quiet: no colour, no motion beyond the sidebar's own.
+ * sidebar until dismissed once (remembered for every window); ticket 879: and never past the first launch it was shown in. Quiet: no colour, no motion beyond the sidebar's own.
  * ticket 204: its title row collapses the body (a short window starts collapsed; once the user chooses, that choice stays).
  */
 export function WindowsTip() {
@@ -29,6 +37,10 @@ export function WindowsTip() {
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+  useEffect(() => {
+    if (dismissed) return;
+    try { if (localStorage.getItem(SEEN_KEY) === null) localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* shown again next time */ }
+  }, [dismissed]);
   if (dismissed) return null;
   const collapsed = choice === null ? short : choice === 'closed';
   const dismiss = () => {
