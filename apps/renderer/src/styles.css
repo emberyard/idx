@@ -300,6 +300,17 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   padding-block: var(--idx-size-block-gap);
   & .prose-idx { font-size: max(var(--idx-text-prose), var(--idx-text-base)); line-height: 1.65; }
 }
+/*
+ * ticket 926: a wide table fades at its right edge while there is more to scroll to (component audit: "cut at the right edge with no cue").
+ * A scroll-driven animation runs the fade from full at the start to none at the end; a table that fits has no scroll timeline, so no fade.
+ */
+@property --idx-hfade { syntax: '<length>'; initial-value: 0; inherits: false; }
+@keyframes idx-hfade { from { --idx-hfade: var(--idx-size-strip-fade); } to { --idx-hfade: 0; } }
+[data-table] {
+  mask-image: linear-gradient(to right, var(--idx-foreground) calc(100% - var(--idx-hfade)), transparent);
+  animation: idx-hfade linear both;
+  animation-timeline: scroll(self inline);
+}
 @utility prose-idx {
   font-size: var(--idx-text-prose);
   line-height: var(--idx-leading-prose);
