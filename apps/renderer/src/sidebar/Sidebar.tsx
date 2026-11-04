@@ -39,7 +39,7 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string; current: boolean; onClick: () => void; count?: number }) {
+function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number }) {
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
