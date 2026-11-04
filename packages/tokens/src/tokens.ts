@@ -279,7 +279,10 @@ export const size = {
    * Reading width (IDX-18, IDX-231). `chat` is the floor and the Narrow width; in a wide chat column the transcript and composer
    * grow to `chat-share` of the column (a container-query width) up to `chat-max` (Medium), centred. `chat-wide` is Wide.
    * Auto grows the same way up to `chat-auto-max`: identical to Medium until the column passes `chat-max / chat-share` (about 1550 px),
-   * then it keeps widening to a cap of 1800 px = about 255 characters of 15 px text per line, the longest line Auto ever makes (IDX-406: was 1200 px, which left a 5120 window about 30% transcript).
+   * then it keeps widening to its cap. IDX-926: the cap is `chat-wide` (1152 px), 1.5x the prose line (`prose-measure`, 80ch of 16 px text):
+   * sentences stop at a readable line and code, tables, tool output, cards, bubbles and the message box share ONE right edge 1.5x past
+   * it. At 1800 px (IDX-406) the blocks ran to 1645 px while sentences stopped at about 770 px, which looked lopsided at 4K. Extra width
+   * on a big window goes to the right panel and chat columns, not to a wider column.
    * (px here are CSS px; the window is zoomed by Display size, so a 3840 window at 150% has 2560 CSS px to draw in.)
    */
   /**
@@ -287,7 +290,7 @@ export const size = {
    * needs it (code, tables, diffs, step cards) while sentences stop at about 95 characters: at 4K Auto had them run to about 190.
    */
   'prose-measure': '80ch',
-  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1800px', gutter: '20px', 'prose-gap': '0.65rem',
+  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '0.65rem',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
    * blocks and cards inside an answer; the user bubble tops out at `bubble-max` of the reading width; attachments in

@@ -13,18 +13,14 @@ describe('Auto reading column by window width (IDX-406)', () => {
     expect(autoReadingWidth(1920).cssPx).toBeGreaterThan(1000);
     expect(autoReadingWidth(1920).cssPx).toBeLessThan(1200);
   });
-  it('a 2560 window (Display size Comfortable) sits at the old 1200 cap or just under', () => {
-    const w = autoReadingWidth(2560);
-    expect(w.cssPx).toBeGreaterThan(1150);
-    expect(w.cssPx).toBeLessThanOrEqual(1800);
+  it('a 2560 window (Display size Comfortable) reaches the cap', () => {
+    expect(autoReadingWidth(2560).cssPx).toBe(1152);
   });
-  it('3840 and 5120 use at least 50% of the screen as transcript (was about 30%) and stay under the cap', () => {
-    for (const w of [3840, 5120]) {
-      const r = autoReadingWidth(w);
-      expect(r.share).toBeGreaterThanOrEqual(0.5);
-      expect(r.cssPx).toBeLessThanOrEqual(1800);
-    }
-    expect(autoReadingWidth(5120).cssPx).toBe(1800);
+  // ticket 926 (coordinator decision, reverses the IDX-406 "at least 50% of a 4K screen" rule): the column stops at 1.5x the prose line so
+  // code, tables, cards, bubbles and the message box share one edge with the sentences; a 4K window's extra width is for the panel and columns.
+  it('3840 and 5120 stop at the 1152 px cap (1.5x the prose line)', () => {
+    for (const w of [3840, 5120]) expect(autoReadingWidth(w).cssPx).toBe(1152);
+    expect(autoReadingWidth(3840).share).toBeLessThan(0.5);
   });
   it('never narrower as the window grows', () => {
     const at = [1440, 1920, 2560, 3840, 5120].map((w) => autoReadingWidth(w).cssPx);

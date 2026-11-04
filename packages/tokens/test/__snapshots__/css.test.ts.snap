@@ -497,7 +497,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-chat-share: 62cqw;
   --idx-size-chat-max: 960px;
   --idx-size-chat-wide: 1152px;
-  --idx-size-chat-auto-max: 1800px;
+  --idx-size-chat-auto-max: 1152px;
   --idx-size-gutter: 20px;
   --idx-size-prose-gap: 0.65rem;
   --idx-size-transcript: 24px;

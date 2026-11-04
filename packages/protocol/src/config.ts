@@ -10037,7 +10037,7 @@ export const APPROVALS = {
  * IDX-231 Chat width: how much of the chat column the transcript, the composer, tool blocks, tables and code use (they all share
  * one reading column, so their edges line up). Five choices, named like Confluence's page widths:
  *   Auto    the default. Same as Medium until the column is about 1550 px wide, then it keeps widening to `chat-auto-max`
- *           (1800 px since IDX-406, was 1200; about 255 characters of 15 px text per line, the longest line Auto ever makes). Picks from the window and
+ *           (IDX-926: 1152 px, 1.5x the prose line; it was 1800 px since IDX-406, which ran code to 1645 px beside 770 px sentences). Picks from the window and
  *           from Display size (a 3840 window at 150% has 2560 CSS px), so a 4K window uses more of the screen without setup.
  *   Narrow  736 px (`chat`), a fixed reading column.
  *   Medium  what Normal was: 62% of the column, 736 to 960 px.
