@@ -337,7 +337,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   /** MCP servers from the live CLI (`mcpServerStatus()`); the last list seen while not running. */
   async mcpServers(): Promise<McpServerInfo[]> {
     if (this.#live) {
-      this.#mcp = (await this.#live.q.mcpServerStatus()).map((s) => ({
+      // A CLI that answers nothing (an older or a stand-in one) means no servers, never a crash in Settings.
+      const listed = await this.#live.q.mcpServerStatus();
+      this.#mcp = (Array.isArray(listed) ? listed : []).map((s) => ({
         name: s.name, status: s.status, toolCount: s.tools?.length ?? 0,
         ...(s.tools && s.tools.length > 0 ? { toolNames: s.tools.slice(0, MCP.toolNamesMax).map((t) => t.name) } : {}),
         ...(s.scope ?? s.source ? { scope: s.scope ?? s.source } : {}),

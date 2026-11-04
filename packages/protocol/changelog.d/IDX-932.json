@@ -10,5 +10,10 @@
   ],
   "behind": [
     "Each tool checks its input against a strict schema twice (in the CLI server and in the app), answers with a stable error code, limits how often it can be called and how much it returns, and runs a repeated call with the same key only once."
+  ],
+  "fixed": [
+    "Settings > Accounts & CLIs > Connections no longer shows a program error (\"Cannot read properties of undefined\") when a chat's CLI reports no tool servers; it lists none, or says plainly that the list did not load.",
+    "The CLI switch has one name in Labs and in Connections, and the Labs text now says what a CLI can really do and that it is the same switch.",
+    "Recent changes by a CLI showed every change as made decades ago."
   ]
 }

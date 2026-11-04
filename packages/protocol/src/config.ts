@@ -7036,6 +7036,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
+    statusFailedTitle: 'Tool servers did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
     disable: 'Turn off',
@@ -11793,8 +11794,8 @@ export const CLI_BRIDGE = {
   copy: {
     section: `Let CLIs talk to ${PRODUCT_NAME}`,
     blurb: `Lets Claude Code or another CLI read and run ${PRODUCT_NAME} on this Mac through a small local server. Each switch opens one kind of access. Keys and tokens are never shared, and every change is listed below with Undo.`,
-    master: 'Allow CLIs to connect',
-    masterOff: `Off. Turning it on lets a CLI you add the command to talk to ${PRODUCT_NAME} on this Mac only.`,
+    master: `Let CLIs talk to ${PRODUCT_NAME}`,
+    masterOff: `Off. The same switch as in Labs. Turning it on lets a CLI you add the command to talk to ${PRODUCT_NAME} on this Mac only.`,
     switchesTitle: 'What a CLI may do', resetSwitches: 'Reset switches', resetSwitchesHelp: 'Back to the defaults: only Read on.', switchesReset: 'Switches reset', actsAsYou: 'Acts as you:',
     command: 'Add it to Claude Code', commandHelp: 'Run this in a terminal once. The same server works for any CLI that supports MCP.',
     copyCommand: 'Copy command', copied: 'Command copied', copyFailed: 'Could not copy the command', saveFailed: 'Could not save that switch',
@@ -11886,8 +11887,8 @@ export const LABS = {
     {
       // Ticket 831: a local server other programs can call, so it is a Labs feature (Off).
       id: 'settings.cli-bridge', name: `Let CLIs talk to ${PRODUCT_NAME}`,
-      what: `Claude Code or another CLI can ask ${PRODUCT_NAME} what it is, how many projects and chats there are and which need you, and (if you allow it) change a short list of plain settings. Settings > Connections shows the command to add, three switches and every change a CLI made, with Undo.`,
-      writes: 'Starts nothing and sends nothing. Reads counts and settings; changes one of the listed settings only when the settings-write switch is on, and logs the old value. Never keys, tokens, accounts, chat messages, approvals or questions.',
+      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Accounts & CLIs > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
+      writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
@@ -11922,6 +11923,7 @@ export const LABS = {
   links: [
     { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
     { phrase: 'Settings > Trust', section: 'permissions' },
+    { phrase: 'Settings > Accounts & CLIs > Connections', section: 'connections' },
   ] as const,
 } as const;
 

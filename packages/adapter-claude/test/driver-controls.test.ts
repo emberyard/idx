@@ -76,6 +76,14 @@ describe('ClaudeDriver controls', () => {
     await driver.stop();
     expect(await driver.mcpServers()).toEqual(want);
   });
+  it('a CLI whose server status answers nothing lists no servers instead of failing (Settings showed a raw "reading map" error)', async () => {
+    const t = new FakeTransport({ ...controls() });
+    const { driver: d2 } = makeDriver(t);
+    await d2.start(startOpts);
+    t.last.mcpServerStatus = () => Promise.resolve(undefined as never);
+    expect(await d2.mcpServers()).toEqual([]);
+    await d2.stop();
+  });
   it('ticket 202: setChatOptions applies effort / fast mode / output style through applyFlagSettings (session only); the model list carries what the CLI said', async () => {
     const t = new FakeTransport({ ...controls(), models: [{ value: 'm1', displayName: 'M1', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'high'], supportsFastMode: true }, { value: 'm2', displayName: 'M2', description: '' }] });
     const { driver } = makeDriver(t);
