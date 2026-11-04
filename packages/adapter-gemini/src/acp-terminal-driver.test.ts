@@ -11,6 +11,8 @@ import { GeminiAcpDriver } from './acp-driver.js'
  * IDX-238: the driver against `scripts/live/fake-gemini-acp.mjs` (real processes both ways). The fake asks the client for terminal/*, rejects an
  * answer of the wrong shape (logged as `bad_answer`), and sends `usage_update` and updates after the turn, as the 0.65.0 CLI does.
  */
+/** The chat's context row: one per chat (live 4 Nov 2026: a shared id meant only one Gemini chat in the whole app ever kept a meter). */
+const CTX = `${GEMINI_TERMINAL.contextMessageId}:s1`
 const FAKE = fileURLToPath(new URL('../../../scripts/live/fake-gemini-acp.mjs', import.meta.url))
 const dirs: string[] = []
 const drivers: GeminiAcpDriver[] = []
@@ -108,7 +110,7 @@ describe('Gemini terminal/* through IDX (IDX-238)', () => {
     expect(r.tasks().at(-1)!.endedAt).toBeGreaterThanOrEqual(running.startedAt)
     await until(() => r.text().includes('background done (0): finished-ok'), 'late reply')
     await until(() => r.last() === 'done' && r.statuses.filter((s) => s.status === 'working').length === 2, 'settled after the late reply')
-    const ctx = r.messages.get(GEMINI_TERMINAL.contextMessageId)!.parts[0]
+    const ctx = r.messages.get(CTX)!.parts[0]
     expect(ctx).toEqual({ type: 'context', usedTokens: 30000, maxTokens: 1048576, percentage: (30000 / 1048576) * 100 })
     expect(r.log().filter((e) => e.event === 'bad_answer')).toEqual([])
   })
@@ -139,7 +141,7 @@ describe('usage_update and updates after the turn (IDX-238)', () => {
     await r.start()
     await r.d.send({ text: 'hello' })
     await until(() => r.last() === 'done', 'done')
-    expect(r.messages.get(GEMINI_TERMINAL.contextMessageId)!.parts).toEqual([{ type: 'context', usedTokens: 20847, maxTokens: 1048576, percentage: (20847 / 1048576) * 100 }])
+    expect(r.messages.get(CTX)!.parts).toEqual([{ type: 'context', usedTokens: 20847, maxTokens: 1048576, percentage: (20847 / 1048576) * 100 }])
     expect(r.parts()).toContainEqual(expect.objectContaining({ type: 'usage', inputTokens: 5, outputTokens: 3, reasoningTokens: 2, cacheReadTokens: 0 }))
   })
 
@@ -149,7 +151,7 @@ describe('usage_update and updates after the turn (IDX-238)', () => {
     await r.d.send({ text: '!late hi' })
     await until(() => r.last() === 'done', 'first done')
     await until(() => r.text().includes('late words'), 'late words')
-    await until(() => r.messages.get(GEMINI_TERMINAL.contextMessageId)?.parts[0]?.type === 'context' && (r.messages.get(GEMINI_TERMINAL.contextMessageId)!.parts[0] as { usedTokens: number }).usedTokens === 21000, 'late context')
+    await until(() => r.messages.get(CTX)?.parts[0]?.type === 'context' && (r.messages.get(CTX)!.parts[0] as { usedTokens: number }).usedTokens === 21000, 'late context')
     await until(() => r.statuses.length >= 5, 'settled')
     expect(r.statuses.map((s) => s.status)).toEqual(['idle', 'working', 'done', 'working', 'done'])
     // The next message waits for nothing: the late reply is over, a new turn runs normally.
@@ -162,10 +164,10 @@ describe('usage_update and updates after the turn (IDX-238)', () => {
     await r.start()
     await r.d.send({ text: 'hello' })
     await until(() => r.last() === 'done', 'done')
-    const before = r.messages.get(GEMINI_TERMINAL.contextMessageId)
+    const before = r.messages.get(CTX)
     await r.d.send({ text: '!badusage' })
     await until(() => r.text().includes('fake gemini reply to: !badusage'), 'second turn')
     await until(() => r.statuses.filter((s) => s.status === 'done').length === 2, 'second done')
-    expect(r.messages.get(GEMINI_TERMINAL.contextMessageId)).toBe(before)
+    expect(r.messages.get(CTX)).toBe(before)
   })
 })

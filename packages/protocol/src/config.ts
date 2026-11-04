@@ -644,6 +644,27 @@ export const SEND_LATENCY = {
 /** IDX-826: how many sent-but-not-yet-stored Grok prompts a chat remembers, so a queued message is never shown a second time. */
 export const UNSEEN_OWN_MAX = 20;
 
+/**
+ * Repair view for chats a replay corrupted (live Gemini chat, 4 Nov 2026: a CLI reload replayed the whole history into new turns and
+ * IDX's own turns were read back as "Updated from terminal"). The chat view shows each row once; the stored chat is never changed and
+ * the raw rows stay one click away.
+ */
+export const TRANSCRIPT_REPAIR = {
+  /** A reply or thought this long or longer that repeats an earlier one word for word, in a row that shows other signs of a replay, is hidden. */
+  minRepeatChars: 40,
+  /** Store ids of rows read back from a CLI's own session store (they can repeat a row IDX already shows). */
+  readBackPrefixes: ['gemini-file:', 'grok-file:'] as readonly string[],
+  copy: {
+    hidden: (n: number): string => `Replayed ${n === 1 ? 'row' : 'rows'} hidden`,
+    /** Prompts at the end of a repaired chat that got no reply (the CLI was stopped before it answered). */
+    unanswered: (n: number): string => (n === 1 ? 'No reply was saved for the message above. Send it again to ask.' : `No reply was saved for the ${n} messages above. Send again to ask.`),
+    showRaw: 'Show raw transcript',
+    showingRaw: 'Showing the raw transcript',
+    hideRepeats: 'Hide repeats',
+    detail: 'The CLI replayed earlier turns into this chat. Each row now shows once; nothing stored was changed.',
+  },
+} as const;
+
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
 /**
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
@@ -5240,6 +5261,7 @@ export const GEMINI_TERMINAL = {
   shell: '/bin/sh',
   /** Message id prefixes: a command's task row, the context reading. */
   messagePrefix: 'gemini-term:',
+  /** The chat's context reading row: `<this>:<chat id>` (one per chat; message ids are unique across all chats). */
   contextMessageId: 'gemini-context',
   copy: {
     refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Labs.',
@@ -5290,11 +5312,19 @@ export const GEMINI_CLI = {
   /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */
   handshakeTimeoutMs: 30_000,
   /**
-   * session/load replays the transcript as session/update notifications AFTER its response, then sends
-   * available_commands_update. Updates in between are history IDX already has; drop them until that marker,
-   * or this long after the load answered (an older CLI may never send the marker).
+   * session/load replays the whole transcript as session/update notifications (user_message_chunk, agent_thought_chunk,
+   * agent_message_chunk, tool_call), around its response. IDX already has that history, so every update is dropped until
+   * the CLI has been quiet this long. available_commands_update does NOT end the replay: 0.65.0 sends it from a
+   * setTimeout(0) while the replay of a long chat is still streaming (live chat, 4 Nov 2026: the rest of the old history
+   * was shown again as a new reply). A send made meanwhile waits for the replay to end.
    */
-  replayQuietMs: 3000,
+  replayQuietMs: 600,
+  /**
+   * gemini 0.65.0 replays history through partToString(…, { verbose: true }): a part with no plain text (a thought after the
+   * CLI rewrote the record, a function call or response) becomes a bracketed marker such as `[Thought: true]` or
+   * `[Function Call: read_file]`. Never shown as reply text (packages/core/src/utils/partUtils.ts).
+   */
+  partMarkerPattern: '\\[(?:Thought: (?:true|false)|Function Call: [\\w.:-]+|Function Response: [\\w.:-]+|Code Execution Result|Executable Code|File Data|Video Metadata)\\]',
   /**
    * gemini retries a rate-limited (429) request quietly with backoff — measured ~5.7 min over 10 attempts before the
    * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.

@@ -15,6 +15,28 @@ export function loadFixture(url: URL): FixtureLine[] {
     .filter((l) => l.dir === 'in' || l.dir === 'out')
 }
 
+/**
+ * The 0.63.0 recording was made by a client that sent its prompt while `session/load` was still replaying, so the replay sits
+ * after that prompt in the file. The CLI streams the replay on its own right after the load; this puts the recorded replay (up to
+ * and including its available_commands_update) back in front of the prompt, where a client that waits for it receives it.
+ */
+export function replayBeforePrompt(lines: FixtureLine[], proc: string): FixtureLine[] {
+  const out = [...lines]
+  const load = out.findIndex((l) => l.proc === proc && l.dir === 'out' && l.msg.method === 'session/load')
+  const prompt = out.findIndex((l, i) => i > load && l.proc === proc && l.dir === 'out' && l.msg.method === 'session/prompt')
+  if (load < 0 || prompt < 0) return out
+  const isUpdate = (l: FixtureLine) => l.proc === proc && l.dir === 'in' && l.msg.method === 'session/update'
+  let end = prompt + 1
+  while (end < out.length && isUpdate(out[end]!)) {
+    const kind = (out[end]!.msg.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate
+    end++
+    if (kind === 'available_commands_update') break
+  }
+  const moved = out.splice(prompt + 1, end - prompt - 1)
+  out.splice(prompt, 0, ...moved)
+  return out
+}
+
 export interface Replay {
   spawn: AcpSpawn
   /** Mismatches between what the client sent and the recording. */

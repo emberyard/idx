@@ -19,6 +19,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
+import { useRawTranscript } from './replayRepair';
 import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
 import { OutgoingRows, useHasOutgoing } from './OutgoingRows';
@@ -52,7 +53,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // ticket 402: the end-of-turn card for turns past the Settings thresholds.
   const endSeconds = usePrefs((p) => p.endOfTurnSeconds);
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
-  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps)), [messages, working, endSeconds, endSteps]);
+  const rawView = useRawTranscript((s) => (sessionId ? s.raw[sessionId] === true : false));
+  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), [messages, working, endSeconds, endSteps, rawView]);
   const shown = useMemo(() => foldFinishedAgents(items), [items]);
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');

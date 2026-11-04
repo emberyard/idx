@@ -1,4 +1,4 @@
-import { CHAT_SYNC, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, REWIND, SENDING, sendingCopyFor } from '#config';
 import { ArrowDown, ArrowUp, GripVertical, Rewind } from 'lucide-react';
 import { memo, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -31,6 +31,7 @@ import { RestartedRow } from './RestartedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
 import type { TimelineItem } from './timeline';
+import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
 import { WorkRow } from './WorkRow';
@@ -253,6 +254,27 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
   );
 }
 
+/**
+ * A chat a CLI replay wrote twice: the repeated rows are left out of the view (nothing stored changes). One calm divider says so where
+ * the first one was, and switches between that view and the transcript as stored.
+ */
+function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind: 'repaired' }>; sessionId: string }) {
+  const toggle = useRawTranscript((s) => s.toggle);
+  const c = TRANSCRIPT_REPAIR.copy;
+  const label = item.raw ? c.showingRaw : c.hidden(item.hidden);
+  return (
+    <div className="flex flex-col gap-1.5" data-repaired={item.raw ? 'raw' : 'hidden'}>
+      <div role="separator" aria-label={label} className="flex items-center gap-3 text-xs text-muted-foreground">
+        <span aria-hidden className="h-hairline flex-1 bg-border" />
+        <span>{label}</span>
+        <Button size="xs" variant="ghost-muted" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>
+        <span aria-hidden className="h-hairline flex-1 bg-border" />
+      </div>
+      {item.raw ? null : <p data-repaired-note className="text-center text-xs text-muted-foreground">{c.detail}</p>}
+    </div>
+  );
+}
+
 /** ticket 227: "Rewind to here" beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
 function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: string }) {
   return (
@@ -302,6 +324,8 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
+    case 'repaired':
+      return <RepairedDivider item={item} sessionId={sessionId} />;
     case 'shell':
       return <ShellRunRow item={item} sessionId={sessionId} enter={enter} />;
     case 'user':
@@ -373,6 +397,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
+  if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
   return false;
 }
