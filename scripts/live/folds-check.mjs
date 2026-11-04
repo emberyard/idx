@@ -10,7 +10,7 @@
 //   2. the Expand all / Collapse all keys (⌥⌘E, ⇧⌥⌘E) act on the focused Files list;
 //   3. Settings: third-party licences are folds (chevron first, no native <details>), Expand all / Collapse all;
 //   4. the Shortcuts guide lists the list keys ("In lists of folds");
-//   6. a long code block in an answer folds to 12 lines with "Show all N lines", Show all opens it, and it stays open after a reload (ticket 253);
+//   6. a long code block in an answer folds to 12 lines (IDX-955: only past 200 lines since IDX-940, so the block here is 250 lines) with "Show all N lines", Show all opens it, and it stays open after a reload (ticket 253);
 //   5. no overflow in the Files panel from 720 to 3840 wide; light and dark captures go to outDir.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -154,13 +154,13 @@ try {
   check('4 guide: the list keys are listed ("In lists of folds")', /In lists of folds/.test(guide ?? '') && /Open or close the focused row/.test(guide ?? '') && /Move between rows/.test(guide ?? ''), guide);
   check('4 guide: Expand all / Collapse all say they act on the focused list', await M.eval(`/Expand all \\(the focused list/.test(document.body.innerText) && /Collapse all \\(the focused list/.test(document.body.innerText)`));
 
-  // 6. long code blocks in an answer fold to a preview (ticket 253)
+  // 6. long code blocks in an answer fold to a preview (ticket 253). IDX-955: since IDX-940 only past 200 lines, so the block is 250 lines
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
   await sleep(400);
   await click('^Back to chats$'); // section 3 left Settings open
   await sleep(600);
   const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude' });
-  await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 80' } });
+  await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 250' } });
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}]')`), 10000);
   await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button').click()`);
   const codeLines = () => M.eval(`document.querySelectorAll('[data-testid=code-block] .line').length`);
@@ -168,15 +168,15 @@ try {
   check('6 code: a long block shows only its first lines (12) while folded', (await until('preview', async () => ((await codeLines()) === 12 ? 12 : null), 6000).catch(() => null)) === 12, await codeLines());
   const foot = () => M.eval(`(() => { const b = document.querySelector('[data-code-fold]'); return b ? { text: b.innerText.trim(), expanded: b.getAttribute('aria-expanded'), h: Math.round(b.getBoundingClientRect().height), chevronFirst: b.firstElementChild?.hasAttribute('data-fold-chevron') ?? false } : null; })()`);
   const f1 = await foot();
-  check('6 code: the footer says "Show all 80 lines" (chevron first, aria-expanded false, a real row)', f1?.text === 'Show all 80 lines' && f1.expanded === 'false' && f1.chevronFirst && f1.h >= 20, f1);
-  check('6 code: the header says how long the block is', await M.eval(`/ts · 80 lines/.test(document.querySelector('[data-testid=code-block] [data-code-header]').innerText)`));
+  check('6 code: the footer says "Show all 250 lines" (chevron first, aria-expanded false, a real row)', f1?.text === 'Show all 250 lines' && f1.expanded === 'false' && f1.chevronFirst && f1.h >= 20, f1);
+  check('6 code: the header says how long the block is', await M.eval(`/ts · 250 lines/.test(document.querySelector('[data-testid=code-block] [data-code-header]').innerText)`));
   await M.eval(`document.querySelector('[data-code-fold]').click()`);
-  check('6 code: Show all opens every line', (await until('all lines', async () => ((await codeLines()) === 80 ? 80 : null), 6000).catch(() => null)) === 80, await codeLines());
+  check('6 code: Show all opens every line', (await until('all lines', async () => ((await codeLines()) === 250 ? 250 : null), 6000).catch(() => null)) === 250, await codeLines());
   check('6 code: the footer now says Show fewer lines', (await foot())?.text === 'Show fewer lines');
   await M.eval('location.reload()');
   await until('reloaded 6', () => M.eval(`!!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page], [role=tablist][aria-label=Panel]')`), 30000);
   await until('chat after reload', async () => { await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button')?.click()`); return M.eval(`!!document.querySelector('[data-testid=code-block]')`); }, 20000).catch(() => null);
-  check('6 code: what you opened stays open after a reload (remembered with the chat)', (await until('still open', async () => ((await codeLines()) === 80 ? 80 : null), 8000).catch(() => null)) === 80, await codeLines());
+  check('6 code: what you opened stays open after a reload (remembered with the chat)', (await until('still open', async () => ((await codeLines()) === 250 ? 250 : null), 8000).catch(() => null)) === 250, await codeLines());
   await M.shot(join(OUT, 'code-fold.png'));
   host.close();
 } catch (err) {
