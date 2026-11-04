@@ -15,8 +15,8 @@ export const CONTROL_GROUPS = {
   read: { setting: 'mcpReadTools', default: true, label: 'Read', help: `Status, settings, projects, chats (no titles), jobs, approvals waiting, alerts and accounts (never keys).` },
   chatText: { setting: 'mcpReadChats', default: false, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what a CLI reads.' },
   settings: { setting: 'mcpWriteSettings', default: false, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
-  chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Open, start, message, stop, rename and archive chats; change a chat\'s model or mode; stop background jobs. Chats are never deleted.' },
-  dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, start chats in Bypass, and change approval, trust and program-path settings. Off unless you want a CLI to act as you.' },
+  chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
+  dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Bypass, and change approval, trust and program-path settings.' },
 } as const;
 export type ControlGroup = keyof typeof CONTROL_GROUPS;
 export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
@@ -102,8 +102,11 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   autonomousOffer: { access: 'hidden', default: null, help: '' },
   approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a question or plan waits while you are away before it is answered for you. 0 = wait for you.' },
   quietFilesAskFirst: { access: 'dangerous', default: QUIET_FILES.askFirstDefault, help: 'Ask before letting a CLI skip its "trust this folder" question.' },
-  approvalBypassAskSecrets: { access: 'dangerous', default: true, help: 'In Bypass, still ask before a command sends a secret file off this Mac.' },
-  approvalBypassHeld: { access: 'dangerous', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of action Bypass still holds for you.' },
+  approvalBypassAskSecrets: { access: 'hidden', default: null, help: '' },
+  approvalBypassHeld: { access: 'dangerous', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of risky action set to "Hold and ask" in Bypass; every other kind runs and you are told.' },
+  bypassNoticeEmail: { access: 'dangerous', default: '', help: 'Where Bypass emails what it ran. Empty = no email.' },
+  bypassNoticeEmailFrom: { access: 'dangerous', default: '', help: 'The sender of those emails.' },
+  bypassNoticeKeyFile: { access: 'dangerous', default: '', help: 'A file holding the email service key (the key itself is never read by a CLI).' },
   tidyEmptyChats: { access: 'change', default: false, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed CLI to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each turn\'s usage on this Mac.' },

@@ -55,7 +55,7 @@ export function CliBridge() {
               </Row>
             ))}
             {groups.some((g) => !g.isDefault) ? (
-              <Row label={C.resetSwitches} description={C.resetSwitchesHelp} compact>
+              <Row label={C.resetSwitchesLabel} description={C.resetSwitchesHelp} compact>
                 <Button size="sm" variant="outline" onClick={() => { void resetSwitches(groups); }}>{C.resetSwitches}</Button>
               </Row>
             ) : null}
@@ -63,7 +63,7 @@ export function CliBridge() {
               <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </Row>
             <div className="border-b border-border px-4 py-2"><code data-cli-bridge-command className="block break-all font-mono text-xs">{st.command}</code></div>
-            <Advanced id="cli-bridge-tools">
+            <Advanced id="cli-bridge-tools" label={`${C.toolsTitle} (${st.tools.length})`} hint={C.toolsHint}>
               {groups.map((g) => {
                 const tools = st.tools.filter((t) => t.group === g.id);
                 return tools.length === 0 ? null : (
@@ -81,7 +81,7 @@ export function CliBridge() {
           <h3 className="text-sm font-medium">{C.changesTitle}</h3>
           <Card>
             {st.changes.length === 0 ? <Row label={C.noChanges} compact>{null}</Row> : st.changes.map((c) => (
-              <Row key={c.id} label={changeLabel(c)} description={c.caller ? `${relativeAge(c.at)} · ${C.fromChat}` : relativeAge(c.at)} compact>
+              <Row key={c.id} label={changeLabel(c)} description={c.caller ? `${relativeAge(Date.now() - c.at)} · ${C.fromChat}` : relativeAge(Date.now() - c.at)} compact>
                 {c.undoneAt !== undefined ? <span className="text-xs text-muted-foreground">{C.undone}</span>
                   : undoable(c) ? <Button size="sm" variant="outline" onClick={() => undo(c.id)}>{C.undo}</Button> : null}
               </Row>

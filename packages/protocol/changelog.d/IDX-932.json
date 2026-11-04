@@ -1,0 +1,14 @@
+{
+  "headline": "Claude Code (or any CLI) can now run IDX for you: read and change settings, start and steer chats, stop jobs and answer approvals, each behind its own switch.",
+  "new": [
+    "Settings > Accounts & CLIs > Connections has one switch per kind of access: Read (on), Chat titles and text, Change settings, Run chats and Act for me (all off), with Reset switches.",
+    "With Run chats on, a CLI can start a chat in a project with a CLI, model and mode, send it a message, wait for it to finish, stop it, rename it, change its model or mode, archive it and show it on your Mac. Chats are never deleted.",
+    "With Change settings on, a CLI can read, change and reset any ordinary setting and your phone alerts; each answer shows the allowed values and the default. Program paths, approval and trust settings also need Act for me.",
+    "With Act for me on, a CLI can answer an approval or a question waiting in another chat. A chat can never answer or steer itself.",
+    "A CLI can list running chat programs and background agents and stop one, and list your accounts with their sign-in state and plan usage. Keys and tokens are never shown.",
+    "Every change a CLI makes is listed under Recent changes, with the chat it came from and Undo wherever it can be undone."
+  ],
+  "behind": [
+    "Each tool checks its input against a strict schema twice (in the CLI server and in the app), answers with a stable error code, limits how often it can be called and how much it returns, and runs a repeated call with the same key only once."
+  ]
+}

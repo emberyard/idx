@@ -46,6 +46,9 @@ const fail = (error: string, code: NonNullable<Extract<CliBridgeCallResult, { ok
   ({ ok: false, error, code, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
 const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
+/** "notifySound" → "notify sound"; for the change log the person reads. */
+const words = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Usd\b/g, 'USD').toLowerCase();
+const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, 40)) : v === null || v === undefined ? 'default' : 'changed');
 
 /**
  * Ticket 831 / IDX-932: the host's side of "Let CLIs talk to the app". One door (`call`) for the stdio server. The host enforces the Labs
@@ -456,7 +459,7 @@ export class CliBridge {
     if (wasSet && sameJson(old, checked.data)) return { key, old, new: old, changed: false };
     await this.applySettings({ [key]: checked.data });
     const now = this.value(key, row);
-    const change = this.record({ key, from: old, to: now, tool: 'idx_settings_set', what: `Changed setting ${key}`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
+    const change = this.record({ key, from: old, to: now, tool: 'idx_settings_set', what: `Changed ${words(key)}: ${shown(old)} → ${shown(now)}`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
     return { key, old, new: now, changed: true, changeId: change.id };
   }
 
@@ -467,7 +470,7 @@ export class CliBridge {
     if (this.stored()[key] === undefined) return { key, old, default: (row.default ?? null) as Json, changed: false };
     await this.resetSettings([key]);
     const now = this.value(key, row);
-    const change = this.record({ key, from: old, to: now, tool: 'idx_settings_reset', what: `Reset setting ${key} to its default`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet: true } } });
+    const change = this.record({ key, from: old, to: now, tool: 'idx_settings_reset', what: `Reset ${words(key)} to its default (${shown(now)})`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet: true } } });
     return { key, old, new: now, default: (row.default ?? null) as Json, changed: true, changeId: change.id };
   }
 
@@ -628,7 +631,7 @@ export class CliBridge {
 
   private changeRow(c: CliBridgeChange): Data {
     return {
-      changeId: c.id, at: c.at, what: c.what ?? `Changed setting ${c.key}`, tool: c.tool ?? 'idx_settings_set', key: c.key,
+      changeId: c.id, at: c.at, what: c.what ?? `Changed ${words(c.key)}`, tool: c.tool ?? 'idx_settings_set', key: c.key,
       from: (c.from ?? null) as Json, to: (c.to ?? null) as Json, fromChat: c.caller ?? null,
       canUndo: c.undo !== undefined || c.tool === undefined ? c.undoneAt === undefined : false, undoneAt: c.undoneAt ?? null,
     };

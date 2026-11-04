@@ -378,6 +378,10 @@
             "limit": {
               "default": true,
               "type": "boolean"
+            },
+            "bypass": {
+              "default": true,
+              "type": "boolean"
             }
           },
           "additionalProperties": false

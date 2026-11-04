@@ -41,7 +41,7 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     expect(screen.getByRole('switch', { name: 'Act for me' })).not.toBeChecked();
     expect(screen.queryByRole('button', { name: C.resetSwitches })).toBeNull();
     expect(screen.queryByText('About the app')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Advanced/ }));
+    await user.click(screen.getByRole('button', { name: new RegExp(C.toolsTitle) }));
     expect(screen.getByText(`Read · ${C.toolsByGroup(1)}`)).toBeInTheDocument();
     expect(screen.getByText('About the app')).toBeInTheDocument();
     expect(screen.getByText('Send a message')).toBeInTheDocument();
