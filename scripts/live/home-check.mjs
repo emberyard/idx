@@ -7,8 +7,8 @@
 // one a 200-day-old git repo with an uncommitted edit), old chats in the database (quoted asks, a ticket label, a PR label), then live states
 // in the window (one chat waiting on an approval, one working, one finished and unread). Checks:
 //   1. a main window with nothing in front lands on Home; the sidebar and ⌘K offer Home;
-//   2. the six sections in their fixed order, each chat in its one section, the recap line quoted, the old folder under Unsaved work,
-//      the ticket under My tickets; amber only on the Needs you row;
+//   2. the five sections (IDX-955: no Needs you section since #737) in their fixed order, each chat in its one section, the recap line quoted, the old folder under Unsaved work,
+//      the ticket under My tickets; no amber on Home;
 //   3. rows never move under the pointer: while it is on the page a chat keeps its section (a new reply, a chat that starts needing you)
 //      and no row above it grows; after the pointer leaves, each chat takes its place (newest reply at the top, the waiting chat in Needs you);
 //   4. a row opens its chat;
@@ -125,10 +125,12 @@ try {
     const att = st.attention.filter((a) => !((a.sessionId === w && a.kind === 'permission') || (a.sessionId === d && a.kind === 'done')));
     s.setState({ sessions: { ...st.sessions, [w]: { ...st.sessions[w], status: 'needs_you' }, [k]: { ...st.sessions[k], status: 'working' } },
       attention: [...att, { sessionId: w, projectId: p, kind: 'permission', since: Date.now() - 60000, summary: 'Run pnpm test?' }, { sessionId: d, projectId: p, kind: 'done', since: Date.now() - 40 * 60000 }] }); return 1`);
-  const rows = await until('rows', async () => { await live(); await sleep(300); const r = await sectionRows(C); return r.unsaved?.length && r.pickUp?.length && r.working?.length && r.needsYou?.length ? r : null; }, 60000, 1500).catch(async () => sectionRows(C));
+  const rows = await until('rows', async () => { await live(); await sleep(300); const r = await sectionRows(C); return r.unsaved?.length && r.pickUp?.length && r.working?.length ? r : null; }, 60000, 1500).catch(async () => sectionRows(C));
   const order = await C.eval(`[...document.querySelectorAll('[data-home-section]')].map((s) => s.dataset.homeSection)`);
-  check('2 six sections in the fixed order (1440: two columns, left first)', JSON.stringify(order) === JSON.stringify(['needsYou', 'review', 'working', 'pickUp', 'unsaved', 'tickets']), order);
-  check('2 Needs you holds the waiting chat only', JSON.stringify(rows.needsYou) === JSON.stringify([CHAT.wait]), rows.needsYou);
+  // IDX-955: #737 removed Home's Needs you list (the sidebar has it once): five sections now.
+  check('2 five sections in the fixed order, no Needs you section (1440: two columns, left first)', JSON.stringify(order) === JSON.stringify(['review', 'working', 'pickUp', 'unsaved', 'tickets']), order);
+  // IDX-955: #737: a chat waiting on you is not repeated on Home (the sidebar's Needs you holds it).
+  check('2 the chat waiting on an approval is on no Home row (the sidebar holds it)', !Object.values(rows).flat().includes(CHAT.wait), rows);
   check('2 Working holds the working chat only', JSON.stringify(rows.working) === JSON.stringify([CHAT.work]), rows.working);
   check('2 Ready for review: the unread reply, then the chat that named a PR', JSON.stringify(rows.review) === JSON.stringify([CHAT.unread, CHAT.pr]), rows.review);
   check('2 Recent chats: the other chats, last touched first', JSON.stringify(rows.pickUp) === JSON.stringify([CHAT.back, CHAT.older, CHAT.late, CHAT.long]), rows.pickUp);
@@ -137,7 +139,7 @@ try {
   const recap = await until('recap line', () => C.eval(`(() => { const t = document.querySelector('[data-home-row="${CHAT.back}"]')?.innerText ?? ''; return /You asked: now add them to the tab strip/.test(t) ? t : null; })()`), 15000).catch(() => null);
   check('2 a Pick up row quotes the last ask (recap, no model)', !!recap, recap);
   const amber = await C.eval(`(() => { const page = document.querySelector('[data-home-page]'); const loud = [...page.querySelectorAll('.bg-attn-needs, .bg-attn-error, .text-attn-needs-foreground, .text-attn-error-foreground')]; return { n: loud.length, outside: loud.filter((e) => !e.closest('[data-home-section=needsYou]')).length }; })()`);
-  check('2 amber only on the Needs you row', amber.n > 0 && amber.outside === 0, amber);
+  check('2 no amber on Home (Needs you lives in the sidebar)', amber.n === 0, amber); // IDX-955: #737
   await shot(C, 'home-1440');
 
   // ---------- 3. rows never move under the pointer ----------
@@ -153,16 +155,18 @@ try {
   const prStill = await C.eval(`(() => { const r = document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect(); return Math.round(r.top + 8); })()`);
   check('3 with the pointer on the page a chat that gets a new reply stays in Pick up; Ready for review and the row under the pointer do not move', JSON.stringify(held) === JSON.stringify([CHAT.unread, CHAT.pr]) && heldAll.pickUp.includes(CHAT.late) && prStill === box.y, { held, pickUp: heldAll.pickUp, before: box.y, after: prStill, boxesBefore, boxesAfter: await boxes() });
   // A chat that changes section above the pointer stays where it was until the pointer leaves (the working chat now needs you).
-  await T(C, `const st = s.getState(); s.setState({ attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.work)}, projectId: ${JSON.stringify(pid)}, kind: 'question', since: Date.now(), summary: 'Which one?' }] }); return 1`);
+  // IDX-955: #736: a chat still marked working with a question item is not waiting on you; it starts needing you when its status turns too.
+  await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.work)}: { ...st.sessions[${JSON.stringify(CHAT.work)}], status: 'needs_you' } }, attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.work)}, projectId: ${JSON.stringify(pid)}, kind: 'question', since: Date.now(), summary: 'Which one?' }] }); return 1`);
   await sleep(600);
   const cross = await sectionRows(C);
   const prCross = await C.eval(`Math.round(document.querySelector('[data-home-row="${CHAT.pr}"]').getBoundingClientRect().top + 8)`);
-  check('3 with the pointer on the page a chat that starts needing you stays under Working; nothing above the pointer grows', JSON.stringify(cross.working) === JSON.stringify([CHAT.work]) && JSON.stringify(cross.needsYou) === JSON.stringify([CHAT.wait]) && prCross === box.y, { needsYou: cross.needsYou, working: cross.working, before: box.y, after: prCross });
+  check('3 with the pointer on the page a chat that starts needing you stays under Working; nothing above the pointer grows', JSON.stringify(cross.working) === JSON.stringify([CHAT.work]) && prCross === box.y, { needsYou: cross.needsYou, working: cross.working, before: box.y, after: prCross });
   // Leave the page: the pointer goes to the sidebar (its own hold does not touch Home).
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 860 });
   const sorted = await until('resorted after leaving', async () => { const r = (await sectionRows(C)).review; return r[0] === CHAT.late ? r : null; }, 12000).catch(async () => (await sectionRows(C)).review);
-  const crossAfter = await until('needs you after leaving', async () => { const r = await sectionRows(C); return r.needsYou.includes(CHAT.work) ? r : null; }, 12000).catch(async () => sectionRows(C));
-  check('3 after the pointer leaves, that chat moves to Needs you', JSON.stringify(crossAfter.needsYou) === JSON.stringify([CHAT.wait, CHAT.work]) && (crossAfter.working ?? []).length === 0, { needsYou: crossAfter.needsYou, working: crossAfter.working });
+  const crossAfter = await until('needs you after leaving', async () => { const r = await sectionRows(C); return !(r.working ?? []).includes(CHAT.work) ? r : null; }, 12000).catch(async () => sectionRows(C));
+  // IDX-955: #737: it leaves Working and, being a Needs you chat, is on no Home row (the sidebar shows it).
+  check('3 after the pointer leaves, that chat leaves Working and is on no Home row (it needs you: the sidebar holds it)', (crossAfter.working ?? []).length === 0 && !Object.values(crossAfter).flat().includes(CHAT.work), crossAfter);
   check('3 after the pointer leaves, the newest reply takes its place at the top', JSON.stringify(sorted) === JSON.stringify([CHAT.late, CHAT.unread, CHAT.pr]), sorted);
 
   // ---------- 5. layout at 1440, 3840 and narrow ----------

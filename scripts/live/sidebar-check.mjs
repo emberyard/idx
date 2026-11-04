@@ -34,7 +34,7 @@ const NAMES = ['idx', 'website', 'notes', 'billing-service-with-a-very-long-name
 // IDX-382 pictures: a crowded sidebar (30+ projects, 100+ chats) so density and hierarchy are judged at scale.
 const EXTRA = SHOTS_ONLY ? Array.from({ length: 30 }, (_, i) => `project-${String(i + 1).padStart(2, '0')}`) : [];
 async function seed() {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: 4c drives the top tab strip, off by default since #737
   const host = await hostRpc(DIR);
   const ids = [];
   for (const n of [...NAMES, ...EXTRA]) {
@@ -80,7 +80,7 @@ async function seed() {
 }
 
 const open = async () => {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: 4c drives the top tab strip, off by default since #737
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`); // a hidden window opens small: the sidebar is a drawer there
   const C = await rendererFor(PORTS, first.id);

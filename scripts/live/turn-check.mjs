@@ -131,17 +131,19 @@ try {
 
   // 1. a tag on each row
   const t = await tags(C);
-  const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: 'you', [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
-  check('a row says Needs you only when blocked on you (an approval); finished and working rows carry no tag', Object.entries(want).every(([k, v]) => t[k] === v), t);
+  // IDX-955: #736 one mark per blocked row: its dot. The row carries no Needs you tag, rail or cause word (the Needs you list says Approve).
+  const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: null, [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
+  check('no row carries a Needs you tag: the blocked row shows only its approval dot', Object.entries(want).every(([k, v]) => t[k] === v) && (await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`)).startsWith('approval'), t);
   const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
-  check('only the blocked row has a rail (approval); finished and working rows have none', rails[CHATS.claudeAsk] === 'approval' && [CHATS.claudeDone, CHATS.geminiDone, CHATS.claudeWorking, CHATS.cursorWorking].every((k) => rails[k] === null), rails);
+  check('no row has a rail (the blocked row has its dot only)', Object.values(rails).every((v) => v === null), rails);
   check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Needs you|Working|Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
   check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
-  const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-tag]')?.title`);
-  check('the tag\'s hover text is Needs you plus the CLI\'s own sentence', /^Needs you\. Claude is waiting for your approval\./.test(hover ?? ''), hover);
+  const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.title`);
+  check('the dot\'s hover text names the approval', /approv/i.test(hover ?? ''), hover);
   const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
-  check('the row\'s cause word is approve (not approval)', causeWord.trim() === 'approve', causeWord);
+  const listWord = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"]')?.innerText ?? ''`);
+  check('the row has no cause word; the Needs you list says Approve', causeWord === '' && /Approve/.test(listWord), { causeWord, listWord });
   check('nothing amber on a finished row (no Waiting mark, no Needs you tag)', !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
   // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx)
