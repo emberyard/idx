@@ -26,7 +26,7 @@ const sid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const mark = (name) => `warm-paint-${name}`;
 
 async function seed() {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const host = await hostRpc(DIR);
   const ids = [];
   for (const n of NAMES) {
@@ -78,7 +78,7 @@ const pageReady = (C, sessionId) => C.eval(`window.__idxTest.getState().messages
 
 try {
   const ids = await seed();
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);

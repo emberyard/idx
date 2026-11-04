@@ -42,7 +42,7 @@ mkdirSync(join(DIR, 'projects', 'beta'), { recursive: true });
 
 let run; let host; let M;
 try {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);

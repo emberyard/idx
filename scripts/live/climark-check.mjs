@@ -35,7 +35,7 @@ const CHATS = [
   { sid: id(5), kind: 'cursor', agent: 'cursor', letters: 'Cu', product: 'Cursor CLI', title: 'Cursor: small refactor' },
 ];
 async function seed() {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const host = await hostRpc(DIR);
   const path = join(DIR, 'projects', 'idx');
   mkdirSync(path, { recursive: true });
@@ -56,7 +56,7 @@ async function seed() {
   return project;
 }
 const open = async () => {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
@@ -72,7 +72,7 @@ const APPLY = `(() => { const s = window.__idxTest; const st = s.getState();
   s.setState({ profiles: [...st.profiles.filter((p) => p.id !== 'agy'), { id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', env: {} }],
     sessions: { ...st.sessions, '${CHATS[2].sid}': { ...st.sessions['${CHATS[2].sid}'], profileId: 'agy' } } });
   s.prefs.getState().update({ sidebarItems: { cliMark: true } }); return 1; })()`;
-const marksIn = (C, sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => ({ agent: e.dataset.cliMark, brand: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, name: e.getAttribute('aria-label'), tone: e.dataset.cliTone, colour: getComputedStyle(e).color, h: Math.round(e.getBoundingClientRect().height) }))`);
+const marksIn = (C, sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => ({ agent: e.dataset.cliMark, brand: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, brandTone: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-tone') ?? null, name: e.getAttribute('aria-label'), tone: e.dataset.cliTone, colour: getComputedStyle(e).color, h: Math.round(e.getBoundingClientRect().height) }))`);
 const header = (C) => C.eval(`(() => { const h = document.querySelector('header[aria-label=Chat]'); if (!h) return null; const m = h.querySelector('[data-cli-mark]'); const t = h.querySelector('button[aria-label^="Rename chat"]');
   return { mark: m ? { agent: m.dataset.cliMark, brand: m.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, name: m.getAttribute('aria-label') } : null, after: !!(m && t && (t.compareDocumentPosition(m) & 4)),
     width: Math.round(h.getBoundingClientRect().width), scrolls: h.scrollWidth > h.clientWidth + 1,
@@ -124,9 +124,10 @@ try {
 
   // 3. ⌘K
   await T(C, 'return s.actions.setPaletteOpen(true)');
-  await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label=Chats]')`), 5000);
+  // IDX-955: #754 groups palette chats under their project ("Chats in <project>"), so the group label starts with Chats
+  await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label^=Chats]')`), 5000);
   await sleep(400);
-  const pk = await marksIn(C, '[role=dialog] [role=group][aria-label=Chats] [data-cli-mark]');
+  const pk = await marksIn(C, '[role=dialog] [role=group][aria-label^=Chats] [data-cli-mark]');
   check('⌘K: the four non-default CLI chats carry their mark, Claude (the default) none', pk.length === 4 && ['gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)) && !pk.some((m) => m.agent === 'claude'), pk);
   if (SHOTS) for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `palette-1440-${t}`); }
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
@@ -134,16 +135,22 @@ try {
   await theme(C, 'dark');
 
   // 4. colour
+  // IDX-955: #722 made vendor colour the default (Settings > Appearance > CLI marks > Monochrome keeps the old look), so the two states swap
   const before = await marksIn(C, '[data-this-project] [data-cli-mark]');
-  check('monochrome by default: every list mark is mono and shares one ink', before.length === 5 && before.every((m) => m.tone === 'mono') && new Set(before.map((m) => m.colour)).size === 1, before);
-  await T(C, 'return s.prefs.getState().update({ cliMarkColour: true })');
+  check('colour by default: every list mark is in colour and keeps its company mark', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), before);
+  for (const t of ['dark', 'light']) {
+    await theme(C, t);
+    const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
+    check(`${t}: Colour keeps the company mark on all five CLIs, in colour`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), { after });
+  }
+  await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
   await sleep(400);
   const amber = await C.eval(`getComputedStyle(document.documentElement).getPropertyValue('--idx-attn-needs').trim()`);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
-    const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
+    const mono = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needs = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    check(`${t}: Colour gives the five CLIs five colours, the company mark stays, none is the Needs you amber`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.brand) && new Set(after.map((m) => m.colour)).size === 5 && after.every((m) => m.colour !== needs), { after, needs, amber });
+    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 5 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
   }
   await theme(C, 'dark');
 
@@ -157,7 +164,7 @@ try {
     if (hd && hd.width < 420) check(`${tag}: a header under 420 px drops the mark`, hd.mark === null, hd);
     if (SHOTS) {
       for (const colour of [false, true]) {
-        await T(C, `return s.prefs.getState().update({ cliMarkColour: ${colour ? 'true' : 'null'} })`);
+        await T(C, `return s.prefs.getState().update({ cliMarkColour: ${colour ? 'null' : 'false'} })`);
         for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `chat-${tag}-${t}-${colour ? 'colour' : 'mono'}`); }
       }
     }

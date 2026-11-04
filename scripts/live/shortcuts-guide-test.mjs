@@ -40,7 +40,7 @@ const click = (c, expr) => c.eval(`(() => { const e = ${expr}; if (e) e.click();
 let run;
 let c;
 try {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win.id);
   const host = await hostRpc(DIR);
@@ -99,7 +99,7 @@ try {
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
 
   // 3b. relaunch: the note is still there
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win2 = await until('window after relaunch', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win2.id);
   await sleep(1500);
@@ -161,7 +161,7 @@ try {
   await sleep(100);
   c.close(); await run.close(); run = undefined;
   await until('debug port free (2)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win3 = await until('window after relaunch 2', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win3.id);
   await sleep(1500);
@@ -178,7 +178,7 @@ try {
   check("Don't remind me is stored for that shortcut", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   c.close(); await run.close(); run = undefined;
   await until('debug port free (3)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win4 = await until('window after relaunch 3', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win4.id);
   await sleep(1500);
@@ -276,7 +276,7 @@ try {
   await c.eval(`(() => { const s = JSON.parse(localStorage.getItem('idx.shortcuts.learning')); s.lastShownAt = 0; localStorage.setItem('idx.shortcuts.learning', JSON.stringify(s)); return true; })()`);
   c.close(); await run.close(); run = undefined;
   await until('debug port free (4)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const win5 = await until('window after relaunch 4', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win5.id);
   await sleep(1500);

@@ -32,7 +32,7 @@ let run;
 const NAMES = ['idx', 'website', 'notes', 'billing-service', 'docs'];
 const sid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 async function seed() {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const host = await hostRpc(DIR);
   const ids = [];
   for (const n of NAMES) {
@@ -55,7 +55,7 @@ async function seed() {
 }
 
 const open = async () => {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
@@ -140,7 +140,8 @@ try {
   const side = await sideIds(C);
   check('1 the sidebar lists the open projects except the one in front, in the strip order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
   check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
-  check('1 the section is named Other projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Other projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && [...document.querySelectorAll('button')].some((b) => /^Projects\\s+\\d/.test(b.innerText.trim()))`));
+  // IDX-955: #739 dropped the Projects count button, so none must be drawn
+  check('1 the section is named Other projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Other projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && ![...document.querySelectorAll('button')].some((b) => /^Projects\\s+\\d/.test(b.innerText.trim()))`));
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
@@ -374,7 +375,8 @@ try {
   await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
   await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => null);
-  check('5 with nothing else open the sidebar says so', await C.eval(`/No other project is open/.test(document.querySelector('[data-open-projects-empty]')?.innerText ?? '')`));
+  // IDX-955: #739 dropped the empty note and the Projects count; with a project in front and nothing else open the list says nothing
+  check('5 with nothing else open the sidebar adds no empty note', await C.eval(`!document.querySelector('[data-open-projects-empty]') && !/No other project is open/.test(document.body.innerText)`));
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P
   check('5 Go to project (⌘P) opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Go to a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
   await C.eval(`[...document.querySelectorAll('[role=option]')].find((e) => /^docs/.test(e.innerText))?.click()`);
