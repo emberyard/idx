@@ -7710,7 +7710,7 @@ export const COMPACT_ROW = {
  */
 /**
  * IDX-926: a reply a background task or helper wrote for the person (the CLI's task summary) is a reply, not a log: it shows as normal
- * markdown, open, at full height (a very long one folds after its opening block with a plain "Show the rest" line, like any answer).
+ * markdown, open, at full height (like any answer: IDX-940 Show long answers in full, so only a very large one folds).
  * Rahul: a collapsed one-line row ("I · All six primary ids exist ...") hid a full reply, so it looked like the model had skimmed.
  * Only a short status line ("Upload the raw files") stays inline in the row. Settings switch (General): `openBackgroundReplies`.
  */
@@ -10409,6 +10409,11 @@ export const ANSWER_MARKUP = {
 
 export const CODE_FOLD = {
   minLines: 30,
+  /**
+   * IDX-940: inside an answer shown in full ("Show long answers in full"), a code block folds only past this many lines. Measured: the
+   * longest code block in 8,267 answers on this Mac was 41 lines (p99 29), so a 45-line answer block was cut to 12 lines.
+   */
+  answerMinLines: 200,
   previewLines: 12,
   /** FNV-1a, for the stable fold id of a block (the same code keeps its state across resume and reload). */
   hashSeed: 0x811c9dc5,
@@ -10963,17 +10968,38 @@ export const WAIT_GUARD = {
   },
 } as const;
 
+const LONG_REPLY_HUGE = 400;
+const LONG_REPLY_COMPACT = 40;
 /**
  * IDX-739 long reply: a finished reply over `foldAfterLines` lines shows its opening block (up to the first heading or the end of the first
  * table) and folds the rest under one line. Display only: the text is never cut, rewritten or dropped, and Copy answer keeps all of it.
+ * IDX-940: that is now the "off" side of Settings ▸ General ▸ Show long answers in full; on (the default) only `hugeAfterLines` folds.
  */
 export const LONG_REPLY = {
-  foldAfterLines: 40,
+  /** With "Show long answers in full" off: the old compact fold (the opening block, then the rest folded). */
+  foldAfterLines: LONG_REPLY_COMPACT,
+  /**
+   * IDX-940: with the switch on (the default) an answer folds only past this many non-blank lines. Measured on this Mac (4 Nov 2026):
+   * 8,267 final Claude Code answers, p99 47 lines, longest 124; 629 Gemini replies, p99 88, longest 223. So no real answer folds;
+   * only a dump (a 600-file audit, a whole log pasted back) does. Rahul: a 70-line answer folded to its first sentence hid the answer.
+   */
+  hugeAfterLines: LONG_REPLY_HUGE,
+  /** IDX-940: a very large answer shows at least this many non-blank lines (to the next block boundary) before its fold. */
+  hugeHeadLines: 150,
   /** A rest shorter than this is not worth a fold. */
   minRestLines: 8,
+  /** IDX-940: the folded row names up to this many of the sections it holds ("Part 4, Part 5 and 6 more"). */
+  previewSections: 2,
   /** IDX-926: a plain "Show all" (Rahul: a fold must say clearly that more of the reply is there); open, it reads "Show less". */
   label: (n: number): string => `Show all \u00b7 ${n} more ${n === 1 ? 'line' : 'lines'}`,
+  /** IDX-940: what the fold holds, after the label: its first section titles and how many more. */
+  holds: (titles: readonly string[], more: number): string =>
+    `${titles.join(', ')}${more > 0 ? ` and ${more} more ${more === 1 ? 'section' : 'sections'}` : ''}`,
   less: 'Show less',
+  setting: {
+    label: 'Show long answers in full',
+    description: `Answers and replies from background work show all their text, tables and code. Only one over ${LONG_REPLY_HUGE} lines folds, and the fold names what it holds. Off: an answer over ${LONG_REPLY_COMPACT} lines folds after its first block.`,
+  },
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -11476,6 +11502,7 @@ export const SETTINGS_RESET = {
       { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
       { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
       { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
+      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },

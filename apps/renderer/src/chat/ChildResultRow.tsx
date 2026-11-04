@@ -5,6 +5,7 @@ import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
 import { CliMark } from '../ui/CliMark';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
 
 const C = ORCHESTRATION.copy;
 
@@ -26,7 +27,8 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
         {agent ? <CliMark agent={agent} always size="sm" surface="panel" /> : null}
         {part.linkSessionId ? <Button size="xs" variant="ghost-muted" data-child-open onClick={() => { void actions.openChat(projectId, part.linkSessionId!); }}>{C.cardOpen}</Button> : null}
       </div>
-      {part.detail ? <p data-child-text className="whitespace-pre-wrap break-words text-sm text-foreground">{part.detail}</p> : null}
+      {/* ticket 940: the child's answer is an answer: tables, lists and code read as such (it showed as raw markdown with pipes and stars). */}
+      {part.detail ? <div data-child-text className="min-w-0 text-sm"><Markdown text={part.detail} /></div> : null}
       <p className="text-xs text-muted-foreground">{C.cardFrom}</p>
     </div>
   );

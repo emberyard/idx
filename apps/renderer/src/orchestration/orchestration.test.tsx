@@ -116,4 +116,12 @@ describe('summary card', () => {
     expect(el.querySelector('[data-cli-mark="gemini"]')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: C.cardOpen }));
   });
+  it('ticket 940: the child\'s answer reads as markdown (a table is a table, no pipes or stars on screen)', async () => {
+    const detail = '**Done.** Results:\n\n| Test | Result |\n|---|---|\n| a | ok |\n\n2 files changed';
+    const part = { type: 'notice' as const, kind: 'info' as const, title: C.cardTitle('Done', 'Write the tests'), detail, childResult: { childId: U(1), outcome: 'done' as const, cli: 'gemini', model: null, filesChanged: 2 } };
+    renderWithIdx(<ChildResultRow part={part} sessionId={U(0)} />, { state: state as never });
+    const el = await waitFor(() => { const t = document.querySelector('[data-child-text] table'); expect(t).not.toBeNull(); return document.querySelector('[data-child-text]')!; }, { timeout: 5000 });
+    expect(el.textContent).not.toContain('|');
+    expect(el.textContent).not.toContain('**');
+  });
 });

@@ -1,4 +1,5 @@
 import { CODE_FOLD } from '#config';
+import { createContext } from 'react';
 
 /** FNV-1a over the code: a long block's fold id is stable across resume, reload and the streaming-to-final swap. */
 function hash(s: string): string {
@@ -11,18 +12,20 @@ function hash(s: string): string {
 export const codeFoldId = (code: string): string => `code-${hash(code)}-${code.length}`;
 
 export const codeLineCount = (code: string): number => code.split('\n').length;
-/** Does a block of this code fold (more than the preview, with room to spare)? */
-export const codeFolds = (code: string): boolean => codeLineCount(code) > CODE_FOLD.minLines;
+/** Does a block of this code fold (more than the preview, with room to spare)? ticket 940: inside an answer shown in full, `min` is `CODE_FOLD.answerMinLines`. */
+export const codeFolds = (code: string, min: number = CODE_FOLD.minLines): boolean => codeLineCount(code) > min;
+/** ticket 940: the fold threshold for code blocks below (an answer shown in full raises it). */
+export const CodeFoldMinContext = createContext<number>(CODE_FOLD.minLines);
 /** The part shown while folded. */
 export const codePreview = (code: string): string => code.split('\n').slice(0, CODE_FOLD.previewLines).join('\n');
 
 /** Fold ids of the long fenced blocks in a piece of Markdown (same text the renderer hands to CodeBlock: no trailing newline). */
-export function fencedCodeIds(markdown: string): string[] {
+export function fencedCodeIds(markdown: string, min: number = CODE_FOLD.minLines): string[] {
   const ids: string[] = [];
   const fence = /^ {0,3}(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n {0,3}\1[`~]*[ \t]*$/gm;
   for (const m of markdown.matchAll(fence)) {
     const code = m[2] ?? '';
-    if (codeFolds(code)) ids.push(codeFoldId(code));
+    if (codeFolds(code, min)) ids.push(codeFoldId(code));
   }
   return ids;
 }

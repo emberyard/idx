@@ -29,6 +29,9 @@ describe('IDX-589: the Reset model', () => {
     expect(pendingResets('general', values()).map((c) => c.keys)).not.toContainEqual(['showTurnUsage']);
     expect(pendingResets('general', values({ showTurnUsage: true })).map((c) => c.keys)).toEqual([['showTurnUsage']]);
     expect(pendingResets('general', values({ showTurnUsage: true }))[0]).toMatchObject({ from: 'On', to: 'Off' });
+    // ticket 940: Show long answers in full is on by default; turning it off is offered back by Reset.
+    expect(pendingResets('general', values({ showLongAnswersInFull: false })).map((c) => c.keys)).toEqual([['showLongAnswersInFull']]);
+    expect(pendingResets('general', values({ showLongAnswersInFull: false }))[0]).toMatchObject({ from: 'Off', to: 'On' });
   });
   it('a grouped entry (Run shell) differs when any of its keys differs; "also restore" keys never make an entry differ alone', () => {
     expect(pendingResets('general', values({ runShellCustom: ['rm'] })).map((c) => c.keys)).toEqual([['runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom']]);
