@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
  *   moving (default)  one smooth, linear turn per `--idx-motion-loader-period`; compositor-only (transform), no main-thread work.
  *   still             a list row (ticket 630: no spinning in lists): the same mark, not turning, breathing slowly (opacity).
  *   reduced motion    every loader breathes instead of turning (styles.css `[data-loader-mark]`), so it never freezes into an arc.
- *   quiet             IDX-942: the work is not visibly going on (its CLI is not running, or it has said nothing for a while): the same
+ *   quiet             ticket 942: the work is not visibly going on (its CLI is not running, or it has said nothing for a while): the same
  *                     mark, faint and not moving at all, also under reduced motion. Motion promises "something is happening now".
  *
  * Every moving loader is phase-locked to the document clock (startTime 0): two loaders on screen turn together, and a re-render or a

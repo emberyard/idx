@@ -7,7 +7,7 @@ import { lastSignal } from '../store/liveSignal';
 const listeningSince = Date.now();
 
 /**
- * IDX-942: a working mark moves only while the work is visibly going on. It stops moving (a still, faint mark, never a spinner left
+ * ticket 942: a working mark moves only while the work is visibly going on. It stops moving (a still, faint mark, never a spinner left
  * turning) when the chat's CLI process is not running, or when the chat has said nothing for `LIVE_STATUS.quietHintMs` (the same bound
  * at which the live line says "No output for …"). Motion is a promise that something is happening right now; a spinner that turns for
  * hours over a dead or silent CLI breaks it.

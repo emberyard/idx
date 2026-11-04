@@ -31,7 +31,7 @@ const TONE: Record<TurnInfo['turn'], string> = {
  * `header` also says Not sure (the honest answer for a CLI in a terminal that reports nothing) and Nothing pending. The sentence behind it
  * is the tooltip. Colour is never the only channel: the words are there.
  */
-export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** IDX-942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined }) {
+export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined }) {
   // ticket 737 (Simpler layout): one attention vocabulary: Needs you / Working, and Not sure only where the CLI cannot tell (no "Nothing pending").
   const simpler = useSimpler();
   const quiet = useQuietMark(sessionId, variant === 'header' && info?.turn === 'ai');

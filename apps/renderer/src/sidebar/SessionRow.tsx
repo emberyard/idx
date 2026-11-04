@@ -92,7 +92,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model);
   const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState });
-  // IDX-942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
+  // ticket 942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
   const quietMark = useQuietMark(session.id, glyph.kind === 'running' || glyph.kind === 'working');
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);

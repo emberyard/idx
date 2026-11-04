@@ -68,7 +68,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
-        {/* IDX-942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
+        {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
           {head}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
