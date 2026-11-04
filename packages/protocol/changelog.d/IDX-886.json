@@ -1,7 +1,0 @@
-{
-  "headline": "New chat in the sidebar starts the chat in the project you are in.",
-  "behind": [
-    "With a project in front, the sidebar's New chat opens a new chat in that project instead of a chat with no project, so a first chat lands where you expect.",
-    "From Home or Projects, or with a chat with no project in front, it still starts a chat with no project, and Command-N always does."
-  ]
-}

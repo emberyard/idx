@@ -1,9 +1,0 @@
-{
-  "headline": "A long answer now shows in full, tables and code included, instead of one sentence and a folded rest.",
-  "improved": [
-    "The answer of a turn and a reply from background work show all of their text; only a very long one (over 400 lines) folds, after a large opening, and the fold names the sections it holds.",
-    "Code in an answer is no longer cut to a 12-line preview; only a block over 200 lines folds.",
-    "A finished helper chat's answer in its summary card reads as formatted text, so a table is a table.",
-    "Settings > Show long answers in full turns this off, with Reset."
-  ]
-}
