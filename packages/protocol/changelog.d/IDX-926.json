@@ -9,7 +9,10 @@
     "A long answer folds after its opening block under a plain \"Show all\" line (it said \"Rest of reply\").",
     "A turn that changed many files lists the first 8 and one \"Show N more files\" line instead of every file.",
     "The message box's \"Settings\" chip is now \"Chat options\", so there is one Settings in the app.",
-    "A chat stopped by a usage limit says which limit (for example \"Stopped at the weekly limit\")."
+    "A chat stopped by a usage limit says which limit (for example \"Stopped at the weekly limit\").",
+    "Only one small panel (to-do, chat options, usage) is open at a time; opening another closes the first.",
+    "Answer headings scale with the text, quotes have a clear bar, nested numbered lists count a, b, c then i, ii, iii, and a wide table fades at its right edge while there is more to scroll.",
+    "After a restart, Continue on the \"Interrupted by restart\" note is a real button."
   ],
   "fixed": [
     "A chat that stopped with an error ends with a card that says what went wrong in plain words, shows the CLI's message, and offers Retry, Copy error and Diagnostics. The failed step is shown open beside it.",
