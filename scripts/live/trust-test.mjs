@@ -70,6 +70,14 @@ try {
 
   // 2. IDX-623: nothing outside IDX's data folder changes until the user allows it.
   await host.call('safety.set', { trustByProject: { [careful.project.id]: 'careful', [balanced.project.id]: 'balanced', [full.project.id]: 'full' } });
+  // IDX-955: IDX-851 (#730) made the default QUIET (backup first, listed with Undo, no question); the ask-first flow below needs the setting on.
+  const quiet = await mk('quiet');
+  await host.call('safety.set', { trustByProject: { [quiet.project.id]: 'balanced' } });
+  const quietAsks = (await host.call('otherFiles.ask', { projectId: quiet.project.id })).asks;
+  const quietListed = (await host.call('otherFiles.list', {})).entries.some((e) => e.projectId === quiet.project.id);
+  check('default (IDX-851): a Balanced project is trusted quietly, listed with Undo, no question', quietAsks.length === 0 && JSON.parse(readFileSync(stateFile, 'utf8')).projects?.[quiet.path]?.hasTrustDialogAccepted === true && quietListed, { quietAsks, quietListed });
+  await host.call('safety.set', { trustByProject: { [careful.project.id]: 'careful', [balanced.project.id]: 'balanced', [full.project.id]: 'full' } });
+  await host.call('settings.set', { quietFilesAskFirst: true });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!window.__idxTest`), 30000);

@@ -25,7 +25,7 @@ const HOME = join(DIR, 'home');
 const LAB = 'chats.started-elsewhere';
 
 /** Hash of every file in the CLI stores (path, size, content). */
-function storeHash() {
+function storeHash(files) {
   const h = createHash('sha256');
   const walk = (d) => {
     let entries = [];
@@ -33,7 +33,7 @@ function storeHash() {
     for (const n of entries) {
       const p = join(d, n.name);
       if (n.isDirectory()) walk(p);
-      else { h.update(p); h.update(String(statSync(p).size)); h.update(readFileSync(p)); }
+      else { h.update(p); h.update(String(statSync(p).size)); h.update(readFileSync(p)); if (files) files[p] = createHash('sha256').update(readFileSync(p)).digest('hex'); }
     }
   };
   for (const s of ['.claude/projects', '.gemini', '.grok', '.cursor']) walk(join(HOME, s));
@@ -47,10 +47,14 @@ try {
   mkdirSync(path, { recursive: true });
   mkdirSync(HOME, { recursive: true });
   writeOutsideFixture(HOME, path, Date.now() - 60_000);
-  const before = storeHash();
+  const beforeFiles = {};
+  const before = storeHash(beforeFiles);
 
   run = await launch(DIR, PORTS);
   const host = await hostRpc(DIR);
+  // IDX-955: IDX-851 (#730) quietly marks a Balanced project trusted for Gemini (~/.gemini/trustedFolders.json) unless asked first; this suite proves
+  // IDX only READS the CLI stores, so it asks first (nothing is written until answered).
+  await host.call('settings.set', { quietFilesAskFirst: true });
   const alpha = await host.call('project.create', { path });
 
   // ---- 1. Switch Off for this project: only Claude Code (the old Import from terminal). It ships On. ----
@@ -102,6 +106,9 @@ try {
   await until('dialog closed', () => C.eval(`!document.querySelector('[role=dialog]')`), 5000).catch(() => null);
 
   // ---- 4. ⌘K: outside text with its CLI tag ----
+  // IDX-955: IDX-920 (#750) made Past chats (setting recallIndex, on by default) the one place ⌘K finds other CLIs' chats; the older started-elsewhere
+  // hits are only added while it is off, so this section turns it off to keep testing those.
+  await host.call('settings.set', { recallIndex: false });
   await until('index ready', async () => (await host.call('search.status', {})).state === 'ready', 30000, 300).catch(() => null);
   await host.call('outside.list', { projectId: alpha.id, refresh: true }); // the list call puts the text in the index
   const hits = await host.call('session.search', { query: 'KESTREL' });
@@ -134,7 +141,8 @@ try {
   check('Hide: its text leaves ⌘K', (await host.call('session.search', { query: 'HERON' })).filter((h) => h.outside).length === 0);
 
   // ---- 6. read-only ----
-  check('read-only: not one byte of any CLI store changed', storeHash() === before);
+  const afterFiles = {};
+  check('read-only: not one byte of any CLI store changed', storeHash(afterFiles) === before, [...new Set([...Object.keys(beforeFiles), ...Object.keys(afterFiles)])].filter((k) => beforeFiles[k] !== afterFiles[k]));
   host.close();
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 500));

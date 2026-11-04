@@ -188,7 +188,8 @@ try {
   // Needs you on Home lists the waiting chat; its row opens it.
   await P.send('Page.navigate', { url: `${base}/#/` });
   await until('needs you row', () => has('[data-testid=needs-you] a'), 10000);
-  check('Needs you lists the waiting chat', /Waiting for you/i.test(await text()));
+  // IDX-955: IDX-922 (#744) Needs you rows are cards (title link to the chat, the ask, Allow/Deny); there is no "Waiting for you" text any more.
+  check('Needs you lists the waiting chat', await P.eval(`(() => { const c = document.querySelector('[data-testid=needs-you] [data-testid=needs-card]'); return !!c && c.querySelector('a.needs-title')?.getAttribute('href') === ${JSON.stringify(chatHash)} && /Allow|Review|Deny/.test(c.innerText); })()`));
   await shot('4-needs-you');
   await tap('[data-testid=needs-you] a');
   await until('back in chat', () => has('[data-testid=allow]'), 10000);
@@ -359,7 +360,7 @@ try {
   await P.send('Page.navigate', { url: `${base}/#/` });
   const caught = await until('done today with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=done]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
     .catch(() => P.eval(`document.querySelector('[data-testid=done]')?.innerText ?? null`));
-  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && caught.includes(resR?.spokenSummary ?? '\u0000'), caught?.slice(0, 200));
+  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
   await shot('p0-3-catch-up');
 
   // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.
@@ -451,7 +452,8 @@ try {
       host.remove();
       return out;
     })()`);
-    check(`IDX-801 phone answer styling @ ${probe.width} ${scheme}`, probe.width === 390 && probe.scroll === 'auto' && probe.sticky === 'sticky' && probe.zebra && probe.pre === 'pre' && probe.fits, probe);
+    // IDX-955: IDX-922 (#744/#749) removed the row stripes and made code wrap (pre-wrap), so those two expectations changed.
+    check(`IDX-801 phone answer styling @ ${probe.width} ${scheme}`, probe.width === 390 && probe.scroll === 'auto' && probe.sticky === 'sticky' && probe.pre === 'pre-wrap' && probe.fits, probe);
   }
   await P.send('Page.navigate', { url: `${base}/#/` });
   await sleep(700);
@@ -462,18 +464,20 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   // IDX-746: phone.new-screens is finished. labs.get omits it, and that omission means On, so Home shows the v2 links.
   await P.eval(`location.hash = '#/'; location.reload()`);
-  await until('p7 v2 home', () => has('[data-testid=v2-usage]'), 20000);
-  check('P7: Home shows New chat, Usage and Settings because the finished phone Labs are on', (await has('[data-testid=v2-new-chat]')) && (await has('[data-testid=v2-usage]')) && (await has('[data-testid=v2-settings]')));
-  await P.eval(`document.querySelector('[data-testid=v2-usage]')?.click()`);
+  // IDX-955: IDX-922 (#744) moved Usage to the bottom tab bar (tab-usage) and Settings to the gear (open-settings).
+  await until('p7 v2 home', () => has('[data-testid=tab-usage]'), 20000);
+  check('P7: Home shows New chat, Usage and Settings because the finished phone Labs are on', (await has('[data-testid=v2-new-chat]')) && (await has('[data-testid=tab-usage]')) && (await has('[data-testid=open-settings]')));
+  await P.eval(`document.querySelector('[data-testid=tab-usage]')?.click()`);
   check('Usage opens from Home (the review captures that stayed on Home were from before this)', await until('usage screen', () => has('[data-testid=usage-screen]'), 8000).catch(() => false));
   await P.eval(`history.back()`);
-  await P.eval(`document.querySelector('[data-testid=v2-settings]')?.click()`);
+  await P.eval(`document.querySelector('[data-testid=open-settings]')?.click()`);
   check('Settings opens from Home', await until('settings screen', () => has('[data-testid=settings-screen]'), 8000).catch(() => false));
   await P.eval(`location.hash = '#/'`);
   await shot('p7-v2-home');
   await P.send('Page.navigate', { url: `${base}/#/settings` });
   await until('phone settings', () => has('[data-testid=settings-screen]'), 15000);
-  check('phone Settings shows this Mac, alerts and appearance', await P.eval(`(() => { const t = document.querySelector('[data-testid=settings-screen]')?.innerText ?? ''; return t.includes('This Mac') && t.includes('Alerts') && t.includes('Appearance') && t.includes('System default'); })()`));
+  // IDX-955: IDX-922 (#744) short theme words (System, not System default)
+  check('phone Settings shows this Mac, alerts and appearance', await P.eval(`(() => { const t = document.querySelector('[data-testid=settings-screen]')?.innerText ?? ''; return t.includes('This Mac') && t.includes('Alerts') && t.includes('Appearance') && t.includes('System'); })()`));
   await shot('p7-settings');
 
   const C = await rendererFor(PORTS, first.id);
@@ -491,7 +495,9 @@ try {
   await host.call('session.send', { id: sC.id, input: { text: 'after removal' } });
   await sleep(1200);
   check('S2: a removed phone gets no alert', pushSvc.pushes.length === afterRevoke, pushSvc.pushes.slice(afterRevoke).map((x) => x.payload.kind));
-  await until('unpaired banner', () => has('[data-testid=phone-unpaired]'), 20000);
+  // IDX-955: IDX-922 (#744) the Mac card on a tab screen says unpaired (Settings shows no banner), so look at the Inbox.
+  await P.eval(`location.hash = '#/'`);
+  await until('unpaired banner', () => has('[data-testid=mac-card][data-state=unpaired]'), 20000);
   check('Remove on the Mac: the phone shows it is not paired any more', true);
   await shot('10-unpaired');
   check('a removed phone gets only the pairing page again', (await P.eval(`fetch('/', { cache: 'no-store' }).then((r) => r.status)`)) === 401);

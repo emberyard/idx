@@ -162,6 +162,10 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const setSize = async (id, s) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${s.width},height:${s.height}})`); await sleep(700); };
   const M = await rendererFor(PORTS, first.id);
+  // IDX-955: IDX-879 (#737) turned the project tab strip off by default; this suite checks the strip tab's menu, so it turns Project tabs on.
+  await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showProjectTabs = true; p.projectTabsChosen = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); location.reload(); })()`);
+  await sleep(1500);
+  await until('window ready after reload', () => M.eval(`!!window.__idxTest`), 30000);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
