@@ -5,7 +5,7 @@
  * the sending domain and the address are the person's own settings.
  */
 import { PRODUCT_NAME } from './config.js';
-import type { HeldCategory } from './config-bypass.js';
+import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
 
 /** Who an email is from, by purpose: an inbox can filter by sender (Alerts loud, Activity calm, Releases product news). */
 export type EmailPurpose = 'alerts' | 'activity' | 'releases';
@@ -49,7 +49,7 @@ export const EMAIL = {
     releases: { name: `${PRODUCT_NAME} Releases`, local: 'releases' },
   } as Readonly<Record<EmailPurpose, { name: string; local: string }>>,
   /** With no sending domain: Resend's shared test sender (it only delivers to the Resend account's own address). */
-  testSenderAddress: 'onboarding@resend.dev',
+  testSenderAddress: BYPASS_HELD.notice.defaultFrom,
   /**
    * How loud each Bypass kind is. Urgent = it cannot be taken back from this Mac, it is public, or it costs money: its own email at once.
    * Notable = worth knowing: it goes in the Activity email (at most one every few minutes).

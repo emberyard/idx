@@ -9,7 +9,7 @@ import { Advanced, Card, Row } from './parts';
 
 const C = BYPASS_HELD.copy;
 const S = EMAIL.copy.settings;
-/** IDX-933: the senders IDX itself uses (release notes are sent by the release tooling, with the same defaults). */
+/** ticket 933: the senders the app itself uses (release notes are sent by the release tooling, with the same defaults). */
 const SHOWN_SENDERS: readonly EmailPurpose[] = ['alerts', 'activity'];
 type Choice = 'notify' | 'hold';
 
@@ -118,7 +118,7 @@ function EmailRow({ label, help, placeholder, type, stored, onSave, testId }: { 
   );
 }
 
-/** IDX-933: one purpose's sender: the default for the domain (shown greyed), the person's own (saved on Save), Reset back to the default. */
+/** ticket 933: one purpose's sender: the default for the domain (shown greyed), the person's own (saved on Save), Reset back to the default. */
 function SenderRow({ purpose, settings, onSave }: { purpose: EmailPurpose; settings: HostSettings | undefined; onSave: (v: string) => void }) {
   const own = settings?.emailSenders?.[purpose] ?? '';
   const fallback = emailSender(purpose, { domain: (settings?.emailDomain ?? '').trim() || (settings?.bypassNoticeEmailFrom ?? '') });
