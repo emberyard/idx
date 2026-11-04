@@ -24,11 +24,18 @@ describe('IDX-792 settings round 2', () => {
     expect(simplerGroupOf('shortcuts').id).toBe('shortcuts');
   });
 
-  it('S24: this window has no Auto choice', () => {
-    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    const row = screen.getByText(DISPLAY.copy.thisWindow).closest('[data-settings-row]') as HTMLElement;
-    expect(within(row).queryByRole('radio', { name: 'Auto' })).toBeNull();
-    expect(within(row).getByRole('radio', { name: DISPLAY.copy.sameEverywhere })).toBeInTheDocument();
+  it('S24 (ticket 938): Display size is one row; Reset shows off the default; a window\'s own size is said with the way back', async () => {
+    const { usePrefs } = await import('../theme/prefs');
+    const { preload } = await import('../host/preload');
+    usePrefs.getState().update({ displaySize: 'large', displaySizeByWindow: { [preload().windowId]: 'xlarge' } });
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    expect(screen.getAllByRole('radiogroup', { name: /Display size/ })).toHaveLength(1);
+    expect(screen.queryByText(DISPLAY.copy.thisWindow)).toBeNull();
+    expect(screen.getByText(DISPLAY.copy.windowOwn(DISPLAY.labels.xlarge, '', ).split(' (')[0]!, { exact: false })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: DISPLAY.copy.useEverywhere }));
+    expect(usePrefs.getState().displaySizeByWindow[preload().windowId]).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: DISPLAY.copy.reset }));
+    expect(usePrefs.getState().displaySize).toBe(DISPLAY.default);
   });
 
   it('S25: the settings column is capped', () => {

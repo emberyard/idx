@@ -1462,7 +1462,7 @@ exports[`toCss > is stable 1`] = `
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --breakpoint-wide: 1000px;
+  --breakpoint-wide: 900px;
 }
 "
 `;

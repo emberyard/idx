@@ -600,29 +600,35 @@ const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; previe
 ];
 /** ticket 670: the fourth scheme, only while Settings ▸ Labs ▸ New look is on in this window. */
 const BALANCED_SCHEME = { value: 'balanced' as ThemePreference, label: NEW_LOOK.balancedLabel, icon: CloudSun, preview: 'dark' as const, tone: 'balanced' as const, title: NEW_LOOK.balancedHint };
-/** ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. */
+/**
+ * ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. ticket 938 (audit c056): ONE row. It
+ * was two rows of six buttons (everywhere, this window); a window's own size is set with ⌘+ / ⌘− and is only said here, with the way back.
+ */
 function DisplaySize() {
   const size = usePrefs((p) => p.displaySize);
   const byWindow = usePrefs((p) => p.displaySizeByWindow);
   const update = usePrefs((p) => p.update);
   const windowId = preload().windowId;
-  const own = byWindow[windowId] ?? 'same';
+  const own = byWindow[windowId];
   const options = DISPLAY_SIZE_IDS.map((id) => ({ value: id, label: DISPLAY.labels[id] }));
-  const setOwn = (v: string) => {
-    const rest = { ...byWindow };
-    if (v === 'same') delete rest[windowId]; else rest[windowId] = v as DisplaySizeId;
-    update({ displaySizeByWindow: rest });
-  };
+  const clearOwn = () => { const rest = { ...byWindow }; delete rest[windowId]; update({ displaySizeByWindow: rest }); };
+  const keys = `${formatShortcut(keysFor('view.zoomIn'))} / ${formatShortcut(keysFor('view.zoomOut'))}`;
   return (
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
       <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
-        <Row label="Everywhere" description={DISPLAY.copy.hint}>
-          <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
-        </Row>
-        <Row label={DISPLAY.copy.thisWindow} description={`Only this window. ${formatShortcut(keysFor('view.zoomIn'))} and ${formatShortcut(keysFor('view.zoomOut'))} set it; ${formatShortcut(keysFor('view.zoomReset'))} clears it.`}>
-          <div className="shrink-0">
-            <Segmented label="Display size, this window" value={own === 'auto' ? 'same' : own} onValueChange={setOwn} options={[{ value: 'same', label: DISPLAY.copy.sameEverywhere }, ...options.filter((o) => o.value !== 'auto')]} />
+        <Row label={DISPLAY.copy.rowLabel} description={DISPLAY.copy.hint}>
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <div className="flex items-center gap-2">
+              <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
+              {size !== DISPLAY.default ? <Button variant="outline" size="sm" onClick={() => update({ displaySize: DISPLAY.default })}>{DISPLAY.copy.reset}</Button> : null}
+            </div>
+            {own && own !== 'auto' ? (
+              <p data-window-size className="flex flex-wrap items-center justify-end gap-x-2 text-xs text-muted-foreground">
+                <span>{DISPLAY.copy.windowOwn(DISPLAY.labels[own], keys)}</span>
+                <Button variant="ghost" size="xs" onClick={clearOwn}>{DISPLAY.copy.useEverywhere}</Button>
+              </p>
+            ) : null}
           </div>
         </Row>
       </Card>

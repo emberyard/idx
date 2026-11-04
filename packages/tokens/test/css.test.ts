@@ -18,7 +18,7 @@ describe('toCss', () => {
     expect(css).toContain('--spacing-control: var(--idx-size-control);');
     expect(css).toContain('--radius-control: var(--idx-radius-control);');
     expect(css).toContain('--text-sm--line-height: var(--idx-leading-sm);');
-    expect(css).toContain('--breakpoint-wide: 1000px;');
+    expect(css).toContain('--breakpoint-wide: 900px;');
   });
   it('exposes the unprefixed contract variables the terminal subsystem reads', () => {
     for (const name of ['code-background', 'code-foreground', 'terminal-selection', 'error', 'success',
