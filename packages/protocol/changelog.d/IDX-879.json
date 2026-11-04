@@ -1,9 +1,0 @@
-{
-  "headline": "One way to switch project: the sidebar. The project tabs at the top are now off by default.",
-  "behind": [
-    "The sidebar is the one list of projects. Command-1 to Command-9 and Command-K still switch, and Settings > General > Project tabs brings the tabs back.",
-    "Home no longer repeats the sidebar: the Needs you list and the grid of open projects are gone from it. When nothing is new it says so in one line.",
-    "The Use more than one window tip shows once and does not come back in later launches.",
-    "An empty No project section is no longer drawn, and its fold no longer shows a separate waiting count; the Needs you list counts those chats."
-  ]
-}

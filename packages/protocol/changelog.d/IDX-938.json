@@ -1,7 +1,0 @@
-{
-  "headline": "Display size is one setting again, and the sidebar stays at the largest text size.",
-  "improved": [
-    "Settings > Appearance shows Display size as one row with a Reset; a window you sized with Command-plus or Command-minus says so under it, with one click back to the shared size.",
-    "At the largest text size on a 1440 window the sidebar and the Settings section list stay docked instead of turning into a hidden drawer."
-  ]
-}

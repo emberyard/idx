@@ -1,8 +1,0 @@
-{
-  "headline": "The chat header stays on one line with long titles, and the sidebar drops two counts and a note it did not need.",
-  "behind": [
-    "A very long chat title now ends in an ellipsis in the header instead of pushing the CLI mark onto a second line.",
-    "The Projects entry in the sidebar no longer shows a number; it read as the count of the list below it, which counts its own projects.",
-    "With a project in front and no other project open, the Other projects list no longer shows a how-to note."
-  ]
-}
