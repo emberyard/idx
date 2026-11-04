@@ -9,6 +9,7 @@ import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
+import { PastChatViewer } from '../recall/PastChatViewer';
 import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { InAppGuide } from '../guide/InAppGuide';
@@ -233,6 +234,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
+      <PastChatViewer />
       <StartedElsewhere />
       <Lessons />
       <UnlockPrompt />

@@ -34,6 +34,7 @@
     "./config-bg-agents": { "@idx/source": "./src/config-bg-agents.ts", "types": "./dist/config-bg-agents.d.ts", "default": "./dist/config-bg-agents.js" },
     "./bg-agents": { "@idx/source": "./src/bg-agents.ts", "types": "./dist/bg-agents.d.ts", "default": "./dist/bg-agents.js" },
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
+    "./config-recall": { "@idx/source": "./src/config-recall.ts", "types": "./dist/config-recall.d.ts", "default": "./dist/config-recall.js" },
     "./config-frecency": { "@idx/source": "./src/config-frecency.ts", "types": "./dist/config-frecency.d.ts", "default": "./dist/config-frecency.js" },
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
     "./config-worktree": { "@idx/source": "./src/config-worktree.ts", "types": "./dist/config-worktree.d.ts", "default": "./dist/config-worktree.js" },

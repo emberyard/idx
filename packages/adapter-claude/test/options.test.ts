@@ -11,6 +11,15 @@ const base = {
 };
 
 describe('buildQueryOptions', () => {
+  it('IDX-920: past-chat tools ride as an in-process server and are pre-allowed; none means no server', async () => {
+    const calls: string[] = [];
+    const o = buildQueryOptions({ ...base, pastChats: { search: async () => { calls.push('s'); return { text: '{"results":[]}' }; }, read: async () => ({ text: 'x', isError: true }) } });
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(['past-chats']);
+    expect((o.mcpServers as Record<string, { type: string }>)['past-chats']!.type).toBe('sdk');
+    expect(o.allowedTools).toEqual(['mcp__past-chats__search_chats', 'mcp__past-chats__read_chat']);
+    expect(buildQueryOptions(base).mcpServers).toBeUndefined();
+    expect(buildQueryOptions(base).allowedTools).toBeUndefined();
+  });
   it('IDX-342: agentProgressSummaries is the SDK option, set only when asked (either way)', () => {
     expect('agentProgressSummaries' in buildQueryOptions(base)).toBe(false);
     expect(buildQueryOptions({ ...base, agentProgressSummaries: true }).agentProgressSummaries).toBe(true);

@@ -1263,6 +1263,9 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
+  /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
+  recallIndex: z.boolean().optional(),
+  recallTools: z.boolean().optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */

@@ -4,8 +4,10 @@ import { isAbsolute, resolve } from 'node:path';
 import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatOptions, IdxPermissionMode } from '@idx/protocol/driver';
+import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
+import type { ChatOptions, IdxPermissionMode, PastChatTools } from '@idx/protocol/driver';
+import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
+import { z } from 'zod';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
 import { askModeGuardHook } from './edit-guard.js';
 import { FILE_TOOLS } from './files-changed.js';
@@ -46,6 +48,8 @@ export function mergeEnv(
 
 export interface BuildOptionsInput {
   cwd: string;
+  /** IDX-920: the read-only past-chat tools (an in-process MCP server; the host answers). */
+  pastChats?: PastChatTools | undefined;
   claudeExecutable: string;
   baseEnv: Record<string, string | undefined>;
   profileEnv: Record<string, string>;
@@ -225,10 +229,39 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   }
   if (i.waitGuard !== false) options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [waitGuardHook(i.onWaitHeld)] });
   if (i.midRun !== undefined) options.hooks.Stop = [{ hooks: [midRunStopHook(i.midRun.tracker, i.midRun.onAsk)] }];
+  if (i.pastChats !== undefined) {
+    options.mcpServers = { [RECALL.tools.serverName]: pastChatsServer(i.pastChats) };
+    // Reading past chats is never asked about (each read already shows as its own line in the chat).
+    options.allowedTools = [RECALL.tools.search, RECALL.tools.read].map((t) => `mcp__${RECALL.tools.serverName}__${t}`);
+  }
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;
   if (i.fork === true) options.forkSession = true;
   if (i.resumeAt !== undefined && i.resume !== undefined) options.resumeSessionAt = i.resumeAt;
   if (i.sessionId !== undefined) options.sessionId = i.sessionId;
   return options;
+}
+
+/** IDX-920: the in-process server of the two past-chat tools. Arguments are checked here; the host checks the switches and caps and removes secrets. */
+export function pastChatsServer(t: PastChatTools): ReturnType<typeof createSdkMcpServer> {
+  const T = RECALL.tools;
+  const wrap = (r: { text: string; isError?: boolean | undefined }) => ({ content: [{ type: 'text' as const, text: r.text }], ...(r.isError ? { isError: true } : {}) });
+  return createSdkMcpServer({
+    name: T.serverName,
+    version: '1',
+    tools: [
+      tool(T.search, RECALL.copy.toolSearchHelp, {
+        query: z.string().min(1).max(T.queryMaxChars).describe('Words you remember from the chat.'),
+        cli: z.enum(RECALL_CLIS).optional().describe('Only chats of this tool.'),
+        folder: z.string().max(512).optional().describe('Part of the folder path the chat ran in.'),
+        since: z.string().max(10).optional().describe('YYYY-MM-DD'),
+        until: z.string().max(10).optional().describe('YYYY-MM-DD'),
+        limit: z.number().int().min(1).max(RECALL.search.maxLimit).optional(),
+      }, async (args) => wrap(await t.search(args)), { annotations: { readOnlyHint: true, openWorldHint: false } }),
+      tool(T.read, RECALL.copy.toolReadHelp, {
+        id: z.string().min(1).max(T.idMaxChars).describe('The id from search_chats.'),
+        message: z.number().int().min(0).optional().describe('The message number from search_chats (the read is centred on it).'),
+      }, async (args) => wrap(await t.read(args)), { annotations: { readOnlyHint: true, openWorldHint: false } }),
+    ],
+  });
 }

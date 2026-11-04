@@ -45,8 +45,8 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
-export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -254,6 +254,11 @@ export interface RpcMap {
   /** ticket 716: adopt one: the next send resumes it by the CLI's own id in the same folder. */
   'outside.open': { params: { projectId: string; cli: OutsideCli; nativeId: string; permissionMode?: PermissionMode }; result: Session };
   'outside.hide': { params: { projectId: string; cli: OutsideCli; nativeId: string; hidden: boolean }; result: OutsideChat | null };
+  /** ticket 920: Past chats: every CLI's saved chats on this Mac (read-only index). */
+  'recall.search': { params: RecallSearchParams; result: RecallHit[] };
+  'recall.read': { params: RecallReadParams; result: RecallRead };
+  'recall.status': { params: Record<string, never>; result: RecallStatus };
+  'recall.rebuild': { params: Record<string, never>; result: RecallStatus };
   /** ticket 63: open a terminal chat here (history read from its transcript). */
   'session.importTerminal': { params: { projectId: string; providerSessionId: string; permissionMode?: PermissionMode }; result: Session };
   /** ticket 63: what a new chat inherits from ~/.claude/settings.json. */

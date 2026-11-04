@@ -1,0 +1,341 @@
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { parseGeminiConversation } from '@idx/adapter-gemini';
+import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+
+/**
+ * IDX-920: where each CLI keeps its chats on this Mac, and how one line of each store reads. Shapes verified 4 Nov 2026 on real stores
+ * (keys only) against Claude Code 2.1.x (incl. `subagents/agent-*.jsonl`, `ai-title`, `entrypoint`), Codex 0.16x rollouts (`session_meta`,
+ * `event_msg.user_message`, `response_item` assistant messages), Gemini CLI 0.6x (`.json` and `.jsonl` with `$set` / `$rewindTo`),
+ * Grok 1.0.x (`chat_history.jsonl` + `summary.json`), cursor-agent transcripts and agy's `conversation_summaries.db`.
+ * Read-only: directories are listed, files are read; the one SQLite store is opened `readonly` + `fileMustExist`.
+ */
+
+export interface RecallHomes {
+  home: string;
+  claude: string;
+  codex: string;
+  /** The folder that holds `.gemini` (Gemini CLI's `GEMINI_CLI_HOME`, else the home folder). */
+  gemini: string;
+  grok: string;
+  cursor: string;
+}
+
+export function recallHomes(home: string, env: Record<string, string | undefined>): RecallHomes {
+  const s = RECALL.stores;
+  return {
+    home,
+    claude: env[s.claude.env] || join(home, s.claude.dir),
+    codex: env[s.codex.env] || join(home, s.codex.dir),
+    gemini: env[s.gemini.env] || home,
+    grok: env[s.grok.env] || join(home, s.grok.dir),
+    cursor: env[s.cursor.env] || join(home, s.cursor.dir),
+  };
+}
+
+/** One chat file to index. `format` says how its lines read; `whole` = a single JSON document (read whole, capped). */
+export interface ChatFile {
+  cli: RecallCli;
+  path: string;
+  format: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor';
+  whole: boolean;
+  size: number;
+  mtimeMs: number;
+  ino: number;
+  /** What the path itself says: the chat id, the folder, agent work. */
+  nativeId: string;
+  folder: string;
+  agent: boolean;
+  /** A small side file with the title and folder (Grok's summary.json). */
+  sideFile?: string | undefined;
+}
+
+/** A chat with no file of its own to read line by line (Antigravity: title and preview from its summary database). */
+export interface SummaryChat {
+  cli: RecallCli;
+  key: string;
+  nativeId: string;
+  title: string;
+  preview: string;
+  folder: string;
+  updatedAt: number;
+  fingerprint: string;
+}
+
+const names = async (dir: string): Promise<string[]> => {
+  try {
+    const all = await readdir(dir);
+    return all.length > RECALL.limits.maxDirEntries ? [] : all;
+  } catch { return []; }
+};
+const statOf = async (file: string) => { try { const s = await stat(file); return s.isFile() ? s : undefined; } catch { return undefined; } };
+
+async function fileOf(base: Omit<ChatFile, 'size' | 'mtimeMs' | 'ino'>): Promise<ChatFile | undefined> {
+  const st = await statOf(base.path);
+  return st ? { ...base, size: st.size, mtimeMs: st.mtimeMs, ino: st.ino } : undefined;
+}
+
+const stripExt = (n: string): string => n.replace(/\.(jsonl|json)$/, '');
+
+/** Every chat file of every CLI, as found now. A store that fails to list is reported in `unreadable`; the rest still work. */
+export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]; unreadable: Array<{ cli: RecallCli; reason: string }> }> {
+  const files: ChatFile[] = [];
+  const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
+  const guard = async (cli: RecallCli, fn: () => Promise<void>): Promise<void> => {
+    try { await fn(); } catch (err) { unreadable.push({ cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' }); }
+  };
+  const S = RECALL.stores;
+  await Promise.all([
+    guard('claude', async () => {
+      const root = join(h.claude, S.claude.projects);
+      for (const dir of await names(root)) {
+        const d = join(root, dir);
+        for (const n of await names(d)) {
+          if (n.endsWith('.jsonl')) {
+            const f = await fileOf({ cli: 'claude', path: join(d, n), format: 'claude', whole: false, nativeId: stripExt(n), folder: '', agent: false });
+            if (f) files.push(f);
+          } else if (!n.includes('.')) {
+            // `<session>/subagents/agent-*.jsonl`: the sub-agents of that chat (agent work).
+            const sub = join(d, n, S.claude.subagents);
+            for (const a of await names(sub)) {
+              if (!a.endsWith('.jsonl')) continue;
+              const f = await fileOf({ cli: 'claude', path: join(sub, a), format: 'claude', whole: false, nativeId: `${n}/${stripExt(a)}`, folder: '', agent: true });
+              if (f) files.push(f);
+            }
+          }
+        }
+      }
+    }),
+    guard('codex', async () => {
+      const walk = async (dir: string, depth: number): Promise<void> => {
+        for (const n of await names(dir)) {
+          const p = join(dir, n);
+          if (n.endsWith('.jsonl')) {
+            const f = await fileOf({ cli: 'codex', path: p, format: 'codex', whole: false, nativeId: stripExt(n).replace(/^rollout-[\dT:-]+-/, ''), folder: '', agent: false });
+            if (f) files.push(f);
+          } else if (depth > 0 && !n.includes('.')) await walk(p, depth - 1);
+        }
+      };
+      await walk(join(h.codex, S.codex.sessions), 3);
+      await walk(join(h.codex, S.codex.archived), 0);
+    }),
+    guard('gemini', async () => {
+      const root = join(h.gemini, S.gemini.dir, S.gemini.tmp);
+      for (const dir of await names(root)) {
+        const chats = join(root, dir, S.gemini.chats);
+        const list = await names(chats);
+        if (list.length === 0) continue;
+        let folder = '';
+        try { folder = (await readFile(join(root, dir, '.project_root'), 'utf8')).trim(); } catch { /* an older layout: hash folder, no root file */ }
+        for (const n of list) {
+          if (!n.startsWith(S.gemini.filePrefix) || !(n.endsWith('.jsonl') || n.endsWith('.json'))) continue;
+          const f = await fileOf({ cli: 'gemini', path: join(chats, n), format: 'gemini', whole: n.endsWith('.json'), nativeId: stripExt(n), folder, agent: false });
+          if (f) files.push(f);
+        }
+      }
+    }),
+    guard('grok', async () => {
+      const root = join(h.grok, S.grok.sessions);
+      for (const enc of await names(root)) {
+        let folder = '';
+        try { folder = decodeURIComponent(enc); } catch { folder = enc; }
+        for (const id of await names(join(root, enc))) {
+          const f = await fileOf({ cli: 'grok', path: join(root, enc, id, S.grok.history), format: 'grok', whole: false, nativeId: id, folder, agent: false, sideFile: join(root, enc, id, S.grok.summary) });
+          if (f) files.push(f);
+        }
+      }
+    }),
+    guard('cursor', async () => {
+      const root = join(h.cursor, S.cursor.projects);
+      for (const slug of await names(root)) {
+        const tr = join(root, slug, S.cursor.transcripts);
+        for (const id of await names(tr)) {
+          const p = id.endsWith('.jsonl') ? join(tr, id) : join(tr, id, `${id}.jsonl`);
+          const f = await fileOf({ cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: '', agent: false });
+          if (f) files.push(f);
+        }
+      }
+    }),
+  ]);
+  return { files: files.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, RECALL.limits.maxFilesPerPass), unreadable };
+}
+
+/** Antigravity: one row per top-level conversation (its messages are binary; the title and preview are what can be searched). */
+export function listAgySummaries(h: RecallHomes): SummaryChat[] {
+  const file = join(h.home, ...RECALL.stores.antigravity.summaries);
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(file, { readonly: true, fileMustExist: true });
+    const rows = db.prepare(`SELECT conversation_id AS id, title, preview, last_modified_time AS at, workspace_uris AS ws,
+        COALESCE(parent_conversation_id, '') AS parent FROM conversation_summaries`).all() as Array<Record<string, unknown>>;
+    const out: SummaryChat[] = [];
+    for (const r of rows) {
+      if (typeof r.id !== 'string' || !r.id || (typeof r.parent === 'string' && r.parent)) continue;
+      const title = typeof r.title === 'string' ? r.title.trim() : '';
+      const preview = typeof r.preview === 'string' ? r.preview.trim() : '';
+      if (!title && !preview) continue;
+      let folder = '';
+      try {
+        const uris: unknown = JSON.parse(typeof r.ws === 'string' ? r.ws : '[]');
+        const first = Array.isArray(uris) ? uris.find((u): u is string => typeof u === 'string' && u.startsWith('file:')) : undefined;
+        if (first) folder = fileURLToPath(first);
+      } catch { /* no folder */ }
+      const at = typeof r.at === 'string' ? Date.parse(r.at.replace(' ', 'T')) : NaN;
+      out.push({ cli: 'antigravity', key: `antigravity:${r.id}`, nativeId: r.id, title, preview, folder, updatedAt: Number.isFinite(at) ? at : 0, fingerprint: `${title}|${preview}|${String(r.at)}` });
+    }
+    return out;
+  } catch {
+    return [];
+  } finally { try { db?.close(); } catch { /* closed */ } }
+}
+
+// ------------------------------------------------------------------ one line → what was said
+
+export interface Said { role: 'user' | 'assistant'; text: string; ts: number }
+export interface LineMeta {
+  folder?: string | undefined;
+  title?: string | undefined;
+  /** A title the person gave: wins over a generated one. */
+  customTitle?: string | undefined;
+  nativeId?: string | undefined;
+  startedAt?: number | undefined;
+  agent?: boolean | undefined;
+  /** The store rewrote its history (Gemini `$set` / `$rewindTo`): the chat is read again from the start. */
+  reset?: boolean | undefined;
+}
+export interface LineOut {
+  said?: Said[] | undefined;
+  meta?: LineMeta | undefined;
+  /** Claude: the line belongs to a sub-agent's side chain (kept only when reading that sub-agent's own file). */
+  sidechain?: boolean | undefined;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+const tsOf = (v: unknown): number => { if (typeof v === 'number') return v; const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : 0; };
+
+/** The text items of a message's content (string, or a list of `{type: text | input_text | output_text, text}`); never tool output. */
+export function textOfContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  const out: string[] = [];
+  for (const c of content) {
+    if (!isObj(c)) continue;
+    const t = c.type ?? 'text';
+    if ((t === 'text' || t === 'input_text' || t === 'output_text') && typeof c.text === 'string') out.push(c.text);
+  }
+  return out.join('\n');
+}
+
+const NOISE = new RegExp(`<(${RECALL.noiseTags.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?:\\s[^>]*)?>[\\s\\S]*?</\\1>`, 'g');
+/** CLI-added wrappers removed; whitespace kept. */
+export const stripNoise = (t: string): string => t.replace(NOISE, ' ').trim();
+
+const parse = (line: string): Obj | undefined => { try { const v: unknown = JSON.parse(line); return isObj(v) ? v : undefined; } catch { return undefined; } };
+
+export function claudeLine(line: string): LineOut | undefined {
+  const d = parse(line);
+  if (!d) return undefined;
+  const meta: LineMeta = {};
+  if (typeof d.cwd === 'string') meta.folder = d.cwd;
+  if (typeof d.sessionId === 'string') meta.nativeId = d.sessionId;
+  if (d.entrypoint === 'sdk-cli') meta.agent = true;
+  if (d.type === 'ai-title') meta.title = str(d.aiTitle);
+  if (d.type === 'custom-title') meta.customTitle = str(d.customTitle);
+  if (d.type === 'summary') meta.title = str(d.summary);
+  if ((d.type !== 'user' && d.type !== 'assistant') || d.isMeta === true || d.isCompactSummary === true || d.isVisibleInTranscriptOnly === true) return { meta };
+  const m = isObj(d.message) ? d.message : {};
+  const text = stripNoise(textOfContent(m.content));
+  if (!text) return { meta };
+  return { meta, said: [{ role: d.type, text, ts: tsOf(d.timestamp) }], ...(d.isSidechain === true ? { sidechain: true } : {}) };
+}
+
+export function codexLine(line: string): LineOut | undefined {
+  const d = parse(line);
+  if (!d) return undefined;
+  const p = isObj(d.payload) ? d.payload : {};
+  const ts = tsOf(d.timestamp);
+  if (d.type === 'session_meta') {
+    return { meta: { folder: str(p.cwd), nativeId: str(p.id), startedAt: tsOf(p.timestamp) || ts, agent: p.originator === 'codex_exec' || p.source === 'exec' } };
+  }
+  if (d.type === 'event_msg' && p.type === 'user_message' && typeof p.message === 'string') {
+    const text = stripNoise(p.message);
+    return text ? { said: [{ role: 'user', text, ts }] } : undefined;
+  }
+  if (d.type === 'response_item' && p.type === 'message' && p.role === 'assistant') {
+    const text = stripNoise(textOfContent(p.content));
+    return text ? { said: [{ role: 'assistant', text, ts }] } : undefined;
+  }
+  return undefined;
+}
+
+function geminiRecord(r: Obj): Said | undefined {
+  if (r.type !== 'user' && r.type !== 'gemini') return undefined;
+  const c = r.content;
+  const text = stripNoise(typeof c === 'string' ? c : textOfContent(Array.isArray(c) ? c.map((x) => (isObj(x) && typeof x.text === 'string' && x.type === undefined ? { type: 'text', text: x.text } : x)) : c));
+  return text ? { role: r.type === 'user' ? 'user' : 'assistant', text, ts: tsOf(r.timestamp) } : undefined;
+}
+
+export function geminiLine(line: string): LineOut | undefined {
+  const d = parse(line);
+  if (!d) return undefined;
+  if (typeof d.$rewindTo === 'string' || isObj(d.$set)) return { meta: { reset: true } };
+  if (typeof d.sessionId === 'string') {
+    const said = Array.isArray(d.messages) ? d.messages.flatMap((m) => (isObj(m) ? [geminiRecord(m)].filter((x): x is Said => !!x) : [])) : [];
+    return { meta: { nativeId: d.sessionId, startedAt: tsOf(d.startTime) || undefined }, said };
+  }
+  const s = geminiRecord(d);
+  return s ? { said: [s] } : undefined;
+}
+
+/** A whole Gemini session file, `.json` or `.jsonl`, with its rewinds and replacements applied (the CLI's own reading, from its adapter). */
+export function geminiWhole(text: string): LineOut[] {
+  const conv = parseGeminiConversation(text);
+  const said = conv.records.flatMap((r) => { const s = isObj(r) ? geminiRecord(r as unknown as Obj) : undefined; return s ? [s] : []; });
+  const head = /"startTime"\s*:\s*"([^"]+)"/.exec(text.slice(0, RECALL.text.headerScanBytes));
+  return [{ meta: { nativeId: conv.sessionId, startedAt: head ? tsOf(head[1]) || undefined : undefined }, said }];
+}
+
+export function grokLine(line: string): LineOut | undefined {
+  const d = parse(line);
+  if (!d) return undefined;
+  if (d.type === 'user' && d.synthetic_reason === undefined) {
+    const text = stripNoise(textOfContent(d.content));
+    return text ? { said: [{ role: 'user', text, ts: 0 }] } : undefined;
+  }
+  if (d.type === 'assistant') {
+    const text = stripNoise(textOfContent(d.content));
+    return text ? { said: [{ role: 'assistant', text, ts: 0 }] } : undefined;
+  }
+  return undefined;
+}
+
+const QUERY = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
+export function cursorLine(line: string): LineOut | undefined {
+  const d = parse(line);
+  if (!d || (d.role !== 'user' && d.role !== 'assistant')) return undefined;
+  const raw = textOfContent(isObj(d.message) ? d.message.content : undefined);
+  let text = raw;
+  if (d.role === 'user') { const m = QUERY.exec(raw); text = m ? m[1]! : raw.includes('<') ? '' : raw; }
+  text = stripNoise(text);
+  return text ? { said: [{ role: d.role, text, ts: 0 }] } : undefined;
+}
+
+export const LINE_READERS: Record<ChatFile['format'], (line: string) => LineOut | undefined> = {
+  claude: claudeLine, codex: codexLine, gemini: geminiLine, grok: grokLine, cursor: cursorLine,
+};
+
+/** Grok's `summary.json`: the generated title, the folder and the start. */
+export async function grokSummary(file: string): Promise<LineMeta> {
+  try {
+    const st = await stat(file);
+    if (st.size > RECALL.limits.chunkBytes) return {};
+    const j: unknown = JSON.parse(await readFile(file, 'utf8'));
+    if (!isObj(j)) return {};
+    const info = isObj(j.info) ? j.info : {};
+    return { title: str(j.generated_title) ?? str(j.session_summary), folder: str(info.cwd), startedAt: tsOf(j.created_at) || undefined };
+  } catch { return {}; }
+}

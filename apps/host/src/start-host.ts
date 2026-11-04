@@ -102,7 +102,9 @@ import { labCap } from '@idx/protocol/labs';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { FrecencyService } from './frecency/frecency-service.js';
 import { LessonsService } from './lessons/lessons-service.js';
-import { OutsideChatsService } from './outside/outside-service.js';
+import { OutsideChatsService, providerIds as outsideProviderIds } from './outside/outside-service.js';
+import { RecallService } from './recall/recall-service.js';
+import type { RecallHomes } from './recall/sources.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
@@ -127,6 +129,8 @@ export interface StartHostOptions {
   backupTiming?: { firstCheckDelayMs?: number; checkEveryMs?: number } | undefined;
   /** IDX-716 (tests): where the CLIs' own chat stores are (a scratch home); default: the host's HOME and the CLIs' env overrides. */
   outsideHomes?: (() => StoreHomes) | undefined;
+  /** IDX-920: where the past-chats index looks (tests pass a scratch home). */
+  recallHomes?: (() => RecallHomes) | undefined;
   /** IDX-742: a brand-new data folder (no chats, safety prefs never imported) starts in Autonomous. Only the real entry (main.ts) turns this on. */
   autonomousDefault?: boolean | undefined;
   /** IDX-708 (tests): the Labs registry to use instead of `LABS.features`. */
@@ -659,6 +663,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
   const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
+  // IDX-920: Past chats (every CLI's saved chats on this Mac, read-only, in an index file of its own; the pass starts after a delay).
+  const recall = new RecallService({
+    dataDir: paths.root, log, now, settings, ...(options.recallHomes ? { homes: options.recallHomes } : {}),
+    heldBy: (cli, nativeId) => {
+      if (cli === 'codex') return undefined;
+      const held = sessions.heldBy(outsideProviderIds(cli, nativeId));
+      return held ? { sessionId: held.id, projectId: held.projectId } : undefined;
+    },
+    projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
+    noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
+    nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
+  });
+  sessions.pastChatsOn = () => recall.toolsOn();
+  sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
@@ -721,7 +739,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -854,7 +872,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
-    rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p),
+    rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
   });
   server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller));
   server.handle('mcp.state', () => cliBridge.state());
@@ -892,6 +910,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
+    recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
   } catch (err) {
     await subsystemE.dispose();
     await server.close();
@@ -959,6 +978,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       snooze.stop();
       orchestration.stop_();
       outside.stop();
+      recall.stop();
       time.close();
       macPresence.stop();
       await phone.close();

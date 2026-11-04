@@ -16,7 +16,7 @@ import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
   bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
-  collapseRepeats, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
+  collapseRepeats, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
 import { useFoldDefault } from './detailLevel';
@@ -154,6 +154,10 @@ export function editLines(name: string, input: unknown): DiffLine[] | null {
 /** The fact a step's header carries after its summary: exit code, range, match count, +N −M. */
 function StepFact({ call }: { call: ToolCall }) {
   const { name, input, output, isError } = call;
+  if (isPastChatTool(name)) {
+    const n = /search/.test(name) ? pastChatCount(output) : null;
+    return n ? <span data-count className="shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span> : null;
+  }
   if (name === 'Bash') {
     // ticket 392: a background call's result is "started", not a finished run: no exit code, no 0.0s.
     if (isBackgroundBash(input) && output !== null && !isError) return <span data-background-start className="shrink-0 text-xs text-muted-foreground">{QUIET_WORK.startedInBackground}</span>;
@@ -350,7 +354,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const rel = useRel();
   const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
-  const mcp = mcpName(call.name);
+  const mcp = isPastChatTool(call.name) ? null : mcpName(call.name);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
@@ -367,7 +371,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
           {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
           <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
-            {unrun ? retriedText : bash ? bash.title : toolSummary(call.name, call.input, rel)}
+            {unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
           </span>
           <span className="flex-1" />
           <StepFact call={call} />

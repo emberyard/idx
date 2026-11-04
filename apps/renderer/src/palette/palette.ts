@@ -4,7 +4,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  group: 'Projects' | 'Chats' | 'From terminal' | 'Commands' | 'Messages' | 'Archive';
+  group: 'Projects' | 'Chats' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
   label: string;
   hint?: string;
   /** ticket 631: more text a query matches that is not shown (a project's full folder path). */
@@ -32,7 +32,7 @@ export interface PaletteItem {
   /** ticket 539: the row's frecency score (Labs ▸ Frecency On); absent = no habit known, the usual order. */
   frecency?: number;
 }
-const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, Archive: 5 } as const;
+const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, 'Past chats': 5, Archive: 6 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 /** ticket 539: what a habit adds to a typed match (small and capped: a better match still wins). */

@@ -1,0 +1,49 @@
+import { create } from 'zustand';
+import { RECALL, RECALL_CLI_NAMES, type RecallCliId } from '#config';
+
+/** ticket 920: the past chat open in the reader (one at a time, app-wide), with the words that found it (highlighted there). */
+export const usePastChat = create<{ open: { id: string; seq: number; query: string } | null }>(() => ({ open: null }));
+export const openPastChat = (id: string, seq: number, query = ''): void => { usePastChat.setState({ open: { id, seq, query } }); };
+export const closePastChat = (): void => { usePastChat.setState({ open: null }); };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+/** "3 Sep" this year, "3 Sep 2025" otherwise; '' for no time. */
+export function shortDate(ms: number, now: number = Date.now()): string {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${y === new Date(now).getFullYear() ? '' : ` ${y}`}`;
+}
+
+/** The folder's last part ("fitness"), or the "no folder" word. */
+export const folderName = (folder: string): string => folder.split('/').filter(Boolean).at(-1) ?? RECALL.copy.noFolder;
+
+/** "Claude Code · fitness · 3 Sep": where a past chat came from, in one line. */
+export const sourceLine = (cli: RecallCliId, folder: string, ms: number, now?: number): string =>
+  [RECALL_CLI_NAMES[cli], folder ? folderName(folder) : '', shortDate(ms, now)].filter(Boolean).join(' · ');
+
+/** The draft a hand-off puts in another chat's message box: a sourced header, then the text quoted line by line. Never sent by itself. */
+export function quoteExcerpt(text: string, source: string, title: string): string {
+  const body = text.trim().split('\n').map((l) => (l.trim() ? `> ${l}` : '>')).join('\n');
+  return `${RECALL.copy.quotedHeader(`${source}, "${title}"`)}\n${body}\n`;
+}
+
+/** Every case-insensitive occurrence of the remembered words in a text, as [start, length] (for highlighting). */
+export function wordMarks(text: string, words: readonly string[], perWord: number = Number.POSITIVE_INFINITY): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  const low = text.toLowerCase();
+  for (const w of words) {
+    if (w.length < 2) continue;
+    let n = 0;
+    for (let i = low.indexOf(w); i !== -1 && n < perWord; i = low.indexOf(w, i + w.length), n++) out.push([i, w.length]);
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const m of out) {
+    const last = merged.at(-1);
+    if (last && m[0] <= last[0] + last[1]) last[1] = Math.max(last[1], m[0] + m[1] - last[0]);
+    else merged.push([m[0], m[1]]);
+  }
+  return merged;
+}

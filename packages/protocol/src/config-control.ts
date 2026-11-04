@@ -98,6 +98,9 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },
   mcpControlChats: { access: 'hidden', default: CONTROL_GROUPS.chats.default, help: '' },
   mcpDangerous: { access: 'hidden', default: CONTROL_GROUPS.dangerous.default, help: '' },
+  // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
+  recallIndex: { access: 'hidden', default: true, help: '' },
+  recallTools: { access: 'hidden', default: true, help: '' },
   grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },

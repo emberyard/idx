@@ -1,0 +1,398 @@
+import { createHash } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import Database from 'better-sqlite3';
+import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+import type { RecallHit, RecallMessage, RecallRead, RecallSearchParams } from '@idx/protocol/schemas';
+import { restrictDatabaseFiles } from '../db/database.js';
+import { readHead, readLinesFrom } from './lines.js';
+import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
+
+/**
+ * IDX-920: the past-chats index. Its own SQLite file (a cache: dropped and rebuilt when its version changes), owner-only. Tables:
+ * `files` (how far each chat file was read: offset, size, mtime, inode and a hash of its first bytes, so a replaced file is read again from
+ * the start), `chats` (one row per conversation), `msg` (what was said, secrets removed) and `msg_fts` (FTS5 over `msg`, kept by triggers).
+ * A pass reads only the new bytes of each grown file, line by line, in batches that give the event loop back. Nothing here writes to a
+ * CLI's files: they are only opened for reading.
+ */
+
+const MARK_OPEN = '\u0001';
+const MARK_CLOSE = '\u0002';
+
+interface FileRow { path: string; chat: number; offset: number; size: number; mtime: number; ino: number; head: string; head_len: number; side: string | null }
+interface ChatRow {
+  id: number; key: string; cli: RecallCli; native_id: string; path: string; folder: string; title: string; custom_title: string; first_prompt: string;
+  started: number; updated: number; n: number; agent: number; group_key: string;
+}
+
+export interface PassResult { files: number; read: number; bytes: number; skippedLines: number; unreadable: Array<{ cli: RecallCli; reason: string }> }
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, chat INTEGER NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL,
+  ino INTEGER NOT NULL, head TEXT NOT NULL, head_len INTEGER NOT NULL, side TEXT);
+CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, cli TEXT NOT NULL, native_id TEXT NOT NULL, path TEXT NOT NULL,
+  folder TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', custom_title TEXT NOT NULL DEFAULT '', first_prompt TEXT NOT NULL DEFAULT '',
+  started REAL NOT NULL DEFAULT 0, updated REAL NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, agent INTEGER NOT NULL DEFAULT 0, group_key TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS chats_group ON chats(group_key);
+CREATE INDEX IF NOT EXISTS chats_native ON chats(native_id);
+CREATE TABLE IF NOT EXISTS msg (id INTEGER PRIMARY KEY, chat INTEGER NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, ts REAL NOT NULL, text TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS msg_chat ON msg(chat, seq);
+CREATE VIRTUAL TABLE IF NOT EXISTS msg_fts USING fts5(text, content='msg', content_rowid='id', tokenize='porter unicode61');
+CREATE TRIGGER IF NOT EXISTS msg_ai AFTER INSERT ON msg BEGIN INSERT INTO msg_fts(rowid, text) VALUES (new.id, new.text); END;
+CREATE TRIGGER IF NOT EXISTS msg_ad AFTER DELETE ON msg BEGIN INSERT INTO msg_fts(msg_fts, rowid, text) VALUES ('delete', old.id, old.text); END;
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+`;
+
+const oneLine = (s: string, max: number): string => s.replace(/\s+/g, ' ').trim().slice(0, max);
+const sha1 = (s: string | Buffer): string => createHash('sha1').update(s).digest('hex');
+/** Repeats share a tool, a folder and a first message (numbers and spacing aside). */
+export const groupKeyOf = (cli: string, folder: string, firstPrompt: string): string =>
+  firstPrompt ? sha1(`${cli}|${folder}|${firstPrompt.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, RECALL.text.groupChars)}`) : '';
+
+const yieldNow = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+
+/** Lines that cannot hold anything said or a title are passed over before JSON.parse (most of a Claude file is tool output). */
+function worthParsing(format: ChatFile['format'], line: string): boolean {
+  if (format === 'claude') {
+    if (line.includes('"ai-title"') || line.includes('"custom-title"') || line.includes('"type":"summary"')) return true;
+    const user = line.includes('"type":"user"');
+    if (!user && !line.includes('"type":"assistant"')) return false;
+    // A tool's answer rides in a user line; a reply with no text part is only tool calls.
+    if (user) return !line.includes('"tool_use_id"');
+    return line.includes('"type":"text"');
+  }
+  if (format === 'codex') return line.includes('"session_meta"') || line.includes('"user_message"') || (line.includes('"assistant"') && line.includes('"output_text"'));
+  return true;
+}
+
+export class RecallIndex {
+  readonly db: Database.Database;
+  private stopped = false;
+
+  constructor(readonly file: string) {
+    this.db = RecallIndex.openFile(file);
+  }
+
+  private static openFile(file: string): Database.Database {
+    let db = new Database(file);
+    const v = db.pragma('user_version', { simple: true }) as number;
+    if (v !== 0 && v !== RECALL.schemaVersion) {
+      // Another version's cache: drop it and start again (the chat files are the source).
+      db.close();
+      for (const s of ['', '-wal', '-shm', '-journal']) if (existsSync(`${file}${s}`)) rmSync(`${file}${s}`, { force: true });
+      db = new Database(file);
+    }
+    db.pragma('journal_mode = WAL');
+    db.pragma('synchronous = NORMAL');
+    db.exec(SCHEMA);
+    db.pragma(`user_version = ${RECALL.schemaVersion}`);
+    if (file !== ':memory:') { try { restrictDatabaseFiles(file); } catch { /* best effort */ } }
+    return db;
+  }
+
+  stop(): void { this.stopped = true; }
+  close(): void { this.stopped = true; try { this.db.close(); } catch { /* closed */ } }
+
+  clear(): void {
+    this.db.exec('DELETE FROM msg; DELETE FROM chats; DELETE FROM files; DELETE FROM meta;');
+    this.db.exec("INSERT INTO msg_fts(msg_fts) VALUES ('rebuild')");
+  }
+
+  counts(): { chats: number; messages: number; bytes: number; lastPassAt: number | null } {
+    const chats = (this.db.prepare('SELECT COUNT(*) AS n FROM chats WHERE n > 0').get() as { n: number }).n;
+    const messages = (this.db.prepare('SELECT COUNT(*) AS n FROM msg').get() as { n: number }).n;
+    const pages = this.db.pragma('page_count', { simple: true }) as number;
+    const size = this.db.pragma('page_size', { simple: true }) as number;
+    const last = this.db.prepare("SELECT v FROM meta WHERE k = 'lastPassAt'").get() as { v: string } | undefined;
+    return { chats, messages, bytes: pages * size, lastPassAt: last ? Number(last.v) : null };
+  }
+
+  // ------------------------------------------------------------------ the pass
+
+  /** One pass over every store: new files are read whole, grown files only from where the last pass stopped. */
+  async pass(h: RecallHomes): Promise<PassResult> {
+    this.stopped = false;
+    const { files, unreadable } = await listChatFiles(h);
+    const out: PassResult = { files: files.length, read: 0, bytes: 0, skippedLines: 0, unreadable };
+    const known = new Map((this.db.prepare('SELECT * FROM files').all() as FileRow[]).map((r) => [r.path, r]));
+    for (const f of files) {
+      if (this.stopped) break;
+      const row = known.get(f.path);
+      known.delete(f.path);
+      if (row && row.size === f.size && row.mtime === f.mtimeMs && row.ino === f.ino) continue;
+      try {
+        const r = await this.readFile(f, row);
+        out.read++;
+        out.bytes += r.bytes;
+        out.skippedLines += r.skipped;
+      } catch (err) {
+        if (!out.unreadable.some((u) => u.cli === f.cli)) out.unreadable.push({ cli: f.cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' });
+      }
+    }
+    // A chat whose file is gone leaves the index (only when the whole store listed fine).
+    if (!this.stopped) {
+      const broken = new Set(out.unreadable.map((u) => u.cli));
+      for (const gone of known.values()) {
+        const chat = this.db.prepare('SELECT cli FROM chats WHERE id = ?').get(gone.chat) as { cli: RecallCli } | undefined;
+        if (chat && broken.has(chat.cli)) continue;
+        this.dropChat(gone.chat);
+        this.db.prepare('DELETE FROM files WHERE path = ?').run(gone.path);
+      }
+      this.summaries(h);
+      this.db.prepare("INSERT INTO meta (k, v) VALUES ('lastPassAt', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(Date.now()));
+    }
+    return out;
+  }
+
+  private dropChat(id: number): void {
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM msg WHERE chat = ?').run(id);
+      this.db.prepare('DELETE FROM chats WHERE id = ?').run(id);
+    })();
+  }
+
+  private chatFor(f: ChatFile): ChatRow {
+    const key = `${f.cli}:${f.path}`;
+    const got = this.db.prepare('SELECT * FROM chats WHERE key = ?').get(key) as ChatRow | undefined;
+    if (got) return got;
+    const id = Number(this.db.prepare('INSERT INTO chats (key, cli, native_id, path, folder, agent, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(key, f.cli, f.nativeId, f.path, f.folder, f.agent ? 1 : 0, f.mtimeMs).lastInsertRowid);
+    return this.db.prepare('SELECT * FROM chats WHERE id = ?').get(id) as ChatRow;
+  }
+
+  /** Reads one file from where it stopped (or from the start when it was replaced or rewrote its history). */
+  private async readFile(f: ChatFile, row: FileRow | undefined, forceStart = false): Promise<{ bytes: number; skipped: number }> {
+    const chat = this.chatFor(f);
+    let from = row && !forceStart ? row.offset : 0;
+    if (row && !forceStart) {
+      const replaced = row.ino !== f.ino || f.size < row.offset || (row.head_len > 0 && sha1(await readHead(f.path, row.head_len)) !== row.head);
+      if (replaced || f.whole) from = 0;
+    }
+    let seq = from === 0 ? 0 : chat.n;
+    const meta: Required<Pick<ChatRow, 'folder' | 'title' | 'custom_title' | 'first_prompt'>> & { started: number; updated: number; agent: number; native: string } = {
+      folder: from === 0 ? f.folder : chat.folder || f.folder, title: from === 0 ? '' : chat.title, custom_title: from === 0 ? '' : chat.custom_title,
+      first_prompt: from === 0 ? '' : chat.first_prompt, started: from === 0 ? 0 : chat.started, updated: from === 0 ? 0 : chat.updated, agent: f.agent ? 1 : from === 0 ? 0 : chat.agent,
+      native: from === 0 ? f.nativeId : chat.native_id,
+    };
+    // Rows past the last committed count are from an interrupted pass: drop them (and everything, when starting over).
+    this.db.prepare('DELETE FROM msg WHERE chat = ? AND seq >= ?').run(chat.id, seq);
+    const ins = this.db.prepare('INSERT INTO msg (chat, seq, role, ts, text) VALUES (?, ?, ?, ?, ?)');
+    let batch: Said[] = [];
+    let reset = false;
+    const flush = async (): Promise<void> => {
+      if (batch.length === 0) return;
+      const rows = batch;
+      batch = [];
+      this.db.transaction(() => {
+        for (const s of rows) ins.run(chat.id, seq++, s.role, s.ts || f.mtimeMs, s.text);
+      })();
+      await yieldNow(RECALL.limits.yieldMs);
+    };
+    const take = (o: LineOut | undefined): void => {
+      if (!o) return;
+      const m: LineMeta = o.meta ?? {};
+      if (m.reset) { reset = true; return; }
+      if (m.folder && !meta.folder) meta.folder = m.folder;
+      if (m.title) meta.title = oneLine(scrubSecrets(m.title), RECALL.text.titleChars);
+      if (m.customTitle) meta.custom_title = oneLine(scrubSecrets(m.customTitle), RECALL.text.titleChars);
+      if (m.nativeId && !f.agent && f.format !== 'grok') meta.native = m.nativeId;
+      if (m.startedAt && !meta.started) meta.started = m.startedAt;
+      if (m.agent) meta.agent = 1;
+      if (o.sidechain && !f.agent) return;
+      for (const s of o.said ?? []) {
+        const text = scrubSecrets(s.text).slice(0, RECALL.limits.maxDocChars).trim();
+        if (text.length < 2) continue;
+        if (s.role === 'user' && !meta.first_prompt) meta.first_prompt = oneLine(text, RECALL.text.firstPromptChars);
+        if (s.ts) { if (!meta.started) meta.started = s.ts; meta.updated = Math.max(meta.updated, s.ts); }
+        batch.push({ ...s, text });
+      }
+    };
+    let offset = from;
+    let skipped = 0;
+    if (f.whole) {
+      if (f.size <= RECALL.limits.maxWholeFileBytes) for (const o of geminiWhole(await readFile(f.path, 'utf8'))) take(o);
+      offset = f.size;
+    } else {
+      const reader = LINE_READERS[f.format];
+      const r = await readLinesFrom(f.path, from, async (line) => {
+        if (reset || !worthParsing(f.format, line)) return;
+        take(reader(line));
+        if (batch.length >= RECALL.limits.batchRows) await flush();
+      });
+      offset = r.offset;
+      skipped = r.skipped;
+    }
+    if (reset && !forceStart) {
+      // Gemini rewound or replaced its history: read the whole file the CLI's way, so rewound messages leave the index.
+      return this.readFile({ ...f, whole: true }, row, true);
+    }
+    await flush();
+    if (f.sideFile) {
+      const side = await grokSummary(f.sideFile);
+      if (side.title) meta.title = oneLine(scrubSecrets(side.title), RECALL.text.titleChars);
+      if (side.folder) meta.folder = side.folder;
+      if (side.startedAt && !meta.started) meta.started = side.startedAt;
+    }
+    const head = Math.min(RECALL.text.headBytes, offset);
+    const headHash = head > 0 ? sha1(await readHead(f.path, head)) : '';
+    this.db.transaction(() => {
+      this.db.prepare(`UPDATE chats SET native_id = ?, folder = ?, title = ?, custom_title = ?, first_prompt = ?, started = ?, updated = ?, n = ?, agent = ?, group_key = ? WHERE id = ?`).run(
+        meta.native, meta.folder, meta.title, meta.custom_title, meta.first_prompt, meta.started || meta.updated || f.mtimeMs, meta.updated || f.mtimeMs, seq, meta.agent,
+        groupKeyOf(f.cli, meta.folder, meta.first_prompt), chat.id,
+      );
+      this.db.prepare(`INSERT INTO files (path, chat, offset, size, mtime, ino, head, head_len, side) VALUES (@path, @chat, @offset, @size, @mtime, @ino, @head, @head_len, NULL)
+        ON CONFLICT(path) DO UPDATE SET chat = excluded.chat, offset = excluded.offset, size = excluded.size, mtime = excluded.mtime, ino = excluded.ino, head = excluded.head, head_len = excluded.head_len`)
+        .run({ path: f.path, chat: chat.id, offset, size: f.size, mtime: f.mtimeMs, ino: f.ino, head: headHash, head_len: head });
+    })();
+    return { bytes: Math.max(0, offset - from), skipped };
+  }
+
+  /** Antigravity: title and preview, one message each, re-read when they change. */
+  private summaries(h: RecallHomes): void {
+    const rows = listAgySummaries(h);
+    const seen = new Set<string>();
+    for (const s of rows) {
+      seen.add(s.key);
+      const got = this.db.prepare('SELECT id, group_key FROM chats WHERE key = ?').get(s.key) as { id: number; group_key: string } | undefined;
+      const fp = sha1(s.fingerprint);
+      if (got && got.group_key === `fp:${fp}`) continue;
+      this.db.transaction(() => {
+        let id = got?.id;
+        if (id === undefined) id = Number(this.db.prepare('INSERT INTO chats (key, cli, native_id, path) VALUES (?, ?, ?, ?)').run(s.key, s.cli, s.nativeId, '').lastInsertRowid);
+        this.db.prepare('DELETE FROM msg WHERE chat = ?').run(id);
+        const texts = [s.title, s.preview].map((t) => scrubSecrets(t).slice(0, RECALL.limits.maxDocChars)).filter((t) => t.length > 1);
+        texts.forEach((t, i) => this.db.prepare('INSERT INTO msg (chat, seq, role, ts, text) VALUES (?, ?, ?, ?, ?)').run(id, i, 'user', s.updatedAt, t));
+        this.db.prepare('UPDATE chats SET folder = ?, title = ?, first_prompt = ?, started = ?, updated = ?, n = ?, group_key = ? WHERE id = ?')
+          .run(s.folder, oneLine(scrubSecrets(s.title || s.preview), RECALL.text.titleChars), oneLine(scrubSecrets(s.preview), RECALL.text.firstPromptChars), s.updatedAt, s.updatedAt, texts.length, `fp:${fp}`, id);
+      })();
+    }
+    for (const r of this.db.prepare("SELECT id, key FROM chats WHERE cli = 'antigravity'").all() as Array<{ id: number; key: string }>) if (!seen.has(r.key)) this.dropChat(r.id);
+  }
+
+  // ------------------------------------------------------------------ search and read
+
+  /** `exclude` = a CLI conversation id left out before ranking (the chat that is asking). */
+  search(p: RecallSearchParams, exclude?: string): RecallHit[] {
+    const words = recallWords(p.query);
+    if (words.length === 0) return [];
+    const S = RECALL.search;
+    const limit = Math.min(p.limit ?? S.defaultLimit, S.maxLimit);
+    const match = words.map((w) => `"${w.replace(/"/g, '""')}"*`).join(' OR ');
+    const stems = words.map((w) => w.slice(0, S.stemChars));
+    const where: string[] = ['msg_fts MATCH @match', 'c.n > 0'];
+    const args: Record<string, string | number> = { match, tokens: S.snippetTokens, cap: S.candidateRows };
+    if (p.cli) { where.push('c.cli = @cli'); args.cli = p.cli; }
+    if (p.folder) { where.push("lower(c.folder) LIKE @folder ESCAPE '\\'"); args.folder = `%${p.folder.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`; }
+    if (p.since !== undefined) { where.push('c.updated >= @since'); args.since = p.since; }
+    if (p.until !== undefined) { where.push('c.started <= @until'); args.until = p.until; }
+    if (p.ownOnly) where.push('c.agent = 0');
+    const cover = stems.map((_, i) => `(instr(lower(m.text), @s${i}) > 0)`).join(' + ');
+    stems.forEach((s, i) => { args[`s${i}`] = s; });
+    let rows: Array<{ chat: number; seq: number; role: string; s: number; snip: string; len: number; cover: number; agent: number; ts: number }>;
+    try {
+      rows = this.db.prepare(`SELECT m.chat, m.seq, m.role, bm25(msg_fts) AS s, snippet(msg_fts, 0, char(1), char(2), '…', @tokens) AS snip, length(m.text) AS len,
+          (${cover}) AS cover, c.agent, m.ts FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
+        WHERE ${where.join(' AND ')} ORDER BY bm25(msg_fts) LIMIT @cap`).all(args) as typeof rows;
+    } catch { return []; }
+    const agg = new Map<number, { best: number; seq: number; role: string; snip: string; hits: number; ts: number }>();
+    for (const r of rows) {
+      let score = -r.s * r.cover * r.cover / Math.max(1, Math.log10(r.len + RECALL.text.lengthDamp));
+      if (r.agent) score *= S.agentWeight;
+      const a = agg.get(r.chat);
+      if (!a) agg.set(r.chat, { best: score, seq: r.seq, role: r.role, snip: r.snip, hits: 1, ts: r.ts });
+      else { a.hits++; if (score > a.best) { a.best = score; a.seq = r.seq; a.role = r.role; a.snip = r.snip; a.ts = r.ts; } }
+    }
+    const chats = new Map<number, ChatRow>();
+    const ids = [...agg.keys()];
+    for (let i = 0; i < ids.length; i += RECALL.text.idChunk) {
+      const part = ids.slice(i, i + RECALL.text.idChunk);
+      for (const c of this.db.prepare(`SELECT * FROM chats WHERE id IN (${part.map(() => '?').join(',')})`).all(...part) as ChatRow[]) chats.set(c.id, c);
+    }
+    const ranked = [...agg.entries()].map(([id, a]) => {
+      const c = chats.get(id)!;
+      const title = `${c.custom_title} ${c.title}`.toLowerCase();
+      const inTitle = stems.filter((s) => title.includes(s)).length;
+      return { c, a, score: a.best * (1 + S.hitsBoost * Math.log1p(a.hits)) * (1 + 0.5 * inTitle) };
+    }).filter((x) => x.c && (!exclude || x.c.native_id !== exclude)).sort((x, y) => y.score - x.score || y.c.updated - x.c.updated);
+    const floor = (ranked[0]?.score ?? 0) * S.minShareOfBest;
+    const out: RecallHit[] = [];
+    const byGroup = new Map<string, RecallHit>();
+    for (const { c, a, score } of ranked) {
+      if (score < floor) break;
+      const lead = c.group_key ? byGroup.get(c.group_key) : undefined;
+      if (lead) { if (lead.repeats.length < 5) lead.repeats.push({ id: String(c.id), updatedAt: c.updated }); continue; }
+      if (out.length >= limit) continue;
+      const hit = this.toHit(c, a);
+      out.push(hit);
+      if (c.group_key) byGroup.set(c.group_key, hit);
+    }
+    return out;
+  }
+
+  private toHit(c: ChatRow, a: { seq: number; role: string; snip: string; hits: number; ts: number }): RecallHit {
+    const { snippet, matches } = marks(scrubSecrets(a.snip));
+    return {
+      id: String(c.id), cli: c.cli, nativeId: c.native_id, title: chatTitle(c), folder: c.folder, startedAt: c.started, updatedAt: c.updated, agent: c.agent === 1,
+      seq: a.seq, role: a.role === 'user' ? 'user' : 'assistant', snippet, matches, hits: a.hits, ts: a.ts, repeats: [],
+    };
+  }
+
+  chat(id: string): ChatRow | undefined {
+    const n = Number(id);
+    return Number.isInteger(n) ? (this.db.prepare('SELECT * FROM chats WHERE id = ?').get(n) as ChatRow | undefined) : undefined;
+  }
+
+  /** The messages around `seq`, capped at `maxChars` (secrets removed again on the way out). Undefined = no such chat. */
+  read(p: { id: string; seq?: number | undefined; before?: number | undefined; after?: number | undefined; maxChars?: number | undefined }): Omit<RecallRead, 'heldBy' | 'projectId'> | undefined {
+    const c = this.chat(p.id);
+    if (!c) return undefined;
+    const R = RECALL.read;
+    const seq = Math.max(0, Math.min(p.seq ?? 0, Math.max(0, c.n - 1)));
+    const before = Math.min(p.before ?? (p.seq === undefined ? 0 : R.around), R.maxMessages);
+    const after = Math.min(p.after ?? R.around * 2, R.maxMessages);
+    const rows = this.db.prepare('SELECT seq, role, ts, text FROM msg WHERE chat = ? AND seq >= ? AND seq <= ? ORDER BY seq').all(c.id, seq - before, seq + after) as Array<{ seq: number; role: string; ts: number; text: string }>;
+    const max = p.maxChars ?? R.maxChars;
+    // Spend the budget outward from the hit, so the hit itself is always in.
+    const order = rows.map((r, i) => ({ r, i })).sort((x, y) => Math.abs(x.r.seq - seq) - Math.abs(y.r.seq - seq) || x.r.seq - y.r.seq);
+    let left = max;
+    let cut = false;
+    const keep = new Map<number, RecallMessage>();
+    for (const { r } of order) {
+      if (left <= 0) { cut = true; break; }
+      const clean = scrubSecrets(r.text);
+      const text = clean.length > left ? `${clean.slice(0, left)}…` : clean;
+      if (text.length < clean.length) cut = true;
+      left -= text.length;
+      keep.set(r.seq, { seq: r.seq, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts, text });
+    }
+    return {
+      id: String(c.id), cli: c.cli, nativeId: c.native_id, title: chatTitle(c), folder: c.folder, startedAt: c.started, updatedAt: c.updated, agent: c.agent === 1,
+      total: c.n, messages: [...keep.values()].sort((a, b) => a.seq - b.seq), cut,
+    };
+  }
+
+  /** The chat of a CLI conversation id (to open a held IDX chat from a hit, or a hit from an IDX chat). */
+  byNative(cli: RecallCli, nativeId: string): ChatRow | undefined {
+    return this.db.prepare('SELECT * FROM chats WHERE cli = ? AND native_id = ? ORDER BY agent, updated DESC LIMIT 1').get(cli, nativeId) as ChatRow | undefined;
+  }
+}
+
+export function chatTitle(c: Pick<ChatRow, 'custom_title' | 'title' | 'first_prompt'>): string {
+  return c.custom_title || c.title || (c.first_prompt ? oneLine(c.first_prompt, RECALL.text.shownTitleChars) : RECALL.copy.untitled);
+}
+
+/** A snippet with its match marks turned into [start, length] pairs. */
+export function marks(raw: string): { snippet: string; matches: Array<[number, number]> } {
+  const flat = raw.replace(/\s/g, ' ');
+  let snippet = '';
+  const matches: Array<[number, number]> = [];
+  let open = -1;
+  for (const ch of flat) {
+    if (ch === MARK_OPEN) open = snippet.length;
+    else if (ch === MARK_CLOSE) { if (open >= 0 && snippet.length > open) matches.push([open, snippet.length - open]); open = -1; }
+    else snippet += ch;
+  }
+  return { snippet, matches };
+}
+
+export const RECALL_CLI_SET: ReadonlySet<string> = new Set(RECALL_CLIS);
