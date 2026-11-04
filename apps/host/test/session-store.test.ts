@@ -58,6 +58,16 @@ describe('SessionStore messages and permissions', () => {
     expect(store.listMessages('s1', { beforeTs: 12, limit: 10 }).map((x) => x.id)).toEqual(['m1', 'n0', 'n1']);
   });
 
+  it('IDX-941: a context reading moves to the newest time so a long chat history page still holds it', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.upsertMessage({ id: 'gemini-context', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 1, maxTokens: 10, percentage: 10 }], ts: 1 });
+    for (let i = 0; i < 5; i++) store.upsertMessage({ id: `n${i}`, sessionId: 's1', role: 'user', parts: [], ts: 10 + i });
+    const m = store.upsertMessage({ id: 'gemini-context', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 5, maxTokens: 10, percentage: 50 }], ts: 99 });
+    expect(m.ts).toBe(99);
+    expect(store.listMessages('s1', { limit: 2 }).map((x) => x.id)).toContain('gemini-context');
+  });
+
   it('pages bottom-first in exact pages with a (ts, insertion order) cursor; equal timestamps never skip or repeat', () => {
     const store = setup();
     store.insertSession(sessionFixture());

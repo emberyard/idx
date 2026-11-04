@@ -39,6 +39,7 @@ import { SidebarSettings, SimplerSidebarRows } from './SidebarSettings';
 import { SpendSettings } from './SpendSettings';
 import { UsageStripSetting } from './UsageStripSetting';
 import { SettingsReset } from './SettingsReset';
+import { useRevealOnPage } from './reveal';
 import { EndOfTurnSettings } from './EndOfTurnSettings';
 import { RecapSettings } from './RecapSettings';
 import { ObserverSettings } from './ObserverSettings';
@@ -540,11 +541,16 @@ function SimplerChats() {
   );
 }
 
-/** ticket 737 (Simpler layout) Settings ▸ Appearance: the chat layout rows (from General) above display size, CLI marks and colours. */
+/**
+ * ticket 737 (Simpler layout) Settings ▸ Appearance. ticket 935: the two choices most people come here for first (Display size, then the
+ * colour scheme), then the chat layout rows (from General), then the CLI marks.
+ */
 function SimplerAppearance() {
   const prefs = usePrefs();
   return (
     <div className="flex flex-col gap-6">
+      <DisplaySize />
+      <ColorScheme />
       <section aria-label="Chat layout" className="flex flex-col gap-2">
         <h2 className="section-title">Chat layout</h2>
         <Card>
@@ -569,7 +575,7 @@ function SimplerAppearance() {
           </Row>
         </Card>
       </section>
-      <Appearance />
+      <CliMarkStyle />
     </div>
   );
 }
@@ -661,15 +667,12 @@ function CliMarkStyle() {
   );
 }
 
-function Appearance() {
+function ColorScheme() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
   const newLook = useNewLook();
   const schemes = newLook || pref === 'balanced' ? [...SCHEMES, BALANCED_SCHEME] : SCHEMES;
   return (
-    <div className="flex flex-col gap-6">
-    <DisplaySize />
-    <CliMarkStyle />
     <section aria-label="Color scheme" className="flex flex-col gap-2">
     <h2 className="section-title">Color scheme</h2>
     <div role="radiogroup" aria-label="Color scheme" className={cn('grid gap-3', schemes.length > 3 ? 'grid-cols-4' : 'grid-cols-3')}>
@@ -691,6 +694,15 @@ function Appearance() {
       ))}
     </div>
     </section>
+  );
+}
+
+function Appearance() {
+  return (
+    <div className="flex flex-col gap-6">
+    <DisplaySize />
+    <ColorScheme />
+    <CliMarkStyle />
     </div>
   );
 }
@@ -749,6 +761,8 @@ export function SettingsView() {
   const outerWidth = useElementWidth(outer);
   // ticket 814: at 1800 CSS px and up the column is 1400 px. Narrower windows keep the settings-column token.
   const wide = outerWidth !== null && outerWidth >= LAYOUT.settingsWideMinWidth;
+  // ticket 935: a setting chosen in search scrolls into view here, ringed.
+  useRevealOnPage(page, outer, section);
   return (
     <div ref={outer} className="@container min-h-0 flex-1 overflow-y-auto">
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-settings-wide={wide || undefined} style={wide ? { maxWidth: LAYOUT.settingsWideMaxWidth } : undefined} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', wide ? 'max-w-none' : 'max-w-settings-column')}>

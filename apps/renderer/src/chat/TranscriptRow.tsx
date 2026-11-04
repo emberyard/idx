@@ -326,7 +326,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
-      if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} />;
+      if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} repeat={item.repeat} />;
       if (item.part.awayChoice) return <AwayChoiceRow part={{ ...item.part, awayChoice: item.part.awayChoice }} sessionId={sessionId} />;
       if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;
       if (item.part.kind === 'restarted') return <RestartedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} detail={item.part.detail} />;

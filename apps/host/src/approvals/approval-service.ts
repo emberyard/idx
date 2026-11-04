@@ -24,7 +24,7 @@ export interface BypassRan { id: string; ts: number; sessionId: string; projectI
 
 /** IDX-739: "Stop asking for <label> in this project?", made once after enough Allows of one held kind. */
 export interface BypassOffer { projectId: string; key: string; label: string }
-/** IDX-739: what bypassAllows decided. `false` = a card waits (held, or not Bypass); `quiet` = allowed with no row; `noted` = allowed with a quiet row. */
+/** IDX-739: what bypassAllows decided. `false` = a card waits (held, or not Bypass); `quiet` = allowed with no row; `noted` = allowed with a row (a risky kind, a learned hold, a plan). */
 export type BypassAnswer = false | 'quiet' | 'noted';
 
 export interface ApprovalDeps {
@@ -206,8 +206,9 @@ export class ApprovalService {
       this.ranInBypass(sessionId, { id: permission.id, tool: permission.tool, input: permission.input, notices: v.notices });
       return 'noted';
     }
+    // Routine commands (a safe or merely cautious one, e.g. `python3 -c`) run with no row in the chat; the log keeps them. Only the risky kinds above speak.
     this.#record({ ...entry, outcome: 'allowed-bypass' });
-    return v.level === 'safe' ? 'quiet' : 'noted';
+    return 'quiet';
   }
 
   /** IDX-739: why a waiting request was held in Bypass (for the card), or undefined. Survives a host restart (the log is kept). */

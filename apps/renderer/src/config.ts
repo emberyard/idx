@@ -16,7 +16,7 @@ export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT,
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
-export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS } from '@idx/protocol/config';
+export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, CHAT_TOTALS, PRICE_TABLE, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS } from '@idx/protocol/config';
 export { HEADLESS, CLI_BRIDGE } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
@@ -94,4 +94,5 @@ export { OPEN_PLACE } from '@idx/protocol/config';
 export type { OpenKind, OpenTab } from '@idx/protocol/config';
 export { LAST_USED } from '@idx/protocol/config';
 // ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
+export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-search';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';

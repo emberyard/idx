@@ -40,7 +40,16 @@ const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && 
 function Item({ a, now }: { a: StripAccount; now: number }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
+  const absent = absentCommand(a);
   if (!w) {
+    if (absent !== undefined) {
+      return (
+        <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
+          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
+          <span>{USAGE_ABSENT.notReported}</span>
+        </span>
+      );
+    }
     if (!failed && a.planWindows) {
       return (
         <span data-bar-account={a.id} data-testid="usage-bar-waiting" className="flex shrink-0 items-center gap-1 text-muted-foreground">
@@ -102,11 +111,13 @@ export function UsageBar() {
   const { busy, run } = useRecheck();
   const actions = useActions();
   const openAccounts = (): void => actions.openSettings('profiles');
+  const openUsage = (): void => actions.openSettings('usage');
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
-  // ticket 925: a CLI that never reports a plan window (Gemini, Grok, Cursor, Antigravity) has nothing to show on the bar: "Not reported Run: gemini"
-  // on every screen was noise, and it showed even when that CLI was not installed. The panel still lists it with how to check it.
-  const onBar = (a: StripAccount): boolean => a.planWindows && (a.reported || a.check?.ok === false);
+  // ticket 925 + ticket 941: an account with plan windows is on the bar once it has a figure or a failed check. A CLI with no plan limit is on it
+  // ("No plan limit from this CLI") only once the app has read it at least once (it is installed and in use, so its tokens are on the Usage page);
+  // one never read, or not installed, stays off the bar (the panel still lists it).
+  const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
   const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
@@ -114,6 +125,7 @@ export function UsageBar() {
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
   const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {
+    if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
   }).join(', ');
@@ -136,14 +148,14 @@ export function UsageBar() {
             </button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
-          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
+          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} onOpenUsage={openUsage} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
         </div>
       </Popover>
     </div>
   );
 }
 
-function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck?: () => void; onOpenAccounts: () => void }) {
+function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsage }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck?: () => void; onOpenAccounts: () => void; onOpenUsage: () => void }) {
   const absent = absentCommand(a);
   const failed = absent === undefined && a.check?.ok === false ? a.check.failure : undefined;
   const at = checkedAt(a);
@@ -166,7 +178,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts }: { a: Str
       {absent !== undefined ? (
         <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
           {USAGE_ABSENT.notReported}
-          <span className="mt-0.5 block font-mono" data-testid="usage-bar-command">{USAGE_ABSENT.run(absent)}</span>
+          <button type="button" data-testid="usage-bar-command" className="mt-0.5 block underline" onClick={onOpenUsage}>{USAGE_ABSENT.open}</button>
         </p>
       ) : !a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
         <ul className="flex flex-col gap-2">

@@ -108,8 +108,8 @@ describe('smart approvals (ticket 179)', () => {
     mode = 'bypass';
     settings = { approvalBypassHeld: [...ALL_HELD] };
     const a = make();
-    expect(a.bypassAllows('s1', req('p1', 'Bash', { command: 'ORG=x\ncurl -sS -H @/tmp/h.txt "https://app.daytona.io/api/organizations/${ORG}/gpu-capacity"' }))).toBe('noted');
-    expect(a.bypassAllows('s1', req('p2', 'Bash', { command: 'REF=a; STAGE=/tmp/s; rm -rf "$STAGE"; curl -F upload=@/tmp/s.tar https://x.dev' }))).toBe('noted');
+    expect(a.bypassAllows('s1', req('p1', 'Bash', { command: 'ORG=x\ncurl -sS -H @/tmp/h.txt "https://app.daytona.io/api/organizations/${ORG}/gpu-capacity"' }))).toBe('quiet'); // IDX-941: a cautious, routine command says nothing
+    expect(a.bypassAllows('s1', req('p2', 'Bash', { command: 'REF=a; STAGE=/tmp/s; rm -rf "$STAGE"; curl -F upload=@/tmp/s.tar https://x.dev' }))).toBe('quiet'); // IDX-941
     expect(a.bypassAllows('s1', req('p2b', 'Edit', { file_path: '/Users/me/proj/a.ts' }))).toBe('quiet'); // a plain edit: no row in the turn
     expect(a.bypassAllows('s1', req('p3', 'Bash', serious))).toBe(false); // IDX-739: sudo is held now
     expect(a.entries().find((e) => e.id === 'p3')).toMatchObject({ outcome: 'held', bypassKey: 'system:sudo', projectId: 'pr1' });

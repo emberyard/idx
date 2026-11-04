@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { type PaletteItem, rankPalette } from './palette';
+import { describe, expect, it } from 'vitest';
+import { distinctHint, dropLoneHeadings, inDrawnOrder, matchScore, type PaletteItem, rankPalette } from './palette';
 
 const item = (o: Partial<PaletteItem>): PaletteItem => ({ id: o.label ?? 'x', group: 'Projects', label: 'x', recency: 0, running: false, run: () => {}, ...o });
 const now = 10 * 86_400_000;
@@ -13,9 +13,10 @@ it('with no query: running projects first, then recency; commands last', () => {
   ], '', now, 10);
   expect(r.map((i) => i.label)).toEqual(['busy', 'fresh', 'old', 'cmd']);
 });
-it('with a query: fuzzy filters, boosts running', () => {
-  const r = rankPalette([item({ label: 'idx' }), item({ label: 'idx-site', running: true }), item({ label: 'blog' })], 'idx', now, 10);
-  expect(r.map((i) => i.label)).toEqual(['idx-site', 'idx']);
+it('with a query: filters, boosts running among equal matches; the exact name still comes first (ticket 935)', () => {
+  const r = rankPalette([item({ label: 'idx-app' }), item({ label: 'idx-site', running: true }), item({ label: 'blog' })], 'idx', now, 10);
+  expect(r.map((i) => i.label)).toEqual(['idx-site', 'idx-app']);
+  expect(rankPalette([item({ label: 'idx-site', running: true }), item({ label: 'idx' })], 'idx', now, 10)[0]!.label).toBe('idx');
 });
 
 it('ticket 76: with no query, group caps bound each group', () => {
@@ -40,4 +41,32 @@ it('frecency: with a query a habit lifts a match a little, but a clearly better 
   expect(r[0]!.label).toBe('idx');
   const tie = rankPalette([item({ label: 'idx-a' }), item({ label: 'idx-b', frecency: 3 })], 'idx', now, 10);
   expect(tie[0]!.label).toBe('idx-b');
+});
+
+// ticket 935: one scale for every row; the hint is never searched letter by letter.
+describe('ticket 935: matching and order', () => {
+  it('ranks the whole name, then its start, then word starts, then inside, then the hint; scattered letters across the hint never match', () => {
+    expect(matchScore('pricing', 'Long export finished', 'idx · Export everything to CSV in the background.')).toBeNull();
+    expect(matchScore('pricing', 'Yesterday: plan the pricing page')).not.toBeNull();
+    expect(matchScore('launch', 'Claude terminals after a restart', 'resume relaunch')).toBeNull();
+    const s = (q: string, l: string, h = '') => matchScore(q, l, h)!;
+    expect(s('idx', 'idx')).toBeGreaterThan(s('idx', 'idx-site'));
+    expect(s('idx', 'idx-site')).toBeGreaterThan(s('site', 'idx-site'));
+    expect(s('plan page', 'plan the pricing page')).toBeGreaterThan(s('ricin', 'plan the pricing page'));
+    expect(s('ricin', 'plan the pricing page')).toBeGreaterThan(s('billing', 'Fix totals', 'billing-api'));
+    expect(s('nwcht', 'New chat')).toBeLessThan(s('billing', 'Fix totals', 'billing-api'));
+  });
+  it('keeps rows under one heading together, in rank order, so the arrow keys walk the list as drawn', () => {
+    const rows = [item({ label: 'a1', group: 'Chats', heading: 'A' }), item({ label: 'cmd', group: 'Commands' }), item({ label: 'b1', group: 'Chats', heading: 'B' }), item({ label: 'a2', group: 'Chats', heading: 'A' })];
+    expect(inDrawnOrder(rows).map((r) => r.label)).toEqual(['a1', 'a2', 'cmd', 'b1']);
+  });
+  it('a project heading over one chat goes away and the hint names the project', () => {
+    const rows = dropLoneHeadings([item({ label: 'a1', group: 'Chats', heading: 'Chats in a', hint: 'x', loneHint: 'a · x' }), item({ label: 'b1', group: 'Chats', heading: 'Chats in b', hint: '', loneHint: 'b' }), item({ label: 'b2', group: 'Chats', heading: 'Chats in b' })]);
+    expect(rows.map((r) => [r.heading ?? r.group, r.hint ?? ''])).toEqual([['Chats', 'a · x'], ['Chats in b', ''], ['Chats in b', '']]);
+  });
+  it('a hint that only repeats the title is dropped; one that goes on keeps the rest', () => {
+    expect(distinctHint('slow: explain how invoice rounding works…', 'slow: explain how invoice rou…')).toBe('');
+    expect(distinctHint('hi', 'hi, refactor the billing page')).toBe('\u2026refactor the billing page');
+    expect(distinctHint('Fix totals', 'Totals are off by a cent')).toBe('Totals are off by a cent');
+  });
 });

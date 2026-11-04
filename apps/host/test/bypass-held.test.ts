@@ -24,6 +24,16 @@ function setup(held: HostSettings['approvalBypassHeld'] | 'default' = ['publish'
 }
 
 describe('IDX-739 Bypass held list in the session service', () => {
+  it('IDX-941: five python3 -c commands in one turn run with no row, no "Asked to run", no raw command line', async () => {
+    setup();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'bypass' });
+    const d = env.lastDriver();
+    for (let i = 0; i < 5; i++) d.requestPermission({ id: `py${i}`, tool: 'Bash', input: { command: `python3 -c 'import json; print(${i})'` } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(d.calls.filter((c) => c.method === 'answerPermission').map((c) => c.args[0])).toEqual(['py0', 'py1', 'py2', 'py3', 'py4']);
+    expect(env.sessions.messages(s.id).messages.flatMap((m) => m.parts).filter((p) => p.type === 'notice')).toEqual([]);
+  });
+
   it('allowed: answered at once (a row only for non-trivial ones); held: a card with "held" and the reason', async () => {
     setup();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'bypass' });
@@ -37,10 +47,9 @@ describe('IDX-739 Bypass held list in the session service', () => {
     const view = env.sessions.messages(s.id);
     expect(view.pendingPermissions.map((p) => p.id)).toEqual(['pub']);
     expect(view.pendingPermissions[0]!.held).toMatchObject({ key: 'publish:npm publish', reason: expect.stringMatching(/publishes/) });
-    const notes = view.messages.flatMap((m) => m.parts).filter((p) => p.type === 'notice' && p.title === 'Allowed by Bypass');
-    expect(notes).toHaveLength(1); // curl, not the plain test run
-    // ticket 824: the row carries the whole command and the verdict the app recorded
-    expect(notes[0]).toMatchObject({ approval: { command: 'curl -sS https://x.dev', level: expect.stringMatching(/^(safe|caution|serious)$/), reason: expect.any(String) } });
+    // IDX-941: Bypass never asks and says nothing about routine commands (curl, python3 -c): no "Allowed by Bypass" row at all.
+    const notes = view.messages.flatMap((m) => m.parts).filter((p) => p.type === 'notice');
+    expect(notes).toHaveLength(0);
     expect(env.sessions.get(s.id).status).toBe('needs_you');
   });
 

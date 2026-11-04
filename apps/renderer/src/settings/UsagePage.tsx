@@ -72,14 +72,13 @@ function WindowRow({ w, accountId, samples, now }: { w: StripWindow; accountId: 
   );
 }
 
-/** A CLI that cannot report a plan window: calm "Not reported" and the command. Anything else keeps the older sentence. */
+/** A CLI that cannot report a plan window: one plain sentence. Anything else keeps the older sentence. */
 function AbsentNote({ cli, style }: { cli: string; style: string }) {
   const command = usageAbsentCommand(cli);
   if (command !== undefined) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="usage-absent">
         {USAGE_ABSENT.notReported}
-        <span className="mt-1 block font-mono text-xs" data-testid="usage-absent-command">{USAGE_ABSENT.run(command)}</span>
       </p>
     );
   }

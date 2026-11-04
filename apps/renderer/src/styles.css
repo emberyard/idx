@@ -258,6 +258,22 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   100% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) transparent; }
 }
 @keyframes idx-rail-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
+/* ticket 935: a setting found by search: a row is ringed inside and tinted, then the tint fades; a titled block (Display size) gets a ring
+   just outside it, clear of its heading. The ring holds until the attribute goes. Reduced motion: no fade. */
+[data-setting-reveal='row'] {
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 var(--idx-size-focus-ring) var(--idx-ring);
+  animation: idx-setting-reveal var(--setting-reveal-ms) var(--ease-out) forwards;
+}
+[data-setting-reveal='block'] {
+  border-radius: var(--radius-xl);
+  outline: var(--idx-size-focus-ring) solid var(--idx-ring);
+  outline-offset: calc(var(--idx-size-focus-offset) * 4);
+}
+@keyframes idx-setting-reveal {
+  0%, 60% { background-color: color-mix(in oklab, var(--idx-primary) 12%, transparent); }
+  100% { background-color: transparent; }
+}
 /*
  * Code in the chat (ticket 801). A line stays one line and the block scrolls sideways. Wrap lines in the
  * header turns soft-wrap on. The scrollbar is thin and only shows while the pointer is over the block.
