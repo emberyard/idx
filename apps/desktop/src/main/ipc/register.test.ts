@@ -47,6 +47,7 @@ function setup() {
     prepareAttachments: vi.fn(async (paths: readonly string[]) => paths.map((p) => ({ path: p, ok: true as const, kind: 'file' as const, sendPath: p, size: 1 }))),
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
+    readMarkdown: vi.fn(async (p: string) => (p === '/n/a.md' ? { kind: 'text' as const, text: '# a' } : null)),
     pathInfo: vi.fn(async (paths: readonly string[]) => paths.map((p) => (p === '/p/a.ts' ? { abs: p, kind: 'file' as const, size: 3 } : null))),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
     openRuntimeLicences: vi.fn(async () => true),
@@ -227,6 +228,9 @@ describe('registerIpc', () => {
     expect(await call(IPC.pathInfo, ev(), ['/p/a.ts', '~/x'])).toEqual([{ abs: '/p/a.ts', kind: 'file', size: 3 }, null]);
     expect(() => call(IPC.pathInfo, ev(), ['relative/a.ts'])).toThrow(/invalid arguments/);
     expect(() => call(IPC.pathInfo, ev(), [])).toThrow(/invalid arguments/);
+    // IDX-917: a markdown note's text by absolute path only.
+    expect(await call(IPC.readMarkdown, ev(), '/n/a.md')).toEqual({ kind: 'text', text: '# a' });
+    expect(() => call(IPC.readMarkdown, ev(), 'a.md')).toThrow(/invalid arguments/);
     expect(await call(IPC.listEditors, ev())).toEqual(['cursor', 'zed']);
     expect(() => call(IPC.listEditors, ev(), 'x')).toThrow(/invalid arguments/);
     expect(await call(IPC.openRuntimeLicences, ev())).toBe(true);

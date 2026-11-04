@@ -1,5 +1,5 @@
 import type { EditorId } from '#config';
-import type { BundlePreview, BundleSaveResult, DataPlan, MainDiagnostics, PathInfo, PreparedAttachment } from '@idx/desktop/bridge';
+import type { BundlePreview, BundleSaveResult, DataPlan, MainDiagnostics, MarkdownRead, PathInfo, PreparedAttachment } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { vi } from 'vitest';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
@@ -35,6 +35,7 @@ export function createPreloadMock(): IdxPreload {
     openInEditor: vi.fn(async () => true),
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
     pathInfo: vi.fn(async (): Promise<(PathInfo | null)[] | null> => null),
+    readMarkdown: vi.fn(async (): Promise<MarkdownRead | null> => null),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     openRuntimeLicences: vi.fn(async () => true),
     permissions: {

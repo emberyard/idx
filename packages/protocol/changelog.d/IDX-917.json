@@ -1,0 +1,6 @@
+{
+  "headline": "Markdown notes open as a readable page instead of raw text.",
+  "behind": [
+    "Opening a markdown file, even one outside the project such as a research note, now shows a clean page in Details with headings, lists, tables, code and pictures beside the file, in the app theme and at reading size. The Raw tab shows the source, and web links open in your default browser."
+  ]
+}

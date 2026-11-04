@@ -50,6 +50,7 @@ if (process.env.NODE_V8_COVERAGE) {
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
+import { readMarkdown } from './shell/read-markdown';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
@@ -815,6 +816,7 @@ async function main(): Promise<void> {
       revealInFinder,
       openInEditor: openPathInEditor,
       pathInfo,
+      readMarkdown,
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),

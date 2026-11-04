@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
-  PreparedAttachment, PermissionState, PathInfo,
+  PreparedAttachment, PermissionState, PathInfo, MarkdownRead,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
   BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
@@ -156,6 +156,7 @@ const bridge: IdxBridge = {
     revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     pathInfo: (paths) => invoke<(PathInfo | null)[]>(IPC.pathInfo, paths),
+    readMarkdown: (absPath) => invoke<MarkdownRead | null>(IPC.readMarkdown, absPath),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),
     openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),

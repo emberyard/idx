@@ -293,6 +293,13 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     color: var(--idx-well-muted);
   }
 }
+/* IDX-917: a markdown file as a page: never below the reading size, a line of about 75 characters, centred, with room to breathe. */
+@utility prose-page {
+  max-width: 75ch;
+  margin-inline: auto;
+  padding-block: var(--idx-size-block-gap);
+  & .prose-idx { font-size: max(var(--idx-text-prose), var(--idx-text-base)); line-height: 1.65; }
+}
 @utility prose-idx {
   font-size: var(--idx-text-prose);
   line-height: var(--idx-leading-prose);

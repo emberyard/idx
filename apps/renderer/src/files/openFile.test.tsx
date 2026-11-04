@@ -84,7 +84,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
     const cases: [string, string, 'details' | 'files' | 'browser'][] = [
       ['HTML inside the project', `${ROOT}/out/report.html`, 'browser'],
       ['HTML outside the project', '/Users/r/Library/Caches/rahul-reset/videx/research/coverage.html', 'browser'],
-      ['non-HTML outside the project', '/Users/r/elsewhere/notes.md', 'browser'],
+      ['non-HTML outside the project', '/Users/r/elsewhere/notes.json', 'browser'],
       ['text outside the project', '/Users/r/elsewhere/log.txt', 'browser'],
       ['non-HTML inside the project', `${ROOT}/src/a.ts`, 'files'],
     ];
@@ -101,6 +101,16 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
         expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: abs });
         expect(d.actions.openUrlInPanel).not.toHaveBeenCalled();
       }
+    });
+    it('IDX-917: a markdown note outside the project opens in Details as a page (with no chat it still goes to the Browser panel)', () => {
+      const abs = '/Users/r/Library/Caches/rahul-reset/idx/research/note.md';
+      const d = deps();
+      openFile(d, { abs });
+      expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: abs });
+      expect(d.actions.openUrlInPanel).not.toHaveBeenCalled();
+      const bare = deps({ chat: null });
+      openFile(bare, { abs });
+      expect(bare.actions.openUrlInPanel).toHaveBeenCalledWith('p1', `file://${abs}`, expect.toBeOneOf([null, expect.any(String)]));
     });
     it('a picture outside the project still opens in Details (it previews there from anywhere)', () => {
       const d = deps();
@@ -124,6 +134,17 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       openFile(d, { abs }, { other: true });
       expect(pm().openInEditor).toHaveBeenCalledWith(abs, expect.anything());
       expect(d.actions.openUrlInPanel).toHaveBeenCalledTimes(1);
+    });
+    it('IDX-917: Details reads an outside markdown note through the desktop and shows it rendered, with a Raw tab', async () => {
+      const abs = '/Users/r/elsewhere/notes.md';
+      pm().readMarkdown.mockResolvedValueOnce({ kind: 'text', text: '# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n' });
+      const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><FileView path={abs} root={ROOT} timeline={[]} /></ChatLinksProvider>, { state: state(), client: createFakeHost({}) });
+      expect(await screen.findByRole('heading', { name: 'Findings' })).toBeInTheDocument();
+      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(pm().readMarkdown).toHaveBeenCalledWith(abs);
+      expect(screen.getAllByTitle(abs).length).toBeGreaterThan(0); // the file path is shown on top
+      await user.click(screen.getByRole('tab', { name: 'Raw' }));
+      await waitFor(() => expect(screen.getByTestId('file-view').textContent).toContain('# Findings'));
     });
     it('Details of an outside file leads with Open in Browser tab, which opens the file there', async () => {
       const abs = '/Users/r/elsewhere/notes.md';
@@ -215,7 +236,7 @@ describe('ticket 365: the surfaces use it', () => {
     const v = await screen.findByTestId('file-view');
     await waitFor(() => expect(v).toHaveAttribute('data-mode', 'source'));
     expect(v.className).toContain('min-h-full');
-    expect(within(container).getByRole('tab', { name: 'Source' })).toBeInTheDocument();
+    expect(within(container).getByRole('tab', { name: 'Raw' })).toBeInTheDocument();
   });
 });
 

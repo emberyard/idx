@@ -10139,7 +10139,7 @@ export const DETAILS = {
     /** Zoom steps of the image viewer (percent); Fit is the default. */
     zoomSteps: [25, 50, 100, 200, 400] as readonly number[],
     copy: {
-      preview: 'Preview', source: 'Source', changes: 'Changes',
+      preview: 'Preview', source: 'Source', raw: 'Raw', changes: 'Changes',
       openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path', openBrowser: 'Open in Browser tab',
       gone: 'This file is no longer there', goneHint: 'It was moved or deleted after Claude wrote it.',
       outside: 'This file is outside the project', outsideHint: 'The preview reads files inside the project folder. Use Open in Browser tab to view it, or open it in your editor.',

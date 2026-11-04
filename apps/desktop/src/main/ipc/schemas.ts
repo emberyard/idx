@@ -127,6 +127,7 @@ export const IPC_ARGS = {
   [IPC.prepareAttachments]: z.tuple([z.array(AbsPath).min(1).max(COMPOSER.maxAttachments)]),
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
+  [IPC.readMarkdown]: z.tuple([AbsPath]),
   [IPC.pathInfo]: z.tuple([z.array(LocalPath).min(1).max(CHAT_LINKS.statBatch)]),
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),

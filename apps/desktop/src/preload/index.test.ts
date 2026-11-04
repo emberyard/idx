@@ -55,6 +55,7 @@ describe('preload', () => {
     await b.shell.saveClipboardImage();
     await b.shell.revealInFinder('/p/a.ts');
     await b.shell.openInEditor('/p/a.ts', 'cursor');
+    await b.shell.readMarkdown?.('/n/a.md');
     await b.update.install();
     b.drag.start('p1');
     b.drag.end();
@@ -67,6 +68,7 @@ describe('preload', () => {
       [IPC.saveClipboardImage],
       [IPC.revealInFinder, '/p/a.ts'],
       [IPC.openInEditor, '/p/a.ts', 'cursor'],
+      [IPC.readMarkdown, '/n/a.md'],
       [IPC.updateInstall],
     ]);
     expect(m.send.mock.calls).toEqual([[IPC.dragStart, 'p1'], [IPC.dragEnd]]);
