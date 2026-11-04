@@ -64,7 +64,8 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
             {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
           </ul>
         ) : null}
-        {ordered.length === 0 ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{currentId ? PROJECT_CLOSE.copy.emptyOthers : PROJECT_CLOSE.copy.noneOpen}</p> : null}
+        {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
+        {ordered.length === 0 && !currentId ? <p data-open-projects-empty className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{PROJECT_CLOSE.copy.noneOpen}</p> : null}
         <ClosedRunning openIds={here} currentId={currentId} />
       </Fold>
     </section>

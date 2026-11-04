@@ -50,7 +50,8 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
     const projectsBtn = screen.getByRole('button', { name: /^Projects/ });
     expect(projectsBtn).not.toHaveAttribute('aria-current');
-    expect(projectsBtn.textContent).toMatch(/Projects \d/);
+    // ticket 817: no count on the Projects entry (it read as the count of the list below it).
+    expect(projectsBtn.textContent).not.toMatch(/Projects \d/);
     expect(screen.getByRole('button', { name: /^Home/ })).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });

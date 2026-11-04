@@ -2741,7 +2741,6 @@ export const PROJECT_CLOSE = {
     confirmKeep: 'Keep open',
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
-    emptyOthers: 'No other project is open. Open one from Projects, \u2318P, or drop a folder here.',
     /** Home, when this window has no project in front. "Other" would name a project that is not there. */
     noneOpen: 'No project is open. Open one from Projects, \u2318P, or drop a folder here.',
     openProject: GLOSSARY.goToProject,

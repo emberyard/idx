@@ -54,6 +54,18 @@ describe('IDX-156: Gemini chat header', () => {
   });
 });
 
+describe('ticket 817: a long title never pushes the header onto two lines', () => {
+  it('the title and its marks share one line: the title button gives way (ellipsis) instead of wrapping the CLI mark below it', () => {
+    const long = makeSession({ ...s1, title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: long } } });
+    const title = screen.getByRole('button', { name: /^Rename chat: AVeryLong/ });
+    const group = title.closest('.text-sm')!;
+    expect(group).toHaveClass('flex-nowrap');
+    expect(group).not.toHaveClass('flex-wrap');
+    expect(title.querySelector('.truncate')).not.toBeNull();
+  });
+});
+
 describe('SessionHeader', () => {
   it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork is left out (ticket 632, was dimmed per 473); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
