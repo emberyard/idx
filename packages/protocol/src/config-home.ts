@@ -59,7 +59,7 @@ export const HOME_PAGE = {
     newChat: 'New chat',
     nextHint: 'A project is a folder on this Mac; its chats work in it. You can also drop a folder here, or start a chat without one.',
     /** IDX-925: projects exist but none is open in this window. */
-    closedTitle: 'No project is open here',
+    closedTitle: 'No project is open in this window',
     closedHint: 'Your projects are closed in this window, not gone. Reopen one from Projects.',
     openProjects: 'Open Projects',
     /** IDX-879: projects are open but nothing is ready, working, recent, unsaved or ticketed: one quiet line, not a second project list. */
