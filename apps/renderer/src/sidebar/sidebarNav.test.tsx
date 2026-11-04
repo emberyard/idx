@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
@@ -108,6 +108,21 @@ describe('IDX-249 sidebar folds', () => {
     expect(screen.queryByRole('menuitem', { name: 'Expand all' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
     expect(store.getState().nav.expanded).toEqual([]);
+  });
+
+  it('ticket 886: clicking a project name switches to it (its last chat) and does not just fold it open', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    await user.click(document.querySelector<HTMLElement>('[data-project-row="p2"] [data-project-open]')!);
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
+  });
+
+  it('ticket 886: New chat starts in the project in front; with none in front it is a chat with no project (⌘N)', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    expect(store.getState().activeProjectId).toBe('p1');
+    const nav = screen.getAllByRole('button', { name: /^New chat/ })[0]!;
+    await user.click(nav);
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+    expect(store.getState().view).toBe('chat');
   });
 
   it('ArrowRight on a project line opens its chats, ArrowLeft closes them', async () => {

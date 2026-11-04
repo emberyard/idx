@@ -39,7 +39,7 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string; current: boolean; onClick: () => void; count?: number }) {
+function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number }) {
   return (
     <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
@@ -105,7 +105,11 @@ export function Sidebar() {
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
-            <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat} onClick={() => void actions.newChat()} />
+            {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front
+                (Home, Projects, a chat with no project). ⌘N stays the key for a chat with no project, so the key is shown only when the button does that
+                (⌘T follows focus and is not always a chat: ticket 469). */}
+            <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={inFront ? undefined : keysFor('chat.new')} current={onNewChat}
+              onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
             {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
             <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
