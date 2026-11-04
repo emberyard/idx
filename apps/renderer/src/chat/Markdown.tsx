@@ -1,4 +1,4 @@
-import { isValidElement, useContext, useMemo, type ReactNode } from 'react';
+import { createElement, isValidElement, useContext, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -23,7 +23,12 @@ function Img({ src, alt, title }: { src?: string | undefined; alt?: string | und
   return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full" />;
 }
 
+/** ticket 926: every block of text picks its own direction (an Arabic or Hebrew line reads right to left inside an English reply). */
+const auto = (Tag: 'p' | 'li' | 'td' | 'th' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote') => ({ node: _node, ...rest }: { node?: unknown } & object) => createElement(Tag, { dir: 'auto', ...rest });
+
 const components: Components = {
+  p: auto('p'), li: auto('li'), td: auto('td'), th: auto('th'), blockquote: auto('blockquote'),
+  h1: auto('h1'), h2: auto('h2'), h3: auto('h3'), h4: auto('h4'), h5: auto('h5'), h6: auto('h6'),
   img: (props) => <Img src={typeof props.src === 'string' ? props.src : undefined} alt={props.alt} title={props.title} />,
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
@@ -107,6 +112,17 @@ export function knownPaths(text: string): string[] {
   return [...out];
 }
 
+/**
+ * ticket 926: `![shot](my shots/a b.png)` is not a CommonMark image (a destination with spaces needs angle brackets), so it showed as raw
+ * text. Such a destination is wrapped in `<…>` before parsing; code fences and destinations with a title are left alone.
+ */
+export function fixImagePaths(text: string): string {
+  if (!text.includes('![')) return text;
+  return text.split(/(^(?:\x60{3}|~{3})[^\n]*\n[\s\S]*?^(?:\x60{3}|~{3})\s*$)/m)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/!\[([^\]\n]*)\]\(([^()<>"'\n]*\s[^()<>"'\n]*)\)/g, (_m, alt: string, dest: string) => `![${alt}](<${dest.trim()}>)`)))
+    .join('');
+}
+
 export function Markdown({ text }: { text: string }) {
   // Paths in prose become links only where a transcript says where files open.
   const links = useChatLinks();
@@ -114,7 +130,7 @@ export function Markdown({ text }: { text: string }) {
   return (
     <div className="prose-idx text-foreground">
       <KnownPathsContext.Provider value={known}>
-        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} components={components} urlTransform={urlTransform}>{text}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
       </KnownPathsContext.Provider>
     </div>
   );

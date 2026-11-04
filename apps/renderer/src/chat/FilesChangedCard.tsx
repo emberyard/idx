@@ -5,7 +5,8 @@ import { fileMenu } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
 import { useFileMenu } from '../files/useFileMenu';
 import { useActions, useIdx } from '../store/context';
-import { Button } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, useFold } from '../ui';
+import { cn } from '../lib/cn';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 import { plural } from '../lib/format';
@@ -68,6 +69,12 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
   const inside = files.filter((f) => !isOutside(f));
   const outside = files.filter(isOutside);
   const row = (f: ChangedFile) => <ChangedRow key={f.path} file={f} rel={projectRelative(root, f.path)} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} />;
+  // ticket 926: a big turn lists the first few files and one line for the rest (remembered per chat like every fold).
+  const all = useFold(`${messageId}:files`, false);
+  const cap = CHANGED_FILES.shown;
+  const hidden = all.open ? 0 : Math.max(0, files.length - cap);
+  const shownInside = hidden ? inside.slice(0, cap) : inside;
+  const shownOutside = hidden ? outside.slice(0, Math.max(0, cap - inside.length)) : outside;
   return (
     <section aria-label="Changed files" className="transcript-card border-border bg-card">
       <header className="sticky top-0 flex h-control items-center gap-2 px-3 text-xs font-medium">
@@ -80,10 +87,18 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
         ) : null}
       </header>
       <ul className="px-1 pb-2">
-        {inside.map(row)}
+        {shownInside.map(row)}
         {/* ticket 632: files outside the project sit under ONE sub-header, not a badge on every row. */}
-        {outside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
-        {outside.map(row)}
+        {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
+        {shownOutside.map(row)}
+        {files.length > cap ? (
+          <li role="presentation">
+            <button {...all.buttonProps} data-files-more className={cn(FOLD_HEADER, 'h-control-xs px-2 text-xs text-muted-foreground hover:text-foreground')}>
+              <FoldChevron open={all.open} />
+              <span>{all.open ? CHANGED_FILES.less : CHANGED_FILES.more(files.length - cap)}</span>
+            </button>
+          </li>
+        ) : null}
       </ul>
     </section>
   );

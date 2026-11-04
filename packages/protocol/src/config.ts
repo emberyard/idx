@@ -4382,6 +4382,10 @@ export const CHANGED_FILES = {
   outside: 'Outside the project',
   /** IDX-632: the middle of a long parent folder shows as this: `~/…/work`. */
   elide: '\u2026',
+  /** IDX-926: a card lists this many files, then one "Show N more" line (a 200-file turn filled about 5,000 px of the chat). */
+  shown: 8,
+  more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
+  less: 'Show fewer',
 } as const;
 
 export const FILE_OPEN = {
