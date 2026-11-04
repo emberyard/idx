@@ -51,7 +51,8 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
+import type { CommandInfo, ModelOption, PastChatTools } from '@idx/protocol/driver';
+import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -83,7 +84,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
-import { APPROVALS, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -374,6 +375,9 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
 }
 
 export class SessionService {
+  /** IDX-920: the two read-only past-chat tools for one chat (Claude chats get them built in), and whether they are on (Settings > Connections). Set by the host. */
+  pastChats: ((sessionId: string) => PastChatTools) | undefined;
+  pastChatsOn: (() => boolean) | undefined;
   private readonly store: SessionStore;
   private readonly jobLedger: JobLedger;
   private readonly recapReader: ChatRecapReader;
@@ -2964,6 +2968,8 @@ export class SessionService {
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
     if (session.kind === 'claude' && this.claudeDefaults().showThinkingSummaries) opts.thinkingDisplay = CLAUDE_PARITY.defaultThinkingDisplay;
+    // IDX-920: Claude chats get the two read-only past-chat tools built in (no extra process; the host answers them).
+    if (session.kind === 'claude' && this.pastChats && (this.pastChatsOn?.() ?? false)) opts.pastChats = this.pastChats(session.id);
     // IDX-547: Claude Code takes the Working rules through its system prompt (append), at every launch; the other CLIs get them with the first message (send).
     const claudeRules = session.kind === 'claude' ? this.deps.rules?.pack(session.projectId) : undefined;
     if (claudeRules && claudeRules.text !== '') opts.rulesAppend = claudeRules.text;
@@ -3253,6 +3259,11 @@ export class SessionService {
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
+    // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
+    if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
+      return;
+    }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
     // card below waits for the person and says why). A quiet line in the turn names what was allowed (not for plain reads and edits).
     let bypass: false | 'quiet' | 'noted' = false;
@@ -3987,6 +3998,19 @@ export class SessionService {
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
     return this.store.getSession(id) ?? session;
+  }
+
+  /**
+   * IDX-920: one quiet line in a chat saying it read another chat (what, and from where). A system notice, so it shows even when the turn's
+   * steps are folded. A chat that is gone is skipped.
+   */
+  notePastChatRead(sessionId: string, line: string): void {
+    try { this.get(sessionId); } catch { return; }
+    const message: Message = {
+      id: `${RECALL.noticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+      parts: [{ type: 'notice', kind: 'info', title: line }],
+    };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   private emit(sessionId: string, event: SessionEvent): void {

@@ -93,3 +93,5 @@ export { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, agyPermissionModes } f
 export { OPEN_PLACE } from '@idx/protocol/config';
 export type { OpenKind, OpenTab } from '@idx/protocol/config';
 export { LAST_USED } from '@idx/protocol/config';
+// ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
+export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';

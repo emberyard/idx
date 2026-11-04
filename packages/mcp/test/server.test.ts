@@ -27,6 +27,7 @@ const MIN: Record<string, Record<string, unknown>> = {
   idx_chat_create: { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' }, idx_chat_send: { chatId: 'c1', text: 'hi' }, idx_chat_interrupt: { chatId: 'c1' },
   idx_chat_archive: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
   idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
+  idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },
 };
 
 describe('IDX-932 CLI server (fake transport)', () => {

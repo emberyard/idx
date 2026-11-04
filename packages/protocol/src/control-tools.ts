@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { CONTROL_LIMITS as L, type ControlGroup } from './config-control.js';
 import { CLI_BRIDGE } from './config.js';
+import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
 
 const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
@@ -57,6 +58,18 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text".', { limit }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
   t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state and plan usage as last reported. Never keys, tokens or environment values.', {}),
+  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Connections > Chats can look up past chats.
+  t(RECALL.tools.bridgeSearch, 'read', 'read', true, 'Search past chats', RECALL.copy.toolSearchHelp, {
+    query: z.string().min(1).max(RECALL.tools.queryMaxChars).describe('Words you remember from the chat.'),
+    cli: z.enum(RECALL_CLIS).optional().describe('Only chats of this tool.'),
+    folder: z.string().max(RECALL.text.folderMaxChars).optional().describe('Part of the folder path the chat ran in.'),
+    since: z.string().max(10).optional().describe('YYYY-MM-DD'), until: z.string().max(10).optional().describe('YYYY-MM-DD'),
+    limit: z.number().int().min(1).max(RECALL.search.maxLimit).optional(),
+  }),
+  t(RECALL.tools.bridgeRead, 'read', 'read', true, 'Read a past chat', RECALL.copy.toolReadHelp, {
+    id: z.string().min(1).max(RECALL.tools.idMaxChars).describe(`An id from ${RECALL.tools.bridgeSearch}.`),
+    message: z.number().int().min(0).optional().describe('The message number to centre on.'),
+  }),
   t('idx_changes_list', 'read', 'read', true, 'List changes made by CLIs', 'The change log: what a CLI changed, when, from which chat, and whether it can still be undone.', { limit }),
   // Settings
   t('idx_settings_set', 'settings', 'undoable', true, 'Change a setting', 'Change one setting. The value is checked against the setting\'s allowed values. Returns old and new value and a change id for idx_undo. Setting the value it already has changes nothing.', {

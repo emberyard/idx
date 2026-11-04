@@ -288,6 +288,15 @@ export interface StartOptions {
   chatOptions?: ChatOptions | undefined;
   /** IDX-547 (Claude): the Working rules pack, appended to the system prompt (SDK `systemPrompt.append`). Other CLIs get it as `SendInput.context` on the first message. */
   rulesAppend?: string | undefined;
+  /**
+   * IDX-920 (Claude): the two read-only past-chat tools, built into the chat (an in-process MCP server, no extra process). Each takes the
+   * tool's arguments and returns its answer text; the host checks the switches, the caps and removes secrets. Absent = the chat has no such tools.
+   */
+  pastChats?: PastChatTools | undefined;
+}
+export interface PastChatTools {
+  search(args: Record<string, unknown>): Promise<{ text: string; isError?: boolean | undefined }>;
+  read(args: Record<string, unknown>): Promise<{ text: string; isError?: boolean | undefined }>;
 }
 export interface ResumeOptions extends StartOptions {
   providerSessionId: string; fork?: boolean | undefined;

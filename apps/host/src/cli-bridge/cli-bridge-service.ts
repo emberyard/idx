@@ -5,6 +5,7 @@ import {
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
+import { RECALL } from '@idx/protocol/config-recall';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot } from '@idx/protocol/schemas';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
@@ -38,6 +39,8 @@ export interface CliBridgeDeps {
   rpc?: HostRpc | undefined;
   /** IDX-932: bring a chat or project to the front on the Mac. */
   reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
+  /** IDX-920: the past-chat tools (they check their own switch, caps and secrets). */
+  recall?: { toolSearch(args: Record<string, unknown>): { text: string; isError?: boolean | undefined }; toolRead(caller: string, args: Record<string, unknown>): { text: string; isError?: boolean | undefined } } | undefined;
   /** idx_chat_wait's pause between looks (tests make it instant). */
   sleep?: ((ms: number) => Promise<void>) | undefined;
 }
@@ -196,8 +199,17 @@ export class CliBridge {
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), caller);
       case 'idx_approval_answer': return this.answer(a, caller);
+      case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
       default: throw new ControlError('not_found', CLI_BRIDGE.copy.unknownTool(def.name));
     }
+  }
+
+  /** IDX-920: search past chats / read one. Its own switch (Settings > Connections > Chats can look up past chats) on top of Read. */
+  private pastChats(name: string, a: Record<string, unknown>, caller: string | undefined): Data {
+    if (!this.d.recall) throw new ControlError('switch_off', RECALL.copy.toolOff);
+    const r = name === RECALL.tools.bridgeSearch ? this.d.recall.toolSearch(a) : this.d.recall.toolRead(caller ?? 'cli-bridge', a);
+    if (r.isError) throw new ControlError(r.text === RECALL.copy.tooMany ? 'rate_limited' : r.text === RECALL.copy.notFound ? 'not_found' : 'switch_off', r.text);
+    try { return JSON.parse(r.text) as Data; } catch { return { answer: r.text }; }
   }
 
   // ── Read ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -30,6 +30,7 @@ import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
+import { RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 import { ContextChangesView } from './context-changes.js';
@@ -650,6 +651,15 @@ export const methods = {
   'outside.open': { params: OutsideRef.extend({ permissionMode: PermissionMode.optional() }), result: Session },
   /** IDX-716: hide it from the list (or show it again). Nothing is deleted. */
   'outside.hide': { params: OutsideRef.extend({ hidden: z.boolean() }), result: OutsideChat.nullable() },
+  /**
+   * IDX-920: Past chats. Every chat the CLIs saved on this Mac (any folder), in a read-only word index of its own. `recall.search` returns one row per
+   * chat (repeats folded under it, agent work ranked lower); `recall.read` the messages around a hit (capped, secrets removed); `recall.rebuild` drops the
+   * index and reads every store again. Nothing here writes to a CLI's files.
+   */
+  'recall.search': { params: RecallSearchParams, result: z.array(RecallHit) },
+  'recall.read': { params: RecallReadParams, result: RecallRead },
+  'recall.status': { params: z.object({}), result: RecallStatus },
+  'recall.rebuild': { params: z.object({}), result: RecallStatus },
   /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
   /** ticket 200: SDK backgroundTasks(): a running foreground task (or all) continues in the background, like Ctrl+B. `moved: false` = it was not running in the foreground. */
   'session.moveToBackground': { params: z.object({ id: Id, toolUseId: z.string().min(1).optional() }), result: z.object({ moved: z.boolean() }) },

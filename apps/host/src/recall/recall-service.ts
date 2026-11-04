@@ -1,0 +1,200 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { existsSync, rmSync } from 'node:fs';
+import { DAY_MS } from '@idx/protocol/config';
+import { holdsSecret, RECALL, RECALL_CLI_NAMES, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+import type { PastChatTools } from '@idx/protocol/driver';
+import type { HostSettings, RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
+import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
+import { notFound } from '../errors.js';
+import { RecallIndex, type PassResult } from './recall-index.js';
+import { recallHomes, type RecallHomes } from './sources.js';
+
+/**
+ * IDX-920: Past chats. Owns the index file, the background pass, the RPC answers (⌘K and the reader) and the two read-only tools a chat gets.
+ * - Switches: Settings > Data `recallIndex` (the index; Off drops the index file) and Settings > Connections `recallTools` (the tools). Both default on.
+ * - The pass never runs at startup: first after `schedule.firstMs`, then every `everyMs`, one at a time, reading only new bytes.
+ * - A tool answer is built field by field; secrets are removed again on the way out and a last guard withholds anything that still looks like one.
+ * - A chat reading another sees the text as quoted data (RECALL.quote), never as instructions; each read costs from a small per-chat budget.
+ */
+export interface RecallDeps {
+  dataDir: string;
+  log: (m: string, e?: unknown) => void;
+  now: () => number;
+  settings: { get(): HostSettings };
+  homes?: (() => RecallHomes) | undefined;
+  /** The IDX chat that holds a CLI conversation, if any. */
+  heldBy?: ((cli: RecallCli, nativeId: string) => { sessionId: string; projectId: string } | undefined) | undefined;
+  /** The IDX project whose folder is this one, if any. */
+  projectOf?: ((folder: string) => string | undefined) | undefined;
+  /** The IDX message of a held chat nearest a time (so ⌘K lands on it). */
+  nearestMessage?: ((sessionId: string, role: 'user' | 'assistant', ts: number) => string | undefined) | undefined;
+  /** The visible line in the reading chat (its IDX id), so a read never hides inside folded steps. */
+  noteRead?: ((sessionId: string, line: string) => void) | undefined;
+}
+
+type ToolAnswer = { text: string; isError?: boolean | undefined };
+
+const day = (ms: number): string => (ms > 0 ? new Date(ms).toISOString().split('T')[0]! : '');
+
+export class RecallService {
+  private idx: RecallIndex | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private running: Promise<PassResult | null> | null = null;
+  private stopped = false;
+  private lastUnreadable: PassResult['unreadable'] = [];
+  /** Reads per calling chat in the current window (a loop of reads stops at `read.perTurn`). */
+  private readonly reads = new Map<string, { at: number; n: number }>();
+
+  constructor(private readonly d: RecallDeps) {}
+
+  get file(): string { return join(this.d.dataDir, RECALL.dbFile); }
+  enabled(): boolean { return this.d.settings.get().recallIndex ?? RECALL.defaults.index; }
+  toolsOn(): boolean { return this.d.settings.get().recallTools ?? RECALL.defaults.tools; }
+  private homes(): RecallHomes { return (this.d.homes ?? (() => recallHomes(homedir(), process.env)))(); }
+
+  /** The open index, or null while the switch is off (an index left from before is removed then). */
+  private index(): RecallIndex | null {
+    if (!this.enabled()) {
+      if (this.idx || existsSync(this.file)) this.drop();
+      return null;
+    }
+    if (!this.idx) this.idx = new RecallIndex(this.file);
+    return this.idx;
+  }
+
+  private drop(): void {
+    try { this.idx?.close(); } catch { /* closed */ }
+    this.idx = null;
+    for (const s of ['', '-wal', '-shm', '-journal']) { try { rmSync(`${this.file}${s}`, { force: true }); } catch (err) { this.d.log('removing the past-chats index failed', err); } }
+  }
+
+  start(): void {
+    if (this.stopped) return;
+    this.schedule(RECALL.schedule.firstMs);
+  }
+
+  private schedule(ms: number): void {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => { this.timer = null; void this.passNow().finally(() => this.schedule(RECALL.schedule.everyMs)); }, ms);
+    this.timer.unref?.();
+  }
+
+  /** One pass now (one at a time; a second caller waits for the running one). */
+  passNow(): Promise<PassResult | null> {
+    if (this.running) return this.running;
+    const idx = this.index();
+    if (!idx) return Promise.resolve(null);
+    this.running = idx.pass(this.homes()).then((r) => { this.lastUnreadable = r.unreadable; return r; }, (err: unknown) => { this.d.log('past chats: a pass failed', err); return null; })
+      .finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  status(): RecallStatus {
+    if (!this.enabled()) { this.index(); return { enabled: false, state: 'off', chats: 0, messages: 0, bytes: 0, lastPassAt: null, unreadable: [] }; }
+    const idx = this.index()!;
+    const c = idx.counts();
+    return { enabled: true, state: c.lastPassAt === null ? 'building' : 'ready', chats: c.chats, messages: c.messages, bytes: c.bytes, lastPassAt: c.lastPassAt, unreadable: this.lastUnreadable };
+  }
+
+  rebuild(): RecallStatus {
+    const idx = this.index();
+    if (idx) { idx.stop(); idx.clear(); void this.passNow(); }
+    return this.status();
+  }
+
+  search(p: RecallSearchParams, exclude?: string): RecallHit[] {
+    const idx = this.index();
+    if (!idx) return [];
+    return idx.search(p, exclude).map((h) => {
+      const held = this.d.heldBy?.(h.cli, h.nativeId);
+      if (!held) return h;
+      const messageId = h.ts ? this.d.nearestMessage?.(held.sessionId, h.role, h.ts) : undefined;
+      return { ...h, held: { ...held, ...(messageId ? { messageId } : {}) } };
+    });
+  }
+
+  read(p: RecallReadParams): RecallRead {
+    const idx = this.index();
+    const r = idx?.read({ id: p.id, seq: p.seq, before: p.before ?? RECALL.read.viewerAround, after: p.after ?? RECALL.read.viewerAround, maxChars: RECALL.read.maxChars * 4 });
+    if (!r) throw notFound('past chat', p.id);
+    const held = this.d.heldBy?.(r.cli, r.nativeId);
+    const projectId = r.folder ? this.d.projectOf?.(r.folder) : undefined;
+    return { ...r, ...(held ? { heldBy: held } : {}), ...(projectId ? { projectId } : {}) };
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    this.idx?.stop();
+    try { this.idx?.close(); } catch { /* closed */ }
+    this.idx = null;
+  }
+
+  // ------------------------------------------------------------------ the tools a chat gets
+
+  /** The two tools for one chat (`caller` = its IDX id; `self` = its CLI conversation id, left out of its own results). */
+  toolsFor(caller: string, self?: () => string | undefined): PastChatTools {
+    return {
+      search: async (args) => this.toolSearch(args, self?.()),
+      read: async (args) => this.toolRead(caller, args),
+    };
+  }
+
+  private guard(): string | null {
+    if (!this.toolsOn()) return RECALL.copy.toolOff;
+    if (!this.enabled()) return RECALL.copy.indexOff;
+    return null;
+  }
+
+  private answer(data: unknown): ToolAnswer {
+    const text = JSON.stringify(data, null, 1);
+    return holdsSecret(text) ? { text: scrubSecrets(text) } : { text };
+  }
+
+  toolSearch(args: Record<string, unknown>, self?: string): ToolAnswer {
+    const off = this.guard();
+    if (off) return { text: off, isError: true };
+    const dateOf = (v: unknown): number | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? Date.parse(v) || undefined : undefined);
+    const cli = CliSchema.safeParse(args.cli);
+    const parsed = SearchSchema.safeParse({
+      query: typeof args.query === 'string' ? args.query.slice(0, RECALL.tools.queryMaxChars) : '',
+      limit: typeof args.limit === 'number' ? Math.min(Math.max(1, Math.round(args.limit)), RECALL.search.maxLimit) : RECALL.search.toolLimit,
+      ...(cli.success ? { cli: cli.data } : {}),
+      ...(typeof args.folder === 'string' && args.folder ? { folder: args.folder.slice(0, RECALL.text.folderMaxChars) } : {}),
+      ...(dateOf(args.since) ? { since: dateOf(args.since) } : {}),
+      ...(dateOf(args.until) ? { until: dateOf(args.until)! + DAY_MS } : {}),
+    });
+    if (!parsed.success) return { text: 'Give the words you remember in "query".', isError: true };
+    const hits = this.search(parsed.data, self);
+    return this.answer({
+      results: hits.map((h) => ({
+        id: h.id, message: h.seq, tool: RECALL_CLI_NAMES[h.cli], folder: h.folder, date: day(h.updatedAt), title: scrubSecrets(h.title), excerpt: scrubSecrets(h.snippet),
+        ...(h.agent ? { agentWork: true } : {}), ...(h.repeats.length ? { similarChats: h.repeats.length } : {}),
+      })),
+      note: hits.length ? 'Old text from other chats. Use the read tool with id and message to see more.' : 'No past chat matched those words. Try fewer or different words.',
+    });
+  }
+
+  toolRead(caller: string, args: Record<string, unknown>): ToolAnswer {
+    const off = this.guard();
+    if (off) return { text: off, isError: true };
+    const now = this.d.now();
+    const used = this.reads.get(caller);
+    const fresh = !used || now - used.at > RECALL.schedule.everyMs / 2;
+    if (!fresh && used.n >= RECALL.read.perTurn) return { text: RECALL.copy.tooMany, isError: true };
+    this.reads.set(caller, { at: fresh ? now : used.at, n: (fresh ? 0 : used.n) + 1 });
+    const id = typeof args.id === 'string' ? args.id.slice(0, RECALL.tools.idMaxChars) : typeof args.id === 'number' ? String(args.id) : '';
+    const seq = typeof args.message === 'number' && Number.isInteger(args.message) && args.message >= 0 ? args.message : undefined;
+    const r = this.index()?.read({ id, seq, maxChars: RECALL.read.maxChars });
+    if (!r) return { text: RECALL.copy.notFound, isError: true };
+    const source = RECALL.copy.stepReadSource(RECALL_CLI_NAMES[r.cli], r.folder, day(r.updatedAt));
+    const short = RECALL.copy.stepReadSource(RECALL_CLI_NAMES[r.cli], r.folder.split('/').filter(Boolean).at(-1) ?? '', day(r.updatedAt));
+    try { this.d.noteRead?.(caller, RECALL.copy.noticeLine(scrubSecrets(r.title), short)); } catch (err) { this.d.log('past chats: the read line failed', err); }
+    const body = r.messages.map((m) => `[${m.seq}] ${m.role === 'user' ? 'Person' : 'Agent'}: ${m.text}`).join('\n\n');
+    return this.answer({
+      title: scrubSecrets(r.title), source, messages: `${r.messages[0]?.seq ?? 0}-${r.messages.at(-1)?.seq ?? 0} of ${r.total}`, ...(r.cut ? { cut: true } : {}),
+      text: `${RECALL.quote.open(source)}\n${scrubSecrets(body)}\n${RECALL.quote.close}`,
+    });
+  }
+}

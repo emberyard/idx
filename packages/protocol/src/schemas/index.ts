@@ -19,6 +19,7 @@ export * from './annotation.js';
 export * from './orchestration.js';
 export * from './lessons.js';
 export * from './outside.js';
+export * from './recall.js';
 export * from './recap.js';
 export * from './context.js';
 export * from './context-changes.js';

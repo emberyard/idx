@@ -55,6 +55,7 @@ import type { LinksService } from './links/links-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
+import type { RecallService } from './recall/recall-service.js';
 
 export interface HostServices {
   profiles: ProfileService;
@@ -133,6 +134,8 @@ export interface HostServices {
   chatTimeline?: ((sessionId: string) => ChatTimeline) | undefined;
   /** IDX-716 (optional so older test wiring keeps compiling; startHost always passes it). */
   outside?: OutsideChatsService | undefined;
+  /** IDX-920 Past chats (optional so older test wiring keeps compiling; startHost always passes it). */
+  recall?: RecallService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
   memory?: ContextLedger | undefined;
   /** Ticket 757 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -568,7 +571,13 @@ export function registerCoreHandlers(
   server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   // IDX-716: hits in chats started elsewhere (Labs-allowed projects) join IDX's own.
-  server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
+  // IDX-920: while Past chats is on, those chats come from its own index (its own ⌘K group), so they are not added here twice.
+  server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
+  const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
+  server.handle('recall.search', (p) => recall().search(p));
+  server.handle('recall.read', (p) => recall().read(p));
+  server.handle('recall.status', () => recall().status());
+  server.handle('recall.rebuild', () => recall().rebuild());
   const outside = (): OutsideChatsService => { if (!s.outside) throw new RpcError(RpcErrorCode.Conflict, 'Chats started elsewhere are not available'); return s.outside; };
   server.handle('outside.list', (p) => outside().list(p.projectId, { refresh: p.refresh, includeHidden: p.includeHidden }));
   server.handle('outside.preview', (p) => outside().preview(p));

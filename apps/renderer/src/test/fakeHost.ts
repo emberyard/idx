@@ -27,6 +27,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'time.insights': { now: 0, from: 0, to: 1, enabled: true, since: null, turns: [], waits: { total: { n: 0, median: null, p90: null }, byWhere: { mac: { n: 0, median: null, p90: null }, phone: { n: 0, median: null, p90: null }, dismissed: { n: 0, median: null, p90: null }, auto: { n: 0, median: null, p90: null } }, byCause: { permission: { n: 0, median: null, p90: null }, question: { n: 0, median: null, p90: null }, error: { n: 0, median: null, p90: null } }, byDay: [], open: 0, oldestOpenSince: null }, jobs: [], releases: [], coverage: [] },
   'smoke.last': { enabled: false, runs: [] },
   'outside.list': { projectId: '00000000-0000-4000-8000-000000000000', allowed: false, chats: [], hiddenCount: 0, unreadable: [], scannedAt: 0 },
+  'recall.search': [], 'recall.status': { enabled: true, state: 'ready', chats: 0, messages: 0, bytes: 0, lastPassAt: null, unreadable: [] },
   'project.cards': { cards: [], refreshing: 0 },
   'syncCheck.run': { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } },
   'found.list': { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } },

@@ -17,7 +17,9 @@ import { openCompare } from '../compare/CompareDialog';
 import { openLessons } from '../lessons/lessonsUi';
 import { usePrefs, tuned } from '../theme/prefs';
 
-import type { SessionSearchHit, TerminalChat } from '../host/rpc';
+import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
+import { RECALL, RECALL_CLI_NAMES } from '#config';
+import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { relativeAge } from '../lib/format';
 import { agentOfSession } from '../ui/CliMark';
 import { StatusGlyph } from '../ui';
@@ -292,6 +294,18 @@ export function CommandPalette() {
     }, SEARCH.debounceMs);
     return () => { live = false; clearTimeout(timer); clearTimeout(slow); setSearching(false); };
   }, [client, open, query, labelFiltering]);
+  // ticket 920: Past chats: every CLI's saved chats on this Mac (one row per chat, repeats folded), from the host's own read-only index.
+  const [past, setPast] = useState<RecallHit[]>([]);
+  useEffect(() => {
+    const q = parsed.text.trim();
+    if (!open || labelFiltering || q.length < SEARCH.minQueryChars) { setPast([]); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      client.call('recall.search', { query: q, limit: LIST_CAPS.palette['Past chats'], ...(parsed.clis[0] && parsed.clis[0] in RECALL_CLI_NAMES ? { cli: parsed.clis[0] as RecallHit['cli'] } : {}), ...(parsed.projects[0] ? { folder: parsed.projects[0] } : {}) })
+        .then((h) => { if (live) setPast(Array.isArray(h) ? h : []); }, () => { if (live) setPast([]); });
+    }, SEARCH.debounceMs);
+    return () => { live = false; clearTimeout(timer); };
+  }, [client, open, parsed, labelFiltering]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
   const [indexNote, setIndexNote] = useState<string | null>(null);
   useEffect(() => {
@@ -329,6 +343,22 @@ export function CommandPalette() {
       run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
     }];
   }), [hits, sessions, projects, actions, archive, archiveOps, profiles]);
+  const pastItems = useMemo(() => {
+    const now = Date.now();
+    // A chat already listed under Messages (a chat of this app) is not repeated here.
+    const shown = new Set(hits.map((h) => h.sessionId));
+    return past.filter((p) => !(p.held && shown.has(p.held.sessionId))).map((p): PaletteItem => ({
+      id: `past:${p.id}`, group: 'Past chats', label: p.snippet, ...(p.matches.length > 0 ? { marks: p.matches } : {}),
+      tag: [RECALL_CLI_NAMES[p.cli], p.agent ? RECALL.copy.agentTag : '', p.repeats.length ? RECALL.copy.repeats(p.repeats.length) : ''].filter(Boolean).join(' · '),
+      // When and where first (they survive a narrow row), then the title (left out when it is just the snippet's start). Repeats ride in the tag.
+      hint: [shortDate(p.updatedAt, now), p.folder ? folderName(p.folder) : '', p.snippet.startsWith(p.title.replace(/…$/, '')) ? '' : p.title].filter(Boolean).join(' · '),
+      recency: p.updatedAt, running: false,
+      // Held by a chat here: open that chat at the message; otherwise the read-only reader, at the message.
+      run: p.held
+        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts }); else void actions.openChat(h.projectId, h.sessionId); }
+        : () => openPastChat(p.id, p.seq, parsed.text),
+    }));
+  }, [past, hits, actions, parsed.text]);
   // ticket 63: recent Claude Code chats started in a terminal (in known projects), offered to open here.
   const [terminalChats, setTerminalChats] = useState<TerminalChat[]>([]);
   useEffect(() => {
@@ -355,8 +385,8 @@ export function CommandPalette() {
     ? items.filter((i) => i.group === 'Chats' && labelsMatch(sessions[i.id.slice('session:'.length)]?.labels, lf))
     : [...items, ...terminalItems, ...archivedItems]), [items, terminalItems, archivedItems, labelFiltering, lf, sessions]);
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
-  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, rankQuery, messageItems]);
-  const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;
+  const results = useMemo(() => [...rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages), ...pastItems.slice(0, LIST_CAPS.palette['Past chats'])], [ranked, rankQuery, messageItems, pastItems]);
+  const searchable = ranked.length - results.filter((r) => r.group !== 'Messages' && r.group !== 'Past chats').length;
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };

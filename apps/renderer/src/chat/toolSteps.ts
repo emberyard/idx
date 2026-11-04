@@ -1,4 +1,4 @@
-import { QUIET_WORK, RENDERER, UNITS } from '#config';
+import { CLI_BRIDGE, QUIET_WORK, RECALL, RENDERER, UNITS, isRecallTool } from '#config';
 import { formatDuration, plural } from '../lib/format';
 import type { ToolCall } from './timeline';
 
@@ -30,6 +30,8 @@ export function mcpName(name: string): { server: string; tool: string } | null {
 
 /** The step's heading: the tool name, `server · tool` for MCP, `Agent · Explore` for a subagent. */
 export function toolTitle(name: string, input?: unknown): string {
+  // ticket 920: a chat looking up past chats reads as one plain line, not as a server and a tool id.
+  if (isPastChatTool(name)) return RECALL.copy.stepTitle;
   const mcp = mcpName(name);
   if (mcp) return `${mcp.server} · ${mcp.tool}`;
   if (name === 'Agent' || name === 'Task') {
@@ -53,6 +55,7 @@ const questions = (input: unknown): Obj[] => {
 
 /** One line after the title. Paths are shown relative to `root` when inside it. */
 export function toolSummary(name: string, input: unknown, rel: (p: string) => string = (p) => p): string {
+  if (isPastChatTool(name)) return pastChatLine(name, input, null);
   const path = str(input, 'file_path') ?? str(input, 'notebook_path');
   switch (name) {
     case 'Bash': return str(input, 'command') ?? '';
@@ -331,4 +334,23 @@ export function collapseRepeats(text: string): string {
     i = j;
   }
   return out.join('\n');
+}
+
+/** ticket 920: one of the two past-chat tools (built in, or on the CLI server). */
+export const isPastChatTool = (name: string): boolean => isRecallTool(name, CLI_BRIDGE.serverName);
+
+/** ticket 920: the one visible line of a past-chat step: what was searched for, or which chat was read and where it came from (from the answer). */
+export function pastChatLine(name: string, input: unknown, output: string | null): string {
+  const read = /read/.test(mcpName(name)?.tool ?? name);
+  if (!read) return RECALL.copy.stepSearched(str(input, 'query') ?? '');
+  let title = '';
+  let source = '';
+  try { const j = obj(output ? JSON.parse(output) : null); title = typeof j.title === 'string' ? j.title : ''; source = typeof j.source === 'string' ? j.source : ''; } catch { /* still running, or an error text */ }
+  return title ? [RECALL.copy.stepRead(title), source].filter(Boolean).join(' · ') : RECALL.copy.stepRead(str(input, 'id') ?? '');
+}
+
+/** ticket 920: how many past chats a search returned ("3 chats"), from its answer. */
+export function pastChatCount(output: string | null): string | null {
+  if (output === null) return null;
+  try { const r = obj(JSON.parse(output)).results; return Array.isArray(r) ? plural(r.length, 'chat') : null; } catch { return null; }
 }

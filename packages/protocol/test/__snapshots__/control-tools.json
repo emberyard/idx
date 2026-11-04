@@ -225,6 +225,88 @@
     }
   },
   {
+    "name": "idx_chats_search",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Words you remember from the chat."
+        },
+        "cli": {
+          "description": "Only chats of this tool.",
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "gemini",
+            "grok",
+            "cursor",
+            "antigravity"
+          ]
+        },
+        "folder": {
+          "description": "Part of the folder path the chat ran in.",
+          "type": "string",
+          "maxLength": 512
+        },
+        "since": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "maxLength": 10
+        },
+        "until": {
+          "description": "YYYY-MM-DD",
+          "type": "string",
+          "maxLength": 10
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_chats_read",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "An id from idx_chats_search."
+        },
+        "message": {
+          "description": "The message number to centre on.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_changes_list",
     "group": "read",
     "effect": "read",
