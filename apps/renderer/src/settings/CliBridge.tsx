@@ -9,12 +9,12 @@ import { Button, Switch, toast } from '../ui';
 import { Advanced, Card, Row, Section } from './parts';
 
 type Group = NonNullable<CliBridgeState['groups']>[number];
-/** A change can be undone when the host recorded how (or it is a setting change from before IDX-932), and it was not undone yet. */
+/** A change can be undone when the host recorded how (or it is a setting change from before ticket 932), and it was not undone yet. */
 const undoable = (c: CliBridgeChange): boolean => c.undoneAt === undefined && (c.undo !== undefined || c.tool === undefined);
 const changeLabel = (c: CliBridgeChange): string => c.what ?? `${c.key}: ${String(c.from)} → ${String(c.to)}`;
 
 /**
- * Ticket 831 / IDX-932: Settings ▸ Connections ▸ "Let CLIs talk to the app". The master switch is the Labs switch (Off by default); under
+ * Tickets 831 and 932: Settings ▸ Connections ▸ "Let CLIs talk to the app". The master switch is the Labs switch (Off by default); under
  * it one switch per group (Read, Chat titles and text, Change settings, Run chats, Act for me) with Reset, the exact command to copy, the
  * tools per group (folded), and every change a CLI made, with Undo where it can be undone. The host enforces all of it; this only shows
  * and flips it. Nothing here asks the person to approve a CLI's call: a switch is the whole decision.

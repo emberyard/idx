@@ -58,6 +58,14 @@ export const CONTROL_LIMITS = {
   waitMaxSec: 120,
   waitDefaultSec: 30,
   waitPollMs: 1_000,
+  /** An id echoed back in an error; app error text; a chat's last error; a value in a change sentence. */
+  echoIdChars: 64,
+  errorChars: 600,
+  lastErrorChars: 400,
+  shownValueChars: 40,
+  /** Questions and options listed per question in an approval. */
+  questionsMax: 10,
+  optionsMax: 10,
   /** The chat a CLI says it is speaking from. */
   callerChars: 64,
 } as const;

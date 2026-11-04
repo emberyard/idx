@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION } from '@idx/protocol/config';
+import { CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, controlChatState,
   type ControlGroup, type SettingRow,
@@ -48,7 +48,7 @@ const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'app
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
 /** "notifySound" → "notify sound"; for the change log the person reads. */
 const words = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Usd\b/g, 'USD').toLowerCase();
-const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, 40)) : v === null || v === undefined ? 'default' : 'changed');
+const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, L.shownValueChars)) : v === null || v === undefined ? 'default' : 'changed');
 
 /**
  * Ticket 831 / IDX-932: the host's side of "Let CLIs talk to the app". One door (`call`) for the stdio server. The host enforces the Labs
@@ -105,12 +105,12 @@ export class CliBridge {
     if (!sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
     if (!def) return this.finish(() => this.legacy(tool, args));
     const parsed = def.input.safeParse(args);
-    if (!parsed.success) return fail(clip(z.prettifyError(parsed.error), 600), 'bad_input');
+    if (!parsed.success) return fail(clip(z.prettifyError(parsed.error), L.errorChars), 'bad_input');
     const a = parsed.data as Record<string, unknown>;
     // idx_undo needs the switch the change needed; it is checked against the change itself.
     if (def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
     const wait = this.rate.take(def.group, L.perMinute[def.group]);
-    if (wait !== null) return fail(CONTROL_COPY.rateLimited(Math.ceil(wait / 1000)), 'rate_limited', wait);
+    if (wait !== null) return fail(CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), 'rate_limited', wait);
     const key = typeof a.idempotencyKey === 'string' ? `${def.name}\u0000${a.idempotencyKey}` : null;
     const run = () => this.finish(() => this.control(def, a, sw, caller));
     if (!key) return run();
@@ -140,7 +140,7 @@ export class CliBridge {
       if (err instanceof ControlError) return fail(err.message, err.code, err.retryAfterMs);
       if (err instanceof RpcError) {
         const code = err.code === RpcErrorCode.NotFound ? 'not_found' : err.code === RpcErrorCode.InvalidParams ? 'bad_input' : err.code === RpcErrorCode.Conflict ? 'conflict' : 'failed';
-        return fail(clip(err.message, 600), code);
+        return fail(clip(err.message, L.errorChars), code);
       }
       this.d.log('cli bridge call failed', err);
       return fail(CONTROL_COPY.failed);
@@ -163,7 +163,7 @@ export class CliBridge {
 
   private brake(bucket: 'send' | 'create'): void {
     const wait = this.rate.take(bucket, bucket === 'send' ? L.sendsPerMinute : L.createsPerMinute);
-    if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / 1000)), wait);
+    if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), wait);
   }
 
   private async control(def: ControlTool, a: Record<string, unknown>, sw: Switches, caller: string | undefined): Promise<Data> {
@@ -316,7 +316,7 @@ export class CliBridge {
   private async session(id: string): Promise<MethodResult<'session.list'>[number]> {
     const all = await this.rpc()('session.list', { includeArchived: true });
     const x = all.find((y) => y.id === id);
-    if (!x) throw new ControlError('not_found', CONTROL_COPY.notFound('chat', clip(id, 64)));
+    if (!x) throw new ControlError('not_found', CONTROL_COPY.notFound('chat', clip(id, L.echoIdChars)));
     return x;
   }
 
@@ -329,7 +329,7 @@ export class CliBridge {
       ...this.chatRow(x, needs, names, titles),
       approvalsWaiting: pending.filter((p) => !(p.isQuestion === true || p.tool === 'AskUserQuestion')).length,
       questionsWaiting: pending.filter((p) => p.isQuestion === true || p.tool === 'AskUserQuestion').length,
-      lastError: x.lastError ? clip(x.lastError, 400) : null,
+      lastError: x.lastError ? clip(x.lastError, L.lastErrorChars) : null,
     };
     if (titles) {
       const r = await rpc('session.result', { id }).catch(() => null);
@@ -352,7 +352,7 @@ export class CliBridge {
         const last = (await this.rpc()('session.messages', { id, limit: 1 })).messages.at(-1);
         if (last?.role === 'user') done = false;
       }
-      if (done || this.d.now() - started >= timeoutSec * 1000) {
+      if (done || this.d.now() - started >= timeoutSec * UNITS.secondMs) {
         return { ...(await this.chatStatus(id, titles)), waitedMs: this.d.now() - started, timedOut: !done };
       }
       await (this.d.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))))(L.waitPollMs);
@@ -364,7 +364,7 @@ export class CliBridge {
     const [procs, bg] = await Promise.all([rpc('processes.list', {}), rpc('bgAgents.list', {}).catch(() => null)]);
     return {
       programs: procs.processes.filter((p) => p.kind !== 'probe').map((p) => ({
-        pid: p.pid, cli: p.kind, chatId: p.sessionId ?? null, project: p.projectName ?? null, memoryMb: Math.round(p.rssBytes / 1_048_576),
+        pid: p.pid, cli: p.kind, chatId: p.sessionId ?? null, project: p.projectName ?? null, memoryMb: Math.round(p.rssBytes / (UNITS.kb * UNITS.kb)),
         startedAt: p.startedAt, idleMs: p.idleMs ?? null, keepsRunningBecause: p.busy ?? null, ...(titles && p.title ? { title: clip(p.title, L.titleMaxChars) } : {}),
       })),
       terminals: procs.terminals.count,
@@ -389,8 +389,8 @@ export class CliBridge {
           risk: p.risk ? p.risk.level : null,
           ...(detail ? {
             title: f(p.title ?? p.displayName), description: f(p.description), command: f(input.command), path: f(input.file_path ?? input.path ?? p.blockedPath),
-            questions: question && Array.isArray(input.questions) ? (input.questions as Array<Record<string, unknown>>).slice(0, 10).map((q) => ({
-              question: f(q.question), options: Array.isArray(q.options) ? (q.options as Array<Record<string, unknown>>).slice(0, 10).map((o) => f(o.label)) : [], multiSelect: q.multiSelect === true,
+            questions: question && Array.isArray(input.questions) ? (input.questions as Array<Record<string, unknown>>).slice(0, L.questionsMax).map((q) => ({
+              question: f(q.question), options: Array.isArray(q.options) ? (q.options as Array<Record<string, unknown>>).slice(0, L.optionsMax).map((o) => f(o.label)) : [], multiSelect: q.multiSelect === true,
             })) : null,
           } : {}),
         });
@@ -453,7 +453,7 @@ export class CliBridge {
     const group = this.settingGroup(row, sw);
     if (JSON.stringify(value ?? null).length > L.valueMaxBytes) throw new ControlError('too_big', CONTROL_COPY.badValue(key, 'the value is too big.'));
     const checked = settingShape(key)!.safeParse(value);
-    if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed (use idx_settings_reset for the default).' : clip(z.prettifyError(checked.error), 400)));
+    if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed (use idx_settings_reset for the default).' : clip(z.prettifyError(checked.error), L.errorChars)));
     const wasSet = this.stored()[key] !== undefined;
     const old = this.value(key, row);
     if (wasSet && sameJson(old, checked.data)) return { key, old, new: old, changed: false };
@@ -478,7 +478,7 @@ export class CliBridge {
     const rpc = this.rpc();
     const deviceId = a.deviceId as string;
     const phone = await rpc('phone.status', {});
-    if (!phone.devices.some((x) => x.id === deviceId)) throw new ControlError('not_found', CONTROL_COPY.notFound('phone', clip(deviceId, 64)));
+    if (!phone.devices.some((x) => x.id === deviceId)) throw new ControlError('not_found', CONTROL_COPY.notFound('phone', clip(deviceId, L.echoIdChars)));
     const before = await rpc('phone.alerts.get', { deviceId });
     const kinds = a.kinds as Record<string, boolean> | undefined;
     if (a.enabled === undefined && !kinds) throw new ControlError('bad_input', 'Give enabled, kinds or both.');
@@ -500,7 +500,7 @@ export class CliBridge {
     if (!chatId && !projectId) throw new ControlError('bad_input', 'Give chatId or projectId.');
     let pid = projectId;
     if (chatId) pid = (await this.session(chatId)).projectId;
-    else if (!(await this.rpc()('project.list', { includeArchived: false })).some((p) => p.id === pid)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(pid!, 64)));
+    else if (!(await this.rpc()('project.list', { includeArchived: false })).some((p) => p.id === pid)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(pid!, L.echoIdChars)));
     if (!this.d.reveal) throw new ControlError('failed', CONTROL_COPY.failed);
     this.d.reveal({ projectId: pid!, ...(chatId ? { sessionId: chatId } : {}) });
     this.record({ key: 'idx_chat_open', tool: 'idx_chat_open', what: chatId ? 'Showed a chat on the Mac' : 'Showed a project on the Mac', caller, group: 'chats' });
@@ -594,7 +594,7 @@ export class CliBridge {
     }
     const r = await rpc('bgAgents.stop', { id: agentId! });
     if (!r.enabled) throw new ControlError('switch_off', 'Background agents are off in Labs.');
-    if (r.stopped === 'not-listed') throw new ControlError('not_found', CONTROL_COPY.notFound('background agent', clip(agentId!, 64)));
+    if (r.stopped === 'not-listed') throw new ControlError('not_found', CONTROL_COPY.notFound('background agent', clip(agentId!, L.echoIdChars)));
     this.record({ key: 'idx_job_stop', tool: 'idx_job_stop', what: 'Stopped a background agent', caller, group: 'chats' });
     return { agentId: agentId!, stopped: r.stopped ?? null };
   }
@@ -609,7 +609,7 @@ export class CliBridge {
     await this.session(chatId);
     const pending = (await rpc('session.messages', { id: chatId, limit: 1 })).pendingPermissions;
     const p = pending.find((x) => x.id === approvalId);
-    if (!p) throw new ControlError('not_found', CONTROL_COPY.notFound('approval waiting', clip(approvalId, 64)));
+    if (!p) throw new ControlError('not_found', CONTROL_COPY.notFound('approval waiting', clip(approvalId, L.echoIdChars)));
     if (p.resolvedAs) throw new ControlError('conflict', 'That approval was already answered.');
     const r = await rpc('session.answerPermission', {
       id: chatId, permissionId: approvalId, decision: a.decision as 'allow' | 'deny',
@@ -639,7 +639,7 @@ export class CliBridge {
 
   private async undoFor(id: string, sw: Switches): Promise<Data> {
     const change = this.changes().find((c) => c.id === id);
-    if (!change) throw new ControlError('not_found', CONTROL_COPY.notFound('change', clip(id, 64)));
+    if (!change) throw new ControlError('not_found', CONTROL_COPY.notFound('change', clip(id, L.echoIdChars)));
     const group = (change.group ?? 'settings') as ControlGroup;
     this.need(sw, group);
     await this.undoChange(change);

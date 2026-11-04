@@ -1,4 +1,4 @@
-import { CLI_BRIDGE } from '@idx/protocol/config';
+import { CLI_BRIDGE, UNITS } from '@idx/protocol/config';
 import type { ControlErrorCode } from '@idx/protocol/config-control';
 
 /** IDX-932: a refusal with a stable code. The bridge turns it into `{ ok: false, error, code }`; anything else thrown becomes `failed`. */
@@ -9,7 +9,7 @@ export class ControlError extends Error {
 /** Calls per rolling window, per bucket. In memory: a restart forgets it, which is fine for a brake on runaway loops. */
 export class RateLimiter {
   private readonly hits = new Map<string, number[]>();
-  constructor(private readonly now: () => number, private readonly windowMs = 60_000) {}
+  constructor(private readonly now: () => number, private readonly windowMs: number = UNITS.minuteMs) {}
 
   /** Records one call, or returns how long to wait when `max` calls already fell in the window. */
   take(bucket: string, max: number): number | null {
