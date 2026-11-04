@@ -10,6 +10,11 @@
     "A chat that stopped with an error says Error in its header, even after you have seen the error.",
     "The chat header switch reads Chat | Claude CLI (or Gemini, Grok, Cursor), so it is clear it continues this chat in that CLI's terminal.",
     "The usage bar shows only accounts with a usage figure, names an account once when its check failed, and no longer lists CLIs that cannot report one.",
-    "Projects shows the Window column only when you use more than one window."
+    "Projects shows the Window column only when you use more than one window.",
+    "An old chat's card quotes plain words: a reply that ended in a table no longer shows pipes, and bold, code marks and links read as text.",
+    "A last message like ?? no longer counts as still open; the card says Nothing open, and a finished chat says Finished instead of Needs you.",
+    "The resume cost line is two short sentences, and the header says cache expired instead of cache cold.",
+    "A chat with a reply you have not read is always listed in the sidebar, so a project's tab dot always has a matching row.",
+    "Clicking a sidebar row, switching to another app and back no longer draws a focus outline on it; the keyboard still does."
   ]
 }

@@ -101,7 +101,7 @@ try {
   const order = await C.eval(`[...document.querySelectorAll('[data-recap-action]')].map((b) => b.dataset.recapAction)`);
   // Reopen cost is finished (always on). 230k tokens idle 3h makes Fresh first, and the cost line is on the card. The third button is Put away (data-recap-action=done).
   const cost = await C.eval(`document.querySelector('[data-recap-cost]')?.innerText ?? ''`);
-  check('1 Fresh is first and the cost hint is on the recap', JSON.stringify(order) === JSON.stringify(['fresh', 'continue', 'done']) && /230k tokens re-read/.test(cost), { order, cost });
+  check('1 Fresh is first and the cost hint is on the recap', JSON.stringify(order) === JSON.stringify(['fresh', 'continue', 'done']) && /re-reads about 230k tokens/.test(cost), { order, cost });
   // The merged chat's card names the PR as merged.
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.merged)})`);
   const prRow = await until('merged recap', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.merged}"] [data-recap-row=decisions] dd')?.innerText ?? null`), 15000).catch(() => null);
@@ -113,7 +113,7 @@ try {
   await sleep(500);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.labels)})`);
   const fresh = await until('fresh primary', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.labels}"]')?.dataset.recapFreshPrimary === 'true' ? document.querySelector('[data-recap-cost]')?.innerText : null`), 15000).catch(() => null);
-  check('2 Simpler IDX: 230k tokens idle 3 h makes Fresh with hand-off first, with the re-read line', !!fresh && /230k tokens re-read/.test(fresh), fresh);
+  check('2 Simpler IDX: 230k tokens idle 3 h makes Fresh with hand-off first, with the re-read line', !!fresh && /re-reads about 230k tokens/.test(fresh), fresh);
   await C.eval(`document.querySelector('[data-recap-action=fresh]')?.click()`);
   const box = await until('hand-off in New chat', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && t.value.startsWith('Hand-off from an earlier chat') ? t.value : null; })()`), 15000).catch(() => null);
   const draft = await T(C, `const st = s.getState(); return { active: st.activeSessionByProject[${JSON.stringify(pid)}] ?? null, sessions: Object.keys(st.sessions).length }`);

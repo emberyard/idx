@@ -407,7 +407,10 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
   const rest = shown.filter((x) => !x.pinned);
   const parked = rest.filter(isParked);
   const listed = rest.filter((x) => !isParked(x));
-  const must = (x: Session) => x.id === current || calls(x) || opts.keep?.has(x.id) === true;
+  // ticket 925: a chat with a reply you have not read is listed too: the project's tab and folded row show its dot, so the row carrying the same
+  // dot must be on screen (it was past the cap, behind See more, and the tab lit up with nothing beside it).
+  const unread = new Set(s.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const must = (x: Session) => x.id === current || calls(x) || unread.has(x.id) || opts.keep?.has(x.id) === true;
   let room = Math.max(0, opts.cap + (opts.extra ?? 0) - listed.filter(must).length);
   const active: Session[] = [];
   const more: Session[] = [];

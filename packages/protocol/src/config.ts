@@ -11063,6 +11063,10 @@ export const RECAP = {
     merged: 'merged',
     files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n} files`} +${add} −${del}`,
     noReply: 'No reply with text yet.',
+    /** ticket 925: Still open when the last message held nothing to do ("??", "ok"). */
+    nothingOpen: 'Nothing open',
+    /** ticket 925: a finished reply, quiet: Needs you is only for an approval, a question, an error or a limit. */
+    finished: 'Finished',
     continue: 'Continue here',
     /** Plain words for the hand-off: a new chat whose box holds notes from this one (nothing is sent until Enter). */
     fresh: 'Start fresh with notes',
@@ -11341,11 +11345,12 @@ export const REOPEN_COST = {
   /** At or above this many tokens, Fresh with hand-off becomes the main button. */
   bigTokens: 200_000,
   copy: {
-    cold: (tokens: string) => `≈${tokens} tokens re-read to continue, cache cold`,
-    warm: (tokens: string) => `≈${tokens} tokens in context`,
+    /** ticket 925: plain and short sentences. */
+    cold: (tokens: string) => `Continuing here re-reads about ${tokens} tokens.`,
+    warm: (tokens: string) => `About ${tokens} tokens in context.`,
     unknown: (cli: string) => `Size not reported by ${cli}`,
-    compacted: 'already compacted once',
-    bigNote: 'Big and idle: starting fresh with notes re-reads far less.',
+    compacted: 'It was compacted once.',
+    bigNote: 'Starting fresh with notes reads far less.',
   },
 } as const;
 
@@ -11461,7 +11466,8 @@ export const CACHE_WARM = {
   tickMs: 15 * 1000,
   copy: {
     warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
-    cold: 'cache cold',
+    /** ticket 925: the header chip says what it means; the hover text has the detail. */
+    cold: 'cache expired',
     title: 'Prompt cache',
     warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last turn.`,
     coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,

@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, END_OF_TURN, PUT_AWAY, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
+import { AGENT_CHOICE_LABEL, ATTENTION_STATE, END_OF_TURN, PUT_AWAY, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
@@ -10,6 +10,7 @@ import type { TimelineItem } from './timeline';
 import type { TurnSummary } from './turnSummary';
 import { TurnSummaryParts } from './TurnSummaryCard';
 import { useTurn } from '../store/useTurn';
+import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { parkWithUndo } from '../sidebar/park';
@@ -44,6 +45,19 @@ export function latestSummary(items: readonly TimelineItem[]): { id: string; sum
     if (it.kind === 'summary') return { id: it.id, summary: it.summary };
   }
   return null;
+}
+
+/**
+ * ticket 925: the State line in the one status vocabulary (store/needsYou.ts via the turn): Needs you only for a real approval or question,
+ * Error for an error, Finished for a finished reply (never "Needs you · Claude finished"); a chat with nothing pending gets no line.
+ */
+export function recapState(turn: TurnInfo | null | undefined, simpler: boolean): string | null {
+  if (!turn) return null;
+  if (turn.cause === 'error') return `${ATTENTION_STATE.reasons.error.word} · ${turn.text}`;
+  if (isBlocker(turn)) return `${(simpler ? SIMPLER.copy.turnLabel : TURN.label).you} · ${turn.text}`;
+  if (turn.cause === 'finished') return RECAP.copy.finished;
+  if (turn.turn === 'idle') return null;
+  return turn.text;
 }
 
 export function RecapCard({ sessionId, summary = null }: { sessionId: string; /** ticket 737: the latest turn's end-of-turn summary (Simpler layout shows it here). */ summary?: { id: string; summary: TurnSummary } | null }) {
@@ -93,11 +107,9 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const cli = AGENT_CHOICE_LABEL[session.kind === 'shell' ? 'claude' : session.kind];
   const hint = simpler || lab.allows({ projectId: session.projectId }) ? costHint(facts, idleMs, cli) : null;
   const freshFirst = hint?.freshPrimary === true;
-  const stateWord = turn ? ((simpler ? SIMPLER.copy.turnLabel : TURN.label)[turn.turn]) : undefined;
   const rows = recapLines(view, {
     changed: changedDetail(facts),
-    // ticket 925: a State row only when it says something: "Nothing is waiting on you or on Claude" under Done and Idle for was filler.
-    state: turn && !(turn.turn === 'idle' && turn.cause !== 'error') ? (stateWord ? `${stateWord} · ${turn.text}` : turn.text) : null,
+    state: recapState(turn, simpler),
     idle: formatAge(idleMs),
   });
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
