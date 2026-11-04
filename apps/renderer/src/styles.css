@@ -369,6 +369,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--idx-muted) 72%, var(--idx-card)); }
   & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
   & th:first-child { z-index: 2; }
+  /* ticket 944: the first column names the row (a model id, a file, a name): one line, never broken at its hyphens ("gemini-/x-pro-0"). */
+  & td:first-child { white-space: nowrap; }
   & th[align='center'], & td[align='center'] { text-align: center; }
   & th[align='right'], & td[align='right'] { text-align: end; }
   & hr { border-color: var(--idx-border); }

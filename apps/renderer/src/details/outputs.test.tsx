@@ -173,3 +173,16 @@ describe('ticket 262: changes, plan and to-do in Details', () => {
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'diff', id: 't_edit2' });
   });
 });
+
+describe('ticket 944: a markdown result opens formatted in Details', () => {
+  it('a WebFetch page reads as a table; Show plain text gives the searchable lines', async () => {
+    const page = `**Google Search grounding:** per request.\n\n| Model ID | Standard input (per 1M) |\n|---|---|\n${lines(30, (i) => `| model-${i} | $${i}.00 |`)}`;
+    const web = [makeMessage({ id: 'u', role: 'user', parts: [textPart('prices?')], ts: 1 }), makeMessage({ id: 'a', role: 'assistant', parts: [use('t_web', 'WebFetch', { url: 'https://example.com/pricing', prompt: 'prices' })], ts: 2 }), makeMessage({ id: 'r', role: 'tool', parts: [res('t_web', page)], ts: 3 })];
+    detailsMemory.open('s1', { kind: 'output', id: 't_web' });
+    const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(web, { rightPanel: { open: true, tab: 'details' } }) });
+    await waitFor(() => expect(document.querySelector('[data-output-markdown] table')).not.toBeNull(), { timeout: 5000 });
+    expect(document.querySelector('[data-testid=output-lines]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: DETAILS.copy.rawText }));
+    expect(document.querySelector('[data-testid=output-lines]')).not.toBeNull();
+  });
+});

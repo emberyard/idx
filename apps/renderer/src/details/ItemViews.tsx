@@ -1,12 +1,12 @@
 import { DETAILS, CHECKLIST, FILE_OPEN } from '#config';
 import { Code, Copy, Download, Eye } from 'lucide-react';
-import { type ReactNode, useContext, useMemo } from 'react';
+import { type ReactNode, useContext, useMemo, useState } from 'react';
 import { ChecklistItemRow } from '../chat/ChatStatus';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { chatChecklist } from '../chat/checklist';
 import { projectRelative } from '../chat/paths';
 import type { ToolCall } from '../chat/timeline';
-import { formatElapsed, stepElapsed, stepStatus, str, toolSummary, toolTitle } from '../chat/toolSteps';
+import { formatElapsed, resultFormat, stepElapsed, stepStatus, str, toolSummary, toolTitle } from '../chat/toolSteps';
 import { editLines, ProjectRootContext } from '../chat/ToolStep';
 import { diffCounts } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
@@ -55,6 +55,9 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
     elapsed !== null ? formatElapsed(elapsed) : null,
   ].filter((x): x is string => x !== null);
   const command = call.name === 'Bash' ? str(call.input, 'command') : undefined;
+  // ticket 944: a result written as markdown opens formatted; "Show plain text" gives the lines with search and save.
+  const markdown = !failed && !running && resultFormat(call.name, text) === 'markdown';
+  const [plain, setPlain] = useState(false);
   return (
     <div data-testid="output-view" data-status={status} className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={`${toolTitle(call.name, call.input)}`} facts={factLine}
@@ -62,7 +65,8 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
         <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="font-mono text-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
       </Header>
       {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2.5 py-1.5 font-mono text-code-inline text-error-foreground wrap-anywhere">{facts.failing}</p> : null}
-      <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />
+      {markdown ? <Button size="xs" variant="outline" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
+      {markdown && !plain ? <div data-output-markdown className="min-w-0"><Markdown text={text} /></div> : <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />}
     </div>
   );
 }

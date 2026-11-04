@@ -266,6 +266,27 @@ export function previewText(text: string, maxLines: number, maxChars: number): {
   return { head, hiddenLines: Math.max(0, lines.length - shownLines), cut };
 }
 
+/**
+ * ticket 944: how a tool's result reads. Bash output, file contents (Read) and file lists (Grep, Glob) are text in a code well. A web page
+ * (WebFetch), search text (WebSearch), an MCP tool's text and a helper's (Agent / Task) reply are written as markdown, so they render as
+ * markdown (a table is a table, bold is bold) unless the text is JSON or has no markdown in it.
+ */
+const CODE_RESULT_TOOLS: readonly string[] = ['Bash', 'BashOutput', 'Read', 'NotebookRead', 'LS', ...SEARCH_TOOLS, ...EDIT_TOOLS];
+const MARKDOWN_RESULT_TOOLS: readonly string[] = ['WebFetch', 'WebSearch', 'Agent', 'Task'];
+const MARKDOWN_MARKS = /^\s{0,3}#{1,6}\s|^\s*\|.*\|\s*$|\*\*[^*\n]+\*\*|^\s*[-*+]\s+\S|^\s*\d+[.)]\s+\S|\[[^\]\n]+\]\([^)\s]+\)|^\s*(```|~~~)/m;
+export const looksLikeMarkdown = (text: string): boolean => MARKDOWN_MARKS.test(text);
+const looksLikeJson = (text: string): boolean => /^\s*[[{]/.test(text);
+export function resultFormat(name: string, output: string): 'markdown' | 'text' {
+  if (CODE_RESULT_TOOLS.includes(name)) return 'text';
+  if (!MARKDOWN_RESULT_TOOLS.includes(name) && mcpName(name) === null) return 'text';
+  return !looksLikeJson(output) && looksLikeMarkdown(output) ? 'markdown' : 'text';
+}
+/** ticket 944: a preview cut inside a fenced block gets its fence closed, so the rest of the step is not read as code. */
+export function closeOpenFence(markdown: string): string {
+  const fences = markdown.split('\n').filter((l) => /^\s*(```|~~~)/.test(l)).length;
+  return fences % 2 === 1 ? markdown + '\n```' : markdown;
+}
+
 export interface KeyValue { key: string; value: string; long: boolean }
 /** Tool input as key/value rows: strings as-is, everything else as pretty JSON. */
 export function keyValues(input: unknown): KeyValue[] {
