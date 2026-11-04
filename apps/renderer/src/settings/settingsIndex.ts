@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, KEEP_AWAKE, LABS, NEW_CHAT_CLI, OPEN_MODE, PRODUCT_NAME, RECALL, SETTINGS_SEARCH, SIMPLER, type DisplaySizeId } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, KEEP_AWAKE, LABS, LONG_REPLY, NEW_CHAT_CLI, OPEN_MODE, PRODUCT_NAME, RECALL, SETTINGS_SEARCH, SIMPLER, type DisplaySizeId } from '#config';
 import { EMAIL } from '@idx/protocol/config-email';
 import type { HostSettings } from '../host/rpc';
 import { matchScore } from '../palette/palette';
@@ -150,6 +150,7 @@ const ROWS: SettingEntry[] = [
   { id: 'chat-width', page: 'appearance', title: CHAT_WIDTH.copy.section, words: 'reading width narrow wide column', value: (c) => CHAT_WIDTH.labels[c.prefs.chatWidth] },
   { id: 'detail-level', page: 'appearance', title: DETAIL_LEVEL.copy.section, words: 'verbosity steps tool calls summary everything', value: (c) => DETAIL_LEVEL.labels[c.prefs.detailLevel] },
   { id: 'background-replies', page: 'appearance', title: 'Open replies from background work', words: 'background agents', value: (c) => onOff(c.prefs.openBackgroundReplies) },
+  { id: 'long-answers', page: 'appearance', title: LONG_REPLY.setting.label, words: 'expand collapse fold rest of reply show all tables answer', value: (c) => onOff(c.prefs.showLongAnswersInFull) },
   { id: 'chat-columns', page: 'appearance', title: 'Chat columns', words: 'split side by side', value: (c) => onOff(c.prefs.chatColumns) },
   { id: 'project-tabs', page: 'appearance', title: 'Project tabs', words: 'tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
   { id: 'cli-mark-colour', page: 'appearance', title: 'CLI marks: colour', row: 'Colour', words: 'logos icons monochrome color', value: (c) => (c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour') },
