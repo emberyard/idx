@@ -47,18 +47,24 @@ export function CliBridge() {
         <Row label={C.master} description={on ? undefined : C.masterOff}>
           <Switch aria-label={C.master} checked={on} onChange={(e) => { void setLab({ id: CLI_BRIDGE.labId, state: e.target.checked ? 'on' : 'off' }); }} />
         </Row>
-        {on && st ? (
-          <>
+      </Card>
+      {on && st ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">{C.switchesTitle}</h3>
+            {groups.some((g) => !g.isDefault) ? (
+              <Button size="sm" variant="ghost" title={C.resetSwitchesHelp} onClick={() => { void resetSwitches(groups); }}>{C.resetSwitches}</Button>
+            ) : null}
+          </div>
+          <Card>
             {groups.map((g) => (
-              <Row key={g.id} label={g.label} description={g.help} compact>
+              <Row key={g.id} label={g.label} compact
+                description={g.id === 'dangerous' ? <><span className="font-medium text-warning-foreground" data-cli-group-risk>{C.actsAsYou}</span> {g.help}</> : g.help}>
                 <Switch aria-label={g.label} data-cli-group={g.id} checked={g.on} onChange={(e) => { void flip(g, e.target.checked); }} />
               </Row>
             ))}
-            {groups.some((g) => !g.isDefault) ? (
-              <Row label={C.resetSwitchesLabel} description={C.resetSwitchesHelp} compact>
-                <Button size="sm" variant="outline" onClick={() => { void resetSwitches(groups); }}>{C.resetSwitches}</Button>
-              </Row>
-            ) : null}
+          </Card>
+          <Card>
             <Row label={C.command} description={C.commandHelp}>
               <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </Row>
@@ -73,9 +79,9 @@ export function CliBridge() {
               {st.tools.some((t) => t.group === undefined) ? <Row label={C.toolsTitle} description={st.tools.filter((t) => t.group === undefined).map((t) => t.name).join(', ')} compact>{null}</Row> : null}
               {st.later.length > 0 ? <Row label={C.laterTitle} description={st.later.join(', ')} compact>{null}</Row> : null}
             </Advanced>
-          </>
-        ) : null}
-      </Card>
+          </Card>
+        </>
+      ) : null}
       {on && st ? (
         <>
           <h3 className="text-sm font-medium">{C.changesTitle}</h3>

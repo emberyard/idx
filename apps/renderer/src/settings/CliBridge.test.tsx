@@ -40,6 +40,8 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     expect(screen.getByRole('switch', { name: 'Read' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Act for me' })).not.toBeChecked();
     expect(screen.queryByRole('button', { name: C.resetSwitches })).toBeNull();
+    expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(1);
+    expect(screen.getByText(C.actsAsYou)).toBeInTheDocument();
     expect(screen.queryByText('About the app')).toBeNull();
     await user.click(screen.getByRole('button', { name: new RegExp(C.toolsTitle) }));
     expect(screen.getByText(`Read · ${C.toolsByGroup(1)}`)).toBeInTheDocument();
