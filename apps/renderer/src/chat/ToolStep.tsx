@@ -16,7 +16,7 @@ import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
   bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
-  collapseRepeats, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
+  closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
 import { useFoldDefault } from './detailLevel';
@@ -65,7 +65,7 @@ function OutputChip({ call }: { call: ToolCall }) {
 }
 
 /** Long text in a well: the head, then "Show N more lines" (in a chat, `chipFor` swaps that for the Open chip). Errors read in the error colour. */
-export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor }: { text: string; error?: boolean; label?: string; lines?: number; chipFor?: ToolCall | undefined }) {
+export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor, markdown = false }: { text: string; error?: boolean; label?: string; lines?: number; chipFor?: ToolCall | undefined; /** ticket 944: a result written as markdown (a web page, an MCP tool's text, a helper's reply) renders as markdown in the flow. */ markdown?: boolean }) {
   const chat = useMaybeChat();
   const [full, setFull] = useState(false);
   const text = useMemo(() => collapseRepeats(raw), [raw]);
@@ -75,13 +75,21 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
   return (
     <div data-output data-error={error || undefined} className="min-w-0">
       {label ? <p className="mb-1 text-xs text-muted-foreground">{label}</p> : null}
-      <pre className={cn(
-        'max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
-        error ? 'text-error-foreground' : 'text-well-foreground',
-      )}>
-        <Linkified text={shown} />
-        {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
-      </pre>
+      {markdown && !error ? (
+        // ticket 944: formatted, in the normal flow (no well, no inner scroll); the head is cut by lines like any output, with its fence closed.
+        <div data-output-markdown className="min-w-0 rounded-md border border-border bg-card px-3 py-2">
+          <Markdown text={closeOpenFence(shown)} />
+          {omitted > 0 ? <p className="text-xs text-muted-foreground">… {plural(omitted, 'more character', 'more characters')} not shown</p> : null}
+        </div>
+      ) : (
+        <pre className={cn(
+          'max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
+          error ? 'text-error-foreground' : 'text-well-foreground',
+        )}>
+          <Linkified text={shown} />
+          {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
+        </pre>
+      )}
       {cut && chipFor && chat && refOfCall(chipFor)?.kind === 'output' ? <OutputChip call={chipFor} /> : cut ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
           {full ? FOLDS.copy.showFewer : hiddenLines > 0 ? `Show ${plural(hiddenLines, 'more line', 'more lines')}` : FOLDS.copy.showMoreBare}
@@ -244,7 +252,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   const shownOutput = output !== null && call.images && call.images.length > 0 ? output.replace(/^\[image\]$/gm, '').trim() : output;
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
-    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : 'Result'} chipFor={call} /> : null;
+    : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} label={err ? 'Error' : 'Result'} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
     const title = bashTitle(input);

@@ -10337,6 +10337,9 @@ export const DETAILS = {
     kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
+    /** ticket 944: a markdown result (a web page, an MCP tool's text) opens formatted; this shows the plain lines with search and save. */
+    rawText: 'Show plain text',
+    formatted: 'Show formatted',
     outputChip: (lines: number) => `${lines.toLocaleString('en-US')} lines`,
     search: 'Search this output',
     searchPlaceholder: 'Search',

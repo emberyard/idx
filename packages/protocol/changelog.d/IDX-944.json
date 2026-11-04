@@ -1,0 +1,8 @@
+{
+  "headline": "Web pages, search results, MCP tool text and helper replies inside a step now read as formatted text, not raw markdown in a code box.",
+  "improved": [
+    "A fetched page or a tool's text with a table shows a real table, with bold and lists, in the normal flow; Open full output and its line count stay.",
+    "Command output, file contents and file lists keep their plain code look, and JSON results stay as code.",
+    "Open full output shows such a result formatted too; Show plain text gives the lines with search and save."
+  ]
+}
