@@ -6,11 +6,15 @@
     "A panel open on Diff with no changes in the chat folds to a slim strip of icons instead of taking a third of the window; it opens again once there are changes.",
     "On a window too narrow for a readable chat beside it, the right panel floats over the chat instead of squeezing it.",
     "Settings descriptions show three lines before More, so most are no longer cut mid-sentence.",
-    "A long answer folds after its opening block under a plain \"Show all\" line (it said \"Rest of reply\")."
+    "A long answer folds after its opening block under a plain \"Show all\" line (it said \"Rest of reply\").",
+    "A turn that changed many files lists the first 8 and one \"Show N more files\" line instead of every file."
   ],
   "fixed": [
     "A chat that stopped with an error ends with a card that says what went wrong in plain words, shows the CLI's message, and offers Retry, Copy error and Diagnostics. The failed step is shown open beside it.",
     "A reply from a background task or helper now shows open as normal formatted text, whole and at full height, instead of raw markdown in a small scrolling box cut at 240 characters. A folded one shows its first sentence, and Settings > General > Open replies from background work turns the default off.",
-    "The \"Interrupted by restart\" note no longer starts a wrapped line with a stray dot."
+    "The \"Interrupted by restart\" note no longer starts a wrapped line with a stray dot.",
+    "While a chat works, the send and interrupt keys hint no longer runs into the chips at the bottom of the message box; it hides when there is no room.",
+    "Right-to-left lines (Arabic, Hebrew) inside an answer read in their own direction.",
+    "An image whose path has spaces now shows as an image instead of raw text."
   ]
 }
