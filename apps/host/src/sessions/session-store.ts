@@ -293,9 +293,11 @@ export class SessionStore {
     return undefined;
   }
 
+  /** IDX-941: a context reading keeps one row per id and moves to the newest time, so a long chat's history page still holds the latest reading. */
   upsertMessage(m: Message): Message {
     this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET role = excluded.role, parts = excluded.parts,
+        ts = CASE WHEN excluded.parts LIKE '[{"type":"context"%' THEN excluded.ts ELSE messages.ts END,
         checkpoint_id = COALESCE(excluded.checkpoint_id, messages.checkpoint_id),
         parent_tool_use_id = COALESCE(excluded.parent_tool_use_id, messages.parent_tool_use_id),
         delivered = COALESCE(excluded.delivered, messages.delivered)

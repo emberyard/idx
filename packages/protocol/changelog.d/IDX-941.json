@@ -1,0 +1,8 @@
+{
+  "headline": "Bypass stays quiet for ordinary commands, and Gemini chats show how full their context is.",
+  "improved": [
+    "In Bypass, ordinary commands such as python3 -c no longer leave a line in the chat. You only see a line for the risky kinds, with the whole command shown in full, and identical lines fold into one with a count.",
+    "A Gemini chat shows its Context meter beside the title as soon as the CLI reports it. A CLI that never reports context (Cursor, Antigravity) says so instead of staying blank.",
+    "The bottom usage bar says \"No plan limit from this CLI\" for Gemini and offers the tokens-used page, instead of \"Not reported Run: gemini\"."
+  ]
+}

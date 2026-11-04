@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHAT_LINKS, COMPACT_ROW, INTERRUPT } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -76,7 +76,9 @@ const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
  * A limit row that only says usage is available again clears the banner; it is not worth a row. ticket 222: a limit WARNING
  * ("Approaching your weekly limit") lives above the composer only (UsageWarning), never also inline; a reached limit stays inline.
  */
-const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus === 'allowed' || p.limitStatus === 'allowed_warning'));
+const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus === 'allowed' || p.limitStatus === 'allowed_warning'))
+  // Bypass never asks: an older "Allowed by Bypass" line for a routine command (no risky kind in it) is not shown.
+  && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
@@ -472,6 +474,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean, summary
   foldCompactions(out);
   foldHookNotices(out);
   foldRepeatedBlocks(out);
+  foldRepeatedBypass(out);
   dropRepeatedStops(out);
   markRepeatedModels(out);
   for (const m of queued) {
@@ -607,6 +610,25 @@ function foldRepeatedBlocks(items: TimelineItem[]): void {
     const item = hit && hit.n === j - i && hit.last === last ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, repeat: j - i };
     blockCache.set(first.part, { n: j - i, last, item });
     items.splice(i, j - i, item);
+  }
+}
+
+/** Identical risky Bypass lines (same title, kinds and command) are one line that says how many; tool steps between them do not break the run. */
+function foldRepeatedBypass(items: TimelineItem[]): void {
+  const ran = (i: TimelineItem): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice' && i.part.bypassRan !== undefined;
+  const keyOf = (i: Extract<TimelineItem, { kind: 'notice' }>) => `${i.part.title}|${i.part.bypassRan!.kinds.join(',')}|${i.part.approval?.command ?? ''}`;
+  for (let i = 0; i < items.length; i++) {
+    const first = items[i]!;
+    if (!ran(first)) continue;
+    const same: number[] = [i];
+    for (let j = i + 1; j < items.length; j++) {
+      const n = items[j]!;
+      if (n.kind !== 'notice') continue;
+      if (ran(n) && keyOf(n) === keyOf(first)) same.push(j); else break;
+    }
+    if (same.length < 2) continue;
+    for (let k = same.length - 1; k >= 1; k--) items.splice(same[k]!, 1);
+    items[i] = { ...first, repeat: same.length };
   }
 }
 

@@ -102,7 +102,6 @@ describe('IDX-747: the usage bar', () => {
     expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
     const gemini = within(bar).getByTestId('usage-bar-absent');
     expect(gemini).toHaveTextContent(USAGE_ABSENT.notReported);
-    expect(gemini).toHaveTextContent(USAGE_ABSENT.run('gemini'));
     expect(gemini).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
     expect(within(bar).queryByRole('button', { name: 'Re-check all' })).toBeNull();
@@ -128,7 +127,7 @@ describe('IDX-747: the usage bar', () => {
     expect(personal).not.toHaveTextContent('0% used');
     expect(personal).not.toHaveTextContent('Checked 1 min ago');
     expect(within(panel).getByTestId('usage-bar-not-reported')).toHaveTextContent(USAGE_ABSENT.notReported);
-    expect(within(panel).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.run('gemini'));
+    expect(within(panel).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.open);
     expect(panel.querySelector('[data-bar-detail=gemini]')).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
   });
   it('a Grok weekly percent is the line, Gemini names the command, and a weekly-only Claude says the 5-hour window is absent', async () => {
@@ -149,7 +148,7 @@ describe('IDX-747: the usage bar', () => {
     expect(grokLine).toHaveTextContent('79%');
     expect(grokLine).toHaveTextContent('Weekly');
     const gemini = within(bar).getByTestId('usage-bar-absent');
-    expect(gemini).toHaveTextContent('gemini');
+    expect(gemini).toHaveTextContent(USAGE_ABSENT.notReported);
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
     const grokSection = within(panel).getByText('Grok work').closest('section') as HTMLElement;
@@ -181,7 +180,7 @@ describe('IDX-747: the usage bar', () => {
     setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });
     expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent('Not checked yet');
-    expect(screen.getByTestId('usage-bar-absent')).toHaveTextContent('gemini');
+    expect(screen.getByTestId('usage-bar-absent')).toHaveTextContent(USAGE_ABSENT.notReported);
     expect(screen.getByTestId('usage-bar-checked')).toHaveTextContent('Not checked yet');
   });
 });
