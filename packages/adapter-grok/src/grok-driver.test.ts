@@ -210,6 +210,9 @@ describe('GrokDriver over the fake CLI', () => {
     expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', 'go this way'])
     expect(t.messages.find((m) => m.id === r.messageId)?.queued).toBeUndefined()
     expect(t.messages.some((m) => m.queued === true)).toBe(false)
+    // IDX-839: the stopped turn had no tools, yet it still records its Worked time (the chat clock counts it).
+    const worked = t.messages.filter((m) => m.role === 'system').flatMap((m) => m.parts).filter((p) => p.type === 'worked')
+    expect(worked.map((p) => (p as { toolCount: number }).toolCount)).toEqual([0, 1])
   })
 
   it('IDX-665 takeQueued + Redirect: 2 queued prompts and the running one are cancelled, ONE combined prompt runs; the taken ones never show as turns', async () => {

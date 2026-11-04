@@ -118,10 +118,11 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     expect(liveStatus(input([prompt], { status: 'needs_you', pending: 1, approval: true }))?.label).toBe(LIVE_STATUS.copy.waitingYou);
     expect(liveStatus(input([prompt], { connection: 'closed' }))?.kind).toBe('reconnecting');
   });
-  it('queued messages are said quietly beside the step', () => {
+  it('IDX-839 queued messages are not counted again on the line (each one sits right above it with its own state)', () => {
     const queued = makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('also')], ts: T + 2000, queued: true });
     const s = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000), queued]))!;
-    expect(s.extra).toEqual([LIVE_STATUS.copy.queued(1)]);
+    expect(s.extra).toEqual([]);
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash x · 42s');
   });
   it('after the turn: only a running background task keeps a line (and it is not stoppable as a turn)', () => {
     const msgs = [prompt, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task()], ts: T + 1 })];

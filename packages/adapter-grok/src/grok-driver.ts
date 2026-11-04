@@ -691,7 +691,8 @@ export class GrokDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
     const parts: Part[] = []
-    if (turn.toolCount > 0) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
+    // IDX-839: every turn that ended (a text-only or stopped one too, as Cursor does) gets its Worked time, so the chat clock never reads "Worked 0s" after minutes.
+    if (turn.toolCount > 0 || err === undefined) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
     const files = aggregateChanges(turn.changes)
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     const tokens = usageOf(result?._meta?.usage)

@@ -125,8 +125,8 @@ export function liveStatus(i: LiveStatusInput): LiveStatus | null {
 
 function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   const working = i.status === 'working';
-  const queued = i.items.filter((x) => x.kind === 'user' && x.queued === true).length;
-  const extra = queued > 0 ? [LIVE_STATUS.copy.queued(queued)] : [];
+  // IDX-839: queued messages are not counted here: each sits right above this line with its own state ("Queued · …"), so a count repeated it.
+  const extra: string[] = [];
   const quietMs = i.lastSignalAt !== undefined ? Math.max(0, i.now - i.lastSignalAt) : null;
   // ticket 394: with the turn waiting on one step, say how many jobs it left running behind it.
   const behind = i.status === 'working' ? runningWorkCount(i.messages, true) : 0;

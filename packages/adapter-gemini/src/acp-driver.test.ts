@@ -101,6 +101,10 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     await t.driver.interrupt()
     await until(() => last(t.statuses) === 'idle', 'cancelled')
     expect(t.r.sent.some((m) => m.method === 'session/cancel')).toBe(true)
+    // IDX-839: a turn with no tools (here a stopped stream) still gets its Worked time: the chat clock never reads "Worked 0s" after minutes.
+    const worked = [...t.messages.values()].filter((m) => m.role === 'system').flatMap((m) => m.parts).filter((x) => x.type === 'worked')
+    expect(worked).toHaveLength(4)
+    expect(worked.at(-1)).toMatchObject({ type: 'worked', toolCount: 0 })
     await t.driver.stop()
     expect(t.r.errors).toEqual([])
     expect(t.r.remaining('A')).toEqual([])

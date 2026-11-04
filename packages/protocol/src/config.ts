@@ -538,6 +538,8 @@ export const CLAUDE_PARITY = {
  * shell command, sub-agent or MCP call to the background (it keeps running) and Claude reads the message in the same turn.
  * Gemini CLI 0.65.0 ACP: a second `session/prompt` still aborts the running one (`pendingPrompt?.abort()` in the 0.65.0 bundle), so it has no mid-turn input.
  */
+/** IDX-839: one word leads every waiting message line, whichever CLI holds it. */
+export const QUEUED_WORD = 'Queued';
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
@@ -547,9 +549,9 @@ export const SENDING = {
   },
   /** The one state line that does not depend on the agent. */
   state: {
-    waitingCard: 'Waiting for your answer on the card · the agent reads it right after',
+    waitingCard: `${QUEUED_WORD} · waiting for your answer on the card; the agent reads it right after`,
     /** IDX-689: what a message queued with Send waits for, said plainly (Claude reads it only when the running step ends). */
-    waitingStep: (step: string, time: string | null) => `Waiting for the current step: ${step}${time ? ` · ${time}` : ''}`,
+    waitingStep: (step: string, time: string | null) => `${QUEUED_WORD} · waits for the current step: ${step}${time ? ` · ${time}` : ''}`,
     waitingStepHint: 'Send now moves that step to the background (it keeps running).',
   },
   /**
@@ -2503,8 +2505,6 @@ export interface SendingCopy {
     heldFor: (turnAge: string) => string;
   };
 }
-/** IDX-839: one word leads every waiting message line, whichever CLI holds it. */
-export const QUEUED_WORD = 'Queued';
 export const sendingCopy = (kind: SendingKind): SendingCopy => {
   const name = MODELS.providerLabel[kind];
   const mode = SEND_MODE[kind];
@@ -5192,7 +5192,7 @@ export const AGY_CHAT = {
   /** Grace after SIGTERM before SIGKILL. */
   killGraceMs: 2000,
   quietHintMs: 20_000,
-  quietHint: 'Still waiting on Antigravity. Stop ends the turn.',
+  quietHint: 'Antigravity has not reported a step for a while; it may still be thinking.',
   /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
   deniedTitle: 'Antigravity skipped an action it needs approval for',
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
@@ -5326,7 +5326,7 @@ export const GEMINI_CLI = {
    * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.
    */
   quietHintMs: 20_000,
-  quietHint: 'Still waiting on Gemini. It retries quietly when it is rate-limited; Stop ends the turn.',
+  quietHint: 'Gemini retries quietly when it is rate-limited (up to about 6 minutes) and reports nothing while it waits.',
   /** Grace after SIGTERM before SIGKILL when a session stops. */
   killGraceMs: 2000,
   /** IDX-157: a stop waits for the exit at most killGraceMs + this (the SIGKILL lands at killGraceMs). */
@@ -5380,7 +5380,7 @@ export const GROK_CLI = {
   /** session/load replays history after its response; updates are dropped until this quiet period passes. */
   replayQuietMs: 3000,
   quietHintMs: 20_000,
-  quietHint: 'Still waiting on Grok. Stop ends the turn.',
+  quietHint: 'Grok has not reported a step for a while; it may still be thinking.',
   /**
    * IDX-561: Grok announces a finished turn twice before it answers the `session/prompt` request (`turn_completed` and `prompt_complete`,
    * real capture). If the answer itself never comes, those notices end the turn this long after the first one.
@@ -5539,7 +5539,7 @@ export const CURSOR_CLI = {
   killGraceMs: 2000,
   stopWaitExtraMs: 1000,
   quietHintMs: 30_000,
-  quietHint: 'Still waiting on Cursor. Stop ends the turn.',
+  quietHint: 'Cursor has not reported a step for a while; it may still be thinking.',
   apiKeyEnv: 'CURSOR_API_KEY',
   installDocsUrl: 'https://cursor.com/docs/cli/installation',
   installHint: 'Install the Cursor CLI from cursor.com/docs/cli/installation, or set its path in Settings.',

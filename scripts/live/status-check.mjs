@@ -11,7 +11,7 @@
 //   2. parallel sub-agents: three chips appear in start order within seconds, each with its own progress line; the line says Waiting for
 //      3 agents, then 2, then 1, and goes when the turn ends;
 //   3. a background task after the turn: the chat is idle, the Background work list (ticket 393) says 1 job is running, and it goes when the task ends;
-//   4. a message queued during a turn is named on the line;
+//   4. a message queued during a turn shows its own "Queued · …" line and is not counted again on the status line (IDX-839);
 //   6. (IDX-400) Labs Follow mode on: the running block opens by itself, at most one step open, a wheel pauses it.
 //   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No activity for 1m …" with Keep waiting / Stop / Diagnostics; Stop
 //      stops the turn and the line goes.
@@ -92,8 +92,8 @@ try {
   await send(q, '!long queue me');
   await until('working', async () => (await hostStatus(q)) === 'working', 10000);
   await send(q, 'also add tests', 'queue');
-  const sq = await watch(q, (x) => /queued/.test(x.line?.text ?? ''), 8000);
-  check('4 a queued message is named on the line ("1 message queued")', /1 message queued/.test(sq.at(-1)?.line?.text ?? ''), sq.at(-1)?.line);
+  const qline = await until('queued line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 8000).catch(() => null);
+  check('4 a queued message has its own "Queued · …" line, and the status line does not count it again', /^Queued · /.test(qline ?? '') && !/message queued/.test((await line())?.text ?? ''), { qline, line: await line() });
   await until('settled', async () => (await hostStatus(q)) !== 'working', 30000);
 
   // ---------- 2. parallel sub-agents ----------

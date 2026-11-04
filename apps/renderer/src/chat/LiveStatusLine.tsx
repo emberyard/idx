@@ -50,12 +50,14 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
     const ago = formatDuration(s.quietMs);
     const why = s.note ?? LIVE_STATUS.copy.stalledWhy(sendingCopyFor(kind).name);
     const kept = keptWaiting.has(sessionId) && keptWaiting.get(sessionId) === signalAt;
+    // Only a named step is worth saying beside the silence ("Bash npm test"); a bare "Working" would contradict "No activity".
+    const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
     return (
       <div data-testid="live-status" data-kind={s.kind} data-quiet="quiet" data-stalled className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums font-medium text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
-          <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={text}>{`· ${text}`}</span>
+          {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
           <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">

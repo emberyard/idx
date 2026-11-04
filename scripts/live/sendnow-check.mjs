@@ -311,7 +311,7 @@ try {
   await press('Enter');
   await until('queued behind the card', () => userLog(ask, 'use staging'), 8000);
   check('window: a second Enter is "Send anyway": queued as next, the card still waits, nothing approved', userLog(ask, 'use staging').priority === 'next' && (await messages(ask)).pendingPermissions.length === 1 && !cl(ask).some((x) => x.event === 'asked'));
-  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Waiting for your answer on the card/.test(t), () => false));
+  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Queued · waiting for your answer on the card/.test(t), () => false));
   await host.call('session.answerPermission', { id: ask.id, permissionId: (await messages(ask)).pendingPermissions[0].id, decision: 'deny' });
   await calm(ask);
   check('window: after the answer the message is "Seen" and nothing is left queued', await until('seen', () => M.eval(`!!document.querySelector('[data-seen]')`), 8000).then(() => true, () => false) && (await queued(ask)).length === 0);
@@ -344,7 +344,7 @@ try {
     await sleep(4000);
     check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', !replayLog(k, 'status and eta'));
     const line = await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000);
-    check('IDX-689 window: the queued line names the step it waits for and its time', /^Waiting for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s$/.test(line), line);
+    check('IDX-689 window: the queued line names the step it waits for and its time', /^Queued · waits for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s$/.test(line), line);
     const card = await M.eval(`(() => { const c = document.querySelector('[data-status-answer]'); return c ? { text: c.innerText, step: c.querySelector('[data-status-row="Current step"]')?.innerText ?? null } : null; })()`);
     check('IDX-689 window: the status question gets IDX\'s own answer at once (current step and time), no interrupt', card !== null && /Install local Kokoro TTS/.test(card.step ?? '') && /still goes to the agent/.test(card.text) && !cl(k).some((e) => e.event === 'interrupt'), card);
     const heldBox = await M.eval(`(() => { const b = document.querySelector('[data-queued-now]'); if (!b) return null; const r = b.getBoundingClientRect(); return { state: b.dataset.queuedNow, vis: getComputedStyle(b).visibility, w: r.width, h: r.height, top: Math.round(b.closest('[data-queued]').getBoundingClientRect().top) }; })()`);
