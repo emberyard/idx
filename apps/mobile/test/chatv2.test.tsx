@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Alert, Share } from 'react-native';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert, Share, StyleSheet } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -92,8 +92,10 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     const pin = screen.getByTestId('pinned-approval');
     expect(pin).toBeTruthy();
-    const cap = (pin.props.style as Array<{ maxHeight?: number } | null>).find((x) => x?.maxHeight)?.maxHeight ?? 0;
+    // The request scrolls inside its cap; Allow and Deny sit below it, never scrolled away.
+    const cap = StyleSheet.flatten(screen.getByTestId('permission-scroll').props.style).maxHeight as number;
     expect(cap).toBeGreaterThanOrEqual(PHONE_CHAT_V2.pinnedMaxPt);
+    expect(within(screen.getByTestId('permission-scroll')).queryByTestId('allow')).toBeNull();
     expect(screen.getByTestId('risk-pill')).toHaveTextContent(PHONE_CHAT_V2.copy.labelLow);
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);

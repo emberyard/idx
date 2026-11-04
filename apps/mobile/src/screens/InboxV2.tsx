@@ -299,7 +299,7 @@ const st = StyleSheet.create({
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },
   cmd: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.sm, borderTopWidth: HAIRLINE },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.sm, borderTopWidth: HAIRLINE },
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg, borderRadius: RADIUS.card },
   hit: { minWidth: HIT, minHeight: HIT },
   link: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs },

@@ -91,6 +91,9 @@ export const MEDIUM: TextStyle = { fontWeight: ios.weight.medium };
 /** Durations (ms) from the tokens; `useReduceMotion()` says when to skip slides. */
 export const MOTION = ios.motion;
 export const MAX_SCALE = ios.maxFontScale;
+/** Large titles, tab labels, chips and badges: they grow less than body text so the frame around the content holds. */
+export const CHROME_SCALE = ios.chromeFontScale;
+export const CODE_SCALE = ios.codeFontScale;
 /** Hit targets: Apple's 44 pt minimum (11 token steps); big buttons are the iOS large button height. */
 export const HIT = step * 11;
 export const BIG = pt(ios.button);

@@ -175,6 +175,12 @@ const chatMessages = (id: string): Message[] => {
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 4 * min, parts: [{ type: 'text', text: EDGE_TEXT }] },
     ] as Message[];
   }
+  if (id === 'd2') {
+    return [
+      { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Here is the bug on my screen.' }, { type: 'image', path: '/Users/me/Library/IDX/images/screenshot-1.png' }], ts: now - 50 * min },
+      { id: 'a', sessionId: id, role: 'assistant', ts: now - 46 * min, parts: [{ type: 'text', text: 'I see it: the tab bar stacks its tabs. Here is the fixed screen.' }, { type: 'image', path: '/Users/me/Library/IDX/images/after.png' }] },
+    ] as Message[];
+  }
   if (id === 'd3') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
@@ -254,6 +260,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-edge': { data: edge, screen: chat('e3') },
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
   'projects-edge': { data: edge, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
+  'chat-image': { data: base, screen: chat('d2') },
   new: { data: base, screen: () => <NewChatScreen conn={conn} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },

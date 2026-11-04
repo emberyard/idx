@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { badgeCount } from '@idx/phone-core';
 import { goTab, useApp, type Tab } from './store';
-import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
+import { CHROME_SCALE, HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 import { Icon, T, type IconName } from './ui';
 
 const ICON: Readonly<Record<Tab, IconName>> = { inbox: 'inbox', projects: 'folder', search: 'search', activity: 'pulse' };
@@ -39,7 +39,7 @@ export function TabBar() {
                 </View>
               ) : null}
             </View>
-            <T style={[TYPE.caption, on ? SEMIBOLD : MEDIUM, { color }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t.label}</T>
+            <T style={[TYPE.caption, on ? SEMIBOLD : MEDIUM, { color }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{t.label}</T>
           </Pressable>
         );
       })}

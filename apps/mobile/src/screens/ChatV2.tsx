@@ -10,7 +10,7 @@ import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
-import { HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Chevron, Icon, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { Prose, copyText } from './ChatParts';
 
@@ -18,7 +18,7 @@ const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
 const CN = PHONE_NATIVE.chat;
 /** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll (the old cap while typing). */
-const PINNED_SHARE = 0.56;
+const PINNED_SHARE = 0.42;
 
 /**
  * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
@@ -73,7 +73,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const pending = chat?.pending ?? [];
   const first = pending[0];
   const offline = !online;
-  const label = modelLabel(session?.model, names, C.modelUnknown);
+  const label = modelLabel(session?.model, names, CN.modelFallback);
 
   const followIfStuck = useCallback(() => {
     if (stick.current) list.current?.scrollToEnd({ animated: false });
@@ -161,9 +161,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           ) : null}
         </View>
         {first ? (
-          <ScrollView style={[st.pinned, { maxHeight: keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE)) }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
-            <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />
-          </ScrollView>
+          <View style={st.pinnedInner} testID="pinned-approval">
+            <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
+          </View>
         ) : null}
         <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
@@ -175,12 +175,12 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             <View style={st.meta}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.model}: ${label.full}`} accessibilityHint={label.full} onPress={() => setSettings(true)} testID="chip-model" hitSlop={SPACE.xs}
                 style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1}>{label.chip}</T>
+                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode" hitSlop={SPACE.xs}
                 style={({ pressed }) => [st.chip, { backgroundColor: c.muted }, pressed ? s.pressed : null]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1}>{modeLabel}</T>
+                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Pressable>
               <View style={s.grow} />

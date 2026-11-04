@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
 import { foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
 
@@ -69,5 +70,13 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(rows).toBe(300);
     expect(foldedMs).toBeLessThan(rawMs * 40 + 500);
     expect(messages).toHaveLength(300);
+  });
+
+  it('round 2: a picture in a chat says it is on the Mac instead of vanishing', () => {
+    const user = { id: 'u', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'Look' }, { type: 'image', path: '/Users/x/Library/IDX/images/shot-1.png' }], ts: 1 } as Message;
+    const reply = msg('a', [{ type: 'image', path: 'C:\\tmp\\chart.png' }]);
+    const items = threadItems([user, reply], toolCardsOf([user, reply]), [], false);
+    expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('shot-1.png')}` });
+    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: PHONE_NATIVE.chat.pictureOnMac('chart.png') }] });
   });
 });
