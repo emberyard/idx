@@ -72,7 +72,7 @@ describe('ticket 68: a metered account is never picked on its own', () => {
 describe('ticket 68: account on Home and on a usage limit', () => {
   const limitMsg = (): Message => makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: Date.now() + 3_600_000, tone: 'error' }] });
 
-  it('Home lists added accounts with their status; a signed-out one offers its own Sign in (account-login terminal)', async () => {
+  it('Home lists only an added account that needs signing in, with its own Sign in (account-login terminal); fine ones are not lines', async () => {
     const client = createFakeHost({
       'account.status': (p) => ({ id: p.id, state: p.id === 'work' ? 'not-signed-in' : 'configured', checkedAt: 1 }),
       'project.createSandbox': () => makeProject({ id: PROJECT }),
@@ -81,6 +81,7 @@ describe('ticket 68: account on Home and on a usage limit', () => {
     const list = await screen.findByRole('list', { name: 'Accounts' });
     expect(within(list).queryByText('Personal')).toBeNull(); // the built-in one is the pre-flight's job
     expect(await within(list).findByText(ACCOUNTS.copy.notSignedIn)).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1); // ticket 755: the configured key is fine, so it is not a line here
     await user.click(within(list).getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(store.getState().terminals[PROJECT]?.at(-1)?.launch).toEqual({ type: 'account-login', accountId: 'work' }));
   });
@@ -103,10 +104,20 @@ describe('ticket 68: account on Home and on a usage limit', () => {
   });
 });
 
+describe('ticket 755: nothing to act on, nothing shown', () => {
+  it('accounts that are fine or cannot be checked add no line above the New chat composer', async () => {
+    const accs = [makeProfile({ id: 'a1', label: 'Fine', kind: 'claude-subscription' }), makeProfile({ id: 'a2', label: 'Agy', kind: 'claude-subscription' })];
+    const client = createFakeHost({ 'account.status': (p) => ({ id: p.id, state: p.id === 'a1' ? 'signed-in' : 'unknown', checkedAt: 1 }) });
+    renderWithIdx(<HomeAccounts />, { client, state: { profiles: [personal, ...accs] } });
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'account.status')).toHaveLength(2));
+    expect(screen.queryByRole('list', { name: 'Accounts' })).toBeNull();
+  });
+});
+
 describe('ticket 76: many accounts', () => {
   it('Home shows a few added accounts and "Show all N"', async () => {
     const many = Array.from({ length: 50 }, (_, i) => makeProfile({ id: `acc${i}`, label: `Account ${i}`, kind: 'claude-subscription' }));
-    const client = createFakeHost({ 'account.status': (p) => ({ id: p.id, state: 'configured', checkedAt: 1 }) });
+    const client = createFakeHost({ 'account.status': (p) => ({ id: p.id, state: 'not-signed-in', checkedAt: 1 }) });
     const { user } = renderWithIdx(<HomeAccounts />, { client, state: { profiles: [personal, ...many] } });
     const list = await screen.findByRole('list', { name: 'Accounts' });
     expect(within(list).getAllByRole('listitem').length).toBeLessThan(10);
