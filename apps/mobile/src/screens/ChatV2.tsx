@@ -17,7 +17,7 @@ import { Prose, copyText } from './ChatParts';
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
 const CN = PHONE_NATIVE.chat;
-/** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll. */
+/** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll (the old cap while typing). */
 const PINNED_SHARE = 0.56;
 
 /**
@@ -161,7 +161,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           ) : null}
         </View>
         {first ? (
-          <ScrollView style={[st.pinned, { maxHeight: Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE)) }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
+          <ScrollView style={[st.pinned, { maxHeight: keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE)) }]} contentContainerStyle={st.pinnedInner} testID="pinned-approval" bounces={false} nestedScrollEnabled>
             <Approval p={first} sessionId={id} conn={conn} more={pending.length - 1} />
           </ScrollView>
         ) : null}

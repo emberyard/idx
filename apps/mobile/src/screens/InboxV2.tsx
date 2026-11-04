@@ -95,7 +95,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={3}>{title}</T>
         <View style={st.what}>
           <View style={[st.dot, { backgroundColor: error || serious ? c.error : c['attn-needs'] }]} />
-          <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={3}>{what}</T>
+          <T style={[TYPE.subhead, s.grow, { color: error ? c['error-foreground'] : c.foreground }]} numberOfLines={2}>{what}</T>
         </View>
         {command && !error ? (
           <View style={[st.cmd, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={`needs-command-${id}`}>

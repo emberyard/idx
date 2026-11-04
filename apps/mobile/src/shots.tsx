@@ -82,7 +82,7 @@ const base = (): Data => {
     ses('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000),
     ses('r2', 'p3', 'gemini', 'Summarise yesterday’s interviews into themes', 'working', 3 * min),
     ses('d1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min),
-    ses('d2', 'p4', 'claude', 'Draft the follow-up email to Peter', 'idle', 45 * min),
+    ses('d2', 'p4', 'claude', 'Draft the follow-up email', 'idle', 45 * min),
     ses('d3', 'p2', 'cursor', 'Fix the flaky sitemap test', 'error', 2 * hour),
   ];
   return {
@@ -275,7 +275,7 @@ function seed(id: string): void {
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
   useApp.setState({
-    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: 'Rahul’s Mac Studio', pairedAt: 1 }],
+    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: 'Studio Mac', pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
