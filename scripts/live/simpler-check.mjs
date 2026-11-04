@@ -28,7 +28,7 @@ const facts = {};
 
 let run; let host; let M;
 try {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);

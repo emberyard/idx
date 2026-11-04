@@ -21,7 +21,7 @@ let run;
 const NAMES = ['rebel-lekhak', 'yt-metrics', 'universal-tool', 'llm-rating-on-videos', 'rahul-fitness'];
 
 async function seed() {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const host = await hostRpc(DIR);
   const ids = [];
   for (const n of NAMES) {
@@ -36,7 +36,7 @@ async function seed() {
   return ids;
 }
 const open = async (ids) => {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:900})`);
   const C = await rendererFor(PORTS, first.id);

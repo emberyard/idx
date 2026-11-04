@@ -42,9 +42,13 @@ try {
     const grokCard = await until('grok card', () => C.eval(`document.querySelector('[data-usage-card="${grok.id}"]')?.innerText ?? ''`), 8000).catch(() => '');
     check('Grok shows the weekly percent', /79%/.test(grokCard), grokCard);
     const card = await until('gemini card', () => C.eval(`[...document.querySelectorAll('[data-usage-card]')].map((n) => n.innerText).find((t) => /Gemini|gemini/.test(t)) ?? ''`), 8000).catch(() => '');
-    check('a CLI with no plan window says Not reported and the command, never check failed', /Not reported/.test(card) && /gemini/.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card);
-    const bar = await until('bar names the command', () => C.eval(`(() => { const t = document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return /gemini/.test(t) ? t : ''; })()`), 8000).catch(() => '');
-    check('the bottom bar says Not reported for that CLI and is not orange check failed', /Not reported/.test(bar) && /gemini/.test(bar) && !/check failed/i.test(bar), bar);
+    // IDX-955: #756/#755 reworded "Not reported" to "No plan limit from this CLI".
+    check('a CLI with no plan window says No plan limit from this CLI and its name (#755 dropped the command), never check failed', /No plan limit from this CLI/.test(card) && /gemini/i.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card);
+    // IDX-955: #756 lists a CLI with no plan limit on the bottom bar only once the app has read it; record one read for Gemini.
+    const gem = accounts.find((a) => a.provider === 'gemini' && !String(a.kind ?? '').startsWith('antigravity'));
+    if (gem?.id) await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(gem.id)}: { accountId: ${JSON.stringify(gem.id)}, updatedAt: now, windows: [], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
+    const bar = await until('bar names the command', () => C.eval(`(() => { const t = document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return /gemini/i.test(t) ? t : ''; })()`), 8000).catch(() => '');
+    check('the bottom bar says No plan limit from this CLI for that CLI and is not orange check failed', /No plan limit from this CLI/.test(bar) && /gemini/i.test(bar) && !/check failed/i.test(bar), bar);
     const claude = accounts.find((a) => a.kind === 'claude-default');
     if (claude) {
       await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(claude.id)}: { accountId: ${JSON.stringify(claude.id)}, updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);

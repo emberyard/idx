@@ -107,7 +107,9 @@ try {
   const railCount = await M.eval(`document.querySelector('[data-sidebar-section=needs-you] h2 + *')?.innerText ?? null`);
   if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
   const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
-  check('371: the Needs you count (2) and Chats "1 waiting" agree: one source', railCount === '2' && /1 waiting/.test(qHead ?? ''), { railCount, qHead });
+  // IDX-955: #737 (IDX-879) removed the quick-chats fold's separate "N waiting" badge: the waiting chat keeps its row and dot, the Needs you list counts it, once.
+  const qDot = await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
+  check('371: the Needs you count (2) is the one count: the Chats fold carries no second "waiting" badge, and its waiting chat keeps its dot', railCount === '2' && !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { railCount, qHead, qDot });
   check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
   await shot('stopped-2-question-stopped-with-choice');
 
@@ -146,7 +148,12 @@ try {
   await openChat(appr.id);
   await until('approval card stopped', () => q('[data-stopped-note]'), 15000);
   const allow = await btn('Resume and allow'); const deny = await btn('Resume and deny'); const always = await btn('Always allow');
-  check('371: an approval on a stopped chat offers Resume and allow / Resume and deny, and no Always allow', !!allow && !!deny && !always, { allow, deny, always });
+  // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
+  const review = await btn('^Review');
+  check('371: a serious approval on a stopped chat leads with Resume and deny, offers Review (no filled Resume and allow, no Always allow)', !allow && !!deny && !!review && !always, { allow, deny, review, always });
+  await clickBtn('^Review');
+  const hold = await until('hold to allow', () => btn('^Hold to allow'), 5000).catch(() => null);
+  check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!hold, hold);
   await shot('stopped-5-approval-stopped');
   await clickBtn('Resume and deny');
   await until('approval message delivered', async () => clog().some((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? '')), 30000);

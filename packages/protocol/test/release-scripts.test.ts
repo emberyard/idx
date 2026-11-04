@@ -17,6 +17,7 @@ FAKE="${dir}"
 echo "$@" >> "$FAKE/calls.log"
 args=("$@"); ep=""; for a in "\${args[@]:1}"; do case "$a" in -*) ;; *) ep="$a"; break ;; esac; done
 name="$(printf '%s' "$ep" | tr '/?=&' '____')"
+if [ -f "$FAKE/$name.raw" ]; then f=""; for ((i=0;i<\${#args[@]};i++)); do [ "\${args[$i]}" = "--jq" ] && f="\${args[$((i+1))]}"; done; jq -r "$f" "$FAKE/$name.raw"; exit 0; fi
 if grep -q -- '-X PATCH' "$FAKE/calls.log" && [ -f "$FAKE/$name.after" ]; then cat "$FAKE/$name.after"; exit 0; fi
 [ -f "$FAKE/$name" ] && cat "$FAKE/$name"
 exit 0
@@ -50,6 +51,16 @@ describe('promote.sh gates', () => {
     const d = setup(base({ 'repos_o_feed_releases_per_page_100': '77 true IDX-0.1.42-arm64.dmg' }));
     const r = run(d, ['v0.1.42']);
     expect(r.result).toMatch(/^NOT_READY \(draft assets incomplete/); expect(r.code).toBe(0); expect(r.calls).not.toMatch(/PATCH/);
+  });
+  it('finds an untagged draft by its name and sets tag_name when publishing (IDX-852)', () => {
+    const raw = JSON.stringify([
+      { id: 88, tag_name: 'untagged-0bca368873b1456ac49d', name: 'v0.1.42', draft: true, assets: ASSETS('0.1.42').split(',').map((n) => ({ name: n, state: 'uploaded' })) },
+      { id: 77, tag_name: 'v0.1.41', name: 'v0.1.41', draft: false, assets: [] },
+    ]);
+    const d = setup(base({ 'repos_o_feed_releases_per_page_100': '', 'repos_o_feed_releases_per_page_100.raw': raw, 'repos_o_feed_releases_latest.after': 'v0.1.42' }));
+    const r = run(d, ['0.1.42']);
+    expect(r.result).toBe('PROMOTED');
+    expect(r.calls).toMatch(/-X PATCH repos\/o\/feed\/releases\/88 -F draft=false -f make_latest=true -f tag_name=v0.1.42 -f target_commitish=main/);
   });
   it('does nothing while the release does not exist yet', () => {
     const d = setup(base({ 'repos_o_feed_releases_per_page_100': '' }));

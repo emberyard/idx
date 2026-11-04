@@ -122,7 +122,9 @@ try {
   check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
   await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
   const opened = await strip();
-  check('3 opening the summary shows the job name', /npm run dev/.test(opened?.text ?? ''), opened);
+  // IDX-955: #733 (IDX-884): a dev server row shows a short plain name; the full sentence/command is in the hover.
+  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title]')].some((e) => /npm run dev/.test(e.getAttribute('title') ?? ''))`);
+  check('3 opening the summary shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
   await until('background task ended', async () => (await strip()) === null, 20000).catch(() => undefined);
   check('3 the list goes when the background task ends', (await strip()) === null && (await line()) === null);

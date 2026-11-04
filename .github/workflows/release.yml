@@ -107,7 +107,7 @@ jobs:
           RELEASES_REPO: emberyard/idx-releases
         run: |
           TAG="$GITHUB_REF_NAME"
-          ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
+          ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"$TAG\")) | .id" | head -n1)"
           if [ -n "$ID" ]; then
             echo "release $TAG already exists on $RELEASES_REPO (id $ID), reusing"
           else
@@ -187,7 +187,7 @@ jobs:
           node ../../scripts/release-notes.ts "$VERSION" > "$RUNNER_TEMP/release-notes.md"
           node ../../scripts/release-notes.ts "$VERSION" --yml release/latest-mac.yml
           gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
-          ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
+          ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"$TAG\")) | .id" | head -n1)"
           COUNT="$(gh api "repos/$RELEASES_REPO/releases/$ID" --jq '.assets | length')"
           if [ "$COUNT" -ne "${#ASSETS[@]}" ]; then echo "release has $COUNT assets, expected ${#ASSETS[@]}; leaving it as a draft"; exit 1; fi
           if [ "$PARALLEL" = "true" ]; then

@@ -57,6 +57,12 @@ try {
   // 1b. IDX-739 Bypass held list through the REAL Claude driver: the SDK PreToolUse callback answers `ask` for a held call, the fake
   // CLI then calls can_use_tool (as the real CLI 2.1.295 did), and the card says why. Allowed ones run with no card.
   const pendingList = async (s) => (await host.call('session.messages', { id: s.id })).pendingPermissions ?? [];
+  // IDX-955: IDX-916 made Bypass run risky kinds by default (one "Ran in Bypass" line, no card). Check that, then turn every kind to
+  // "Hold and ask" (the setting the held-card path needs) so the held-card checks below stay covered.
+  const dflt = await chat('bypass', '!cmd npm publish');
+  await until('default Bypass: npm publish replies', () => replied(dflt), 20000);
+  check('IDX-916 Claude Bypass by default: npm publish runs with no card', (await pending(dflt)) === 0);
+  await host.call('settings.set', { approvalBypassHeld: ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] });
   const okRun = await chat('bypass', '!cmd npm publish --dry-run');
   await until('dry-run replies', () => replied(okRun), 20000);
   check('IDX-739 Claude Bypass: npm publish --dry-run runs with no card', (await pending(okRun)) === 0 && !events().some((e) => e.event === 'hook' && e.command === 'npm publish --dry-run'));

@@ -65,6 +65,8 @@ try {
   const path = join(DIR, 'projects', 'cards');
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
+  // IDX-955: IDX-916 made Bypass hold nothing by default; these checks are about the held card, so turn every kind to "Hold and ask".
+  await host.call('settings.set', { approvalBypassHeld: ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] });
   const profiles = await host.call('profile.list', {});
   const profileOf = {
     claude: 'personal',

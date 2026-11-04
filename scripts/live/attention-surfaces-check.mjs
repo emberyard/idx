@@ -32,7 +32,7 @@ const D = 86_400_000;
 const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 async function seed() {
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const h = await hostRpc(DIR);
   const ids = [];
   for (let i = 0; i < 13; i++) {
@@ -75,7 +75,7 @@ const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
 
 try {
   const ids = await seed();
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   C = await rendererFor(PORTS, first.id);

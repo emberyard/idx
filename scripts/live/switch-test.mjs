@@ -56,7 +56,7 @@ let run;
 let placementExpected = null;
 try {
   // ---------- first launch ----------
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this suite drives the top strip
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await ready(M);
@@ -535,7 +535,7 @@ try {
   run = undefined;
 
   // ---------- relaunch ----------
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this suite drives the top strip
   const restored = await until('pop-out window restored', async () => {
     const wins = await run.main.eval('__idxWindows.list()');
     return wins.find((w) => w.kind === 'view') ?? null;
