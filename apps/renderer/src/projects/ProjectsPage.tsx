@@ -27,8 +27,8 @@ import { CliMark } from '../ui/CliMark';
 /** One set of column classes shared by the header and every row, so they line up. */
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
-  name: 'flex min-w-0 flex-[2] items-center gap-1.5',
-  about: 'hidden min-w-0 flex-[4] @xl:block',
+  name: 'flex min-w-0 flex-[3] items-center gap-1.5',
+  about: 'hidden min-w-0 flex-[3] @xl:block',
   path: 'hidden min-w-0 flex-[2] @5xl:block',
   state: 'hidden w-32 shrink-0 @2xl:block',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
@@ -71,7 +71,7 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
   );
 }
 
-function Row({ i, now, where, active, card, onHover }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null; active: boolean; card: ProjectCard | undefined; onHover(): void }) {
+function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectInfo; now: number; where: 'here' | 'elsewhere' | null; active: boolean; card: ProjectCard | undefined; onHover(): void; showWindow: boolean }) {
   const actions = useActions();
   const name = projectLabel(i.project);
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
@@ -91,7 +91,7 @@ function Row({ i, now, where, active, card, onHover }: { i: ProjectInfo; now: nu
       <span title={i.project.path} className={cn(COL.path, 'truncate text-xs text-muted-foreground')}>{shortPath(i.project.path)}</span>
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
       <span className={cn(COL.activity, 'text-xs text-subtle-foreground')}>{formatAge(now - i.lastAt)}</span>
-      <span className={COL.window}><WindowCell where={where} /></span>
+      {showWindow ? <span className={COL.window}><WindowCell where={where} /></span> : null}
       <div className={COL.actions}>
         <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
         <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
@@ -105,7 +105,8 @@ function Row({ i, now, where, active, card, onHover }: { i: ProjectInfo; now: nu
   );
 }
 
-function TableHeader() {
+/** ticket 925: the Window column only when another window holds a project; with one window every row said "This window". */
+function TableHeader({ showWindow }: { showWindow: boolean }) {
   return (
     <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-subtle-foreground">
       <span aria-hidden className={COL.status} />
@@ -115,7 +116,7 @@ function TableHeader() {
       <span role="columnheader" className={COL.path}>{PROJECTS_PAGE.columns.path}</span>
       <span role="columnheader" className={COL.chats}>{PROJECTS_PAGE.columns.chats}</span>
       <span role="columnheader" className={COL.activity}>{PROJECTS_PAGE.columns.activity}</span>
-      <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span>
+      {showWindow ? <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span> : null}
       <span role="columnheader" aria-label={PROJECTS_PAGE.columns.actions} className={COL.actions} />
     </div>
   );
@@ -156,9 +157,9 @@ function ProjectsTable() {
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? PROJECTS_PAGE.empty : ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-1 flex-col">
-          <TableHeader />
+          <TableHeader showWindow={elsewhere.size > 0} />
           <VirtualList handle={handle} items={list} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1 px-1 pb-1" getKey={(i) => i.project.id}
-            renderRow={(i, idx) => <Row i={i} now={now} card={cards[i.project.id]} active={idx === keys.active} onHover={() => keys.setActive(idx)} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} />} />
+            renderRow={(i, idx) => <Row i={i} now={now} card={cards[i.project.id]} active={idx === keys.active} onHover={() => keys.setActive(idx)} where={here.includes(i.project.id) ? 'here' : elsewhere.has(i.project.id) ? 'elsewhere' : null} showWindow={elsewhere.size > 0} />} />
         </div>
       )}
     </div>

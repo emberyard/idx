@@ -131,7 +131,7 @@ try {
   check('2 Needs you holds the waiting chat only', JSON.stringify(rows.needsYou) === JSON.stringify([CHAT.wait]), rows.needsYou);
   check('2 Working holds the working chat only', JSON.stringify(rows.working) === JSON.stringify([CHAT.work]), rows.working);
   check('2 Ready for review: the unread reply, then the chat that named a PR', JSON.stringify(rows.review) === JSON.stringify([CHAT.unread, CHAT.pr]), rows.review);
-  check('2 Pick up where you left: the other chats, last touched first', JSON.stringify(rows.pickUp) === JSON.stringify([CHAT.back, CHAT.older, CHAT.late, CHAT.long]), rows.pickUp);
+  check('2 Recent chats: the other chats, last touched first', JSON.stringify(rows.pickUp) === JSON.stringify([CHAT.back, CHAT.older, CHAT.late, CHAT.long]), rows.pickUp);
   check('2 Unsaved work in old folders: the 200-day-old folder with an uncommitted edit (not the active project)', JSON.stringify(rows.unsaved) === JSON.stringify([oldId]), rows.unsaved);
   check('2 My tickets: the tickets the chats name', JSON.stringify(rows.tickets) === JSON.stringify(['IDX-702', 'IDX-9999']), rows.tickets);
   const recap = await until('recap line', () => C.eval(`(() => { const t = document.querySelector('[data-home-row="${CHAT.back}"]')?.innerText ?? ''; return /You asked: now add them to the tab strip/.test(t) ? t : null; })()`), 15000).catch(() => null);

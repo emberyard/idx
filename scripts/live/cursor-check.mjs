@@ -163,13 +163,13 @@ try {
   const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
   const radio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); return r ? { checked: r.getAttribute('aria-checked'), disabled: r.getAttribute('aria-disabled'), title: r.getAttribute('title') } : null; })()`);
   const clickRadio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); if (r) r.click(); return !!r; })()`);
-  await until('the Cursor chat is in front with its header switch', async () => (await radio('Terminal')) !== null, 15_000);
-  const tg = await radio('Terminal');
-  check('Terminal switch: in the header, offered, naming `cursor-agent`', tg.disabled === null && tg.title === 'The cursor-agent CLI in a terminal (same conversation)' && (await radio('Chat'))?.checked === 'true', tg);
+  await until('the Cursor chat is in front with its header switch', async () => (await radio('Cursor CLI')) !== null, 15_000);
+  const tg = await radio('Cursor CLI');
+  check('Terminal switch: in the header, offered, naming `cursor-agent`', tg.disabled === null && tg.title === "Continue this same conversation in the Cursor CLI's own terminal" && (await radio('Chat'))?.checked === 'true', tg);
   await host.call('session.send', { id: s.id, input: { text: 'one more before the terminal' } });
   await statusIs(s.id, 'done');
   check('Terminal switch: the chat\'s Cursor process is running before the switch', acpProcs().length === 1, acpProcs());
-  await clickRadio('Terminal');
+  await clickRadio('Cursor CLI');
   await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
   const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1), 20_000);
   check('Terminal switch: one writer: the chat\'s Cursor process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
@@ -177,7 +177,7 @@ try {
   const held = await getSession(s.id);
   const lockedMsg = await host.call('session.send', { id: s.id, input: { text: 'while in terminal' } }).then(() => null, (e) => e.message);
   check('Terminal switch: the chat is locked to the tab and refuses writes meanwhile', typeof held.handoff?.terminalId === 'string' && /continuing in the terminal/i.test(lockedMsg ?? ''), { handoff: held.handoff, lockedMsg });
-  check('Terminal switch: the header shows Terminal and the real terminal fills the chat column', (await radio('Terminal'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
+  check('Terminal switch: the header shows Terminal and the real terminal fills the chat column', (await radio('Cursor CLI'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
   await host.call('terminal.write', { terminalId: held.handoff.terminalId, data: 'typed in the terminal\r' });
   await statusIs(s.id, 'working');
   await statusIs(s.id, 'done');

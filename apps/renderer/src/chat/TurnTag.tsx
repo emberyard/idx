@@ -41,7 +41,10 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   const working = variant === 'header' && !column && info.turn === 'ai';
   // ticket 755: a row carries one mark for a blocked chat, its dot; what it needs is said once, in the Needs you list. The row tag is only the
   // person's own come-back flag.
-  const shown = variant === 'row' ? false : !column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler);
+  // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
+  // its sidebar row still shows the error mark, so a blank header was the one surface saying nothing. Calm tone; Needs you stays for blockers.
+  const ended = variant === 'header' && info.cause === 'error';
+  const shown = variant === 'row' ? false : ended || (!column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler));
   const title = turnTitle(info, now);
   if (working) {
     return (
@@ -53,7 +56,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   }
   if (!shown && !info.flagged) return null;
   // ticket 755: an error is not a request: the header says Error (the word of the Needs you list), not Needs you.
-  const label = info.turn === 'you' && info.cause === 'error' ? ATTENTION_STATE.reasons.error.word : compact ? SHORT[info.turn] : LABEL[info.turn];
+  const label = info.cause === 'error' ? ATTENTION_STATE.reasons.error.word : compact ? SHORT[info.turn] : LABEL[info.turn];
   return (
     <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
       {shown ? (

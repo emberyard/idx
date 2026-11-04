@@ -85,6 +85,8 @@ export function Sidebar() {
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
   const quickCount = useIdx((s) => sidebarChats(s).length);
+  // ticket 925: the windows tip waits until there are two projects to spread over windows; on a first run it was the one card in an empty sidebar.
+  const manyProjects = useIdx((s) => Object.values(s.projects).filter(isListedProject).length >= 2);
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -138,7 +140,7 @@ export function Sidebar() {
             </div>
           </div>
         </div>
-        <WindowsTip />
+        {manyProjects ? <WindowsTip /> : null}
         {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
         <UsageStrip place="sidebar" />
         {showArchive ? <ArchivedEntry /> : null}

@@ -1,4 +1,4 @@
-import { ATTENTION_STATE, RENDERER } from '#config';
+import { ATTENTION_STATE, keysFor, RENDERER } from '#config';
 import { HOME_PAGE, type HomeSectionId } from '@idx/protocol/config-home';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
@@ -14,10 +14,11 @@ import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { waitingCount } from '../store/needsYou';
-import { activityAt, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
+import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 import { StatusGlyph, Truncate } from '../ui';
-import { lookOf } from '../ui/attentionVisual';
+import { Kbd } from '../ui/Kbd';
+import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { useRecapLine } from './recapLine';
@@ -67,8 +68,11 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
   const actions = useActions();
   const project = useIdx((s) => s.projects[r.projectId]);
   const quick = isQuickChat(project);
-  const look = lookOf(stateOf(r));
-  const source = sourceOf(r);
+  // ticket 925: a recent chat that stopped with an error keeps its error mark here too (its sidebar row and header say Error); no rail, as
+  // nothing waits on you once the error was seen.
+  const ended = r.kind === 'pickUp' && r.session.status === 'error';
+  const look: AttentionLook = ended ? { glyph: 'error', ...(ATTENTION_VISUAL.reason.error.text ? { text: ATTENTION_VISUAL.reason.error.text } : {}) } : lookOf(stateOf(r));
+  const source = ended ? ATTENTION_STATE.reasons.error.word : sourceOf(r);
   const place = quick || !project ? C.noProject : placeOf(project);
   const title = sessionLabel(r.session);
   return (
@@ -162,18 +166,27 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
   };
 }
 
+/**
+ * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
+ * centred on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
+ */
 function EmptyNext() {
   const actions = useActions();
+  const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
+  const primary = 'inline-flex h-control items-center gap-2 rounded-md bg-foreground px-3.5 text-sm font-medium text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const secondary = 'inline-flex h-control items-center gap-2 rounded-md border border-border px-3.5 text-sm text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
   return (
-    <div data-testid="home-next" className="flex max-w-md flex-col items-start gap-3 rounded-xl border border-border bg-card p-4">
-      <h2 className="text-sm font-medium text-foreground">{C.nextTitle}</h2>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()}
-          className="inline-flex h-control items-center rounded-md bg-foreground px-3 text-sm text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.openFolder}</button>
-        <button type="button" data-testid="home-new-chat" onClick={() => void actions.newChat()}
-          className="inline-flex h-control items-center rounded-md border border-border px-3 text-sm text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{C.newChat}</button>
+    <div className="flex min-h-0 flex-1 items-center justify-center pb-[12vh]">
+      <div data-testid="home-next" data-home-next={hasProjects ? 'closed' : 'first'} className="flex max-w-md flex-col items-center gap-3 text-center">
+        <h2 className="text-lg font-semibold text-foreground">{hasProjects ? C.closedTitle : C.nextTitle}</h2>
+        <p className="text-sm text-muted-foreground">{hasProjects ? C.closedHint : C.nextHint}</p>
+        <div className="flex flex-wrap justify-center gap-2 pt-1">
+          {hasProjects
+            ? <button type="button" data-testid="home-projects" onClick={() => actions.openProjects()} className={primary}>{C.openProjects}</button>
+            : <button type="button" data-testid="home-open-folder" onClick={() => void actions.addFolder()} className={primary}>{C.openFolder}<Kbd keys={keysFor('project.open')} tone="on-inverse" /></button>}
+          <button type="button" data-testid="home-new-chat" onClick={() => void actions.newChat()} className={secondary}>{C.newChat}<Kbd keys={keysFor('chat.new')} /></button>
+        </div>
       </div>
-      <p className="text-xs text-muted-foreground">{C.nextHint}</p>
     </div>
   );
 }

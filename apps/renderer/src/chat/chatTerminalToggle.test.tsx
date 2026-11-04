@@ -22,12 +22,12 @@ afterEach(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
 
 describe('ticket 468: the Chat | Terminal switch per CLI (state)', () => {
   it.each([['claude'], ['gemini'], ['grok'], ['cursor']])('%s with a first reply and a quiet chat: offered, naming its CLI', (kind) => {
-    expect(chatTerminalToggle(subject(kind), none)).toEqual({ state: 'offered', hint: CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.cli[kind]!) });
+    expect(chatTerminalToggle(subject(kind), none)).toEqual({ state: 'offered', hint: CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!) });
   });
-  it('the hint names each real command', () => {
-    expect(chatTerminalToggle(subject('grok'), none)).toMatchObject({ hint: 'The grok CLI in a terminal (same conversation)' });
-    expect(chatTerminalToggle(subject('cursor'), none)).toMatchObject({ hint: 'The cursor-agent CLI in a terminal (same conversation)' });
-    expect(chatTerminalToggle(subject('gemini'), none)).toMatchObject({ hint: 'The gemini CLI in a terminal (same conversation)' });
+  it('ticket 925: the hint says the same conversation continues in that CLI\'s own terminal', () => {
+    expect(chatTerminalToggle(subject('grok'), none)).toMatchObject({ hint: "Continue this same conversation in the Grok CLI's own terminal" });
+    expect(chatTerminalToggle(subject('cursor'), none)).toMatchObject({ hint: "Continue this same conversation in the Cursor CLI's own terminal" });
+    expect(CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name.gemini!)).toBe('Gemini CLI');
   });
   it.each([['gemini'], ['grok'], ['cursor']])('%s before its first reply: shown, disabled, with the reason', (kind) => {
     expect(chatTerminalToggle(subject(kind, { providerSessionId: undefined }), none)).toMatchObject({ state: 'disabled', reason: 'After the first reply' });
@@ -63,9 +63,9 @@ describe.each([['grok'], ['cursor'], ['gemini']] as const)('ticket 468: %s heade
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     const client = createFakeHost({ 'session.returnToChat': () => ({ ...s, handoff: undefined }) });
     const { user, store } = renderWithIdx(<ChatView />, { client, state: state(s) });
-    const terminal = await screen.findByRole('radio', { name: 'Terminal' });
+    const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) });
     expect(terminal).not.toHaveAttribute('aria-disabled');
-    expect(terminal).toHaveAttribute('title', CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.cli[kind]!));
+    expect(terminal).toHaveAttribute('title', CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!));
     await user.click(terminal);
     await user.click(await screen.findByRole('button', { name: 'Open in terminal' })); // the one-writer heads-up
     await waitFor(() => expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeDefined());
@@ -83,7 +83,7 @@ describe.each([['grok'], ['cursor'], ['gemini']] as const)('ticket 468: %s heade
   it('before the first reply the Terminal segment is disabled and says why; clicking does nothing', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind });
     const { user, store } = renderWithIdx(<ChatView />, { state: state(s) });
-    const terminal = await screen.findByRole('radio', { name: 'Terminal' });
+    const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) });
     expect(terminal).toHaveAttribute('aria-disabled', 'true');
     expect(terminal).toHaveAttribute('title', 'After the first reply');
     await user.click(terminal);
@@ -94,6 +94,6 @@ describe.each([['grok'], ['cursor'], ['gemini']] as const)('ticket 468: %s heade
   it('mid-reply it is disabled with "Wait for the reply to finish"', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'working', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     renderWithIdx(<ChatView />, { state: state(s) });
-    expect(await screen.findByRole('radio', { name: 'Terminal' })).toHaveAttribute('title', 'Wait for the reply to finish');
+    expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) })).toHaveAttribute('title', 'Wait for the reply to finish');
   });
 });

@@ -7,6 +7,7 @@ import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
 import { FirstRunSetup } from './FirstRunSetup';
+import { getPreloadMock as pm } from '../test/preloadMock';
 
 const labOn = (on: boolean): void => {
   const row = { id: FIRST_RUN.labId, name: 'First-run setup', what: 'w', writes: 'w', since: '0.1.60', ships: 'on', limited: { kind: 'projects' }, state: on ? 'on' : 'off', projects: [], cap: null } as LabRow;
@@ -33,9 +34,17 @@ describe('ticket 517: first-run setup card', () => {
     await user.click(within(dlg).getByRole('radio', { name: 'Claude' }));
     expect(usePrefs.getState().newChatCli).toBe('claude');
     expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check'))).toEqual([]);
-    await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.done }));
+    // ticket 925: a missing CLI shows its install command to copy (never run); Antigravity has none verified, so it gets none.
+    expect(dlg.querySelector('[data-cli="grok"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.grok!);
+    expect(dlg.querySelector('[data-cli="gemini"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.gemini!);
+    expect(dlg.querySelector('[data-cli="antigravity"] [data-install-command]')).toBeNull();
+    expect(dlg.querySelector('[data-cli="claude"] [data-install-command]')).toBeNull();
+    // ticket 925: the last step is a first project: the main button closes the card and opens the folder picker.
+    expect(within(dlg).queryByRole('button', { name: 'Done' })).toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.openFolder }));
     expect(usePrefs.getState().firstRunSeen).toBe(true);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(pm().pickFolder).toHaveBeenCalledTimes(1);
   });
   it('with no CLI ready it says so, offers no default and can be skipped', async () => {
     const { user } = renderWithIdx(<FirstRunSetup />, { client: host({ claude: { found: false, tried: [] } }), state: ready });

@@ -100,9 +100,9 @@ describe('IDX-747: the usage bar', () => {
     expect(personal).toHaveTextContent('Weekly');
     expect(personal).toHaveTextContent('61%');
     expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
-    const gemini = within(bar).getByTestId('usage-bar-absent');
-    expect(gemini).toHaveTextContent(USAGE_ABSENT.notReported);
-    expect(gemini).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
+    // ticket 925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
+    expect(bar).not.toHaveTextContent('Gemini');
+    expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull();
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
     expect(within(bar).queryByRole('button', { name: 'Re-check all' })).toBeNull();
   });
@@ -130,7 +130,7 @@ describe('IDX-747: the usage bar', () => {
     expect(within(panel).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.open);
     expect(panel.querySelector('[data-bar-detail=gemini]')).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
   });
-  it('a Grok weekly percent is the line, Gemini names the command, and a weekly-only Claude says the 5-hour window is absent', async () => {
+  it('a Grok weekly percent is the line, Gemini stays off the bar, and a weekly-only Claude says the 5-hour window is absent', async () => {
     const grok = makeProfile({ id: 'grok', label: 'Grok work', provider: 'grok', kind: 'grok-default' });
     useAccountMeta.setState({
       usage: {
@@ -147,8 +147,7 @@ describe('IDX-747: the usage bar', () => {
     const grokLine = within(bar).getByText('Grok work').closest('[data-bar-account]') as HTMLElement;
     expect(grokLine).toHaveTextContent('79%');
     expect(grokLine).toHaveTextContent('Weekly');
-    const gemini = within(bar).getByTestId('usage-bar-absent');
-    expect(gemini).toHaveTextContent(USAGE_ABSENT.notReported);
+    expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull(); // Gemini was never read here: off the bar
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
     const grokSection = within(panel).getByText('Grok work').closest('section') as HTMLElement;
@@ -179,8 +178,30 @@ describe('IDX-747: the usage bar', () => {
   it('before anything is read it says so plainly', () => {
     setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });
-    expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent('Not checked yet');
-    expect(screen.getByTestId('usage-bar-absent')).toHaveTextContent(USAGE_ABSENT.notReported);
-    expect(screen.getByTestId('usage-bar-checked')).toHaveTextContent('Not checked yet');
+    expect(screen.getByTestId('thin-usage-bar')).toHaveTextContent(USAGE_BAR.copy.nothingYet);
+    expect(screen.getByTestId('thin-usage-bar')).not.toHaveTextContent('gemini');
+    expect(screen.queryByTestId('usage-bar-checked')).toBeNull(); // said once, by "Usage not read yet"
+  });
+  it('ticket 925: a failed check names the account once ("Personal unavailable"), never "Personal Usage unavailable for Personal"', () => {
+    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } } }, details: {} });
+    setLab('on');
+    renderWithIdx(<UsageBar />, { state: { profiles } });
+    const item = screen.getByTestId('usage-bar-unavailable');
+    expect(item).toHaveTextContent(`Personal${USAGE_BAR.copy.unavailableShort}`);
+    expect(item).not.toHaveTextContent(USAGE_BAR.copy.unavailable('Personal'));
+  });
+  it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this CLI"; one never read or not installed is not', async () => {
+    useAccountMeta.setState({
+      usage: { gemini: { accountId: 'gemini', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } },
+      details: { gemini: { plan: 'Google' } as never },
+    });
+    setLab('on');
+    const { user } = renderWithIdx(<UsageBar />, { state: { profiles } });
+    const gemini = within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-bar-absent');
+    expect(gemini).toHaveTextContent(`Gemini${USAGE_ABSENT.notReported}`);
+    expect(gemini).not.toHaveTextContent('Run:');
+    expect(gemini).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
+    await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
+    expect(within(await screen.findByTestId('usage-bar-panel')).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.open);
   });
 });

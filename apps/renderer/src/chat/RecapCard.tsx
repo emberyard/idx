@@ -96,7 +96,8 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const stateWord = turn ? ((simpler ? SIMPLER.copy.turnLabel : TURN.label)[turn.turn]) : undefined;
   const rows = recapLines(view, {
     changed: changedDetail(facts),
-    state: turn ? (stateWord ? `${stateWord} · ${turn.text}` : turn.text) : null,
+    // ticket 925: a State row only when it says something: "Nothing is waiting on you or on Claude" under Done and Idle for was filler.
+    state: turn && !(turn.turn === 'idle' && turn.cause !== 'error') ? (stateWord ? `${stateWord} · ${turn.text}` : turn.text) : null,
     idle: formatAge(idleMs),
   });
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
@@ -123,7 +124,8 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
           ))}
         </dl>
         {turnSummary ? <TurnSummaryParts summary={turnSummary.summary} /> : null}
-        {hint ? <p data-recap-cost={hint.known ? 'known' : 'unknown'} className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
+        {/* A size the CLI did not report is left out: "not reported" under a resume card is noise, not a fact to act on. */}
+        {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
           <Button size="sm" variant="ghost-muted" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
