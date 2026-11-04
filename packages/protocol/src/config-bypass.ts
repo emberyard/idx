@@ -41,7 +41,8 @@ export const BYPASS_HELD = {
     secret: 'Treat the key as leaked: rotate it at its provider.',
     spend: 'Stop it at the provider if you did not want it; your provider budget cap is the real limit.',
     'force-push': 'The overwritten commits are still in the reflog of the Mac that pushed (git reflog), and can be pushed back.',
-    'delete-outside': 'Check the Trash and Time Machine; IDX has no copy of files outside the project.',
+    // IDX-933: rm skips the Trash (the old line sent people to look there).
+    'delete-outside': 'rm skips the Trash and IDX keeps no copy of files outside the project; only a backup (such as Time Machine) can bring them back.',
     'remote-delete': 'Deleted in the other service; restore it there if it keeps a bin.',
     system: '',
     guardrail: 'Settings ▸ Files changed lists the safeguard files IDX saw change.',
@@ -168,7 +169,7 @@ export const BYPASS_HELD = {
     undoLabel: 'To undo',
     /** Email. */
     emailLabel: 'Email me what Bypass ran',
-    emailHelp: 'One email at most every 10 minutes, listing each risky command, its chat and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
+    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the whole command, why, what it touched and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
     emailPlaceholder: 'you@example.com',
     emailKeyFileLabel: 'Resend key file',
     emailKeyFileHelp: 'Optional: a file with a line RESEND_API_KEY=… (read when an email goes out, never shown or stored by IDX).',

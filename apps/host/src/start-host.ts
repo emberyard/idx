@@ -456,6 +456,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return { project: p.quick ? PHONE_REMOTE.push.copy.noProject : p.name, chat: s.title || DEFAULT_SESSION_TITLE };
       } catch { return null; }
     },
+    context: (sessionId) => sessionsRef?.emailContext(sessionId) ?? null,
+    home: homedir(),
     phone: (sessionId, line) => phonePushRef?.bypassAlert(sessionId, line) ?? false,
     openBase: () => phoneBaseRef?.() ?? Promise.resolve(null),
     ...(options.bypassEmailTransport ? { transport: options.bypassEmailTransport } : {}),

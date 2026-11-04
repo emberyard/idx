@@ -20,7 +20,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -79,6 +79,7 @@ import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { EMAIL } from '@idx/protocol/config-email';
 import type { BypassNotice } from '@idx/protocol/bypass-policy';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
@@ -550,6 +551,22 @@ export class SessionService {
     const s = this.store.getSession(id);
     if (!s) throw notFound('session', id);
     return s;
+  }
+
+  /**
+   * IDX-933: what a chat is doing as an email about it goes out: its state, its CLI's name and the agent's latest words (its last text
+   * reply part). Null when the chat is gone. Never throws.
+   */
+  emailContext(sessionId: string): { status: string; cli?: string | undefined; said?: string | undefined } | null {
+    try {
+      const s = this.store.getSession(sessionId);
+      if (!s) return null;
+      let cli: string | undefined;
+      try { cli = CLI_READINESS.names[ACCOUNT_KIND_INFO[this.deps.profiles.kind(s.profileId)].agent as keyof typeof CLI_READINESS.names]; } catch { cli = undefined; }
+      const last = this.store.listMessages(sessionId, { limit: EMAIL.scanMessages }).filter((m) => m.role === 'assistant' && !m.parentToolUseId)
+        .map((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim()).filter((t) => t !== '').pop();
+      return { status: s.status, ...(cli ? { cli } : {}), ...(last ? { said: last } : {}) };
+    } catch { return null; }
   }
 
   /** IDX-699: chats (any CLI, terminal chats too) that are Working now. A chat waiting on the person is not work. */

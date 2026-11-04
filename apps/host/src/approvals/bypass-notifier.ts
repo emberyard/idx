@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
+import { emailSender, type EmailPurpose } from '@idx/protocol/config-email';
+import { renderBypassActivity, renderRiskAlert, splitByTier, type BypassAction, type RenderedEmail } from '@idx/protocol/email';
 import type { BypassNoticeLogEntry, HostSettings } from '@idx/protocol/schemas';
 import type { BypassRan } from './approval-service.js';
 import { accepted } from '../phone/web-push.js';
@@ -9,7 +11,7 @@ const N = BYPASS_HELD.notice;
 const C = BYPASS_HELD.copy;
 
 /** An email as handed to the transport (Resend's JSON body). */
-export interface NoticeEmail { from: string; to: string[]; subject: string; html: string; text: string }
+export interface NoticeEmail { from: string; to: string[]; subject: string; html: string; text: string; headers?: Record<string, string> | undefined }
 /** Sends one email; resolves to the HTTP status (0 = not sent). Tests pass a fake: no real email ever leaves a test. */
 export type EmailTransport = (key: string, mail: NoticeEmail) => Promise<number>;
 
@@ -19,6 +21,10 @@ export interface BypassNotifierDeps {
   settings: { get(): HostSettings };
   /** The project and chat names of a chat (null = gone). */
   describe(sessionId: string): { project: string; chat: string } | null;
+  /** IDX-933: what the chat is doing as the email goes out (state, the CLI's name, the agent's last words). Absent = not said. */
+  context?: ((sessionId: string) => { status?: string | undefined; cli?: string | undefined; said?: string | undefined } | null) | undefined;
+  /** The home folder (shown as ~ in emails). */
+  home?: string | undefined;
   /** One phone alert for a chat; `line` names the kinds only (an alert never carries commands or paths). True = a phone wants it. */
   phone?: ((sessionId: string, line: string) => boolean) | undefined;
   /** The phone web app's address (`https://<mac>.ts.net`), or null when there is none: the email's Open links go there. */
@@ -41,17 +47,17 @@ export const resendTransport: EmailTransport = async (key, mail) => {
   return res.status;
 };
 
-const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const cut = (t: string): string => (t.length > N.commandChars ? `${t.slice(0, N.commandChars - 1)}…` : t);
 const labelOf = (c: string): string => BYPASS_HELD.categories[c as HeldCategory]?.label ?? c;
 const kindsOf = (items: readonly BypassRan[]): string[] => [...new Set(items.flatMap((r) => r.notices.map((n) => labelOf(n.category))))];
-const timeOf = (ms: number): string => new Date(ms).toTimeString().slice(0, 5);
 
 /**
  * IDX-916: tells the person what Bypass ran without asking. Every notice is kept for Settings ▸ Diagnostics ▸ What Bypass did.
- * Notices are batched (`BYPASS_HELD.notice.batchMs`): one phone alert per chat per batch, naming the kinds; at most one email every
- * `emailGapMs` listing each command, its chat, the reason and how to undo it. Email goes out only when the person gave an address
- * and a Resend key is found (environment or the key file named in Settings). Nothing here ever blocks or asks.
+ * Notices are batched (`BYPASS_HELD.notice.batchMs`): one phone alert per chat per batch, naming the kinds. IDX-933: email by how loud it
+ * is: urgent kinds (secret, force-push to main, spend, deletes outside or in another service, publish) get their own alert email at the
+ * end of the batch; the rest go in one Activity email at most every `emailGapMs`. Both come from the shared email system
+ * (`@idx/protocol/email`): the whole command, the agent's reason, what it touched, cost, how to undo, the chat now, Open the chat.
+ * Email goes out only when the person gave an address and a Resend key is found. Nothing here ever blocks or asks.
  */
 export class BypassNotifier {
   readonly #log: BypassNoticeLogEntry[] = [];
@@ -98,8 +104,10 @@ export class BypassNotifier {
       try { if (this.d.phone(sessionId, C.phoneLine(kindsOf(items).join(', ')))) this.#told(items, 'phone'); } catch (err) { this.d.log(`bypass phone alert failed: ${String(err)}`); }
     }
     if (!this.#address()) return;
-    this.#mail.push(...batch);
-    this.#scheduleMail();
+    // IDX-933: what cannot be taken back, is public or costs money gets its own email now; the rest waits for the Activity email.
+    const { urgent, notable } = splitByTier(batch.map((r) => ({ ...r, kinds: r.notices.map((x) => x.category) })));
+    if (urgent.length > 0) this.#sendMail(urgent, 'alert');
+    if (notable.length > 0) { this.#mail.push(...notable); this.#scheduleMail(); }
   }
 
   #address(): string { return (this.d.settings.get().bypassNoticeEmail ?? '').trim(); }
@@ -107,8 +115,8 @@ export class BypassNotifier {
   #scheduleMail(): void {
     if (this.#mailTimer !== undefined) return;
     const wait = Math.max(0, this.#lastMail + N.emailGapMs - this.d.now());
-    if (wait === 0) { this.#sendMail(); return; }
-    this.#mailTimer = this.#t.set(() => { this.#mailTimer = undefined; this.#sendMail(); }, wait);
+    if (wait === 0) { this.#flushActivity(); return; }
+    this.#mailTimer = this.#t.set(() => { this.#mailTimer = undefined; this.#flushActivity(); }, wait);
   }
 
   #key(): string {
@@ -123,19 +131,24 @@ export class BypassNotifier {
     return (this.d.env[N.keyEnv] ?? '').trim();
   }
 
-  #sendMail(): void {
+  #flushActivity(): void {
     const items = this.#mail;
     this.#mail = [];
+    if (items.length === 0) return;
+    this.#lastMail = this.d.now();
+    this.#sendMail(items, 'activity');
+  }
+
+  #sendMail(items: readonly BypassRan[], kind: 'alert' | 'activity'): void {
     const to = this.#address();
     if (items.length === 0 || to === '') return;
     const key = this.#key();
     if (key === '') { this.d.log('bypass email skipped: no Resend key (RESEND_API_KEY or the key file in Settings)'); return; }
-    this.#lastMail = this.d.now();
     const run = (async () => {
       try {
         let base: string | null = null;
         try { base = (await this.d.openBase?.()) ?? null; } catch { /* no link: the email still goes */ }
-        const mail = this.compose(to, items, base);
+        const mail = this.compose(to, items, base, kind);
         const status = await (this.d.transport ?? resendTransport)(key, mail);
         if (accepted(status)) this.#told(items, 'email');
         else this.d.log(`bypass email refused (status ${status})`);
@@ -145,40 +158,37 @@ export class BypassNotifier {
     void run.finally(() => this.#inflight.delete(run));
   }
 
-  /** The email: a light card per command (chat, time, kinds, reason, the command, how to undo, Open), Gmail-safe inline styles. */
-  compose(to: string, items: readonly BypassRan[], base: string | null = null): NoticeEmail {
-    const s = this.d.settings.get();
-    const kinds = kindsOf(items);
-    const shown = items.slice(0, N.maxLines);
-    const rows = shown.map((r) => {
+  /** IDX-933: the actions as the email system reads them, with what each chat is doing now. */
+  actions(items: readonly BypassRan[], base: string | null): BypassAction[] {
+    const said = this.d.settings.get().emailIncludeSaid ?? true;
+    return items.map((r) => {
       const names = this.d.describe(r.sessionId);
-      const where = names ? `${names.project} · ${names.chat}` : r.sessionId;
-      const undo = [...new Set(r.notices.map((n) => BYPASS_HELD.undo[n.category]).filter((u) => u !== ''))];
-      const url = base ? `${base}${PHONE_REMOTE.push.chatUrl(r.sessionId)}` : null;
+      let ctx: ReturnType<NonNullable<BypassNotifierDeps['context']>> = null;
+      try { ctx = this.d.context?.(r.sessionId) ?? null; } catch { ctx = null; }
       return {
-        text: `${timeOf(r.ts)}  ${where}\n  ${r.notices.map((n) => labelOf(n.category)).join(', ')}: ${r.notices[0]!.reason}\n  $ ${cut(r.command)}${undo.length > 0 ? `\n  ${C.undoLabel}: ${undo.join(' ')}` : ''}${url ? `\n  ${url}` : ''}`,
-        html: `<tr><td style="padding:14px 16px;border-top:1px solid #e3e6ea;">`
-          + `<div style="font-size:12px;color:#5b6470;">${esc(timeOf(r.ts))} · ${esc(where)}</div>`
-          + `<div style="font-size:15px;font-weight:600;color:#1d2329;margin:4px 0 2px;">${esc(r.notices.map((n) => labelOf(n.category)).join(', '))}</div>`
-          + `<div style="font-size:13px;color:#39424c;">${esc(r.notices[0]!.reason)}</div>`
-          + `<pre style="margin:8px 0 0;padding:8px 10px;background:#f2f4f6;border-radius:6px;font:12px/1.45 ui-monospace,Menlo,monospace;color:#1d2329;white-space:pre-wrap;word-break:break-all;">${esc(cut(r.command))}</pre>`
-          + (undo.length > 0 ? `<div style="font-size:12px;color:#39424c;margin-top:8px;"><b>${esc(C.undoLabel)}:</b> ${esc(undo.join(' '))}</div>` : '')
-          + (url ? `<div style="margin-top:8px;"><a href="${esc(url)}" style="font-size:13px;color:#0b5cad;">${esc(C.emailOpen)}</a></div>` : '')
-          + `</td></tr>`,
+        id: r.id, ts: r.ts, tool: r.tool, command: r.command, kinds: r.notices.map((n) => n.category), reasons: r.notices.map((n) => n.reason), why: r.why,
+        chat: {
+          sessionId: r.sessionId, project: names?.project ?? '', chat: names?.chat ?? r.sessionId, cli: ctx?.cli,
+          url: base ? `${base}${PHONE_REMOTE.push.chatUrl(r.sessionId)}` : null,
+          status: names ? ctx?.status : 'gone', said: said ? ctx?.said : undefined,
+        },
       };
     });
-    const more = items.length - shown.length;
-    const html = `<!doctype html><html><body style="margin:0;padding:16px;background:#f6f7f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">`
-      + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e3e6ea;border-top:4px solid #c2410c;border-radius:8px;">`
-      + `<tr><td style="padding:16px;"><div style="font-size:17px;font-weight:600;color:#1d2329;">${esc(C.emailSubject(items.length, kinds.join(', ')))}</div>`
-      + `<div style="font-size:13px;color:#5b6470;margin-top:4px;">${esc(C.emailIntro)}</div></td></tr>`
-      + rows.map((r) => r.html).join('')
-      + (more > 0 ? `<tr><td style="padding:12px 16px;border-top:1px solid #e3e6ea;font-size:13px;color:#5b6470;">${esc(C.emailMore(more))}</td></tr>` : '')
-      + `<tr><td style="padding:12px 16px;border-top:1px solid #e3e6ea;font-size:11px;color:#6b7480;">${esc(C.emailFooter)}</td></tr>`
-      + `</table></body></html>`;
-    const text = [C.emailIntro, '', ...rows.map((r) => r.text), ...(more > 0 ? ['', C.emailMore(more)] : []), '', C.emailFooter].join('\n');
-    const from = (s.bypassNoticeEmailFrom ?? '').trim() || N.defaultFrom;
-    return { from, to: [to], subject: C.emailSubject(items.length, kinds.join(', ')), html, text };
+  }
+
+  /** The email for these actions: an alert (urgent kinds) or the Activity email, from the shared template system. */
+  compose(to: string, items: readonly BypassRan[], base: string | null = null, kind: 'alert' | 'activity' = 'activity'): NoticeEmail {
+    const actions = this.actions(items, base);
+    const ctx = { now: this.d.now(), home: this.d.home };
+    const m: RenderedEmail = kind === 'alert' ? renderRiskAlert(actions, ctx) : renderBypassActivity(actions, ctx);
+    return { from: this.sender(m.purpose), to: [to], subject: m.subject, html: m.html, text: m.text, headers: { 'X-IDX-Email': kind, 'X-IDX-Tier': m.tier } };
+  }
+
+  /** The sender for a purpose: the person's own, else `IDX <Purpose> <purpose@domain>`, else Resend's test sender. */
+  sender(purpose: EmailPurpose): string {
+    const s = this.d.settings.get();
+    const legacy = (s.bypassNoticeEmailFrom ?? '').trim();
+    return emailSender(purpose, { domain: (s.emailDomain ?? '').trim() || legacy, overrides: s.emailSenders });
   }
 
   #told(items: readonly BypassRan[], how: 'phone' | 'email'): void {
