@@ -96,7 +96,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const stateWord = turn ? ((simpler ? SIMPLER.copy.turnLabel : TURN.label)[turn.turn]) : undefined;
   const rows = recapLines(view, {
     changed: changedDetail(facts),
-    // IDX-925: a State row only when it says something: "Nothing is waiting on you or on Claude" under Done and Idle for was filler.
+    // ticket 925: a State row only when it says something: "Nothing is waiting on you or on Claude" under Done and Idle for was filler.
     state: turn && !(turn.turn === 'idle' && turn.cause !== 'error') ? (stateWord ? `${stateWord} · ${turn.text}` : turn.text) : null,
     idle: formatAge(idleMs),
   });

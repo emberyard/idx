@@ -105,7 +105,7 @@ function Row({ i, now, where, active, card, onHover, showWindow }: { i: ProjectI
   );
 }
 
-/** IDX-925: the Window column only when another window holds a project; with one window every row said "This window". */
+/** ticket 925: the Window column only when another window holds a project; with one window every row said "This window". */
 function TableHeader({ showWindow }: { showWindow: boolean }) {
   return (
     <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-subtle-foreground">

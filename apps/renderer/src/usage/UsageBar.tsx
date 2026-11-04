@@ -104,7 +104,7 @@ export function UsageBar() {
   const openAccounts = (): void => actions.openSettings('profiles');
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
-  // IDX-925: a CLI that never reports a plan window (Gemini, Grok, Cursor, Antigravity) has nothing to show on the bar: "Not reported Run: gemini"
+  // ticket 925: a CLI that never reports a plan window (Gemini, Grok, Cursor, Antigravity) has nothing to show on the bar: "Not reported Run: gemini"
   // on every screen was noise, and it showed even when that CLI was not installed. The panel still lists it with how to check it.
   const onBar = (a: StripAccount): boolean => a.planWindows && (a.reported || a.check?.ok === false);
   const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
@@ -125,7 +125,7 @@ export function UsageBar() {
         {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
-      {/* IDX-925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
+      {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
       {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : shown.length === 0 ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">

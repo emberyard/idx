@@ -48,7 +48,7 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   // ticket 652: folded, its projects' chats roll up onto the header (needs you wins, else the new-reply dot). The mark sits beside the label,
   // before the actions, never inside the header button: the button shrinks to its label at narrow widths and would clip it.
   const byProject = useAttentionByProject();
-  // IDX-925 (first run): with no project at all there is nothing to list or reopen, and Home already offers Open a folder; an empty
+  // ticket 925 (first run): with no project at all there is nothing to list or reopen, and Home already offers Open a folder; an empty
   // "Open projects 0" heading with a how-to note repeated it. The section comes back with the first project.
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));

@@ -95,7 +95,7 @@ export function FirstRunSetup() {
           <p className="break-all text-xs" data-data-dir>{dataDir ?? C.dataUnknown}</p>
           <p className="text-xs text-muted-foreground">{C.dataHint}</p>
         </section>
-        {/* IDX-925: one way to close (Skip for now) and one next step a first run needs (a first project); Done and Skip did the same. The row stays
+        {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); Done and Skip did the same. The row stays
             in view on a short window. The theme line went: it follows the Mac and changing it is not a first-run step. */}
         <div className="sticky bottom-0 -mx-4 -mb-4 flex justify-end gap-2 border-t border-border bg-card px-4 py-3">
           <Button ref={skip} variant="outline" onClick={close}>{C.skip}</Button>

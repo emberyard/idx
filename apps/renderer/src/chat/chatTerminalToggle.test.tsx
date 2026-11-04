@@ -24,7 +24,7 @@ describe('ticket 468: the Chat | Terminal switch per CLI (state)', () => {
   it.each([['claude'], ['gemini'], ['grok'], ['cursor']])('%s with a first reply and a quiet chat: offered, naming its CLI', (kind) => {
     expect(chatTerminalToggle(subject(kind), none)).toEqual({ state: 'offered', hint: CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!) });
   });
-  it('IDX-925: the hint says the same conversation continues in that CLI\'s own terminal', () => {
+  it('ticket 925: the hint says the same conversation continues in that CLI\'s own terminal', () => {
     expect(chatTerminalToggle(subject('grok'), none)).toMatchObject({ hint: "Continue this same conversation in the Grok CLI's own terminal" });
     expect(chatTerminalToggle(subject('cursor'), none)).toMatchObject({ hint: "Continue this same conversation in the Cursor CLI's own terminal" });
     expect(CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name.gemini!)).toBe('Gemini CLI');

@@ -100,7 +100,7 @@ describe('IDX-747: the usage bar', () => {
     expect(personal).toHaveTextContent('Weekly');
     expect(personal).toHaveTextContent('61%');
     expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
-    // IDX-925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
+    // ticket 925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
     expect(bar).not.toHaveTextContent('Gemini');
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull();
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
@@ -182,7 +182,7 @@ describe('IDX-747: the usage bar', () => {
     expect(screen.getByTestId('thin-usage-bar')).not.toHaveTextContent('gemini');
     expect(screen.queryByTestId('usage-bar-checked')).toBeNull(); // said once, by "Usage not read yet"
   });
-  it('IDX-925: a failed check names the account once ("Personal unavailable"), never "Personal Usage unavailable for Personal"', () => {
+  it('ticket 925: a failed check names the account once ("Personal unavailable"), never "Personal Usage unavailable for Personal"', () => {
     useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } } }, details: {} });
     setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });

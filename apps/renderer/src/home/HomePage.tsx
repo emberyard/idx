@@ -18,7 +18,7 @@ import { activityAt, isListedProject, isQuickChat, placeOf, projectLabel, sessio
 import { usePrefs } from '../theme/prefs';
 import { StatusGlyph, Truncate } from '../ui';
 import { Kbd } from '../ui/Kbd';
-import { ATTENTION_VISUAL, lookOf } from '../ui/attentionVisual';
+import { ATTENTION_VISUAL, type AttentionLook, lookOf } from '../ui/attentionVisual';
 import { CliMark } from '../ui/CliMark';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { useRecapLine } from './recapLine';
@@ -68,10 +68,10 @@ function ChatRow({ r, now }: { r: HomeChat; now: number }) {
   const actions = useActions();
   const project = useIdx((s) => s.projects[r.projectId]);
   const quick = isQuickChat(project);
-  // IDX-925: a recent chat that stopped with an error keeps its error mark here too (its sidebar row and header say Error); no rail, as
+  // ticket 925: a recent chat that stopped with an error keeps its error mark here too (its sidebar row and header say Error); no rail, as
   // nothing waits on you once the error was seen.
   const ended = r.kind === 'pickUp' && r.session.status === 'error';
-  const look = ended ? { glyph: 'error' as const, text: ATTENTION_VISUAL.reason.error.text } : lookOf(stateOf(r));
+  const look: AttentionLook = ended ? { glyph: 'error', ...(ATTENTION_VISUAL.reason.error.text ? { text: ATTENTION_VISUAL.reason.error.text } : {}) } : lookOf(stateOf(r));
   const source = ended ? ATTENTION_STATE.reasons.error.word : sourceOf(r);
   const place = quick || !project ? C.noProject : placeOf(project);
   const title = sessionLabel(r.session);
@@ -167,7 +167,7 @@ function useSectionBlocks(s: HomeSections, now: number): Record<HomeSectionId, R
 }
 
 /**
- * IDX-790 / IDX-925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
+ * ticket 790 / ticket 925: nothing listed and no project open. A first run gets the one next step (open a folder, or a chat with no project),
  * centred on the page; someone whose projects are only closed gets the way back to them instead of "open a folder".
  */
 function EmptyNext() {

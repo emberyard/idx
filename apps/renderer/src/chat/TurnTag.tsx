@@ -41,7 +41,7 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   const working = variant === 'header' && !column && info.turn === 'ai';
   // ticket 755: a row carries one mark for a blocked chat, its dot; what it needs is said once, in the Needs you list. The row tag is only the
   // person's own come-back flag.
-  // IDX-925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
+  // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
   // its sidebar row still shows the error mark, so a blank header was the one surface saying nothing. Calm tone; Needs you stays for blockers.
   const ended = variant === 'header' && info.cause === 'error';
   const shown = variant === 'row' ? false : ended || (!column ? isBlocker(info) : info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler));

@@ -34,12 +34,12 @@ describe('ticket 517: first-run setup card', () => {
     await user.click(within(dlg).getByRole('radio', { name: 'Claude' }));
     expect(usePrefs.getState().newChatCli).toBe('claude');
     expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check'))).toEqual([]);
-    // IDX-925: a missing CLI shows its install command to copy (never run); Antigravity has none verified, so it gets none.
+    // ticket 925: a missing CLI shows its install command to copy (never run); Antigravity has none verified, so it gets none.
     expect(dlg.querySelector('[data-cli="grok"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.grok!);
     expect(dlg.querySelector('[data-cli="gemini"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.gemini!);
     expect(dlg.querySelector('[data-cli="antigravity"] [data-install-command]')).toBeNull();
     expect(dlg.querySelector('[data-cli="claude"] [data-install-command]')).toBeNull();
-    // IDX-925: the last step is a first project: the main button closes the card and opens the folder picker.
+    // ticket 925: the last step is a first project: the main button closes the card and opens the folder picker.
     expect(within(dlg).queryByRole('button', { name: 'Done' })).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.openFolder }));
     expect(usePrefs.getState().firstRunSeen).toBe(true);

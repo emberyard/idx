@@ -127,16 +127,16 @@ describe('HomePage', () => {
     expect(store.getState().view).toBe('chat');
   });
 
-  it('IDX-925: Recent chats is the section name, and a recent chat that stopped with an error says Error (as its row and header do)', () => {
+  it('ticket 925: Recent chats is the section name, and a recent chat that stopped with an error says Error (as its row and header do)', () => {
     const projects = { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }) };
     const now = Date.now();
     const sessions = { e1: makeSession({ id: 'e1', projectId: 'p1', title: 'Run tests', status: 'error', lastActivityAt: now - 3_600_000, lastEventAt: now - 3_600_000 }) };
-    renderWithIdx(<HomePage />, { state: { ...ready, projects, sessions, windowProjectIds: ['p1'], view: 'home' as const } });
+    renderWithIdx(<HomePage />, { client: createFakeHost({ 'session.recap': () => recap() }), state: { ...ready, projects, sessions, windowProjectIds: ['p1'], view: 'home' as const } });
     expect(screen.getByRole('region', { name: 'Recent chats' })).toBeInTheDocument();
     expect(document.querySelector('[data-home-row="e1"]')).toHaveTextContent(ATTENTION_STATE.reasons.error.word);
   });
 
-  it('IDX-925: with projects that are only closed here, the empty Home offers Projects, not Open a folder', async () => {
+  it('ticket 925: with projects that are only closed here, the empty Home offers Projects, not Open a folder', async () => {
     const projects = { p1: makeProject({ id: 'p1', name: 'alpha', kind: 'repo' }) };
     const { user, store } = renderWithIdx(<HomePage />, { state: { ...ready, projects, sessions: {}, windowProjectIds: [], view: 'home' as const } });
     expect(screen.getByTestId('home-next')).toHaveAttribute('data-home-next', 'closed');

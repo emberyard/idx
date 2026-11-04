@@ -195,7 +195,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
   });
 });
 
-describe('IDX-925: a first run sidebar holds only what can be used', () => {
+describe('ticket 925: a first run sidebar holds only what can be used', () => {
   it('with no project at all: no empty Open projects heading and no windows tip', () => {
     renderWithIdx(<Sidebar />, { state: { ...ready, projects: {}, sessions: {}, activeProjectId: null, windowProjectIds: [] } });
     expect(document.querySelector('[data-sidebar-section="other-projects"]')).toBeNull();

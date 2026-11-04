@@ -298,7 +298,7 @@ describe('IDX-293: how new chats open (ticket 639: the project menu, Project set
   });
 });
 
-describe('IDX-925: an errored chat names its state in the header', () => {
+describe('ticket 925: an errored chat names its state in the header', () => {
   it('says Error after the error left Needs you (seen), not a blank header, and not Needs you', () => {
     const err = makeSession({ id: 's1', projectId: 'p1', title: 'Run the invoice tests', providerSessionId: 'prov-1', status: 'error' });
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: err }, attention: [] } });
