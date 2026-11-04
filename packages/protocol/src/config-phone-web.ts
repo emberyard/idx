@@ -1,9 +1,11 @@
 /**
  * IDX-922: the words and numbers of the phone web app (apps/phone) that the iPhone app does not already share through PHONE_REMOTE,
  * PHONE_V2 and PHONE_CHAT_V2. The web app stays a full client (it is the only one on Android, iPad and a phone without the iPhone
- * app), but it reads the same shared words wherever one exists, so the two never drift. One file (not config.ts) so parallel work
+ * app), but it reads the same shared words wherever one exists (PHONE_NATIVE for the redesign's Mac card, cards and approvals), so the two never drift. One file (not config.ts) so parallel work
  * does not collide. Browser-safe.
  */
+import { PHONE_NATIVE } from './config-phone-native.js';
+
 export const PHONE_WEB = {
   /** The lists last read from the Mac, kept on this phone so an offline open shows them (with their time) instead of nothing. */
   cache: {
@@ -19,7 +21,7 @@ export const PHONE_WEB = {
   skeletonRows: 3,
   /** A failed tool step shows this many of its last output lines, open, wrapped (the rest behind Show all). */
   failedTailLines: 8,
-  /** Press-and-hold to allow a serious request (the iPhone app's hold time). */
+  /** Press-and-hold to allow a serious request: the iPhone app's hold time (`ios.motion.hold` in the tokens package, 1200 ms). */
   holdMs: 1200,
   copy: {
     title: 'Inbox',
@@ -28,40 +30,40 @@ export const PHONE_WEB = {
     /** Bottom tabs, in order (ids are routes). */
     tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
     /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
-    themes: { system: 'System', light: 'Light', dark: 'Dark' } as Readonly<Record<'system' | 'light' | 'dark', string>>,
+    themes: PHONE_NATIVE.settings.themes as Readonly<Record<'system' | 'light' | 'dark', string>>,
     /** The Mac card. Same words as the iPhone app (PHONE_NATIVE.mac) so the two read alike. */
     mac: {
-      name: 'Your Mac',
-      online: 'Connected',
-      connecting: 'Connecting…',
-      offline: 'Not reachable',
-      unpaired: 'This phone was removed on the Mac',
+      name: PHONE_NATIVE.mac.fallbackName,
+      online: PHONE_NATIVE.mac.connected,
+      connecting: PHONE_NATIVE.mac.connecting,
+      offline: PHONE_NATIVE.mac.offline,
+      unpaired: PHONE_NATIVE.mac.removed,
       /** The Mac was last heard from at this time ("1:46 PM"). */
-      lastSeen: (time: string): string => `Last seen ${time}`,
+      lastSeen: PHONE_NATIVE.mac.lastSeen,
       neverSeen: 'Not heard from since this page opened',
-      retry: 'Try again',
+      retry: PHONE_NATIVE.mac.retry,
       /** Lists shown while offline come from this phone, with their time. */
-      asOf: (time: string): string => `Lists below are from ${time}`,
-      unknown: 'Nothing is saved on this phone yet, so there is nothing to show. Your chats appear when the Mac is back.',
+      asOf: PHONE_NATIVE.mac.listsFrom,
+      unknown: PHONE_NATIVE.inbox.offlineHint,
       chatUnknown: 'This chat loads when your Mac answers.',
       unpairedHelp: 'On your Mac, open Settings ▸ Phone, show the pairing code and scan it with this phone.',
-      openSettings: 'Mac and phone settings',
+      openSettings: PHONE_NATIVE.mac.openSettings,
     },
     /** Offline with kept lists and nothing waiting: true at that time, maybe not now. */
-    nothingNeededAt: (time: string): string => `Nothing needed you at ${time}.`,
-    settingsButton: 'Settings',
+    nothingNeededAt: PHONE_NATIVE.inbox.nothingNeededAt,
+    settingsButton: PHONE_NATIVE.inbox.settings,
     /** A needs-you card in the Inbox (same words as the iPhone app). */
     needs: {
       later: 'Later',
-      review: 'Review',
-      answer: 'Answer',
-      open: 'Open',
-      question: 'Asks you a question',
-      plan: 'Has a plan for you to approve',
-      form: 'Has a form for you',
-      checking: 'Reading the request…',
-      seriousHint: 'Serious: open it to read the whole command first.',
-      allowOffline: 'Allow works again when your Mac is back.',
+      review: PHONE_NATIVE.needs.review,
+      answer: PHONE_NATIVE.needs.answer,
+      open: PHONE_NATIVE.needs.open,
+      question: PHONE_NATIVE.needs.question,
+      plan: PHONE_NATIVE.needs.plan,
+      form: PHONE_NATIVE.needs.form,
+      checking: PHONE_NATIVE.needs.checking,
+      seriousHint: PHONE_NATIVE.needs.seriousHint,
+      allowOffline: PHONE_NATIVE.needs.allowOffline,
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
@@ -75,15 +77,15 @@ export const PHONE_WEB = {
     projectsEmpty: 'No projects yet. Add a folder from your Mac, or start one here.',
     projectFacts: { chats: (n: number): string => `${n} chat${n === 1 ? '' : 's'}`, needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`, running: (n: number): string => `${n} running` },
     approval: {
-      needsYou: 'Needs you',
-      command: 'Command',
+      needsYou: PHONE_NATIVE.approval.needsYou,
+      command: PHONE_NATIVE.approval.command,
       copy: 'Copy',
       copied: 'Copied',
-      showAll: 'Show the whole command',
-      seriousTitle: 'Read this before you allow it',
-      hold: 'Hold to allow',
-      holding: 'Keep holding…',
-      holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
+      showAll: PHONE_NATIVE.approval.showAll,
+      seriousTitle: PHONE_NATIVE.approval.seriousTitle,
+      hold: PHONE_NATIVE.approval.hold,
+      holding: PHONE_NATIVE.approval.holding,
+      holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
     },
     composer: {
@@ -101,13 +103,13 @@ export const PHONE_WEB = {
       loading: 'Loading the changes',
       offline: 'The changes load when your Mac is reachable.',
       failed: 'Could not load the changes.',
-      retry: 'Try again',
+      retry: PHONE_NATIVE.mac.retry,
     },
     folders: { loading: 'Reading folders on your Mac', failed: 'Could not read the folders on your Mac.', offline: 'Folders load when your Mac is reachable.' },
     screenError: {
       title: 'This screen could not be shown',
       body: 'Something the Mac sent did not fit. Nothing was changed.',
-      retry: 'Try again',
+      retry: PHONE_NATIVE.mac.retry,
       home: 'Go to Inbox',
     },
     settings: { details: 'Connection details' },
