@@ -172,7 +172,7 @@ function taskDescription(messages: readonly { parts: readonly { type: string }[]
 }
 /** The folded row's one line: the reply's first sentence as plain words (markdown marks and list bullets off). */
 export function replySummary(text: string): string {
-  const first = text.split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').trim()).find((l) => l !== '' && !/^(```|~~~|\|)/.test(l)) ?? '';
+  const first = text.split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').trim()).find((l) => l !== '' && !/^(\x60{3}|~{3}|\|)/.test(l)) ?? '';
   const plain = stripInlineMarkdown(first);
   return /^(.+?[.!?])(\s|$)/.exec(plain)?.[1] ?? plain;
 }
@@ -212,7 +212,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       {open && detail && reply ? (
         // ticket 926: a reply reads like any answer: markdown at the reading size, full height (a very long one folds after its opening block).
         <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 border-l-2 border-border pl-3 text-foreground">
-          <BackgroundReplyBody id={`${id ?? 'notice'}:rest`} text={detail} />
+          <BackgroundReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
       ) : open && detail ? (
         <pre {...fold.panelProps} className="mb-1 ml-6 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
