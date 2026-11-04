@@ -3,7 +3,7 @@ import { Animated, Easing, Modal, PanResponder, Pressable, ScrollView, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { HAIRLINE, MOTION, RADIUS, SPACE, useReduceMotion, useTheme } from '../theme';
+import { HAIRLINE, MOTION, RADIUS, SPACE, reduceMotionNow, useReduceMotion, useTheme } from '../theme';
 
 /**
  * A bottom sheet: two detents, a drag on the grabber (down closes, up grows), and a scroll inside the cap. It rises from the bottom
@@ -30,8 +30,9 @@ export function Sheet({ visible, onClose, children, testID, tall: startTall }: {
     setDetent(startTall ? 'tall' : 'mid');
     drag.setValue(0);
     enter.setValue(0);
-    Animated.timing(enter, { toValue: 1, duration: reduce ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [visible, drag, enter, reduce, startTall]);
+    // IDX-942: Reduce Motion is read when the sheet opens, not a trigger: its late answer used to restart the sheet's entrance.
+    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [visible, drag, enter, startTall]);
 
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > SPACE.sm && Math.abs(g.dy) > Math.abs(g.dx),

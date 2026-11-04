@@ -4,7 +4,7 @@
 // scripts/live/fake-claude-sdk.mjs, but streams a reply as text deltas after a fixed delay and stamps every
 // boundary crossing in $FAKE_CLAUDE_LOG, so the bench can subtract the (known) CLI part and report IDX's own overhead.
 // No model, no sign-in, no transcript on disk.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 
@@ -44,11 +44,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     let full = '';
     const DOC = ['## Plan for the change\n\n', ...Array.from({ length: 6 }, (_, k) => `Paragraph ${k + 1} explains what the loader does and why the cache key matters, with \`inline code\` and a [link](https://example.com/${k}).\n\n`), '- first point\n- second point\n- third point\n\n', '```ts\nexport async function load(path: string) {\n  const raw = await readFile(path, "utf8");\n  return parse(raw);\n}\n```\n\n', '| file | change |\n|---|---|\n| a.ts | rewritten |\n| b.ts | new |\n\n', 'Done. The tests pass.\n'].join('');
     const CHUNK = Number(process.env.FAKE_CHUNK ?? 6);
+    let exitAfter = 0; try { exitAfter = process.env.FAKE_EXIT_FILE ? Number(readFileSync(process.env.FAKE_EXIT_FILE, 'utf8')) || 0 : 0; } catch { /* no file: a normal turn */ }
     for (let i = 0; i < DELTAS; i++) {
       const piece = DOC.slice((i * CHUNK) % DOC.length, ((i * CHUNK) % DOC.length) + CHUNK) || ' '; full += piece;
       if (i === 0) log({ event: 'firstDelta' });
       send({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
       if (i === DELTAS - 1) log({ event: 'lastDelta' });
+      // IDX-942: a number in the file `$FAKE_EXIT_FILE` (read when the turn starts) makes it die mid-answer after that many deltas
+      // (exit 1, no result, no idle state): the CLI crashing during a turn.
+      if (exitAfter > 0 && i + 1 >= exitAfter) { log({ event: 'crash' }); process.exit(1); }
       await sleep(EVERY_MS);
     }
     send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: full }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });

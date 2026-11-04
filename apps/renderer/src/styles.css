@@ -86,7 +86,7 @@
       scroll-behavior: auto !important;
     }
     /* ticket 651: a loader never freezes into a still arc (that reads as stuck). With reduced motion it does not turn; it breathes, slowly. */
-    [data-loader-mark] {
+    [data-loader-mark]:not([data-loader-mark="quiet"]) {
       animation-name: idx-breathe !important;
       animation-duration: var(--idx-motion-loader-breathe) !important;
       animation-timing-function: var(--ease-standard) !important;

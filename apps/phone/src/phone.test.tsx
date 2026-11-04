@@ -16,7 +16,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, fromCache: false, lastOnlineAt: 1, waiting: {} };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {} };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {

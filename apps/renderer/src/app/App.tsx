@@ -295,7 +295,8 @@ function Starting({ queue }: { queue: Queued[] }) {
       <div className="flex flex-1">
         <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
         <div className="flex flex-1 items-center justify-center">
-          <p className="animate-pulse-status text-sm text-muted-foreground">Starting {productName()}…</p>
+          {/* ticket 942: the sidebar placeholder is the one moving thing here; the words stay still. */}
+          <p className="text-sm text-muted-foreground">Starting {productName()}…</p>
         </div>
       </div>
     </div>

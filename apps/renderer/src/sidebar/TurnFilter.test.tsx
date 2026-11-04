@@ -1,4 +1,4 @@
-import { SIMPLER, TURN } from '#config';
+import { SIMPLER, TURN, MOTION_RULES } from '#config';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -94,6 +94,13 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     expect(tag.querySelector('[data-turn-working] [data-loader-mark=moving]')).not.toBeNull();
     expect(tag.textContent).toBe('');
     expect(tag.getAttribute('title')).toContain(SIMPLER.copy.turnLead.ai);
+  });
+
+  it('IDX-942: a chat left on working whose CLI is not running: the header ring stands still and says why on hover', () => {
+    header(makeSession({ id: 'z', projectId: 'p1', status: 'working', providerSessionId: 'x' }), { liveKnown: true, live: {} });
+    const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
+    expect(tag.querySelector('[data-turn-working] [data-loader-mark=quiet]')).not.toBeNull();
+    expect(tag.getAttribute('title')).toContain(MOTION_RULES.stoppedTitle);
   });
 
   it('a Grok chat in a terminal that went quiet shows no tag in front; an unfocused column still says Not sure, judged from the output', () => {

@@ -50,6 +50,8 @@ export const PHONE_WEB = {
       asOf: PHONE_NATIVE.mac.listsFrom,
       unknown: PHONE_NATIVE.inbox.offlineHint,
       chatUnknown: 'This chat loads when your Mac answers.',
+      /** IDX-942: the Mac answered, but the lists did not load. */
+      listsFailed: 'Your Mac answered, but the lists did not load.',
       unpairedHelp: 'On your Mac, open Settings ▸ Phone, show the pairing code and scan it with this phone.',
       openSettings: PHONE_NATIVE.mac.openSettings,
     },

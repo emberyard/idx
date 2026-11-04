@@ -99,6 +99,21 @@ describe('SessionRow (IDX-15)', () => {
     });
     expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-status-working');
   });
+  it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
+    const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
+    const r = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+      state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session }, liveKnown: true, live: { [session.id]: true } },
+    });
+    expect(document.querySelector('[data-loader-mark]')).toHaveAttribute('data-loader-mark', 'still');
+    r.unmount();
+    renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+      state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session }, liveKnown: true, live: {} },
+    });
+    const mark = document.querySelector('[data-loader-mark]')!;
+    expect(mark).toHaveAttribute('data-loader-mark', 'quiet');
+    expect(mark.getAttribute('class')).not.toMatch(/animate-/);
+    expect(document.querySelector('[data-glyph=running]')).toHaveAttribute('data-quiet');
+  });
   it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });

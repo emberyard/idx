@@ -58,7 +58,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     return out;
   }, [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
-  const working = session?.status === 'working';
+  const working = online && session?.status === 'working'; // IDX-942: not shown as live while the Mac is unreachable
   const sendEnabled = !sending && !!text.trim();
   const offline = !online;
 

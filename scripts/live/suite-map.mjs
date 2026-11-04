@@ -35,7 +35,7 @@ export const MEASUREMENT = ['termmem', 'termperf'];
 /** Run only in the full set (release agent): audits and dogfood captures, no row selects them. */
 export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking'];
 
-const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'climark'];
+const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'motion', 'climark'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
 const CHAT_VIEW = ['transcript', 'loaders', 'folds', 'status', 'details', 'links', 'chatlinks', 'newchat', 'menus', 'consistency', 'runshell', 'turn', 'latency'];

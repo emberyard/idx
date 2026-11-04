@@ -4,7 +4,7 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { hrefOf, loadCatchUp, loadWaiting, useConn } from '../app';
+import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn } from '../app';
 import { usePhone } from '../store';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
@@ -25,7 +25,17 @@ export function useListsKnown(): boolean {
 }
 
 /** Grey placeholder rows while the first lists load (never an empty state). */
-export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading }: { rows?: number; label?: string }) {
+export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lists = false }: { rows?: number; label?: string; /** IDX-942: the first lists: a failed load ends the skeleton. */ lists?: boolean }) {
+  const failed = usePhone((s) => (lists ? s.loadFailed : null));
+  const conn = useConn();
+  if (failed !== null) {
+    return (
+      <p className="empty empty-pad" role="alert" data-testid="lists-failed" title={failed}>
+        {W.mac.listsFailed}{' '}
+        <button type="button" className="btn btn-small btn-quiet" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
+      </p>
+    );
+  }
   return (
     <div className="skeleton" role="status" aria-label={label} data-testid="skeleton">
       {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton-row"><i /><i /></div>)}
@@ -135,7 +145,7 @@ export function Home() {
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
         </div>
       )}
-      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
+      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 || known || fromCache || state === 'offline' ? (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">

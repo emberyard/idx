@@ -73,7 +73,7 @@ export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles'
 
 export function setChat(id: string, messages: Message[], pending: Permission[]): void {
   // A snapshot refresh replaces messages. Live tokens are not in that snapshot; wiping them hid an open fence (IDX-807 + chat v2).
-  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: s.chats[id]?.streaming ?? {}, loaded: true } } }));
+  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: keepStreaming(s.chats[id]?.streaming, messages, s.sessions[id]?.status), loaded: true } } }));
 }
 
 export const onSessionEvent = (sessionId: string, e: SessionEvent): void => useApp.setState((s) => applySessionEvent(s, sessionId, e));
@@ -86,3 +86,13 @@ export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ 
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
 export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null });
+
+/**
+ * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away
+ * (its message is now in the list, or the chat stopped working) would otherwise sit forever under the real answer.
+ */
+export function keepStreaming(streaming: Record<string, string> | undefined, messages: readonly { id: string }[], status: string | undefined): Record<string, string> {
+  if (!streaming || status !== 'working') return {};
+  const done = new Set(messages.map((m) => m.id));
+  return Object.fromEntries(Object.entries(streaming).filter(([id]) => !done.has(id)));
+}

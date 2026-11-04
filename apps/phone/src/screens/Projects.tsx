@@ -50,7 +50,7 @@ export function ProjectsScreen() {
         <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
       </header>
       <MacCard />
-      {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
+      {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
         <section className="section">
           {all.length === 0 && quick.length === 0 ? (known ? <p className="empty" data-testid="no-projects">{W.projectsEmpty}</p> : null) : (
             <ul className="list" data-testid="projects">
