@@ -53,6 +53,13 @@ describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
     const kept = chatSections(Object.values(many()), { sessions: many(), attention: [] }, null, { ...opts, keep: new Set(['c16']) });
     expect(kept.active.map((x) => x.id)).toContain('c16');
   });
+  it('ticket 925: a chat with an unread reply is always listed (its dot is on the project tab, so its row must be on screen too)', () => {
+    const s = many();
+    const attention = [makeAttention({ sessionId: 'c15', projectId: 'p1', kind: 'done', since: now })];
+    const out = chatSections(Object.values(s), { sessions: s, attention }, null, opts);
+    expect(out.active.map((x) => x.id)).toContain('c15');
+    expect(out.more.map((x) => x.id)).not.toContain('c15');
+  });
   it('ticket 617: a parked chat folds into parked; one that waits on you or works is listed again; the one in front stays in the fold', () => {
     const s = many();
     const parked = { c1: 1, c2: 1, c3: 1 };

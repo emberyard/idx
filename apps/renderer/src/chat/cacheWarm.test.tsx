@@ -45,13 +45,13 @@ describe('IDX-626: cacheWarm (the prompt-cache countdown)', () => {
 
 describe('IDX-626: the cache chip', () => {
   const session = (status: 'idle' | 'working', kind: 'claude' | 'gemini' = 'claude') => ({ s1: { id: 's1', kind, status } as never });
-  it('shows "cache warm ~Nm" after a Claude turn and "cache cold" once it has run out', () => {
+  it('shows "cache warm ~Nm" after a Claude turn and "cache expired" once it has run out', () => {
     const now = Date.now();
     const { store } = renderWithIdx(<CacheWarmChip sessionId="s1" />, { state: { sessions: session('idle'), messages: { s1: [reply(now - 2 * MIN, { cacheTtl: '5m', cacheWriteTokens: 5 })] } } });
     expect(screen.getByTestId('cache-warm')).toHaveTextContent(/^cache warm ~[23]m$/);
     expect(screen.getByTestId('cache-warm')).toHaveAccessibleName(/Prompt cache.*5 minutes/);
     act(() => store.setState({ messages: { s1: [reply(now - 6 * MIN, { cacheTtl: '5m', cacheWriteTokens: 5 })] } }));
-    expect(screen.getByTestId('cache-warm')).toHaveTextContent('cache cold');
+    expect(screen.getByTestId('cache-warm')).toHaveTextContent(CACHE_WARM.copy.cold);
     expect(screen.getByTestId('cache-warm')).toHaveAttribute('data-state', 'cold');
   });
   it('is absent while the turn works, for other CLIs and without a reported lifetime', () => {

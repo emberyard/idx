@@ -176,7 +176,9 @@ export function Sidebar() {
 const pointerFocus = {
   onPointerDownCapture: (e: React.PointerEvent<HTMLElement>) => { (e.target as HTMLElement).closest('button, [role="button"], a')?.setAttribute('data-pointer', ''); },
   onKeyDownCapture: (e: React.KeyboardEvent<HTMLElement>) => { if (e.key !== 'Shift' && e.key !== 'Meta' && e.key !== 'Alt' && e.key !== 'Control') (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
-  onBlurCapture: (e: React.FocusEvent<HTMLElement>) => { (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
+  // ticket 925: a blur because the whole window lost focus (⌘Tab away) keeps the mark: coming back, Chromium restores focus to the clicked row and,
+  // after a keyboard app switch, drew the ring as if the row were selected by keyboard.
+  onBlurCapture: (e: React.FocusEvent<HTMLElement>) => { if (document.hasFocus()) (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
 };
 
 /** ticket 174: archived things are hidden, never deleted: this entry (always there, with the count) is where they are. */
