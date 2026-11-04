@@ -1,0 +1,6 @@
+{
+  "headline": "Releases built in parallel can now be published even when GitHub lists the draft as untagged.",
+  "behind": [
+    "The release promote step now finds a draft that GitHub lists as untagged, matches it by name, and sets the tag when it publishes."
+  ]
+}
