@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTEXT_CHANGES, CONTEXT_REVIEW, LABS } from '#config';
 import type { ContextChangesView, ContextReviewResult } from '../host/rpc';
 import { renderWithIdx } from '../test/render';
@@ -108,6 +108,23 @@ describe('IDX-757 review card', () => {
     await screen.findByTestId('context-review');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(sent).toBe(1);
+  });
+
+  it('ticket 945: in Bypass the note says it once, then goes (it is not a state that stays above the box)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      useLabsStore.setState({ snapshot: { features: [on(CONTEXT_REVIEW.labId), on(CONTEXT_CHANGES.labId)] }, load: 'ready' });
+      const client = createFakeHost({ 'session.contextChanges': () => view('Once only.'), 'session.contextReview': () => ({ flags: [] }) } as never);
+      const props = { draftText: 'hello', setDraftText: () => undefined, sessionId: 's1', projectId: '11111111-1111-4111-8111-111111111111', refreshKey: 1 };
+      const first = renderWithIdx(<ContextReviewAboveSend {...props} />, { client, state: { draft: { mode: 'bypass' } } as never });
+      expect(await screen.findByTestId('context-review-auto')).toBeInTheDocument();
+      await act(async () => { vi.advanceTimersByTime(CONTEXT_REVIEW.autoNoteMs + 50); });
+      expect(screen.queryByTestId('context-review-auto')).toBeNull();
+      first.unmount();
+      renderWithIdx(<ContextReviewAboveSend {...props} />, { client, state: { draft: { mode: 'bypass' } } as never });
+      await act(async () => { vi.advanceTimersByTime(50); });
+      expect(screen.queryByTestId('context-review-auto')).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   it('in Bypass the review is approved without a card', async () => {

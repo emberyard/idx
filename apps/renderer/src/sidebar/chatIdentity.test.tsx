@@ -1,6 +1,6 @@
 import { CHAT_IDENTITY, CHAT_LIST, LAYOUT, SIMPLER, TURN } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NAV, navFromSaved } from '../store/nav';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
@@ -113,6 +113,15 @@ describe('chat identity row (ticket 599)', () => {
     const r = rowOf(/rerun the corpus dedupe/);
     fireEvent.pointerDown(r);
     expect(r).toHaveAttribute('data-pointer');
+    // ticket 925: switching to another app (the window loses focus) keeps the mark, so coming back draws no ring on the clicked row.
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    fireEvent.blur(r);
+    expect(r).toHaveAttribute('data-pointer');
+    has.mockReturnValue(true);
+    fireEvent.blur(r); // leaving the row inside the window clears it
+    expect(r).not.toHaveAttribute('data-pointer');
+    has.mockRestore();
+    fireEvent.pointerDown(r);
     fireEvent.keyDown(r, { key: 'ArrowDown' });
     expect(r).not.toHaveAttribute('data-pointer');
     const rail = document.querySelector('[data-turn-rail]');

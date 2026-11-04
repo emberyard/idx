@@ -16,11 +16,33 @@ export interface RecapView {
   pr: { url: string; label: string; merged: boolean } | null;
 }
 
-const asks = (list: readonly string[]): string[] => list.map(cleanAsk).filter((t) => t !== '' && !isAck(t));
+/** A line has something to say: at least one letter or digit ("??" or "..." is not an ask). */
+const hasWords = (t: string): boolean => /[\p{L}\p{N}]/u.test(t);
 
-/** The first `RECAP.replyLines` lines with words of a reply, code fences dropped, cut to `RECAP.replyChars`. Verbatim otherwise. */
+/**
+ * ticket 925: one quoted line as plain words. The card quotes; it never shows markdown syntax: table rows and their rules are dropped
+ * (a pipe never shows), and heading, list and quote markers, bold, italics, backticks, links and inline HTML give way to their text.
+ */
+export function plainLine(line: string): string {
+  const l = line.trim();
+  if (/^\|.*\|$/.test(l) || /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(l)) return '';
+  return l
+    .replace(/^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+|\[[ xX]\]\s+)+/, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\s*\|\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+const asks = (list: readonly string[]): string[] => list.map((t) => plainLine(cleanAsk(t))).filter((t) => t !== '' && hasWords(t) && !isAck(t));
+
+/** The first `RECAP.replyLines` lines with words of a reply, code fences and tables dropped, markdown made plain, cut to `RECAP.replyChars`. */
 export function replyExcerpt(text: string): string {
-  const lines = text.replace(/```[\s\S]*?(```|$)/g, '\n').split('\n').map((l) => l.trim()).filter((l) => /[\p{L}\p{N}]/u.test(l));
+  const lines = text.replace(/```[\s\S]*?(```|$)/g, '\n').split('\n').map(plainLine).filter(hasWords);
   return cutLine(lines.slice(0, RECAP.replyLines).join(' '), RECAP.replyChars);
 }
 
@@ -45,14 +67,15 @@ export function changedDetail(f: ChatRecap): string | null {
 export function recapLines(v: RecapView, extra: { changed: string | null; state: string | null; idle: string }): RecapLine[] {
   const C = RECAP.copy;
   const out: RecapLine[] = [];
-  if (v.lastReply) out.push({ id: 'done', label: C.doneLine, text: v.lastReply, markdown: true });
-  else if (v.started) out.push({ id: 'started', label: C.started, text: v.started, markdown: true });
+  if (v.lastReply) out.push({ id: 'done', label: C.doneLine, text: v.lastReply });
+  else if (v.started) out.push({ id: 'started', label: C.started, text: v.started });
   if (extra.changed) out.push({ id: 'changed', label: C.changed, text: extra.changed });
   const decisions: string[] = [];
   if (v.ticket) decisions.push(v.ticket);
   if (v.pr) decisions.push(v.pr.merged ? `${v.pr.label} · ${C.merged}` : `${v.pr.label} · ${C.prOpen}`);
   if (decisions.length > 0) out.push({ id: 'decisions', label: C.decisions, text: decisions.join(' · ') });
-  if (v.lastAsked) out.push({ id: 'open', label: C.stillOpen, text: v.lastAsked, markdown: true });
+  // ticket 925: an empty or punctuation-only last message is not an open item; with none, the card says so instead of quoting "??".
+  out.push({ id: 'open', label: C.stillOpen, text: v.lastAsked ?? C.nothingOpen });
   if (out.length < RECAP.maxLines) out.push({ id: 'idle', label: C.idle, text: extra.idle });
   if (extra.state && out.length < RECAP.maxLines) out.push({ id: 'state', label: C.state, text: extra.state });
   return out.slice(0, RECAP.maxLines);
@@ -91,7 +114,7 @@ export function costHint(f: Pick<ChatRecap, 'contextTokens' | 'compacted'>, idle
   if (f.contextTokens === null) return { line: C.unknown(cliName), freshPrimary: false, known: false };
   const cold = idleMs > REOPEN_COST.coldAfterMs;
   const base = cold ? C.cold(tokenWords(f.contextTokens)) : C.warm(tokenWords(f.contextTokens));
-  const line = f.compacted ? `${base}, ${C.compacted}` : base;
+  const line = f.compacted ? `${base} ${C.compacted}` : base;
   return { line, freshPrimary: cold && f.contextTokens >= REOPEN_COST.bigTokens, known: true };
 }
 

@@ -653,6 +653,27 @@ export const SEND_LATENCY = {
 /** IDX-826: how many sent-but-not-yet-stored Grok prompts a chat remembers, so a queued message is never shown a second time. */
 export const UNSEEN_OWN_MAX = 20;
 
+/**
+ * Repair view for chats a replay corrupted (live Gemini chat, 4 Nov 2026: a CLI reload replayed the whole history into new turns and
+ * IDX's own turns were read back as "Updated from terminal"). The chat view shows each row once; the stored chat is never changed and
+ * the raw rows stay one click away.
+ */
+export const TRANSCRIPT_REPAIR = {
+  /** A reply or thought this long or longer that repeats an earlier one word for word, in a row that shows other signs of a replay, is hidden. */
+  minRepeatChars: 40,
+  /** Store ids of rows read back from a CLI's own session store (they can repeat a row IDX already shows). */
+  readBackPrefixes: ['gemini-file:', 'grok-file:'] as readonly string[],
+  copy: {
+    hidden: (n: number): string => `Replayed ${n === 1 ? 'row' : 'rows'} hidden`,
+    /** Prompts at the end of a repaired chat that got no reply (the CLI was stopped before it answered). */
+    unanswered: (n: number): string => (n === 1 ? 'No reply was saved for the message above. Send it again to ask.' : `No reply was saved for the ${n} messages above. Send again to ask.`),
+    showRaw: 'Show raw transcript',
+    showingRaw: 'Showing the raw transcript',
+    hideRepeats: 'Hide repeats',
+    detail: 'The CLI replayed earlier turns into this chat. Each row now shows once; nothing stored was changed.',
+  },
+} as const;
+
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
 /**
  * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
@@ -3667,6 +3688,10 @@ export const BACKGROUND_WORK = {
   stopped: 'Stopped',
   /** The log control, with its words on the button (never a bare icon). */
   viewLog: 'View log',
+  /** IDX-945: a running job whose output has not changed for the stuck-job minutes (when the Mac cannot tell its processor use either). */
+  silent: (age: string): string => `No output for ${age}`,
+  keepWaiting: 'Keep waiting',
+  keepWaitingTitle: 'Hide this note until the job writes something new',
   /** Stop, with the ellipsis that means a question follows. */
   stopAsk: 'Stop…',
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
@@ -3722,6 +3747,12 @@ export const LONG_CHAT = {
  * (2) it is a polling loop (`until`/`while` + `sleep`) that waits on `pgrep -f <pattern>` where the pattern also matches the loop's own
  * command line, so the condition can never change (28 Oct: three such loops ran about 7 h).
  */
+/** IDX-945: why a task row stopped without its own end event. */
+export const TASK_ENDS = {
+  /** The chat's CLI ended (stopped, crashed or closed for being idle): the subagents and background shells it ran ended with it. */
+  cliEnded: 'Ended when its CLI stopped',
+} as const;
+
 export const STUCK_JOBS = {
   /** Minutes without an output change before a job is flagged (Settings can change it; null there = this). */
   capMinutes: 30,
@@ -5266,6 +5297,7 @@ export const GEMINI_TERMINAL = {
   shell: '/bin/sh',
   /** Message id prefixes: a command's task row, the context reading. */
   messagePrefix: 'gemini-term:',
+  /** The chat's context reading row: `<this>:<chat id>` (one per chat; message ids are unique across all chats). */
   contextMessageId: 'gemini-context',
   copy: {
     refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Labs.',
@@ -5316,11 +5348,19 @@ export const GEMINI_CLI = {
   /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */
   handshakeTimeoutMs: 30_000,
   /**
-   * session/load replays the transcript as session/update notifications AFTER its response, then sends
-   * available_commands_update. Updates in between are history IDX already has; drop them until that marker,
-   * or this long after the load answered (an older CLI may never send the marker).
+   * session/load replays the whole transcript as session/update notifications (user_message_chunk, agent_thought_chunk,
+   * agent_message_chunk, tool_call), around its response. IDX already has that history, so every update is dropped until
+   * the CLI has been quiet this long. available_commands_update does NOT end the replay: 0.65.0 sends it from a
+   * setTimeout(0) while the replay of a long chat is still streaming (live chat, 4 Nov 2026: the rest of the old history
+   * was shown again as a new reply). A send made meanwhile waits for the replay to end.
    */
-  replayQuietMs: 3000,
+  replayQuietMs: 600,
+  /**
+   * gemini 0.65.0 replays history through partToString(…, { verbose: true }): a part with no plain text (a thought after the
+   * CLI rewrote the record, a function call or response) becomes a bracketed marker such as `[Thought: true]` or
+   * `[Function Call: read_file]`. Never shown as reply text (packages/core/src/utils/partUtils.ts).
+   */
+  partMarkerPattern: '\\[(?:Thought: (?:true|false)|Function Call: [\\w.:-]+|Function Response: [\\w.:-]+|Code Execution Result|Executable Code|File Data|Video Metadata)\\]',
   /**
    * gemini retries a rate-limited (429) request quietly with backoff — measured ~5.7 min over 10 attempts before the
    * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.
@@ -7479,6 +7519,8 @@ export const CONTEXT_REVIEW = {
   missingPaths: (n: number): string => (n === 1 ? '1 path not in this folder' : `${n} paths not in this folder`),
   autoApprovedCompaction: 'Compaction approved automatically in Bypass.',
   autoApprovedFork: 'Hand-off approved automatically in Bypass.',
+  /** IDX-945: how long that note stays above the box before it goes (once per compaction, per window). */
+  autoNoteMs: 8000,
   newerNote: (key: string): string => `Ticket ${key} has a newer memory line than this summary.`,
   decisionAfter: 'A decision is dated after this compaction.',
   cut: '[cut]',
@@ -11107,6 +11149,10 @@ export const RECAP = {
     merged: 'merged',
     files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n} files`} +${add} −${del}`,
     noReply: 'No reply with text yet.',
+    /** ticket 925: Still open when the last message held nothing to do ("??", "ok"). */
+    nothingOpen: 'Nothing open',
+    /** ticket 925: a finished reply, quiet: Needs you is only for an approval, a question, an error or a limit. */
+    finished: 'Finished',
     continue: 'Continue here',
     /** Plain words for the hand-off: a new chat whose box holds notes from this one (nothing is sent until Enter). */
     fresh: 'Start fresh with notes',
@@ -11385,11 +11431,12 @@ export const REOPEN_COST = {
   /** At or above this many tokens, Fresh with hand-off becomes the main button. */
   bigTokens: 200_000,
   copy: {
-    cold: (tokens: string) => `≈${tokens} tokens re-read to continue, cache cold`,
-    warm: (tokens: string) => `≈${tokens} tokens in context`,
+    /** ticket 925: plain and short sentences. */
+    cold: (tokens: string) => `Continuing here re-reads about ${tokens} tokens.`,
+    warm: (tokens: string) => `About ${tokens} tokens in context.`,
     unknown: (cli: string) => `Size not reported by ${cli}`,
-    compacted: 'already compacted once',
-    bigNote: 'Big and idle: starting fresh with notes re-reads far less.',
+    compacted: 'It was compacted once.',
+    bigNote: 'Starting fresh with notes reads far less.',
   },
 } as const;
 
@@ -11505,7 +11552,8 @@ export const CACHE_WARM = {
   tickMs: 15 * 1000,
   copy: {
     warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
-    cold: 'cache cold',
+    /** ticket 925: the header chip says what it means; the hover text has the detail. */
+    cold: 'cache expired',
     title: 'Prompt cache',
     warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last turn.`,
     coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,

@@ -195,7 +195,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         // ticket 614: a mouse click selects with the quiet background only; the focus ring is for the keyboard.
         onPointerDown={(e) => e.currentTarget.setAttribute('data-pointer', '')}
-        onBlur={(e) => e.currentTarget.removeAttribute('data-pointer')}
+        onBlur={(e) => { if (document.hasFocus()) e.currentTarget.removeAttribute('data-pointer'); }} // ticket 925: a window switch keeps the mark
         onKeyDown={(e) => { e.currentTarget.removeAttribute('data-pointer'); if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn(
           'flex min-h-control-sm w-full flex-col justify-center gap-px rounded-md py-1 pr-2 text-left transition-quick',

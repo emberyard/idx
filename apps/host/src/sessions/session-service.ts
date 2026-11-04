@@ -85,7 +85,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
-import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -425,7 +425,10 @@ export class SessionService {
   private readonly terminalWorked = new Set<string>();
   /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
   private readonly sentSinceMark = new Map<string, string[]>();
-  /** IDX-826: Grok prompts IDX sent whose records the store had not written at the last read (Grok queues a second message); still IDX's own when they land. */
+  /**
+   * IDX-826: prompts IDX sent (Grok, Gemini) whose records the store had not shown at the last read (Grok queues a second message), or that a
+   * turn-end read handed over and then could not use (the CLI was already Working on the next message); still IDX's own when they land.
+   */
   private readonly unseenOwn = new Map<string, string[]>();
   /** IDX-650: the poll that reads back turns an idle running Grok ran on its own (one timer for all such chats). */
   private wakeTimer: ReturnType<typeof setInterval> | null = null;
@@ -933,7 +936,7 @@ export class SessionService {
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (input.via === 'phone') this.phonePrompt.add(id);
-      if (session.kind === 'gemini' || session.kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
+      this.noteOwnPrompt(id, input.text);
       this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
       const shellContext = this.takeShellContext(id, driver);
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
@@ -1074,6 +1077,8 @@ export class SessionService {
       try {
         const shellContext = this.takeShellContext(id, driver);
         const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+        // Live chat 4 Nov 2026: a held message sent here was never known as IDX's own, so its turn came back as "Updated from terminal".
+        this.noteOwnPrompt(id, next.text);
         const sent = await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
         this.markDelivered(id, sent.messageId);
         shellContext?.commit();
@@ -2765,6 +2770,11 @@ export class SessionService {
     if (this.liveShown.get(id) === now) return;
     this.liveShown.set(id, now);
     this.deps.broadcast('session.event', { sessionId: id, event: { type: 'live', live: now, ...(why ? { why } : {}) } });
+    // IDX-945: the chat's CLI ended (not paused for a terminal, which keeps its own tasks): the subagents and background shells it ran
+    // ended with it. Their rows say so now, so no Background work line counts a dead task as running for hours.
+    if (!now && entry?.paused !== true) {
+      for (const m of this.store.stopStaleTasks(TASK_ENDS.cliEnded, this.deps.now(), id)) this.emit(id, { type: 'message', message: m });
+    }
   }
 
   /**
@@ -3797,9 +3807,10 @@ export class SessionService {
   private async syncFromGrok(id: string, o: SyncOpts = {}): Promise<boolean> {
     const session = this.get(id);
     const entry = this.live.get(id);
-    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
-    // IDX-826: the turn end hands over the prompts IDX sent (its caller has already cleared them); keep them until the store shows each one.
-    if (o.ownPrompts && o.ownPrompts.length > 0) this.unseenOwn.set(id, [...(this.unseenOwn.get(id) ?? []), ...o.ownPrompts].slice(-UNSEEN_OWN_MAX));
+    // IDX-826: the turn end hands over the prompts IDX sent (its caller has already cleared them); keep them until the store shows each one,
+    // also when this read cannot run now (live chat 4 Nov 2026: dropping them here made IDX's own turns come back as "from terminal").
+    this.keepOwn(id, o.ownPrompts);
+    if (this.cliBusy(entry)) return false;
     try {
       const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
       const now = this.deps.now();
@@ -3808,6 +3819,7 @@ export class SessionService {
       const snap = await readGrokSnapshot(file, known);
       if (!snap || snap.mark === known) return false;
       if (o.minQuietMs !== undefined && Date.now() - snap.mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
+      if (this.cliBusy(entry)) return false; // IDX's next turn began while the store was read: read again when it ends
       let { fresh, fork } = newGrokRecords(snap.records, known, this.store.countUserMessages(id));
       const own = [...(this.unseenOwn.get(id) ?? []), ...(o.ownPrompts ? [] : this.sentSinceMark.get(id) ?? [])];
       if (own.length > 0) {
@@ -3816,7 +3828,8 @@ export class SessionService {
         this.unseenOwn.set(id, unmatched.slice(-UNSEEN_OWN_MAX));
       }
       this.store.setTranscriptMark(id, snap.mark);
-      this.sentSinceMark.delete(id);
+      // Prompts sent after the turn end handed its own over belong to the next turn: kept for its mark.
+      if (!o.ownPrompts) this.sentSinceMark.delete(id);
       // Rows shown earlier in this handoff that the terminal has since finished (a longer reply, a tool result).
       const followed = this.followed.get(id);
       const refresh = followed ? grokRecordsToMessages(snap.records.filter((r) => followed.has(r.type === 'tool' ? `tool:${r.callId}` : `grok-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
@@ -3868,6 +3881,22 @@ export class SessionService {
     return snap ? { mark: snap.mark } : undefined;
   }
 
+  /** IDX-77: a prompt IDX hands to a Gemini or Grok CLI: its record (and the reply after it) is IDX's own turn when the store is read back. */
+  private noteOwnPrompt(id: string, text: string): void {
+    const kind = this.store.getSession(id)?.kind;
+    if (kind === 'gemini' || kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), text]);
+  }
+
+  /** IDX-826: prompts a turn end handed over, kept (bounded) until a store read shows each one. */
+  private keepOwn(id: string, prompts: readonly string[] | undefined): void {
+    if (prompts && prompts.length > 0) this.unseenOwn.set(id, [...(this.unseenOwn.get(id) ?? []), ...prompts].slice(-UNSEEN_OWN_MAX));
+  }
+
+  /** The chat's own CLI is running a turn (or waiting on the person) right now: its store is mid-write and it must not be stopped. */
+  private cliBusy(entry: LiveDriver | undefined): boolean {
+    return !!entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you');
+  }
+
   /**
    * IDX-77 one-writer safety for Gemini chats (gemini CLI and agy), like Claude's below: before IDX resumes or sends,
    * and on Return to chat, compare the CLI's own store with where it stood after IDX's last turn. Turns written
@@ -3877,7 +3906,10 @@ export class SessionService {
   private async syncFromGemini(id: string, o: SyncOpts = {}): Promise<boolean> {
     const session = this.get(id);
     const entry = this.live.get(id);
-    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    // Live chat 4 Nov 2026: a message sent the moment a turn ended made this read bail out with the turn's prompts already handed over;
+    // they were lost, so IDX's own turns came back as "Updated from terminal · 84 new messages" and the CLI was stopped. Kept until seen.
+    this.keepOwn(id, o.ownPrompts);
+    if (this.cliBusy(entry)) return false;
     try {
       const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
       const { backend, id: uuid } = decodeProviderId(session.providerSessionId!);
@@ -3901,11 +3933,18 @@ export class SessionService {
       const snap = await readGeminiSnapshot(file, known);
       if (!snap || snap.mark === known) return false;
       if (o.minQuietMs !== undefined && Date.now() - snap.mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
+      // IDX's next turn began while the store was read: its rows are not settled and its CLI must never be stopped; read again when it ends.
+      if (this.cliBusy(entry)) return false;
       let { fresh, fork } = newGeminiRecords(snap.records, known, this.store.countUserMessages(id));
-      const own = o.ownPrompts ?? this.sentSinceMark.get(id);
-      if (own && own.length > 0) fresh = withoutOwnTurn(fresh, own);
+      const own = [...(this.unseenOwn.get(id) ?? []), ...(o.ownPrompts ? [] : this.sentSinceMark.get(id) ?? [])];
+      if (own.length > 0) {
+        const unmatched: string[] = [];
+        fresh = withoutOwnTurn(fresh, own, unmatched);
+        this.unseenOwn.set(id, unmatched.slice(-UNSEEN_OWN_MAX));
+      }
       this.store.setTranscriptMark(id, snap.mark);
-      this.sentSinceMark.delete(id);
+      // Prompts sent after the turn end handed its own over belong to the next turn: kept for its mark.
+      if (!o.ownPrompts) this.sentSinceMark.delete(id);
       // Rows shown earlier in this handoff that the terminal has since finished (tool results, longer text).
       const followed = this.followed.get(id);
       const refresh = followed ? geminiRecordsToMessages(snap.records.filter((r) => followed.has(`gemini-file:${r.id}`) && !fresh.includes(r)), id, now) : [];

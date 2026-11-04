@@ -1,0 +1,10 @@
+{
+  "headline": "Background work no longer counts a job as running for hours after its CLI stopped.",
+  "fixed": [
+    "When a chat's CLI stops, crashes or is closed for being idle, the sub-agents and background shells it started are marked as ended with it, so the Background work list, the sidebar and the header stop counting them as running.",
+    "In Bypass, the note that a compaction was approved shows once and then goes, instead of staying above the message box for the rest of the chat."
+  ],
+  "improved": [
+    "A running background job whose output has not changed for a long time says how long, with Keep waiting next to Stop and View log."
+  ]
+}

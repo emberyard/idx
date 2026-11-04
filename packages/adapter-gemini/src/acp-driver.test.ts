@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
 import { MODELS } from '@idx/protocol/config'
 import { GeminiAcpDriver, turnModel } from './acp-driver.js'
-import { loadFixture, replay, type FixtureLine } from './acp-replay.js'
+import { loadFixture, replay, replayBeforePrompt, type FixtureLine } from './acp-replay.js'
 
-/** Recorded 2026-10-13 from the real gemini 0.63.0 `--acp` (model calls served by a local stub; see the PR). */
-const FIXTURE = loadFixture(new URL('./fixtures/gemini-0.63.0-acp.jsonl', import.meta.url))
+/** Recorded 2026-10-13 from the real gemini 0.63.0 `--acp` (model calls served by a local stub; see the PR). B's load replay sits where the CLI sends it. */
+const FIXTURE = replayBeforePrompt(loadFixture(new URL('./fixtures/gemini-0.63.0-acp.jsonl', import.meta.url)), 'B')
 const CWD = '/tmp/idx-acp-fixture/proj'
 const SID = '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'
 const tick = () => new Promise((r) => setTimeout(r, 5))
@@ -22,7 +22,7 @@ function rig(lines: FixtureLine[] = FIXTURE, procs = ['A', 'B']) {
     geminiPath: () => '/fake/gemini', spawn: r.spawn, baseEnv: { PATH: '/usr/bin', HOME: '/h' },
     newId: () => `id-${++n}`, now: () => 1000 + n,
     writeTextFile: async (path, content) => { writes.push({ path, content }) },
-    isFile: async (p) => p.endsWith('/a.txt'), replayQuietMs: 2000,
+    isFile: async (p) => p.endsWith('/a.txt'), replayQuietMs: 40,
   })
   const messages = new Map<string, DriverMessage>()
   const order: string[] = []
@@ -113,7 +113,7 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     const before = t.messages.size
     const t2 = { ...t }
     const driver2 = new GeminiAcpDriver('s1', {
-      geminiPath: () => '/fake/gemini', spawn: t.r.spawn, newId: () => `r-${Math.random()}`, replayQuietMs: 2000,
+      geminiPath: () => '/fake/gemini', spawn: t.r.spawn, newId: () => `r-${Math.random()}`, replayQuietMs: 40,
     })
     const msgs2: DriverMessage[] = []
     const st2: StatusEvent[] = []
@@ -248,6 +248,52 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     const thinking = [...t.messages.values()].flatMap((m) => m.parts).filter((p) => p.type === 'thinking')
     expect(thinking.map((p) => (p as { text: string }).text).join('')).toBe(want)
     await t.driver.stop()
+  })
+
+  describe('session/load replay (live chat 4 Nov 2026: old answers came back under each new message)', () => {
+    /** Recorded 4 Nov 2026 from the real gemini 0.65.0 (B: load + one prompt; C: a second load after the CLI rewrote its records). */
+    const LOAD = loadFixture(new URL('./fixtures/gemini-0.65.0-load-replay.jsonl', import.meta.url))
+    const LSID = '6f1c17ec-d68c-4f20-b0d3-5d0901362d6d'
+    const LCWD = '/tmp/idx-fixture/proj'
+    const shown = (t: ReturnType<typeof rig>) => [...t.messages.values()].flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' || p.type === 'thinking' ? [p.text] : p.type === 'tool_use' ? [`tool:${p.id}`] : [])))
+
+    it('the recorded replay (real 0.65.0 order) shows nothing; the reply after it shows', async () => {
+      const t = rig(LOAD.filter((l) => l.proc === 'B'), ['B'])
+      await t.driver.resume({ cwd: LCWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${LSID}` })
+      await t.driver.send({ text: 'Reply with just the word second.' })
+      await until(() => last(t.statuses) === 'done', 'turn end')
+      expect(shown(t)).toEqual(['Reply with just the word second.', 'second'])
+      expect(t.r.errors).toEqual([])
+      await t.driver.stop()
+    })
+
+    it('the commands update arriving mid-replay (a long chat) does not end the replay: the old history never becomes a reply, and a send waits for it', async () => {
+      // The real C replay (after the CLI rewrote its records: "[Thought: true][Function Call: read_file]"), with the commands
+      // update moved to where 0.65.0's setTimeout(0) put it in the live 230-record chat: in the middle of the stream.
+      const C = LOAD.filter((l) => l.proc === 'C').map((l) => ({ ...l, proc: 'A' }))
+      const commands = C.find((l) => (l.msg.params as { update?: { sessionUpdate?: string } } | undefined)?.update?.sessionUpdate === 'available_commands_update')!
+      const rest = C.filter((l) => l !== commands)
+      const answered = rest.findIndex((l) => l.dir === 'in' && l.msg.id === 2)
+      const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+      const lines: FixtureLine[] = [
+        ...rest.slice(0, answered + 2), commands, ...rest.slice(answered + 2),
+        A('out', { id: 3, method: 'session/prompt' }),
+        A('in', { method: 'session/update', params: { sessionId: LSID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '[Thought: true]' } } } }),
+        A('in', { method: 'session/update', params: { sessionId: LSID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Fresh answer to the new question.' } } } }),
+        A('in', { id: 3, result: { stopReason: 'end_turn' } }),
+      ]
+      const t = rig(lines, ['A'])
+      await t.driver.resume({ cwd: LCWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${LSID}` })
+      await t.driver.send({ text: 'A new question' })
+      await until(() => last(t.statuses) === 'done', 'turn end')
+      const all = shown(t)
+      expect(all).toEqual(['A new question', 'Fresh answer to the new question.'])
+      expect(all.join('\n')).not.toMatch(/\[(Thought|Function Call|Function Response)/)
+      // No turn of its own for the replay ("Worked · 1 step" rows), only the real one.
+      expect([...t.messages.values()].filter((m) => m.parts.some((p) => p.type === 'worked'))).toHaveLength(0)
+      expect(t.r.errors).toEqual([])
+      await t.driver.stop()
+    })
   })
 
   it('refuses to fork and to resume an agy chat', async () => {

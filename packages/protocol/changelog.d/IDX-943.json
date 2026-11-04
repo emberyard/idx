@@ -1,0 +1,9 @@
+{
+  "headline": "Gemini chats no longer repeat old answers under new messages after the chat reopens.",
+  "fixed": [
+    "Reopening a Gemini chat no longer shows its whole history again as a new reply, with lines like [Thought: true] or [Function Call: …] and a long list of one-step rows. A message sent while it reopens waits until it is ready.",
+    "Messages you sent while Gemini or Grok was busy are no longer read back as \"Updated from terminal\", and the chat no longer stops the CLI in the middle of an answer, so each message gets its own reply.",
+    "A chat that already shows repeated rows shows each one once, with a quiet line where they were and a Show raw transcript button. Nothing stored is changed.",
+    "Every Gemini chat now keeps its own context reading, so the meter shows in each chat instead of only in the first one that ever reported."
+  ]
+}

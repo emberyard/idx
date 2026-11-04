@@ -8,8 +8,9 @@ import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
-import { changedDetail, costHint, handoffMessage, recapLines, recapView, replyExcerpt, shouldShowRecap } from './recap';
-import { latestSummary, RecapCard } from './RecapCard';
+import { changedDetail, costHint, handoffMessage, plainLine, recapLines, recapView, replyExcerpt, shouldShowRecap } from './recap';
+import { latestSummary, RecapCard, recapState } from './RecapCard';
+import type { TurnInfo } from '../store/turn';
 
 /** ticket 705 O1: the recap card (quotes only), the hand-off text and the cost line. */
 
@@ -43,6 +44,30 @@ describe('recap words (pure)', () => {
     expect(lines.find((l) => l.id === 'open')?.text).toBe('now open the PR');
     expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels'] })).lastAsked).toBeNull();
     expect(Array.from(replyExcerpt('x'.repeat(RECAP.replyChars * 2))).length).toBeLessThanOrEqual(RECAP.replyChars);
+  });
+  it('ticket 925: quoted lines are plain words: a table never leaks pipes, marks give way to their text', () => {
+    const reply = 'Everything for **dev** is up:\n\n| Service | State |\n|---|---|\n| api | `running` |\n\n- See [the logs](https://x.y/z) for details.';
+    const v = recapView(facts({ lastReply: reply }));
+    expect(v.lastReply).toBe('Everything for dev is up: See the logs for details.');
+    expect(v.lastReply).not.toContain('|');
+    expect(plainLine('### **Done:** `pnpm test` passes')).toBe('Done: pnpm test passes');
+    expect(plainLine('| a | b |')).toBe('');
+    expect(plainLine('|:--|--:|')).toBe('');
+  });
+  it('ticket 925: a last message with no words ("??") is not an open item; the card says Nothing open', () => {
+    const v = recapView(facts({ lastAsks: ['Build the IDX-702 labels', '??'] }));
+    expect(v.lastAsked).toBeNull();
+    expect(recapLines(v, { changed: null, state: null, idle: '1d' }).find((l) => l.id === 'open')?.text).toBe(RECAP.copy.nothingOpen);
+    expect(recapLines(v, { changed: null, state: null, idle: '1d' }).some((l) => l.markdown)).toBe(false);
+  });
+  it('ticket 925: State uses the one status vocabulary: Finished for a finished reply, Needs you only for a blocker, Error for an error, nothing when idle', () => {
+    const t = (turn: TurnInfo['turn'], cause: TurnInfo['cause'], text = 'x') => ({ turn, cause, agent: 'claude', basis: 'exact', text, flagged: false, remindAt: null, reminderDue: false }) as TurnInfo;
+    expect(recapState(t('you', 'finished', 'Claude finished. The next move is yours.'), true)).toBe(RECAP.copy.finished);
+    expect(recapState(t('you', 'finished'), true)).not.toContain('Needs you');
+    expect(recapState(t('you', 'approval', 'Claude is waiting for your approval.'), true)).toBe('Needs you · Claude is waiting for your approval.');
+    expect(recapState(t('you', 'error', 'Claude stopped with an error.'), true)).toMatch(/^Error · /);
+    expect(recapState(t('idle', 'error', 'Claude stopped with an error.'), true)).toMatch(/^Error · /);
+    expect(recapState(t('idle', 'nothing'), true)).toBeNull();
   });
   it('shows only for an idle chat with something said, not working, switch on', () => {
     const base = { on: true, minutes: null, idleAtOpenMs: (RECAP.idleMinutes + 1) * MIN, working: false, hasMessages: true };
@@ -89,13 +114,12 @@ describe('RecapCard', () => {
   const lab = (state: 'on' | 'off'): LabsSnapshot => ({ features: [{ id: REOPEN_COST.labId, name: 'Reopen cost hint', what: 'w', writes: 'w', since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null }] });
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-  it('renders bold in the last reply instead of the marks', async () => {
-    setup({ idleMs: 2 * HOUR, f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`.' }) });
+  it('ticket 925: quotes the last reply as plain words, no marks and no pipes', async () => {
+    setup({ idleMs: 2 * HOUR, f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`:\n| File | State |\n|---|---|' }) });
     const card = await screen.findByRole('region', { name: RECAP.copy.title });
     const done = card.querySelector('[data-recap-row="done"] dd')!;
-    expect(done.querySelector('strong')).toHaveTextContent('labels');
-    expect(done.querySelector('code')).toHaveTextContent('RecapCard.tsx');
-    expect(done.textContent).not.toContain('**');
+    expect(done.textContent).toBe('Shipped labels in RecapCard.tsx:');
+    expect(done.textContent).not.toMatch(/[*`|]/);
     expect(done).not.toHaveAttribute('title', expect.stringContaining('**'));
   });
 
