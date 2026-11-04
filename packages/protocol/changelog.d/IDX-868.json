@@ -1,0 +1,8 @@
+{
+  "headline": "Builders can run the full pre-merge checks on short-lived cloud machines in about three minutes, with every run logged and the machines always removed.",
+  "behind": [
+    "One command runs the whole set of checks from your working copy, including changes you have not committed, on several cloud machines at once, then deletes them.",
+    "Each run is written to a log with who ran it, for which task, how long setup and the checks took and what it cost; a report adds it up per task, per agent and per day.",
+    "Machines carry a time limit and shut themselves down; a sweep command finds and removes any that outlive it, and spending has a daily notice and a hard stop."
+  ]
+}
