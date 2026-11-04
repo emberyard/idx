@@ -40,7 +40,7 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
   return (
     <>
       <span className="group-label shrink-0 whitespace-nowrap text-sidebar-subtle-foreground">{label}</span>
-      {count !== undefined && count !== null ? <span data-section-count className="text-xs tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}
+      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap text-xs tabular-nums text-sidebar-subtle-foreground">{' '}{count}</span> : null}
     </>
   );
 }
