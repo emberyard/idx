@@ -1,1 +1,1 @@
-{"behind":["The chat header usage meter keeps its own place when the window is narrow, instead of being squeezed beside a long title."]}
+{"headline":"The usage meter beside a chat title keeps its place on laptop-size windows instead of spilling out of the header.","behind":["The chat header usage meter is its own item in the header, so a long title can no longer squeeze it."]}
