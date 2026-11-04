@@ -7,6 +7,8 @@ import { upsertSession, usePhone } from '../store';
 import { BypassSheet, Header } from '../parts/ui';
 import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
+import { useListsKnown } from './Home';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 
 const A = PHONE_REMOTE.app;
 const KINDS = new Set<string>(PHONE_REMOTE.kinds);
@@ -24,13 +26,15 @@ export function agentsOf(profiles: readonly Profile[]): PhoneKind[] {
 
 /** IDX-746 P7: with Labs ▸ Phone: new screens On, New chat is the one-sheet version (project, CLI, model, mode, templates); Off keeps this screen. */
 export function NewChat({ projectId }: { projectId: string }) {
-  const on = useV2((s) => s.on);
+  // Until the Mac says which screens it has, the one-sheet version (it says honestly what is not known yet).
+  const on = useV2((s) => s.on || !s.checked);
   return on ? <NewChatSheet projectId={projectId} /> : <NewChatV1 projectId={projectId} />;
 }
 
 /** New chat in a project: agent, mode (Bypass after its confirmation, IDX-679) and the first message; nothing is made until Start. */
 function NewChatV1({ projectId }: { projectId: string }) {
   const conn = useConn();
+  const known = useListsKnown();
   const project = usePhone((s) => s.projects.find((p) => p.id === projectId));
   const profiles = usePhone((s) => s.profiles);
   const agents = useMemo(() => agentsOf(profiles), [profiles]);
@@ -75,7 +79,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         <textarea className="field field-tall field-prompt" aria-label={A.firstMessagePlaceholder} placeholder={A.firstMessagePlaceholder} value={text} data-testid="first-message"
           onChange={(e) => setText(e.target.value)} autoFocus />
-        {agents.length === 0 ? <p className="empty">{A.noAgents}</p> : (
+        {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : <p className="empty">{PHONE_WEB.copy.newChatEmpty.unknownYet}</p>) : (
           <fieldset className="pick pick-row-chips">
             <legend>{A.agent}</legend>
             {agents.map((k) => (

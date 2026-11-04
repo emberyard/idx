@@ -23,6 +23,10 @@ export const PHONE_WEB = {
   failedTailLines: 8,
   /** Press-and-hold to allow a serious request: the iPhone app's hold time (`ios.motion.hold` in the tokens package, 1200 ms). */
   holdMs: 1200,
+  /** iOS Text Size (Settings ▸ Display ▸ Text Size) scales the whole app, up to the iPhone app's Dynamic Type limit (`ios.maxFontScale`). */
+  textScaleMax: 1.6,
+  /** The body size the scale is measured against (the iPhone body text, 17 px). */
+  textScaleBase: 17,
   copy: {
     title: 'Inbox',
     /** Under ten seconds ago. */
@@ -103,6 +107,9 @@ export const PHONE_WEB = {
       loading: 'Loading the changes',
       offline: 'The changes load when your Mac is reachable.',
       failed: 'Could not load the changes.',
+      /** Instead of "+0 −0" on a file the phone cannot show line by line. */
+      binary: 'Binary',
+      tooLarge: 'Too large',
       retry: PHONE_NATIVE.mac.retry,
     },
     folders: { loading: 'Reading folders on your Mac', failed: 'Could not read the folders on your Mac.', offline: 'Folders load when your Mac is reachable.' },
@@ -113,5 +120,10 @@ export const PHONE_WEB = {
       home: 'Go to Inbox',
     },
     settings: { details: 'Connection details' },
+    /** The Inbox search: chat titles and projects on this phone (message text is searched on the iPhone app's Search tab). */
+    search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}` },
+    /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */
+    result: { nextFailed: 'Next: it stopped with an error. Tell it how to go on, or open it on your Mac.', actionFailed: 'Reply' },
+    newChatEmpty: { noProjectsYet: 'No projects yet. Add one, then start a chat in it.', unknownYet: 'Projects and agents show once your Mac answers.' },
   },
 } as const;

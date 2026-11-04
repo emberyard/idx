@@ -1,4 +1,5 @@
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf } from '../app';
 import { nextAction } from '../v2';
@@ -55,11 +56,11 @@ export function ResultDetail({ result, loading, repeats = false }: { result: Cha
       ) : null}
       {worked ? <p className="notice">{worked}</p> : null}
       <div className="result-next" data-testid="result-next">
-        <p className="notice">{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : R.nextDone}</p>
+        <p className={`notice${next.kind === 'failed' ? ' word-danger' : ''}`}>{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : next.kind === 'failed' ? PHONE_WEB.copy.result.nextFailed : R.nextDone}</p>
         {next.kind === 'review' && result.summaryId
           ? <a className="btn btn-primary btn-wide" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</a>
           : null}
-        {next.kind === 'reply' ? <button type="button" className="btn btn-primary btn-wide" data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{R.actionReply}</button> : null}
+        {next.kind === 'reply' || next.kind === 'failed' ? <button type="button" className="btn btn-primary btn-wide" data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{next.kind === 'failed' ? PHONE_WEB.copy.result.actionFailed : R.actionReply}</button> : null}
       </div>
     </section>
   );

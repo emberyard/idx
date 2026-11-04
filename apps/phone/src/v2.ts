@@ -114,10 +114,12 @@ export function usageGlanceLine(rows: readonly UsageRow[]): string | null {
 
 // ---- Result --------------------------------------------------------------------------------------------------------------------
 
-export type NextAction = { kind: 'reply'; question: string } | { kind: 'review' } | { kind: 'done' };
+export type NextAction = { kind: 'reply'; question: string } | { kind: 'review' } | { kind: 'failed' } | { kind: 'done' };
 
 /** The one next action the bottom bar offers: answer its question; else look through the changes; else nothing. */
 export function nextAction(r: Pick<ChatResult, 'files' | 'summaryId' | 'detail' | 'outcome'>): NextAction {
+  // IDX-922: a turn that stopped with an error asks how to go on, never "answer its question" (its last sentence is not a question to you).
+  if (r.outcome === 'failed') return { kind: 'failed' };
   if (r.detail?.question) return { kind: 'reply', question: r.detail.question };
   if (r.outcome === 'done' && r.files.count > 0 && r.files.diff && r.summaryId) return { kind: 'review' };
   return { kind: 'done' };
