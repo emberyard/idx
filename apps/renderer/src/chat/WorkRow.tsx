@@ -4,6 +4,7 @@ import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
+import { useIdxOr } from '../store/context';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
@@ -42,12 +43,14 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
 
 export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
   const empty = item.entries.length === 0;
-  const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work')), { disabled: empty });
+  const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
+  // IDX-926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
+  const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
+  const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
   const level = useDetailLevelInForce();
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
   const modelLabel = useTurnModelLabel(item.usage);
-  const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   const files = item.fileCount ?? counted;
   // ticket 693: the app owns actuals. The turn's cost sits on its last Worked line for an account billed per token (ticket 147: on a plan a
   // dollar figure reads like a bill), unless the token line under answers (which already says it) is on: one place per fact.

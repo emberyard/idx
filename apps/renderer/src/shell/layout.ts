@@ -36,11 +36,11 @@ export function sidebarWidthFor(stored: number, windowWidth: number): number {
 }
 
 /**
- * the panel docks beside the chat when both fit at their minimums; otherwise it floats over the chat
- * (the chat column keeps the full width under it), so neither ever renders under its minimum.
+ * the panel docks beside the chat when the chat keeps a readable column (`rightPanel.dockChatMin`, IDX-926) next to a minimum panel;
+ * otherwise it floats over the chat (the chat column keeps the full width under it), so neither is squeezed.
  */
 export function panelPlacement(windowWidth: number, sidebarWidth: number): 'dock' | 'overlay' {
-  return windowWidth - sidebarWidth >= LAYOUT.mainMin + LAYOUT.rightPanel.min ? 'dock' : 'overlay';
+  return windowWidth - sidebarWidth >= LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min ? 'dock' : 'overlay';
 }
 
 /**

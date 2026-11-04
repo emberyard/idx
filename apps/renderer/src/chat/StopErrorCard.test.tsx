@@ -1,0 +1,58 @@
+import { fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { STOP_ERROR } from '#config';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { Composer } from '../composer/Composer';
+import { TranscriptStopError } from './StopErrorCard';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+
+// IDX-926: a chat that stopped with an error shows what went wrong and the ways on, not a grey line with the raw JSON.
+const RAW = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}';
+const state = (lastError: string, withPrompt = true) => ({
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError }) },
+  messages: { s1: withPrompt ? [{ id: 'u1', sessionId: 's1', role: 'user' as const, parts: [{ type: 'text' as const, text: 'Run the tests' }], ts: 1 }] : [] },
+});
+
+describe('IDX-926: stop error card', () => {
+  it('says the plain reason, keeps the CLI words behind a fold, and Retry sends the last message again', async () => {
+    const client = createFakeHost({ 'session.send': () => ({}) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state(RAW) });
+    const card = screen.getByRole('alert');
+    expect(card).toHaveTextContent(STOP_ERROR.title);
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
+    expect(screen.queryByRole('button', { name: STOP_ERROR.showDetail })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === 'Run the tests')).toBe(true));
+    expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.copy) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.log) })).toBeInTheDocument();
+  });
+
+  it('a long CLI message folds under Show the full message', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`${RAW} ${'trace '.repeat(60)}`) });
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('trace');
+  });
+
+  it('a short reason is the line itself; with no message yet the action restarts instead', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: { ...state('Claude Code stopped with an error'), messages: { s1: [{ id: 'a1', sessionId: 's1', role: 'assistant' as const, parts: [{ type: 'text' as const, text: 'hi' }], ts: 1 }] } } });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent('Claude Code stopped with an error.');
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
+    expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.restart) })).toBeInTheDocument();
+  });
+
+  it('shows at the end of the transcript, not above the message box, and not for an empty chat or a setup problem', () => {
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.queryByTestId('session-stopped')).toBeNull();
+  });
+  it('an empty chat (start failure screen) gets no card', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW, false) });
+    expect(screen.queryByTestId('session-stopped')).toBeNull();
+  });
+});

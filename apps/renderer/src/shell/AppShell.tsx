@@ -7,6 +7,7 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { cn } from '../lib/cn';
+import { PanelRail, selectPanelFolded } from '../panel/PanelRail';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, detailsPlacement, drawerWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
 
 interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void }
@@ -16,7 +17,8 @@ export const useShell = () => useContext(ShellContext);
 export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode }) {
   const wide = useMediaQuery(`(min-width: ${breakpoints.wide}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx((s) => s.rightPanel.open);
+  const panelFolded = useIdx(selectPanelFolded);
+  const panelOpen = useIdx((s) => s.rightPanel.open) && !panelFolded;
   const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
@@ -71,6 +73,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             {panelOpen && panel && placement === 'drawer' && !maximized ? (
               <div data-testid="details-scrim" aria-label={DETAILS.copy.drawerScrim} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 bg-background/60" />
             ) : null}
+            {panelFolded && panel ? <PanelRail /> : null}
             {panelOpen && panel ? (
               <PanelAside placement={placement} maximized={maximized} width={panelWidth}>
                 {placement === 'dock' && !maximized ? (

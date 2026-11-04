@@ -198,11 +198,18 @@ export const font = {
   mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
 } as const;
 
-/** [font-size, line-height] */
+/**
+ * [font-size, line-height]. IDX-926 type scale (desktop critique, 4 Nov 2026: 57-76% of the characters on Home, Projects, New chat and
+ * Settings were 12 px while answers were 15): four roles, nothing under 12.
+ * - caption 12 (`3xs`, `2xs`): times, key hints, counts. Was 11 and 12.
+ * - meta 13 (`xs`, the most used size): a row's second line, chips, descriptions, labels. Was 12. 13 is the macOS system body size.
+ * - UI 14 (`sm`): buttons, menus, row titles, settings. Prose 15 (`prose`, `prompt`; 16 in a wide reading column, see `prose-idx`).
+ * - titles: `base` 16 (card), `lg` 18 (section), `xl` 22 (page). `xl` was 20.
+ */
 export const text = {
-  '3xs': ['11px', '14px'],
+  '3xs': ['12px', '16px'],
   '2xs': ['12px', '16px'],
-  xs: ['12px', '16px'],
+  xs: ['13px', '18px'],
   'code-inline': ['13px', '18px'],
   code: ['13px', '20px'],
   sm: ['14px', '20px'],
@@ -210,7 +217,7 @@ export const text = {
   prose: ['15px', '24px'],
   base: ['16px', '24px'],
   lg: ['18px', '26px'],
-  xl: ['20px', '28px'],
+  xl: ['22px', '30px'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
@@ -268,6 +275,11 @@ export const size = {
    * then it keeps widening to a cap of 1800 px = about 255 characters of 15 px text per line, the longest line Auto ever makes (IDX-406: was 1200 px, which left a 5120 window about 30% transcript).
    * (px here are CSS px; the window is zoomed by Display size, so a 3840 window at 150% has 2560 CSS px to draw in.)
    */
+  /**
+   * IDX-926: the longest line of answer prose (paragraphs, lists, headings, quotes). A wide reading column keeps its width for what
+   * needs it (code, tables, diffs, step cards) while sentences stop at about 95 characters: at 4K Auto had them run to about 190.
+   */
+  'prose-measure': '80ch',
   chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1800px', gutter: '20px', 'prose-gap': '0.65rem',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
@@ -279,6 +291,8 @@ export const size = {
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
+  /** IDX-926: the right panel folded to its tab icons while its tab has nothing for this chat. */
+  'panel-rail': '44px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /**
    * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never

@@ -1,0 +1,14 @@
+{
+  "headline": "Bigger, calmer text on big screens, and a chat that stops with an error now says why and offers Retry.",
+  "improved": [
+    "Labels, row details, chips and settings descriptions are 13 px instead of 12; only times, counts and key hints stay at 12.",
+    "On a wide window answers are a size larger and their sentences stop at a readable line, while code, tables and change lists keep the full width.",
+    "A panel open on Diff with no changes in the chat folds to a slim strip of icons instead of taking a third of the window; it opens again once there are changes.",
+    "On a window too narrow for a readable chat beside it, the right panel floats over the chat instead of squeezing it.",
+    "Settings descriptions show two lines before More, so most are no longer cut mid-sentence."
+  ],
+  "fixed": [
+    "A chat that stopped with an error ends with a card that says what went wrong in plain words, shows the CLI's message, and offers Retry, Copy error and Diagnostics. The failed step is shown open beside it.",
+    "The \"Interrupted by restart\" note no longer starts a wrapped line with a stray dot."
+  ]
+}

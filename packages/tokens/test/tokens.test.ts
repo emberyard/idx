@@ -105,9 +105,14 @@ describe('themes', () => {
 });
 
 describe('scales', () => {
+  it('IDX-926: no text step under 12 px, and only captions at 12', () => {
+    for (const [k, [fs]] of Object.entries(text)) expect(Number.parseFloat(fs), k).toBeGreaterThanOrEqual(12);
+    expect(Object.entries(text).filter(([, [fs]]) => fs === '12px').map(([k]) => k).sort()).toEqual(['2xs', '3xs']);
+  });
   it('has the chrome type, control height and radius from spec §10', () => {
     expect(text.sm).toEqual(['14px', '20px']);
-    expect(text.xs).toEqual(['12px', '16px']);
+    // IDX-926: meta text (the most used size) is 13 px, the macOS body size; it was 12 (desktop critique: 57-76% of chrome text at 12).
+    expect(text.xs).toEqual(['13px', '18px']);
     expect(size.control).toBe('32px');
     expect(radius.control).toBe('8px');
     expect(size.topbar).toBe('52px');

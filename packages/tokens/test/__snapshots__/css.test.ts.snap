@@ -437,12 +437,12 @@ exports[`toCss > is stable 1`] = `
 :root {
   --idx-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --idx-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --idx-text-3xs: 11px;
-  --idx-leading-3xs: 14px;
+  --idx-text-3xs: 12px;
+  --idx-leading-3xs: 16px;
   --idx-text-2xs: 12px;
   --idx-leading-2xs: 16px;
-  --idx-text-xs: 12px;
-  --idx-leading-xs: 16px;
+  --idx-text-xs: 13px;
+  --idx-leading-xs: 18px;
   --idx-text-code-inline: 13px;
   --idx-leading-code-inline: 18px;
   --idx-text-code: 13px;
@@ -457,8 +457,8 @@ exports[`toCss > is stable 1`] = `
   --idx-leading-base: 24px;
   --idx-text-lg: 18px;
   --idx-leading-lg: 26px;
-  --idx-text-xl: 20px;
-  --idx-leading-xl: 28px;
+  --idx-text-xl: 22px;
+  --idx-leading-xl: 30px;
   --idx-radius-sm: 6px;
   --idx-radius-md: 8px;
   --idx-radius-control: 8px;
@@ -492,6 +492,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-icon-sm: 14px;
   --idx-size-icon-status: 12px;
   --idx-size-icon-lg: 20px;
+  --idx-size-prose-measure: 80ch;
   --idx-size-chat: 736px;
   --idx-size-chat-share: 62cqw;
   --idx-size-chat-max: 960px;
@@ -512,6 +513,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-details-frame: 420px;
   --idx-size-details-cell: 280px;
   --idx-size-details-output: 320px;
+  --idx-size-panel-rail: 44px;
   --idx-size-panel: 540px;
   --idx-size-panel-min: 320px;
   --idx-size-rewind-panel: 480px;
@@ -1334,6 +1336,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-icon-sm: var(--idx-size-icon-sm);
   --spacing-icon-status: var(--idx-size-icon-status);
   --spacing-icon-lg: var(--idx-size-icon-lg);
+  --spacing-prose-measure: var(--idx-size-prose-measure);
   --spacing-chat: var(--idx-size-chat);
   --spacing-chat-share: var(--idx-size-chat-share);
   --spacing-chat-max: var(--idx-size-chat-max);
@@ -1354,6 +1357,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-details-frame: var(--idx-size-details-frame);
   --spacing-details-cell: var(--idx-size-details-cell);
   --spacing-details-output: var(--idx-size-details-output);
+  --spacing-panel-rail: var(--idx-size-panel-rail);
   --spacing-panel: var(--idx-size-panel);
   --spacing-panel-min: var(--idx-size-panel-min);
   --spacing-rewind-panel: var(--idx-size-rewind-panel);

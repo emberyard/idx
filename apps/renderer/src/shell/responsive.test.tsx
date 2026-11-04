@@ -57,17 +57,17 @@ describe('shell: panel docks or floats by window width', () => {
     expect(col).not.toHaveClass('absolute');
   });
 
-  it('half-screen window: sidebar collapsed, panel still docks while chat + panel fit their minimums', () => {
+  it('half-screen window: sidebar collapsed, panel still docks while the chat keeps a readable column beside it (IDX-926)', () => {
     mockMatchMedia(() => false);
-    setWindow(LAYOUT.mainMin + LAYOUT.rightPanel.min);
+    setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min);
     renderWithIdx(shell, { state: panelOpen });
     expect(screen.queryByTestId('sidebar-column')).toBeNull();
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
   });
 
-  it('narrower than chat + panel minimums: the panel floats over the chat (never squeezes it), no resize handle', () => {
+  it('narrower than a readable chat + the panel minimum: the panel floats over the chat (never squeezes it), no resize handle', () => {
     mockMatchMedia(() => false);
-    setWindow(LAYOUT.mainMin + LAYOUT.rightPanel.min - 1);
+    setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min - 1);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'overlay');
