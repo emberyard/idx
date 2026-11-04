@@ -7,10 +7,10 @@
  */
 
 /** What one step of a command does. `unknown` = the card could not tell (never guessed up to "high risk"). */
-export type StepTag = 'read' | 'files' | 'network' | 'runs' | 'unknown' | 'spend' | 'delete';
+export type StepTag = 'read' | 'manage' | 'files' | 'network' | 'runs' | 'unknown' | 'spend' | 'delete';
 
 /** Worst first: the headline lists counts in this order. */
-export const STEP_TAG_ORDER: readonly StepTag[] = ['delete', 'spend', 'files', 'network', 'runs', 'unknown', 'read'];
+export const STEP_TAG_ORDER: readonly StepTag[] = ['delete', 'spend', 'files', 'network', 'runs', 'unknown', 'manage', 'read'];
 
 export const STEP_TAGS: Readonly<Record<StepTag, {
   /** The chip beside the step. */
@@ -25,6 +25,7 @@ export const STEP_TAGS: Readonly<Record<StepTag, {
   hint: string;
 }>> = {
   read: { label: 'reads', count: (n) => `${n} read-only`, one: 'a read-only check', danger: false, hint: 'Only reads; changes nothing' },
+  manage: { label: 'stops or checks', count: (n) => `${n} ${n === 1 ? 'stops or checks' : 'stop or check'} a job`, one: 'a command that stops or checks a job', danger: false, hint: 'Stops or checks one of your own jobs or processes; starts nothing new and spends nothing' },
   files: { label: 'changes files', count: (n) => `${n} ${n === 1 ? 'changes' : 'change'} files`, one: 'a command that changes files', danger: false, hint: 'Writes, moves or creates files or folders' },
   network: { label: 'network', count: (n) => `${n} ${n === 1 ? 'uses' : 'use'} the network`, one: 'a command that uses the network', danger: false, hint: 'Talks to another machine or service' },
   runs: { label: 'runs code', count: (n) => `${n} ${n === 1 ? 'runs' : 'run'} code`, one: 'a command that runs code', danger: false, hint: 'Runs a program or script; what it does depends on that program' },
@@ -57,22 +58,24 @@ export const CLOUD_CLIS: Readonly<Record<string, { provider: string; path: 'aws'
   daytona: { provider: 'Daytona', path: 'scan' },
 };
 
-/** Cloud verbs (matched on the action word, `-`/`_` or the end after it). First list that matches wins: delete, spend, read. */
+/** Cloud verbs (matched on the action word, `-`/`_` or the end after it). First list that matches wins: delete, read, manage, spend. */
 export const CLOUD_VERBS = {
   delete: /^(delete|remove|rm|rb|terminate|destroy|deregister|release|purge|uninstall|revoke|detach|drain|cordon|disassociate|cancel)([-_]|$)/,
-  spend: /^(run|create|start|launch|request|allocate|purchase|buy|deploy|apply|up|scale|put|update|modify|copy|cp|sync|mv|mb|restore|import|attach|associate|enable|disable|resize|set|add|register|invoke|submit|exec|ssh|scp|connect|rollout|replace|patch|edit|label|annotate|install|upgrade|charge|pay|transfer|refund|send|publish|push|reboot|stop|reset|rebuild|clone|tag|untag|authorize|grant|assign|init)([-_]|$)/,
-  read: /^(describe|list|ls|get|show|head|wait|lookup|search|logs|top|explain|view|inspect|info|status|whoami|version|help|plan|validate|output|history|tail|cat|print|estimate|preview|test-iam-permissions|simulate)([-_]|$)/,
+  /** IDX-858: stopping your own job ends spend; it never starts any. */
+  manage: /^(stop)([-_]|$)/,
+  spend: /^(run|create|start|launch|request|allocate|purchase|buy|deploy|apply|up|scale|put|update|modify|copy|cp|sync|mv|mb|restore|import|attach|associate|enable|disable|resize|set|add|register|invoke|submit|exec|ssh|scp|connect|rollout|replace|patch|edit|label|annotate|install|upgrade|charge|pay|transfer|refund|send|publish|push|reboot|reset|rebuild|clone|tag|untag|authorize|grant|assign|init)([-_]|$)/,
+  read: /^(describe|list|ls|get|show|head|wait|lookup|search|logs|top|explain|view|inspect|info|status|whoami|version|help|plan|validate|output|history|tail|cat|print|estimate|preview|summary|test-iam-permissions|simulate)([-_]|$)/,
 };
 
 /** `aws` global options that take no value (every other `--option` before the service is assumed to take one). */
 export const AWS_BOOLEAN_OPTIONS: readonly string[] = ['--debug', '--no-verify-ssl', '--no-paginate', '--no-sign-request', '--no-cli-pager', '--no-cli-auto-prompt', '--cli-auto-prompt', '--version'];
 
 /** Commands that only read (besides `APPROVALS.readCommands`). */
-export const STEP_READ_EXTRA: readonly string[] = ['sed', 'awk', 'grep', 'find', 'ps', 'top', 'lsof', 'env', 'printenv', 'git-status', 'nproc', 'sysctl', 'sw_vers', 'pgrep', 'man', 'otool', 'nm', 'strings', 'lipo', 'codesign', 'mdls', 'mdfind'];
+export const STEP_READ_EXTRA: readonly string[] = ['ffprobe', 'sed', 'awk', 'grep', 'find', 'ps', 'top', 'lsof', 'env', 'printenv', 'git-status', 'nproc', 'sysctl', 'sw_vers', 'pgrep', 'man', 'otool', 'nm', 'strings', 'lipo', 'codesign', 'mdls', 'mdfind'];
 /** Steps that print or wait only: listed, but left out of the counts and of "Always allow" (an `echo` with `>` is not one). */
-export const STEP_TRIVIAL: readonly string[] = ['echo', 'printf', 'true', 'false', ':', 'sleep', 'cd', 'pwd', 'set', 'export', 'unset', 'exit', 'return', 'wait'];
+export const STEP_TRIVIAL: readonly string[] = ['echo', 'printf', 'true', 'false', ':', 'sleep', 'cd', 'pwd', 'set', 'export', 'unset', 'exit', 'return', 'wait', 'disown', 'bg', 'fg', 'jobs', 'local', 'break', 'continue', 'declare', 'readonly', 'typeset'];
 export const STEP_DELETE: readonly string[] = ['rm', 'rmdir', 'unlink', 'trash', 'shred', 'srm'];
-export const STEP_FILES: readonly string[] = ['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'chgrp', 'truncate', 'ditto', 'patch', 'unzip', 'zip', 'gzip', 'gunzip', 'xz', 'mktemp', 'dd'];
+export const STEP_FILES: readonly string[] = ['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'chgrp', 'truncate', 'ditto', 'patch', 'unzip', 'zip', 'gzip', 'gunzip', 'xz', 'mktemp', 'dd', 'tar', 'ffmpeg'];
 export const STEP_NETWORK: readonly string[] = ['curl', 'wget', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'telnet', 'ping', 'dig', 'nslookup', 'host', 'traceroute', 'gh', 'http', 'https', 'ftp'];
 export const STEP_RUNS: readonly string[] = ['node', 'python', 'python3', 'bash', 'sh', 'zsh', 'ruby', 'deno', 'bun', 'npx', 'tsx', 'make', 'cargo', 'go', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'mypy', 'turbo', 'nx', 'biome', 'playwright', 'maestro', 'docker', 'open', 'osascript', 'java', 'php', 'perl', 'lua', 'Rscript', 'uv', 'uvx', 'pipx'];
 /** Package managers: install-like sub-commands change files, the rest run scripts. */

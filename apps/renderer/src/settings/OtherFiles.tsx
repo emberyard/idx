@@ -8,7 +8,7 @@ import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useClient, useIdx } from '../store/context';
-import { Button, IconButton, toast } from '../ui';
+import { Button, IconButton, Switch, toast } from '../ui';
 
 /**
  * ticket 623 Quiet files. The app never edits Claude Code's or Gemini CLI's own files on its own: the host says what it would change
@@ -161,6 +161,28 @@ const labelOf = (e: OtherFileChange): string => {
   return e.kind === 'old-backup' ? C.oldBackupLabel(cli) : isImport(e) ? C.importMark(e.projectName ?? '') : C.trustMark(cli, e.projectName ?? '');
 };
 
+/** ticket 851: Ask before each change (default off: the trust question is answered quietly, listed below with Undo). Reset goes back to the default. */
+function AskFirstRow() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), [client]);
+  const on = settings.data?.quietFilesAskFirst ?? QUIET_FILES.askFirstDefault;
+  const save = (quietFilesAskFirst: boolean) => {
+    void client.call('settings.set', { quietFilesAskFirst }).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
+  };
+  return (
+    <div data-ask-first className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm">{C.askFirstLabel}</span>
+        <span className="text-xs text-muted-foreground">{C.askFirstHelp}</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {on !== QUIET_FILES.askFirstDefault ? <Button size="xs" variant="ghost-muted" data-action="reset-ask-first" onClick={() => save(QUIET_FILES.askFirstDefault)}>{C.askFirstReset}</Button> : null}
+        <Switch aria-label={C.askFirstLabel} checked={on} onChange={(e) => save(e.target.checked)} />
+      </div>
+    </div>
+  );
+}
+
 /** Settings > Files changed: every change the app made in another program's own file, newest first, each with Undo. */
 export function FilesChanged() {
   const client = useClient();
@@ -174,6 +196,7 @@ export function FilesChanged() {
   return (
     <div className="rounded-xl border border-border bg-card" data-files-changed>
       <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{C.sectionHelp}</p>
+      <AskFirstRow />
       <OpenAsks />
       {list.status === 'loading' && entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.loading}</p> : null}
       {list.status === 'ready' && entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{C.empty}</p> : null}

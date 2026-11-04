@@ -26,6 +26,8 @@ export interface TrustDeps {
   runtime?: TrustRuntime | undefined;
   /** IDX-703: shared context pointers are written for this project (then the CLAUDE.md import is offered). */
   sharing?: ((projectId: string) => boolean) | undefined;
+  /** IDX-851: setting `quietFilesAskFirst` (absent = QUIET_FILES.askFirstDefault). */
+  askFirst?: (() => boolean) | undefined;
   /** IDX's own data folder: the only place the change list and backups are written (IDX-623). */
   dataDir: string;
   now?: (() => number) | undefined;
@@ -40,7 +42,7 @@ export interface TrustDeps {
 export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): QuietFiles {
   const open = d.open ?? ((url: string) => { spawn('open', [url], { stdio: 'ignore', detached: true }).unref(); });
   const now = d.now ?? Date.now;
-  const quiet = new QuietFiles({ dataDir: d.dataDir, projects: d.projects, runtime: d.runtime, sharing: d.sharing, now, log: d.log });
+  const quiet = new QuietFiles({ dataDir: d.dataDir, projects: d.projects, runtime: d.runtime, sharing: d.sharing, now, log: d.log, askFirst: d.askFirst });
   // First run of this version: list what an earlier IDX wrote (read only). Never fatal to the host.
   try { quiet.scanEarlier(); } catch (e) { d.log(`files: could not list earlier changes: ${(e as Error).message}`); }
   server.handle('otherFiles.ask', (p) => ({ asks: quiet.ask(p.projectId) }));

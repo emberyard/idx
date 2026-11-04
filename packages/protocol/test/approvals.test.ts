@@ -66,6 +66,20 @@ describe('risk judge (IDX-179)', () => {
     expect(r.reason).toMatch(/reads from AWS, changes nothing/);
     expect(bash('aws ec2 terminate-instances --instance-ids i-1')).toMatchObject({ level: 'serious', ruleId: 'cloud.delete' });
   });
+  it('IDX-857 / 858 / 863: help is safe; stopping your own job is not a spend; setting a variable and a local read are safe', () => {
+    expect(bash('daytona create --help')).toMatchObject({ level: 'safe', ruleId: 'help.flag' });
+    expect(bash('npm publish --help')).toMatchObject({ level: 'safe', ruleId: 'help.flag' });
+    expect(bash('modal app stop ap-1')).toMatchObject({ level: 'caution', ruleId: 'cloud.manage' });
+    expect(bash('modal run --detach x.py')).toMatchObject({ level: 'serious', ruleId: 'cloud.spend' });
+    expect(bash('export PATH="$HOME/.local/bin:$PATH"')).toMatchObject({ level: 'safe', ruleId: 'read.safe' });
+    expect(bash('curl -s http://localhost:3000/health')).toMatchObject({ level: 'safe', ruleId: 'net.local' });
+    expect(bash('curl -s http://localhost:3000/x -d a=b')).toMatchObject({ level: 'serious', ruleId: 'net.post' });
+    expect(bash('curl -s https://example.com/localhost')).toMatchObject({ level: 'caution', ruleId: 'net.fetch' });
+    expect(bash('sysctl -n hw.memsize')).toMatchObject({ level: 'safe' });
+    expect(bash('git submodule status')).toMatchObject({ level: 'safe' });
+    expect(bash('sed -n 1,5p modal_serve.py')).toMatchObject({ level: 'safe' });
+    expect(bash('cat x 2>/dev/null)')).toMatchObject({ level: 'safe' });
+  });
   it('quotes protect separators; redirects are writes', () => {
     expect(splitCommand('echo "a; rm -rf /" > out.txt').segments).toEqual([{ words: ['echo', 'a; rm -rf /'], redirects: ['out.txt'] }]);
     expect(judgeBash('echo x > /Users/me/.ssh/authorized_keys', ctx).level).toBe('serious');

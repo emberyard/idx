@@ -148,7 +148,9 @@ export class ApprovalService {
       ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
     };
     if (v.held) {
-      const learned = v.learnable && v.key !== undefined && info.projectId !== undefined && (this.d.settings.get().approvalBypassAllowed?.[info.projectId] ?? []).includes(v.key);
+      // IDX-891: a key is in this list only because the person chose "Always allow" on its card (any kind) or accepted the learn offer (learnable
+      // kinds), so the list alone decides; a kind that is never OFFERED for learning still sticks once he explicitly chose Always for that exact key.
+      const learned = v.key !== undefined && info.projectId !== undefined && (this.d.settings.get().approvalBypassAllowed?.[info.projectId] ?? []).includes(v.key);
       if (!learned) {
         this.#record({ ...entry, outcome: 'held', bypassKey: v.key, learnable: v.learnable });
         return false;
@@ -219,9 +221,21 @@ export class ApprovalService {
     const e = this.#entries.get(permissionId);
     if (e && (e.outcome === 'asked' || e.outcome === 'held') && resolution !== 'cancelled') {
       this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed', ...(phone !== undefined ? { via: 'phone' as const } : {}), ...(resolution === 'always' ? { always: true } : {}) });
+      // IDX-891: "Always allow" on a card Bypass held means this held key, in this project, from now on (the CLI's own rule never reached
+      // the hook that holds it, so the same key used to come back every time).
+      if (resolution === 'always' && this.#rememberAlways(e)) return undefined;
       if (resolution !== 'deny') return this.#offerFor(e);
     }
     return undefined;
+  }
+
+  /** IDX-891: stores the held key of an "Always allow" answer for its project; false when the entry has no key or no project (nothing to remember). */
+  #rememberAlways(e: ApprovalEntry): boolean {
+    const { bypassKey: key, projectId } = e;
+    if (key === undefined || projectId === undefined || !this.d.settings.set) return false;
+    const s = this.d.settings.get();
+    this.d.settings.set({ approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key), approvalBypassOffered: add(s.approvalBypassOffered ?? {}, projectId, key) });
+    return true;
   }
 
   /** IDX-739: after `BYPASS_HELD.learnAfter` Allows of one learnable held kind in one project, offer once (never again after). */

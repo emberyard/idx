@@ -17,7 +17,7 @@ export type StepOp = ';' | '&&' | '||' | '|' | '&' | '\n';
 export interface RawStep { text: string; op: StepOp | null }
 export interface CommandStep extends RawStep { tag: StepTag; provider: string | null; trivial: boolean }
 export interface CommandDescription { steps: CommandStep[]; counted: CommandStep[]; danger: boolean }
-export interface CloudAction { cli: string; provider: string; verb: 'read' | 'spend' | 'delete' | 'unknown'; action: string; pattern: string }
+export interface CloudAction { cli: string; provider: string; verb: 'read' | 'manage' | 'spend' | 'delete' | 'unknown'; action: string; pattern: string }
 
 const RANK: Record<StepTag, number> = Object.fromEntries(STEP_TAG_ORDER.map((t, i) => [t, STEP_TAG_ORDER.length - i])) as Record<StepTag, number>;
 const worse = (a: StepTag, b: StepTag): StepTag => (RANK[b] > RANK[a] ? b : a);
@@ -138,6 +138,8 @@ export function wordsOf(text: string): { words: string[]; redirects: string[] } 
     if (c === '&' && text[i + 1] === '>') { end(); pending = true; i++; continue; }
     if (c === '$' && text[i + 1] === '(') { sub++; cur += '$('; i++; has = true; continue; }
     if (c === '`') { tick = !tick; cur += c; has = true; continue; }
+    // IDX-863: `(cmd 2>/dev/null)`: the `)` closes the group, it is not part of the redirect target (same rule as splitCommand).
+    if (c === ')' && pending && has && sub === 0 && !tick && !/\$\(|`/.test(cur)) { end(); continue; }
     if (sub > 0 && c === '(') { sub++; cur += c; continue; }
     if (sub > 0 && c === ')') { sub--; cur += c; continue; }
     if ((sub > 0 || tick) && c !== '\n') { cur += c; has = true; continue; }
@@ -150,12 +152,33 @@ export function wordsOf(text: string): { words: string[]; redirects: string[] } 
 
 const isFlag = (w: string): boolean => w.startsWith('-') && w.length > 1;
 
+const RUNS_ITS_ARGUMENT = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'source', '.', 'eval', 'node', 'python', 'python3', 'ruby', 'perl', 'php', 'deno', 'bun', 'tsx', 'lua', 'java', 'npx', 'pnpx', 'bunx', 'uvx', 'uv', 'pipx', 'go', 'docker', 'podman', 'ssh', 'xargs', 'env', 'sudo', 'doas', 'nohup', 'exec', 'time', 'timeout', 'command', 'nice', 'caffeinate'];
+/** `npm run x --help` hands the flag to the script x; `npm publish --help` only prints. */
+const PACKAGE_RUNNERS = ['run', 'run-script', 'exec', 'x', 'dlx', 'create', 'init'];
+const HELP_FLAGS = ['--help', '-h', '--version', '-V', '-version', 'help', 'version'];
+/**
+ * IDX-857: `<tool> [subcommand...] --help` (or `-h`, `--version`, `-V`) only prints text. True when one of those flags is present and
+ * every other word after the command is a bare subcommand name, never another flag, a path, a `$VAR` or an `=` value: so
+ * `daytona create --help` is help, but `rm -rf ~ --help` is not.
+ */
+export function isHelpOnly(words: readonly string[]): boolean {
+  const rest = words.slice(1);
+  if (!rest.some((w) => w.startsWith('-') && HELP_FLAGS.includes(w))) return false;
+  // A bare word after these is a script, a package script, an image or a remote command that RUNS with the flag as its argument.
+  const cmd = (words[0] ?? '').split('/').pop() ?? '';
+  const runsWord = RUNS_ITS_ARGUMENT.includes(cmd);
+  const pkgManager = ['npm', 'pnpm', 'yarn', 'bun'].includes(cmd);
+  return rest.every((w) => HELP_FLAGS.includes(w) || (!runsWord && /^[A-Za-z][\w:-]*$/.test(w) && !(pkgManager && PACKAGE_RUNNERS.includes(w))));
+}
+
 /** The action a cloud CLI is asked to do, by its verb. `null` when `words[0]` is not a cloud CLI. */
 export function cloudAction(words: readonly string[]): CloudAction | null {
   const cli = (words[0] ?? '').split('/').pop() ?? '';
   const def = CLOUD_CLIS[cli];
   if (!def) return null;
   const positional: string[] = [];
+  // IDX-857: asking for help or the version is a read, whatever the subcommand would do.
+  if (isHelpOnly(words)) return { cli, provider: def.provider, verb: 'read', action: words.slice(1).filter((w) => !isFlag(w)).join(' '), pattern: `${cli} --help` };
   if (def.path === 'aws') {
     for (let i = 1; i < words.length && positional.length < 2; i++) {
       const w = words[i]!;
@@ -183,6 +206,7 @@ function verbOf(action: string): CloudAction['verb'] {
   const a = action.toLowerCase();
   if (CLOUD_VERBS.delete.test(a)) return 'delete';
   if (CLOUD_VERBS.read.test(a)) return 'read';
+  if (CLOUD_VERBS.manage.test(a)) return 'manage';
   if (CLOUD_VERBS.spend.test(a)) return 'spend';
   return 'unknown';
 }
@@ -195,7 +219,11 @@ function simpleCommands(text: string): string[][] {
     let { words } = wordsOf(part);
     const { redirects } = wordsOf(part);
     while (words.length > 0 && STEP_KEYWORDS.includes(words[0]!)) words = words.slice(1);
-    if (words[0] === 'for' || words[0] === 'select' || words[0] === 'case') continue;
+    // IDX-861: a subshell group `( cmd … )` runs its commands; the opening bracket is not part of the first word.
+    if (words.length > 0 && words[0]!.startsWith('(') && !words[0]!.startsWith('((')) { words = [words[0]!.slice(1), ...words.slice(1)].filter((w) => w !== ''); }
+    // IDX-861 / IDX-863: a `case` arm label (`*:*) A=x`), the closing `esac`, and a comment are shell grammar, not commands.
+    if (words.length > 1 && /^[^\s=()]*\)$/.test(words[0]!)) words = words.slice(1);
+    if (words[0] === 'for' || words[0] === 'select' || words[0] === 'case' || words[0] === 'esac' || /^[^\s=()]*\)$/.test(words[0] ?? '') || words[0]?.startsWith('#')) continue;
     if (words.length > 0 || redirects.length > 0) out.push(redirects.length > 0 ? [...words, ...redirects.map((r) => `>${r}`)] : words);
   }
   return out;
@@ -206,6 +234,8 @@ function tagWords(raw: readonly string[]): { tag: StepTag; provider: string | nu
   const redirects = raw.filter((w) => w.startsWith('>')).map((w) => w.slice(1)).filter((r) => r !== '/dev/null' && !r.startsWith('&'));
   let floor: StepTag = redirects.length > 0 ? 'files' : 'read';
   while (words.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!)) words = words.slice(1);
+  // IDX-861: `command -v tool` only looks the tool up.
+  if (words[0] === 'command' && /^-[vV]$/.test(words[1] ?? '')) return { tag: worse(floor, 'read'), provider: null, trivial: false, pattern: 'command -v' };
   while (words.length > 0 && STEP_WRAPPERS.includes(words[0]!)) {
     if (words[0] === 'sudo' || words[0] === 'doas') floor = worse(floor, 'files');
     words = words.slice(1);
@@ -215,9 +245,14 @@ function tagWords(raw: readonly string[]): { tag: StepTag; provider: string | nu
   if (words.length === 0) return { tag: floor, provider: null, trivial: redirects.length === 0, pattern: null };
   const cmd = words[0]!.split('/').pop()!;
   const sub = words.slice(1).find((w) => !isFlag(w)) ?? '';
-  if (STEP_TRIVIAL.includes(cmd)) return redirects.length > 0 ? at('files', null, cmd) : { tag: 'read', provider: null, trivial: true, pattern: null };
+  if (STEP_TRIVIAL.includes(cmd) || /^[A-Za-z_][\w-]*\(\)$/.test(cmd)) return redirects.length > 0 ? at('files', null, cmd) : { tag: 'read', provider: null, trivial: true, pattern: null };
+  // IDX-857: `<tool> --help` and `--version` only print.
+  if (isHelpOnly(words)) return at('read', null, `${cmd} --help`);
   const cloud = cloudAction(words);
   if (cloud) return at(cloud.verb === 'unknown' ? 'unknown' : cloud.verb, cloud.provider, cloud.pattern);
+  // IDX-858: stopping a process or a job. `kill -0` only asks whether the process is there.
+  if (cmd === 'kill') return at(words.slice(1).some((w) => /^(-0|-s0|-n0)$/.test(w)) ? 'read' : 'manage', null, 'kill');
+  if (cmd === 'pkill' || cmd === 'killall') return at('manage', null, cmd);
   if (STEP_DELETE.includes(cmd)) return at('delete', null, cmd);
   if (cmd === 'find') return at(words.includes('-delete') ? 'delete' : words.some((w) => ['-exec', '-execdir', '-ok'].includes(w)) ? 'runs' : 'read', null, cmd);
   if (cmd === 'git') {

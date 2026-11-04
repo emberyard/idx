@@ -1,7 +1,7 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
 import { judgeSegment, judgeTool, secretSend, splitCommand, type JudgeContext, type Judgement, type Segment } from './approvals.js';
-import { splitSteps } from './command-steps.js';
+import { isHelpOnly, splitSteps } from './command-steps.js';
 
 /**
  * IDX-739: the ONE Bypass classifier. Pure: a tool request in, "held or allowed" out, for every chat CLI. Bypass runs everything
@@ -336,6 +336,9 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   const rest = words.slice(1);
   const pos = positionals(rest);
 
+  // IDX-857: `<tool> --help` / `--version` (and -h / -V) only prints; never a spend, a secret or any other hold. (A redirect was checked above.)
+  if (isHelpOnly(words)) return allowed({ level: 'safe', ruleId: 'help.flag', reason: `${cmd}: only prints help or the version` });
+
   // Wrappers: judge what they run.
   if ((C.shells as readonly string[]).includes(cmd)) {
     const ci = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
@@ -362,7 +365,10 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   if (cmd === 'curl' || cmd === 'wget' || cmd === 'http' || cmd === 'https') {
     // ticket 838: an HTTP DELETE sent from this shell removes something in another service (the words are real arguments, never payload text).
     const m = rest.findIndex((w) => /^(-X|--request|--method)$/i.test(w) && /^DELETE$/i.test(rest[rest.indexOf(w) + 1] ?? ''));
-    if (m >= 0 || rest.some((w) => /^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w))) return held('remote-delete', `${cmd} delete`, `${cmd} DELETE: deletes in another service`, { ruleId: 'publish', level: 'serious' });
+    // IDX-859: the teardown of the person's own Daytona sandbox saves money: every URL on the line is that endpoint.
+    const urls = rest.filter((w) => /^https?:\/\//i.test(w));
+    const teardown = urls.length > 0 && urls.every((u) => (C.teardownUrls as readonly string[]).some((re) => new RegExp(re).test(u)));
+    if (!teardown && (m >= 0 || rest.some((w) => /^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w)))) return held('remote-delete', `${cmd} delete`, `${cmd} DELETE: deletes in another service`, { ruleId: 'publish', level: 'serious' });
   }
   if (cmd === 'gh') { const g = ghVerdict(rest, j); if (g) return g; }
   if ((C.deployClis as readonly string[]).includes(cmd)) {

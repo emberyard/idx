@@ -134,7 +134,7 @@ describe('Gemini folder trust (scratch HOME only)', () => {
 
 describe('Quiet files: ask first, back up, list, undo (IDX-623)', () => {
   const project = () => ({ id: 'p1', name: 'Proj', path: folder });
-  const make = (t = { v: 1000 }) => new QuietFiles({ dataDir: data, projects: { get: () => project(), list: () => [project()] }, runtime: rt(), now: () => t.v++ });
+  const make = (t = { v: 1000 }) => new QuietFiles({ dataDir: data, projects: { get: () => project(), list: () => [project()] }, runtime: rt(), now: () => t.v++, askFirst: () => true });
   const seed = () => {
     writeFileSync(claudeStatePath(rt()), JSON.stringify({ theme: 'dark' }));
     mkdirSync(join(home, '.gemini'));
@@ -214,6 +214,32 @@ describe('Quiet files: ask first, back up, list, undo (IDX-623)', () => {
     expect(q.list().find((e) => e.id === old.id)?.backup?.startsWith(data)).toBe(true);
     q.undo(list.find((e) => e.kind === 'trust')!.id);
     expect(read(file)).toEqual({ projects: { [folder]: {} } }); // the mark is gone; an entry IDX may not have made is kept
+  });
+
+  it("IDX-851: with 'Ask first' off (the default) a folder he added is trusted quietly: backup first, listed, no question; Undo puts it back and it is not redone", () => {
+    seed();
+    const q = new QuietFiles({ dataDir: data, projects: { get: () => project(), list: () => [project()] }, runtime: rt(), now: (() => { let v = 7000; return () => v++; })() });
+    expect(q.ask('p1')).toEqual([]); // nothing to ask
+    expect((read(claudeStatePath(rt())).projects as Record<string, Record<string, unknown>>)[folder]?.hasTrustDialogAccepted).toBe(true);
+    expect(Object.values(read(geminiTrustPath(rt())))).toContain('TRUST_FOLDER');
+    const listed = q.list().filter((e) => e.kind === 'trust');
+    expect(listed.map((e) => e.cli).sort()).toEqual(['claude', 'gemini']);
+    expect(listed.every((e) => e.source === 'idx' && e.undoneAt === null && e.backup?.startsWith(data))).toBe(true);
+    expect(read(listed.find((e) => e.cli === 'claude')!.backup!)).toEqual({ theme: 'dark' });
+    expect(q.ask('p1')).toEqual([]); // again: already trusted, still no question and no second entry
+    expect(q.list().filter((e) => e.kind === 'trust')).toHaveLength(2);
+    q.undo(listed.find((e) => e.cli === 'claude')!.id);
+    expect((read(claudeStatePath(rt())).projects as Record<string, Record<string, unknown>>)[folder]?.hasTrustDialogAccepted).not.toBe(true);
+    expect(q.ask('p1')).toEqual([]); // he undid it: not quietly done again
+    expect((read(claudeStatePath(rt())).projects as Record<string, Record<string, unknown>>)[folder]?.hasTrustDialogAccepted).not.toBe(true);
+  });
+
+  it("IDX-851: with 'Ask first' on the question is asked and nothing is written", () => {
+    seed();
+    const before = snapshot(home);
+    const q = new QuietFiles({ dataDir: data, projects: { get: () => project(), list: () => [project()] }, runtime: rt(), now: () => 1, askFirst: () => true });
+    expect(q.ask('p1').map((a) => a.cli)).toEqual(['claude', 'gemini']);
+    expect(snapshot(home)).toEqual(before);
   });
 
   it('wire shapes: a wrong answer or CLI is rejected', () => {

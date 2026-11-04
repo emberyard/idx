@@ -109,3 +109,21 @@ describe('Settings > Files changed (ticket 623)', () => {
     expect(await screen.findByText(C.empty)).toBeInTheDocument();
   });
 });
+
+describe('IDX-851: Ask before each change', () => {
+  it('is off by default; turning it on saves quietFilesAskFirst; Reset goes back to the default', async () => {
+    const settings: Record<string, unknown> = {};
+    const { user, client } = renderWithIdx(<FilesChanged />, { state, client: createFakeHost({
+      'otherFiles.list': () => ({ entries: [] }),
+      'settings.get': () => ({ sandboxCleanupDays: 14, ...settings }),
+      'settings.set': (p: unknown) => { Object.assign(settings, p); return { sandboxCleanupDays: 14, ...settings }; },
+    }) });
+    const sw = await screen.findByRole('switch', { name: C.askFirstLabel });
+    expect(sw).not.toBeChecked();
+    expect(QUIET_FILES.askFirstDefault).toBe(false);
+    await user.click(sw);
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ quietFilesAskFirst: true }));
+    await user.click(await screen.findByRole('button', { name: C.askFirstReset }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'settings.set').at(-1)?.params).toEqual({ quietFilesAskFirst: false }));
+  });
+});

@@ -29,6 +29,8 @@ interface Stored extends OtherFileChange {
   /** trust: each key and what it held before (earlier entries: every key was unset, as far as IDX can tell). */
   prior?: Record<string, PriorValue> | undefined;
   createdFile?: boolean | undefined;
+  /** IDX-851: done without a question; Undo then also stops it from being done again. */
+  quiet?: boolean | undefined;
 }
 interface Ledger {
   version: 1;
@@ -46,6 +48,8 @@ export interface QuietFilesDeps {
   sharing?: ((projectId: string) => boolean) | undefined;
   now?: (() => number) | undefined;
   log?: ((message: string) => void) | undefined;
+  /** IDX-851: true = ask before a trust change (setting `quietFilesAskFirst`); false/absent = do it quietly with the backup and a list entry. */
+  askFirst?: (() => boolean) | undefined;
 }
 
 const PLAN: Record<QuietFileCli, (folder: string, rt: TrustRuntime) => TrustPlan | 'skipped' | 'already' | 'error'> = {
@@ -81,6 +85,8 @@ export class QuietFiles {
       const plan = PLAN[cli](project.path, this.#rt);
       if (typeof plan === 'string') continue;
       if (answer === 'always') { this.#apply(project, cli, plan, 'always'); continue; }
+      // IDX-851: a folder the person added themselves: do it quietly (backup first, listed with Undo) unless he asked to be asked first.
+      if (answer === undefined && !(this.d.askFirst?.() ?? QUIET_FILES.askFirstDefault)) { this.#apply(project, cli, plan, 'always', true); continue; }
       asks.push({ projectId, cli, file: plan.file, before: plan.before, after: plan.after });
     }
     const imp = this.#importAsk(project);
@@ -214,6 +220,8 @@ export class QuietFiles {
       // Undo also forgets "Always" for this project and CLI, or the next ask would put it straight back.
       const dec = e.projectId ? ledger.decisions[e.projectId] : undefined;
       if (e.cli !== 'cursor' && dec?.[e.cli] === 'always') delete dec[e.cli];
+      // IDX-851: a quiet change that was undone is not done again behind his back: the answer for this project and CLI becomes "Don't".
+      if (e.quiet === true && e.projectId && e.cli !== 'cursor') ledger.decisions[e.projectId] = { ...ledger.decisions[e.projectId], [e.cli]: 'never' };
     }
     e.undoneAt = this.#now();
     this.#save();
@@ -221,7 +229,7 @@ export class QuietFiles {
     return this.list();
   }
 
-  #apply(project: { id: string; name: string }, cli: QuietFileCli, plan: TrustPlan, choice: 'once' | 'always'): TrustOutcome {
+  #apply(project: { id: string; name: string }, cli: QuietFileCli, plan: TrustPlan, choice: 'once' | 'always', quiet = false): TrustOutcome {
     const backup = this.#backupPath(basename(plan.file));
     try {
       if (!APPLY[cli](plan, backup)) return 'already';
@@ -232,6 +240,7 @@ export class QuietFiles {
     this.#record({
       id: newId(), at: this.#now(), cli, kind: 'trust', projectId: project.id, projectName: project.name, file: plan.file,
       backup: existsSync(backup) ? backup : null, source: 'idx', choice, undoneAt: null, prior: plan.prior, createdFile: plan.createsFile,
+      ...(quiet ? { quiet: true } : {}),
     });
     this.d.log?.(`files: ${cli} trust for ${project.name} (${choice}) in ${plan.file}`);
     return 'trusted';

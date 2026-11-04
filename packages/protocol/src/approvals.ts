@@ -1,5 +1,5 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
-import { cloudAction, downloadsAndRuns } from './command-steps.js';
+import { cloudAction, downloadsAndRuns, isHelpOnly } from './command-steps.js';
 
 /**
  * IDX-179: the risk judge. Pure: it reads a tool request and says how risky it is, with a rule id and a reason. Every
@@ -164,12 +164,17 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   if (words.length === 0) return out;
   const cmd = words[0]!.split('/').pop()!;
   const sub = words[1] ?? '';
+  // IDX-857: `<tool> --help` / `--version` only prints (any redirect above was already judged).
+  if (isHelpOnly(words)) return worst(out, j('safe', 'help.flag', `${cmd}: only prints help or the version`));
+  // IDX-863: setting a shell variable is not a path read (`export PATH="$HOME/bin:$PATH"`).
+  if (['export', 'set', 'unset', 'local', 'declare', 'readonly', 'typeset'].includes(cmd)) return worst(out, j('safe', 'read.safe', 'Sets a shell variable'));
   // IDX-660: a cloud CLI is judged by what it is asked to do: describe/list/get/show only read; create/run/... can spend; delete/terminate delete.
   const cloud = cloudAction(words);
   if (cloud) {
     const what = `${cloud.cli} ${cloud.action}`.trim();
     return worst(out, cloud.verb === 'read' ? j('caution', 'cloud.read', `${what}: reads from ${cloud.provider}, changes nothing`)
       : cloud.verb === 'spend' ? j('serious', 'cloud.spend', `${what}: can spend money on ${cloud.provider}`)
+      : cloud.verb === 'manage' ? j('caution', 'cloud.manage', `${what}: stops a ${cloud.provider} job, starts nothing`)
       : cloud.verb === 'delete' ? j('serious', 'cloud.delete', `${what}: deletes ${cloud.provider} resources`)
       : j('caution', 'cloud.unknown', `${what}: not a known ${cloud.provider} action`));
   }
@@ -190,6 +195,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     if (gsub === 'reset' && words.includes('--hard')) return worst(out, j('caution', 'git.destructive', 'Throws away uncommitted work'));
     if (gsub === 'clean') return worst(out, j('caution', 'git.destructive', 'Deletes untracked files'));
     if (gsub === 'config' && words.includes('--global')) return worst(out, j('caution', 'git.config', 'Changes your global git settings'));
+    if (gsub === 'submodule' && words.slice(words.indexOf('submodule') + 1).every((w) => ['status', 'summary'].includes(w) || isFlag(w))) return worst(out, j('safe', 'git.local', 'git submodule status'));
     if (gsub === 'pull' || gsub === 'clone' || gsub === 'fetch') return worst(out, gsub === 'fetch' ? j('safe', 'git.local', 'git fetch') : j('caution', 'git.network', `git ${gsub} reaches the network`));
     if ((APPROVALS.gitSafe as readonly string[]).includes(gsub) || gsub === '') return worst(out, j('safe', 'git.local', 'Local git work'));
     return worst(out, j('caution', 'bash.unknown', `git ${gsub}`));
@@ -223,8 +229,13 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     if (cmd === 'rsync' && words.some((w) => /^[\w.-]+@[\w.-]+:|^[\w.-]+:\//.test(w))) r = worst(r, j('serious', 'ssh', 'rsync to a remote machine'));
     return worst(out, r);
   }
+  if (cmd === 'sysctl' && !words.slice(1).some((w) => w === '-w' || w.includes('='))) return worst(out, j('safe', 'read.safe', 'Only reads a system value'));
   if (cmd === 'curl' || cmd === 'wget') {
     const sends = words.some((w) => ['-d', '--data', '--data-raw', '--data-binary', '--data-urlencode', '-F', '--form', '-T', '--upload-file', '-u', '--user'].includes(w) || /^-X$/.test(w) && /^(POST|PUT|PATCH|DELETE)$/i.test(words[words.indexOf(w) + 1] ?? '') || w === '--post-data' || w === '--post-file');
+    // IDX-863: a plain read of a service on this Mac (`curl localhost:3000/health`) leaves nothing.
+    const urls = words.slice(1).filter((w) => /^(https?:\/\/)?[\w.[\]:-]+(\/|$)/.test(w) && !isFlag(w) && !/^-/.test(w));
+    const onThisMac = urls.length > 0 && urls.every((w) => /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(w));
+    if (!sends && onThisMac) return worst(out, j('safe', 'net.local', `${cmd} reads a service on this Mac`));
     return worst(out, sends ? j('serious', 'net.post', `${cmd} sends data or credentials`) : j('caution', 'net.fetch', `${cmd} fetches from the network`));
   }
   if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || ((cmd === 'sed' || cmd === 'awk' || cmd === 'perl' || cmd === 'find' || cmd === 'xargs') && false)) {
