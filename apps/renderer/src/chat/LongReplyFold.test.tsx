@@ -17,14 +17,14 @@ const state = { state: {
 } };
 
 describe('IDX-739 long reply fold', () => {
-  it('shows the first block, a "Rest of reply" line, and opens the rest on click', async () => {
+  it('shows the first block, a "Show all" line, and opens the rest on click', async () => {
     renderWithIdx(<Transcript sessionId="s1" />, state);
     expect(screen.getByText('The answer is yes.')).toBeInTheDocument();
     const fold = document.querySelector('[data-long-reply]')!;
     expect(fold.getAttribute('data-long-reply')).toBe('folded');
     expect(screen.queryByText('fact number 50')).toBeNull();
     const button = fold.querySelector('button')!;
-    expect(button.textContent).toMatch(/^Rest of reply · \d+ lines$/);
+    expect(button.textContent).toMatch(/^Show all · \d+ more lines$/);
     fireEvent.click(button);
     expect(await screen.findByText('fact number 50')).toBeInTheDocument();
   });

@@ -459,7 +459,7 @@ try {
     await calm(lr);
     await openChat(lr.id);
     await until('fold', () => M.eval(`!!document.querySelector('[data-long-reply]')`), 8000);
-    check('IDX-739 window: a long reply shows its first block and folds the rest', await M.eval(`(() => { const f = document.querySelector('[data-long-reply]'); return f?.getAttribute('data-long-reply') === 'folded' && /^Rest of reply · \\d+ lines$/.test(f.textContent ?? '') && document.body.textContent.includes('The build passes.') && !document.body.textContent.includes('fact number 30'); })()`));
+    check('IDX-739 window: a long reply shows its first block and folds the rest', await M.eval(`(() => { const f = document.querySelector('[data-long-reply]'); return f?.getAttribute('data-long-reply') === 'folded' && /^Show all · \\d+ more lines$/.test(f.textContent ?? '') && document.body.textContent.includes('The build passes.') && !document.body.textContent.includes('fact number 30'); })()`));
     await M.eval(`document.querySelector('[data-long-reply] button').click()`);
     await until('fold open', () => M.eval(`document.body.textContent.includes('step number 22')`), 5000);
     check('IDX-739 window: opening the fold shows the whole rest; nothing was cut', await M.eval(`document.body.textContent.includes('fact number 30') && document.body.textContent.includes('step number 22')`));

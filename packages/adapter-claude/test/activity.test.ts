@@ -178,3 +178,17 @@ describe('IDX-233 activity mapping — refusals and plugin installs (SDK 0.3.299
     expect(run([sys('permission_denied', { tool_name: 'Bash', tool_use_id: 't', message: 'no' }), sys('memory_recall', { mode: 'select', memories: [] }), sys('worker_shutting_down', { reason: 'x' })])).toEqual([]);
   });
 });
+
+// IDX-926: a background helper's reply reaches the finished-task row whole; only the card / tray summary is the short clip.
+describe('background task reply on its finished row', () => {
+  it('keeps the whole reply on the notice and the 240-character clip on the task', () => {
+    const reply = `**Cross-cutting**\n\n- All six primary ids exist.\n\n${'| id | ok |\n| --- | --- |\n'}${Array.from({ length: 40 }, (_, i) => `| model-${i} | yes |`).join('\n')}\n\n\`\`\`json\n{"ok": true}\n\`\`\``;
+    const evs = run([
+      sys('task_started', { task_id: 'bgr1', tool_use_id: 'toolu_bgr1', description: 'Check the model ids', is_backgrounded: true, task_type: 'local_agent' }),
+      sys('task_notification', { task_id: 'bgr1', tool_use_id: 'toolu_bgr1', status: 'completed', summary: reply }),
+    ]);
+    const done = notices(evs).filter((n) => n.part.kind === 'task_done');
+    expect(done[0]!.part.detail).toBe(reply);
+    expect(tasks(evs).at(-1)!.summary!.length).toBeLessThanOrEqual(240);
+  });
+});

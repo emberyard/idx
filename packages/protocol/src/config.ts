@@ -7700,6 +7700,28 @@ export const COMPACT_ROW = {
  * IDX-222: quiet work blocks. A tool step's header says what it did in one line; the full script, failed-call text and
  * hook output open on click. All wording and limits here.
  */
+/**
+ * IDX-926: a reply a background task or helper wrote for the person (the CLI's task summary) is a reply, not a log: it shows as normal
+ * markdown, open, at full height (a very long one folds after its opening block with a plain "Show the rest" line, like any answer).
+ * Rahul: a collapsed one-line row ("I · All six primary ids exist ...") hid a full reply, so it looked like the model had skimmed.
+ * Only a short status line ("Upload the raw files") stays inline in the row. Settings switch (General): `openBackgroundReplies`.
+ */
+export const BACKGROUND_REPLY = {
+  /** A task summary at least this long, or with a line break, is a reply (shown as markdown, open by default). */
+  minChars: 120,
+  /**
+   * The most of a task's reply kept on its finished row (characters). The card and tray keep `AGENT_ACTIVITY.taskSummaryMaxChars`; the
+   * row used that 240 too, so a reply was cut mid-sentence (Rahul's screenshot: a code fence cut off at the bottom).
+   */
+  maxChars: 20_000,
+  /** The row's title when the task's own name is known ("Finished: Check model cards one to three"). */
+  title: (name: string, failed: boolean): string => `${failed ? 'Failed' : 'Finished'}: ${name}`,
+  setting: {
+    label: 'Open replies from background work',
+    description: 'When a background task or helper finishes with a reply for you, show it in full as normal text. Off: it starts folded to one line; click to read it.',
+  },
+} as const;
+
 export const QUIET_WORK = {
   /** A Bash script shows this many lines when opened; "Show more" for the rest. */
   commandPreviewLines: 6,
@@ -10871,7 +10893,9 @@ export const LONG_REPLY = {
   foldAfterLines: 40,
   /** A rest shorter than this is not worth a fold. */
   minRestLines: 8,
-  label: (n: number): string => `Rest of reply \u00b7 ${n} ${n === 1 ? 'line' : 'lines'}`,
+  /** IDX-926: a plain "Show all" (Rahul: a fold must say clearly that more of the reply is there); open, it reads "Show less". */
+  label: (n: number): string => `Show all \u00b7 ${n} more ${n === 1 ? 'line' : 'lines'}`,
+  less: 'Show less',
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -11372,6 +11396,7 @@ export const SETTINGS_RESET = {
         show: (v) => `${v.runShellEnabled === false ? 'Off' : 'On'}${v.runShellConfirmAll ? ', ask every time' : ''}${Array.isArray(v.runShellOff) && v.runShellOff.length > 0 ? `, ${v.runShellOff.length} kind(s) not asked` : ''}${Array.isArray(v.runShellCustom) && v.runShellCustom.length > 0 ? `, ${v.runShellCustom.length} own word(s)` : ''}` },
       { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
       { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
+      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },

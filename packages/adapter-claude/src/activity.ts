@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, CLI_MARKUP, WORKFLOW_ROWS, usagePercent } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, WORKFLOW_ROWS, usagePercent } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape, WorkflowFactsShape } from '@idx/protocol/driver';
 import { mergeWorkflow, workflowFromInput, workflowFromResult } from './workflow.js';
 
@@ -293,7 +293,8 @@ export class ActivityMapper {
       const verb = status === 'completed' ? 'finished' : status === 'failed' ? 'failed' : 'stopped';
       out.push({ kind: 'notice', id: `task-done:${part.taskId}:${str(m.run_id) ?? ''}`, part: {
         type: 'notice', kind: 'task_done', taskId: part.taskId, title: `Background task ${verb}`,
-        ...(part.description || summary ? { detail: summary ?? part.description } : {}),
+        // IDX-926: the row carries the whole reply (up to BACKGROUND_REPLY.maxChars), not the 240-character card summary.
+        ...(part.description || summary ? { detail: summary ? clip(summary, BACKGROUND_REPLY.maxChars) : part.description } : {}),
         tone: status === 'failed' ? 'error' : 'info',
       } });
     }
