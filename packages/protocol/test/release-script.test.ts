@@ -189,7 +189,7 @@ describe('release.mjs pure parts (IDX-544)', () => {
     const help = run(['--help']);
     expect(help.status).toBe(0);
     expect(help.stderr).toContain('--local-tests');
-    expect(help.stderr).toContain('--parallel');
+    expect(help.stderr).toContain('--serial');
   });
 });
 
@@ -249,14 +249,14 @@ describe('release flags (IDX-771)', () => {
 
   it('dry-run prints both timelines and does not run the local suite', () => {
     const lines = policy.formatTimelines();
-    expect(lines).toContain('timeline default:');
+    expect(lines).toContain('timeline --serial:');
     expect(lines).toContain('timeline --parallel:');
-    expect(lines.indexOf('timeline default:')).toBeLessThan(lines.indexOf('promote only after gate is green'));
+    expect(lines.indexOf('timeline --serial:')).toBeLessThan(lines.indexOf('promote only after gate is green'));
     const [maj, min, pat] = (JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).version as string).split('.').map(Number) as [number, number, number];
     const next = `${maj}.${min}.${pat + 1}`; // newer than the package.json of whatever release just shipped
     const r = spawnSync('node', ['scripts/release/release.mjs', next, '--ticket', 'IDX-771', '--dry-run', '--parallel'], { cwd: ROOT, encoding: 'utf8' });
     const out = `${r.stdout}\n${r.stderr}`;
-    expect(out).toContain('timeline default:');
+    expect(out).toContain('timeline --serial:');
     expect(out).toContain('timeline --parallel:');
     expect(out).toContain('promote only after gate is green');
     expect(out).toContain('tag immediately');
