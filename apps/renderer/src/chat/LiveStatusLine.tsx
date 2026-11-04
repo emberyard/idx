@@ -23,7 +23,7 @@ import type { TimelineItem } from './timeline';
  * pulses only while the agent has said something lately (steady when it has been quiet, and always steady with reduced motion).
  */
 /**
- * IDX-839: "Keep waiting" on a stalled turn hides its choices for this stretch of quiet only: the next word from the CLI (a new signal time)
+ * ticket 839: "Keep waiting" on a stalled turn hides its choices for this stretch of quiet only: the next word from the CLI (a new signal time)
  * brings them back the next time it goes quiet. Per window, never stored.
  */
 const keptWaiting = new Map<string, number | undefined>();
@@ -41,12 +41,12 @@ function Line({ sessionId, input, onlyStalled = false }: { sessionId: string; in
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
-  // ticket 793 + IDX-839: with the work fold open the step row names the running tool, but a stalled turn is still said here.
+  // ticket 793 + ticket 839: with the work fold open the step row names the running tool, but a stalled turn is still said here.
   if (onlyStalled && quiet !== 'quiet') return null;
   const text = liveStatusText(s, level, now, false);
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
-    // IDX-839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
+    // ticket 839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
     const ago = formatDuration(s.quietMs);
     const why = s.note ?? LIVE_STATUS.copy.stalledWhy(sendingCopyFor(kind).name);
     const kept = keptWaiting.has(sessionId) && keptWaiting.get(sessionId) === signalAt;

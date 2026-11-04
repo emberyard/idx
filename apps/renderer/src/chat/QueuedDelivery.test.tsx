@@ -64,7 +64,7 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     expect(nowButton()).toBeNull();
   });
 
-  it('Gemini (IDX holds it): no step line and no button; IDX-839: it says how long the turn it waits on has run', () => {
+  it('Gemini (IDX holds it): no step line and no button; ticket 839: it says how long the turn it waits on has run', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0 + 10_000);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('status?')], ts: T0, queued: true, heldBy: 'host' })], 'gemini') });

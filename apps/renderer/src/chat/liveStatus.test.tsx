@@ -118,7 +118,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     expect(liveStatus(input([prompt], { status: 'needs_you', pending: 1, approval: true }))?.label).toBe(LIVE_STATUS.copy.waitingYou);
     expect(liveStatus(input([prompt], { connection: 'closed' }))?.kind).toBe('reconnecting');
   });
-  it('IDX-839 queued messages are not counted again on the line (each one sits right above it with its own state)', () => {
+  it('ticket 839 queued messages are not counted again on the line (each one sits right above it with its own state)', () => {
     const queued = makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('also')], ts: T + 2000, queued: true });
     const s = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000), queued]))!;
     expect(s.extra).toEqual([]);
@@ -183,7 +183,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(screen.getByRole('status').textContent).toBe(first);
     expect(first).toBe('Working · Bash npm test');
   });
-  it('IDX-839 stalled: how long, why (the CLI\'s own note when it gave one), and Keep waiting / Stop / Diagnostics', () => {
+  it('ticket 839 stalled: how long, why (the CLI\'s own note when it gave one), and Keep waiting / Stop / Diagnostics', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { ...state('working', msgs), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind: 'gemini' }) } } });
@@ -202,7 +202,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     // Diagnostics opens the logs page.
     act(() => { vi.advanceTimersByTime(1000); });
   });
-  it('IDX-839 a note does not restart the quiet clock, and the next output clears it', () => {
+  it('ticket 839 a note does not restart the quiet clock, and the next output clears it', () => {
     noteSignals([{ sessionId: 's9', type: 'status', status: 'working' }], T);
     noteSignals([{ sessionId: 's9', type: 'activity', activity: { kind: 'note', text: 'Still waiting' } } as never], T + 20_000);
     expect(lastSignal('s9')).toBe(T);
@@ -210,7 +210,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const after = applySessionEvent(st as never, { sessionId: 's9', type: 'delta', messageId: 'm', kind: 'text', text: 'x' } as never) as { activity?: Record<string, unknown> };
     expect(after.activity?.s9).toBeUndefined();
   });
-  it('IDX-839 a stalled turn is said even while the work fold is open (the fold names the tool, not the silence)', () => {
+  it('ticket 839 a stalled turn is said even while the work fold is open (the fold names the tool, not the silence)', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const items = buildTimeline(msgs, true);

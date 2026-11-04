@@ -33,7 +33,7 @@ describe('IDX-739 delivered chip: the host marks a mid-run message once the agen
     const { messageId } = await env.sessions.send(s.id, { text: 'and then this' });
     expect(users(s.id).find((m) => m.id === messageId)).toMatchObject({ queued: true, heldBy: 'host' });
     env.events.length = 0;
-    await env.sessions.interrupt(s.id);
+    env.lastDriver().setStatus({ status: 'idle' }); // the turn ends (IDX-839: a Stop would hand it back instead)
     await new Promise((r) => setTimeout(r, 30));
     const delivered = users(s.id).find((m) => text(m) === 'and then this')!;
     expect(delivered.queued).toBeUndefined();

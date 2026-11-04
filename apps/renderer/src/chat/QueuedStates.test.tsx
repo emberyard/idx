@@ -34,18 +34,18 @@ describe('ticket 199: a queued message says where it is', () => {
   });
   it('held by the app (Gemini cannot take one mid-turn): says so, no fake "sent"', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
-    // IDX-839: with the running turn's age (from the prompt that began it).
+    // ticket 839: with the running turn's age (from the prompt that began it).
     expect(stateLine()?.startsWith(`${sendingCopyFor('gemini').state.held} (running `)).toBe(true);
     expect(screen.queryByText(sendingCopyFor('claude').state.sent)).toBeNull();
   });
-  it('IDX-839 every waiting line explains itself on hover in that CLI\'s words (why it waits, what ⌘↵ does)', () => {
+  it('ticket 839 every waiting line explains itself on hover in that CLI\'s words (why it waits, what ⌘↵ does)', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
     expect(document.querySelector('[data-queued-state]')).toHaveAttribute('title', sendingCopyFor('gemini').whyQueued);
     cleanup();
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli', queuePosition: 0 })], {}, 'grok') });
     expect(document.querySelector('[data-queued-state]')).toHaveAttribute('title', sendingCopyFor('grok').whyQueued);
   });
-  it('IDX-839 Cancel always answers: "Cancelled · not sent", or why it is too late, never a click that does nothing', async () => {
+  it('ticket 839 Cancel always answers: "Cancelled · not sent", or why it is too late, never a click that does nothing', async () => {
     useToasts.setState({ items: [] });
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
     client.handlers['session.cancelQueued'] = () => ({ cancelled: false });
@@ -82,7 +82,7 @@ describe('ticket 199: a queued message says where it is', () => {
     expect(chips[0]!.textContent).toBe('Delivered');
     expect(chips[0]!.getAttribute('title')).toBe(sendingCopyFor('claude').state.seen);
   });
-  it('IDX-839 the chip moves on to "Answered" once the agent has replied after the message', () => {
+  it('ticket 839 the chip moves on to "Answered" once the agent has replied after the message', () => {
     const reply = makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [textPart('done, tests pass')], ts: 10 });
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, { ...queued(), queued: undefined, delivered: true, ts: 9 }, reply]) });
     const chip = document.querySelector('[data-seen]')!;

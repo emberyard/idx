@@ -86,7 +86,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const queuedAt = useMemo(() => messages.find((m) => m.id === item.id)?.ts, [messages, item.id]);
   const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
-  // IDX-839: a message IDX holds says how long the turn it waits on has run, so a long wait is never a mystery.
+  // ticket 839: a message the app holds says how long the turn it waits on has run, so a long wait is never a mystery.
   const heldHere = item.heldBy === 'host' && !waitingCard;
   const wait = useMemo<QueueWait | null>(() => (steering || heldHere ? queueWait(items, messages) : null), [steering, heldHere, items, messages]);
   const statusAsk = steering && isStatusQuestion(item.text);
@@ -174,7 +174,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <IconButton label={SENDING.queue.moveLater} size="xs" variant="ghost-muted" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
           </span>
         ) : null}
-        {/* IDX-839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
+        {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
         <span data-queued-state className="min-w-0 px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="xs" variant="ghost-muted" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
@@ -271,7 +271,7 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
   );
 }
 
-/** IDX-839: has the agent written any reply text after the message `id`? */
+/** ticket 839: has the agent written any reply text after the message `id`? */
 export function repliedAfter(messages: readonly Message[], id: string): boolean {
   let after = false;
   for (const m of messages) {
@@ -288,7 +288,7 @@ export function repliedAfter(messages: readonly Message[], id: string): boolean 
 function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const seen = useIdx((s) => s.seenMidTurn[item.id] === true) || item.delivered === true;
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
-  // IDX-839: the last step of a mid-run message's life: the agent has written a reply since it reached it.
+  // ticket 839: the last step of a mid-run message's life: the agent has written a reply since it reached it.
   const answered = useIdx((s) => seen && repliedAfter(s.messages[sessionId] ?? EMPTY_MESSAGES, item.id));
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own

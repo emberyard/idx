@@ -28,7 +28,7 @@ export function upsertMessage(list: readonly Message[], msg: Message): Message[]
 
 type Delta = Extract<SessionEvent, { type: 'delta' }>;
 
-/** IDX-839: the CLI said something again: its note about a quiet turn no longer holds. Nothing changes when there is no note. */
+/** ticket 839: the CLI said something again: its note about a quiet turn no longer holds. Nothing changes when there is no note. */
 function dropNote(s: IdxState, sessionId: string, fromAgent: boolean): Partial<IdxState> {
   return fromAgent && s.activity[sessionId]?.kind === 'note' ? { activity: withoutKey(s.activity, sessionId) } : {};
 }

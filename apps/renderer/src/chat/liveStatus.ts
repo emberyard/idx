@@ -61,7 +61,7 @@ export interface LiveStatus {
   stoppable: boolean;
   /** Ms since the host last said anything; null when unknown. */
   quietMs: number | null;
-  /** IDX-839: what the CLI itself said about this quiet turn ("Still waiting on Gemini. It retries quietly…"), until its next output. */
+  /** ticket 839: what the CLI itself said about this quiet turn ("Still waiting on Gemini. It retries quietly…"), until its next output. */
   note?: string | undefined;
 }
 
@@ -125,7 +125,7 @@ export function liveStatus(i: LiveStatusInput): LiveStatus | null {
 
 function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   const working = i.status === 'working';
-  // IDX-839: queued messages are not counted here: each sits right above this line with its own state ("Queued · …"), so a count repeated it.
+  // ticket 839: queued messages are not counted here: each sits right above this line with its own state ("Queued · …"), so a count repeated it.
   const extra: string[] = [];
   const quietMs = i.lastSignalAt !== undefined ? Math.max(0, i.now - i.lastSignalAt) : null;
   // ticket 394: with the turn waiting on one step, say how many jobs it left running behind it.
