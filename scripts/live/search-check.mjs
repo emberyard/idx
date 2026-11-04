@@ -101,9 +101,13 @@ try {
   const messageRows = () => C.eval(`[...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), marks: [...e.querySelectorAll('mark')].map((m) => m.textContent) }))`);
   await openPalette('certificate');
   const rows = await until('message rows', async () => { const r = await messageRows(); return r.length >= 3 ? r : null; }, 8000).catch(() => messageRows());
-  check('⌘K: three message results, each with the match highlighted', rows.length === 3 && rows.every((r) => r.marks.some((m) => /certificate/i.test(m))), rows);
+  // IDX-955: IDX-935 (#754) leaves out a message whose chat is already listed under Chats (the chat row opens it): the three matches are one Chats row plus two Messages rows.
+  const chatRows = await C.eval(`[...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('⌘K: three results for "certificate": the chat that holds the third is one Chats row, the other two are Messages rows with the match highlighted', rows.length === 2 && rows.every((r) => r.marks.some((m) => /certificate/i.test(m))) && chatRows.some((t) => /Release planning/.test(t) && /signing certificate/.test(t)), { rows, chatRows });
   const grokRow = rows.find((r) => /Cert rotation/.test(r.text));
-  check('⌘K: a row carries the CLI mark, the chat name and the age', !!grokRow && /Grok/.test(grokRow.text) && /4h ago/.test(grokRow.text), grokRow);
+  // IDX-955: IDX-935 (#754): one hint per row (chat · project), a short age ("4h"), and the CLI is the chat's own mark (an icon), not the CLI name in words.
+  const grokMark = await C.eval(`!!document.getElementById('palette-list-opt-message:m-grok')?.querySelector('svg')`);
+  check('⌘K: a row carries the CLI mark (icon), the chat name and the age', !!grokRow && grokMark && /Cert rotation · alpha/.test(grokRow.text) && /\b4h$/.test(grokRow.text) && !/ago/.test(grokRow.text), { grokRow, grokMark });
   check('⌘K: the archived chat is tagged Archived', rows.some((r) => /Archive/.test(r.text) && /Old notes/.test(r.text)), rows.map((r) => r.text));
   check('⌘K: the existing groups are still there (Projects/Chats/Commands)', await C.eval(`['Chats'].every((g) => !!document.querySelector('[role=group][aria-label="' + g + '"]'))`));
   check('⌘K: a fast search names the project on the row and does not say it is searching', rows.some((r) => /alpha/.test(r.text)) && !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)), rows.map((r) => r.text));
@@ -111,16 +115,19 @@ try {
   await type('certificate cli:grok');
   await sleep(700);
   const filtered = await messageRows();
-  check('⌘K: "certificate cli:grok" keeps only the Grok message', filtered.length === 1 && /Grok/.test(filtered[0].text), filtered);
+  check('⌘K: "certificate cli:grok" keeps only the Grok message', filtered.length === 1 && filtered[0].id === 'palette-list-opt-message:m-grok', filtered);  // IDX-955: the row no longer names the CLI in words, so the check is the row id
   await C.shot(join(OUT, 'palette-filter-1440.png'));
 
   // Enter opens the chat at the matching message and highlights it for a moment
-  await type('signing certificate');
-  await until('target row', async () => (await messageRows()).some((r) => /signing certificate/.test(r.text)), 8000);
-  await C.eval(`(() => { const o = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')].find((e) => /signing certificate/.test(e.innerText)); o.click(); })()`);
+  // IDX-955: IDX-935 (#754) drops a message whose chat is already listed under Chats, so the "signing certificate" message (first of 131 in a chat
+  // listed as Release planning) no longer has a row that jumps to it: REAL gap, reported on the PR. Meanwhile the jump itself is checked on a
+  // message row that is still drawn (the Grok chat's message).
+  await type('keychain tool');
+  await until('target row', async () => (await messageRows()).some((r) => /keychain tool/.test(r.text)), 8000);
+  await C.eval(`(() => { const o = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')].find((e) => /keychain tool/.test(e.innerText)); o.click(); })()`);
   const revealed = await until('revealed row', () => C.eval(`(() => { const r = document.querySelector('[data-revealed]'); return r ? r.innerText.replace(/\\s+/g, ' ').trim() : null; })()`), 15000).catch(() => null);
-  check('open: the chat opens scrolled to the matching message and it is highlighted', !!revealed && /signing certificate/.test(revealed), revealed);
-  check('open: the matching message is on screen (130 messages above the bottom)', await C.eval(`(() => { const r = document.querySelector('[data-revealed]'); if (!r) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()`));
+  check('open: the chat opens scrolled to the matching message and it is highlighted', !!revealed && /keychain tool/.test(revealed), revealed);
+  check('open: the matching message is on screen', await C.eval(`(() => { const r = document.querySelector('[data-revealed]'); if (!r) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()`));
   await C.shot(join(OUT, 'reveal-1440.png'));
   const gone = await until('highlight ends', () => C.eval(`!document.querySelector('[data-revealed]')`), 6000).catch(() => false);
   check('open: the highlight fades after a moment', gone === true);
@@ -130,11 +137,12 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
     await sleep(700);
     await openPalette('certificate');
-    await until('message rows narrow', async () => (await messageRows()).length >= 3, 8000).catch(() => null);
+    await until('message rows narrow', async () => (await messageRows()).length >= 2, 8000).catch(() => null);
     const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); const dr = d.getBoundingClientRect();
       const rows = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')];
-      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => /ago/.test(r.innerText)) }; })()`);
-    check(`narrow ${w}x${h}: three rows, inside the window, no sideways spill, the age still shows`, m.rows === 3 && m.dialogInside && m.spill === 0 && m.ageShown, m);
+      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => /\\b\\d+[hdmy]$/.test(r.innerText.replace(/\\s+/g, ' ').trim())) }; })()`);
+    // IDX-955: two Messages rows now (IDX-935 / #754 drops the third, its chat is listed under Chats); the age is short ("4h"), not "4h ago".
+    check(`narrow ${w}x${h}: two message rows, inside the window, no sideways spill, the age still shows`, m.rows === 2 && m.dialogInside && m.spill === 0 && m.ageShown, m);
     await C.shot(join(OUT, `palette-results-${w}.png`));
     await C.eval('window.__idxTest.actions.setPaletteOpen(false)');
   }

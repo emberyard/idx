@@ -97,6 +97,8 @@ try {
 
   const openChat = async (id) => {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+    // IDX-955: the project list shows 12 chats and a "See N more" row; this run makes more than that, so open the rest first.
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^See \\d+ more$/.test(b.innerText.trim()))?.click()`); await sleep(500); }
     await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
     await sleep(900);
@@ -276,12 +278,25 @@ try {
     check('Gemini: a message sent mid-turn is held by the app ("held until the turn ends"), not pushed to the CLI', held.length === 1 && held[0].heldBy === 'host' && gl(gm1).filter((x) => x.event === 'prompt').length === 1, { held: held.length, prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
     const refused = await send(gm1, 'right now', 'now').then(() => null, (err) => String(err.message));
     check('Gemini: Send now is refused with the plain reason, nothing faked as sent', /Gemini can't take a message while it works/.test(refused ?? ''), refused);
+    // IDX-955: IDX-839 (#762) changed a plain stop: the held message goes back to the message box, it is not sent after the stop.
     await host.call('session.interrupt', { id: gm1.id });
-    await until('held message goes after the turn', () => gl(gm1).filter((x) => x.event === 'prompt').length === 2, 15000);
-    const prompts = gl(gm1).filter((x) => x.event === 'prompt');
-    check('Gemini: it reached the CLI only after the turn ended (it never aborted a running prompt)', prompts[1].text.startsWith('and then this') && prompts[1].abortedPrevious === false, prompts);
+    const gback = await host.call('session.takeReturned', { id: gm1.id });
+    check('Gemini: a plain stop hands the held message back to the message box (text kept), it is not sent after the stop', gback.length === 1 && gback[0].messages.length === 1 && gback[0].messages[0].text === 'and then this', gback);
     await calm(gm1);
-    check('Gemini: nothing left waiting; the message is in the transcript once', (await queued(gm1)).length === 0 && (await messages(gm1)).messages.filter((m) => m.role === 'user' && textOf(m) === 'and then this').length === 1);
+    await sleep(1500);
+    check('Gemini: ...the CLI never got it, nothing left waiting', gl(gm1).filter((x) => x.event === 'prompt').length === 1 && (await queued(gm1)).length === 0, { prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
+    // IDX-955: the held message still goes out after a turn that ENDS normally (no stop): the fake turn ends by itself after FAKE_HOLD_MS.
+    const gm2 = await chat('gemini', 'ask');
+    await send(gm2, '!hold a second job');
+    await until('gemini turn 2', () => gl(gm2).some((x) => x.event === 'prompt'), 15000);
+    await send(gm2, 'and then this');
+    await sleep(800);
+    check('Gemini: a second message mid-turn is held by the app', (await queued(gm2)).length === 1 && gl(gm2).filter((x) => x.event === 'prompt').length === 1);
+    await until('held message goes after the turn ends', () => gl(gm2).filter((x) => x.event === 'prompt').length === 2, 60000);
+    const prompts = gl(gm2).filter((x) => x.event === 'prompt');
+    check('Gemini: it reached the CLI only after the turn ended by itself (it never aborted a running prompt)', prompts[1].text.startsWith('and then this') && prompts[1].abortedPrevious === false, prompts);
+    await calm(gm2);
+    check('Gemini: nothing left waiting; the message is in the transcript once', (await queued(gm2)).length === 0 && (await messages(gm2)).messages.filter((m) => m.role === 'user' && textOf(m) === 'and then this').length === 1);
   } else check('Gemini account present', false);
 
   // ---------- 7. the window ----------
@@ -437,7 +452,8 @@ try {
     await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: u.id });
     await openChat(u.id);
     await until('delivered chip', () => M.eval(`document.querySelectorAll('[data-delivered]').length >= 1`), 8000);
-    check('IDX-739 window: the mid-run message shows a "Delivered" chip', await M.eval(`[...document.querySelectorAll('[data-delivered]')].every((e) => e.textContent === 'Delivered')`));
+    // IDX-955: IDX-839 (#762) turns the chip into "Answered" once the agent has replied after the message (here it did, after IDX's one ask).
+    check('IDX-739 window: the mid-run message shows its chip; the agent replied after it, so it says "Answered"', await M.eval(`(() => { const c = [...document.querySelectorAll('[data-delivered]')]; return c.length > 0 && c.every((e) => e.textContent === (e.getAttribute('data-delivered') === 'answered' ? 'Answered' : 'Delivered')) && c.some((e) => e.textContent === 'Answered'); })()`));
     check('IDX-739 window: the quiet "asked the agent" note is in the transcript', await M.eval(`document.body.textContent.includes(${JSON.stringify(noteTitle)})`));
     await M.shot(join(OUT, 'idx739-delivered.png')).catch(() => null);
 
@@ -457,9 +473,12 @@ try {
     await send(lr, '!longreply');
     await turnEnded(lr);
     await calm(lr);
+    // IDX-955: IDX-940 (#757) shows answers in full unless over 400 lines; this 60-line reply folds only with "Show long answers in full" off (the old behaviour).
+    await M.eval(`__idxTest.prefs.getState().update({ showLongAnswersInFull: false })`);
     await openChat(lr.id);
     await until('fold', () => M.eval(`!!document.querySelector('[data-long-reply]')`), 8000);
-    check('IDX-739 window: a long reply shows its first block and folds the rest', await M.eval(`(() => { const f = document.querySelector('[data-long-reply]'); return f?.getAttribute('data-long-reply') === 'folded' && /^Show all · \\d+ more lines$/.test(f.textContent ?? '') && document.body.textContent.includes('The build passes.') && !document.body.textContent.includes('fact number 30'); })()`));
+    // IDX-955: IDX-940 (#757) adds what the fold holds after the count ("· Evidence, Next steps"), so the label is matched by its start.
+    check('IDX-739 window: a long reply shows its first block and folds the rest', await M.eval(`(() => { const f = document.querySelector('[data-long-reply]'); return f?.getAttribute('data-long-reply') === 'folded' && /^Show all · \\d+ more lines/.test(f.textContent ?? '') && document.body.textContent.includes('The build passes.') && !document.body.textContent.includes('fact number 30'); })()`));
     await M.eval(`document.querySelector('[data-long-reply] button').click()`);
     await until('fold open', () => M.eval(`document.body.textContent.includes('step number 22')`), 5000);
     check('IDX-739 window: opening the fold shows the whole rest; nothing was cut', await M.eval(`document.body.textContent.includes('fact number 30') && document.body.textContent.includes('step number 22')`));
