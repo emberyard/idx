@@ -70,12 +70,20 @@ async function main() {
   let setupMs = 0;
   let transport = null;
   let tree = null;
+  // Ctrl-C / SIGTERM: delete the box, then still write the run line (cost included).
+  fleet.abortHook = async (sig) => {
+    const td = await fleet.teardown(`signal ${sig}`);
+    const boxes = fleet.ledgerBoxes();
+    try {
+      appendLedger(cfg.ledgerPath, { type: 'run', runId: run.id, who: whoAmI(), ticket: ticket ?? null, repo: repo.repo, branch: repo.branch, commit: repo.commit, tree, purpose: args.purpose, mode: 'box', start, end: new Date().toISOString(), wallSeconds: Math.round((Date.now() - t0) / 100) / 10, steps, boxes, cost: estimateCost(cfg, boxes), result: `aborted-${sig}`, teardown: td, runDir: run.dir }, client.secrets);
+    } catch {}
+  };
   const watchdog = setTimeout(() => { out(`remote:box  WATCHDOG: past the ${ttl} min TTL; tearing down.`); fleet.teardown('watchdog').finally(() => process.exit(124)); }, ttl * 60_000);
   try {
     let snap = null;
     let payload = null;
     if (args.withCode) {
-      const snaps = await client.listSnapshots(cfg.snapshotPrefix);
+      const snaps = cfg.transport === 'snapshot' ? await client.listSnapshots(cfg.snapshotPrefix) : [];
       const sel = chooseSnapshot(cfg, snaps, { originMain12: repo.originMain.slice(0, 12), lock: worktreeLockHash(root, (p) => readFileSync(p)) });
       const commit = sel.snap ? repoCommit(root, sel.snap.meta.commit12) : null;
       if (sel.snap && commit) { snap = sel.snap.name; payload = buildPatch(root, cfg, client.secrets, stageTree(root, cfg, commit).tree); transport = 'snapshot'; }

@@ -16,14 +16,37 @@ function ensureTree(got, want) {
   if (t !== want) throw new Error(`the code in the box does not match this worktree (box tree ${t || 'none'}, expected ${want}); refusing to test the wrong code`);
 }
 
-/** Upload transport: one tarball, extract, git-hash, cold install. Returns timings in ms. */
-export async function prepareUpload(fleet, rec, payload) {
+export const FANOUT_PORT = 8080;
+
+/**
+ * Upload transport. The Mac's upstream link is the bottleneck when every box gets its own copy (6 x 16 MB took 8-42 s each,
+ * measured 2026-11-04), so with `fanout` the Mac uploads ONCE to a seed box, which serves the file on one port; the other boxes fetch it
+ * inside the datacenter through a signed preview URL (bound to that port, expires in 5 min, revoked once everyone has it; no credential
+ * of ours enters a box) and check its sha256. Any box whose fetch fails falls back to a direct upload.
+ */
+export async function prepareUpload(fleet, rec, payload, { seed = null, fetchFrom = null } = {}) {
   const t = {};
   let t0 = Date.now();
-  await fleet.client.upload(rec.sb, '/work/payload.tgz', payload.bytes);
-  t.uploadMs = Date.now() - t0;
+  let got = false;
+  if (fetchFrom) {
+    try {
+      const url = await fetchFrom; // resolves when the seed is serving; rejects if it failed
+      const r = await fleet.client.exec(rec.sb, `curl -fsS --retry 3 --retry-delay 1 -o /work/payload.tgz "$IDX_PAYLOAD_URL" && sha256sum /work/payload.tgz | cut -c1-64`, { timeoutSec: 120, env: { IDX_PAYLOAD_URL: url } });
+      got = r?.exitCode === 0 && String(r.result).trim().split('\n').at(-1) === payload.sha256;
+      t.fetchedFromSeed = got;
+    } catch {
+      got = false;
+    }
+    t.fetchMs = Date.now() - t0;
+    t0 = Date.now();
+  }
+  if (!got) {
+    await fleet.client.upload(rec.sb, '/work/payload.tgz', payload.bytes);
+    t.uploadMs = Date.now() - t0;
+  }
+  if (seed) await seed(rec); // start serving before this box spends time unpacking and installing
   t0 = Date.now();
-  const x = await fleet.exec(rec, `cd ${CODE} && tar -xzf /work/payload.tgz && rm /work/payload.tgz && git init -q && git config user.email box@idx.invalid && git config user.name box && ${TREE_CMD}`, 120);
+  const x = await fleet.exec(rec, `cd ${CODE} && tar -xzf /work/payload.tgz && git init -q && git config user.email box@idx.invalid && git config user.name box && ${TREE_CMD}`, 120);
   if (x.code !== 0) throw new Error(`unpack failed: ${x.out.slice(-400)}`);
   ensureTree(x.out, payload.tree);
   t.unpackMs = Date.now() - t0;
@@ -31,6 +54,18 @@ export async function prepareUpload(fleet, rec, payload) {
   t.installMs = inst.ms;
   if (!inst.ok) throw new Error(`install failed:\n${inst.tail}`);
   return t;
+}
+
+/** Start a tiny static server for /work/payload.tgz on the seed box and return a signed URL for it. */
+export async function servePayload(fleet, rec, { expiresInSeconds = 300 } = {}) {
+  const js = `require('http').createServer((q,s)=>{const f='/work/payload.tgz';s.setHeader('content-length',require('fs').statSync(f).size);require('fs').createReadStream(f).pipe(s)}).listen(${FANOUT_PORT})`;
+  await fleet.client.createSession(rec.sb, 's-serve');
+  await fleet.client.sessionExec(rec.sb, 's-serve', `node -e "${js}" > /work/logs/serve.log 2>&1`);
+  const ready = await fleet.exec(rec, `for i in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:${FANOUT_PORT}/ && exit 0; sleep 0.1; done; exit 1`, 30);
+  if (ready.code !== 0) throw new Error('seed box could not serve the payload');
+  const s = await fleet.client.signedPreviewUrl(rec.id, FANOUT_PORT, expiresInSeconds);
+  fleet.client.secrets.push(s.token); // scrubbed from every log line like the API key
+  return { url: s.url, token: s.token };
 }
 
 /** Snapshot transport: apply the patch on the warm base, verify the tree, install only when the lockfile moved. */

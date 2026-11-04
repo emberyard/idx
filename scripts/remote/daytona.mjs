@@ -116,6 +116,9 @@ export function createClient({ apiKey, apiUrl, organizationId, target, fetchImpl
     createSnapshot: (spec) => api('POST', '/snapshots', { body: spec, timeoutMs: 120_000 }),
     deleteSnapshot: (id) => call('DELETE', `${base}/snapshots/${encodeURIComponent(id)}`, { okStatuses: [404] }).then((r) => r.status),
 
+    /** A port-bound, expiring, revocable URL that needs no headers (docs: daytona.io/docs/en/preview). */
+    signedPreviewUrl: (id, port, expiresInSeconds) => api('GET', `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=${expiresInSeconds}`),
+    expireSignedPreviewUrl: (id, port, token) => api('POST', `/sandbox/${id}/ports/${port}/signed-preview-url/${token}/expire`),
     // Toolbox (inside a sandbox).
     exec: (sb, command, { cwd, env, timeoutSec = 120 } = {}) =>
       toolbox(sb, 'POST', '/process/execute', { body: { command, cwd, envs: env, timeout: timeoutSec }, timeoutMs: (timeoutSec + 30) * 1000 }),

@@ -26,7 +26,7 @@ import {
 } from './lib.mjs';
 import { buildPatch, buildUpload, repoInfo, stageTree } from './payload.mjs';
 import { buildSnapshot, chooseSnapshot, lockHash, worktreeLockHash } from './snapshot.mjs';
-import { prepareSnapshot, prepareUpload } from './transport.mjs';
+import { prepareSnapshot, prepareUpload, servePayload, FANOUT_PORT } from './transport.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -116,6 +116,39 @@ async function main() {
   let result = 'error';
   let errorMsg = null;
   let watchdog;
+  // One way out, used by the normal end, the watchdog and Ctrl-C / SIGTERM: tear down, print the table, write the ledger line once.
+  let finished = null;
+  const finish = () => (finished ??= (async () => {
+    const td = await fleet.teardown(result === 'error' ? 'error' : result.startsWith('aborted') ? result : 'done');
+    const end = Date.now();
+    const boxes = [...fleet.ledgerBoxes(), ...(fleet.snapshotBoxes ?? [])];
+    const cost = estimateCost(cfg, boxes, end);
+    const ordered = orderedResults(plan, results, result.startsWith('aborted'));
+    // Final table.
+    out(`\n${'-'.repeat(72)}`);
+    for (const r of ordered) out(summaryLine(r.name, r.ok, r.ms, r.where));
+    for (const r of ordered.filter((x) => x.ok === false)) {
+      out(`\n--- ${r.name} [${r.where}] (last 30 lines; full log in ${run.dir}) ---\n${scrubKeyShapes(r.tail ?? r.error ?? '')}`);
+    }
+    const wall = (end - t0) / 1000;
+    const setupS = Math.max(0, ...Object.values(setup).map((s) => (s.setupMs ?? 0) / 1000));
+    const computeS = Math.max(0, ...Object.values(setup).map((s) => (s.computeMs ?? 0) / 1000));
+    out(`\ncheck:remote ${result === 'pass' ? 'PASSED' : result === 'fail' ? `FAILED (${ordered.filter((r) => r.ok === false).length})` : result.startsWith('aborted') ? `ABORTED (${result.slice(8)})` : 'ERROR'}  wall ${wall.toFixed(1)}s (setup ${setupS.toFixed(1)}s + compute ${computeS.toFixed(1)}s)  ${boxes.length} box(es)  est $${cost.usd.toFixed(4)}${cost.unverified ? ' (UNVERIFIED: a box end time is unknown, charged to now)' : ''}  teardown ${td.failed.length ? 'FAILED' : 'ok'}`);
+    out(`check:remote  logs: ${run.dir}`);
+    const line = {
+      ...entry, end: new Date(end).toISOString(), wallSeconds: Math.round(wall * 10) / 10, setupSeconds: Math.round(setupS * 10) / 10, computeSeconds: Math.round(computeS * 10) / 10,
+      setup, steps: ordered.map((r) => ({ name: r.name, box: r.where, ok: r.ok, seconds: Math.round(r.ms / 100) / 10 })),
+      boxes, cost, result, error: errorMsg, notes, teardown: td,
+      actualVsEstimate: { seconds: Math.round(wall), estimateSeconds: entry.estimate.seconds, ratio: Math.round((wall / entry.estimate.seconds) * 100) / 100 },
+      runDir: run.dir,
+    };
+    try { appendLedger(cfg.ledgerPath, line, secrets); } catch (e) { out(`check:remote  ledger write failed: ${e.message}`); }
+    writeFileSync(join(run.dir, 'summary.json'), `${JSON.stringify(line, null, 2)}\n`);
+    if (cost.usd > cfg.runCostCapUsd) out(`check:remote  NOTICE: this run cost about $${cost.usd.toFixed(3)}, above the per-run cap of $${cfg.runCostCapUsd}.`);
+    // Keep the warm base current for the next run (background, own ledger line, never blocks this one).
+    if (entry.snapshot && !entry.snapshot.fresh && !args.noRefresh && result !== 'error') backgroundRefresh(root, out);
+  })());
+  fleet.abortHook = async (sig) => { result = `aborted-${sig}`; await finish(); };
   try {
     // 1. Payload (on this Mac).
     let payload;
@@ -143,26 +176,38 @@ async function main() {
     out(`check:remote  payload ${tpt === 'snapshot' ? `patch ${(payload.bytes.length / 1024).toFixed(1)} KB (${payload.changed.length} file(s) vs base)` : `${(payload.bytes.length / 1e6).toFixed(1)} MB packed`}  tree ${payload.tree.slice(0, 12)}  in ${(payload.packMs / 1000).toFixed(1)}s`);
 
     // 2. Capacity: our limit and the live org quota; queue instead of failing.
-    await waitForCapacity({ client, cfg, need: nBoxes, queue: args.queue, out, runId: run.id });
+    const cap = await waitForCapacity({ client, cfg, need: nBoxes, queue: args.queue, out, runId: run.id });
+    entry.queuedSeconds = cap.queuedSeconds;
 
     // 3. Watchdog: never outlive the TTL even if something here hangs.
-    watchdog = setTimeout(() => { out(`check:remote  WATCHDOG: run exceeded its ${ttl} min TTL; tearing down.`); fleet.teardown('watchdog').finally(() => process.exit(124)); }, ttl * 60_000);
+    watchdog = setTimeout(() => { out(`check:remote  WATCHDOG: run exceeded its ${ttl} min TTL; tearing down.`); result = 'aborted-watchdog'; finish().finally(() => process.exit(124)); }, ttl * 60_000);
 
     // 4. Local steps run while boxes start.
     const localDone = runLocal(plan.local, { root, repo, ticket }).then((rs) => rs.forEach((r) => { results.set(r.name, r); out(summaryLine(r.name, r.ok, r.ms, 'local')); }));
 
-    // 5. Boxes in parallel; steps in order on each box.
-    await Promise.all(plan.boxes.map(async (b) => {
+    // 5. Boxes in parallel; steps in order on each box. Upload fan-out: the first box is the seed, the rest fetch from it.
+    const fanout = tpt === 'upload' && cfg.uploadFanout && nBoxes > 1;
+    let resolveUrl;
+    let rejectUrl;
+    const seedUrl = new Promise((res, rej) => { resolveUrl = res; rejectUrl = rej; });
+    seedUrl.catch(() => {});
+    let served = null;
+    const seedFn = async (rec) => {
+      try { served = await servePayload(fleet, rec); served.boxId = rec.id; resolveUrl(served.url); } catch (e) { rejectUrl(e); notes.push(`fan-out seed failed (${e.message}); boxes uploaded directly`); }
+    };
+    await Promise.all(plan.boxes.map(async (b, i) => {
       const s = { role: b.role };
       setup[b.role] = s;
       let rec;
       try {
         rec = await fleet.create({ role: b.role, purpose, snapshot: tpt === 'snapshot' ? snapshotName : undefined, ttlMinutes: ttl });
         s.createMs = rec.createMs;
-        Object.assign(s, tpt === 'snapshot' ? await prepareSnapshot(fleet, rec, payload) : await prepareUpload(fleet, rec, payload));
+        const opts = !fanout ? {} : i === 0 ? { seed: seedFn } : { fetchFrom: seedUrl };
+        Object.assign(s, tpt === 'snapshot' ? await prepareSnapshot(fleet, rec, payload) : await prepareUpload(fleet, rec, payload, opts));
         s.setupMs = Date.now() - Date.parse(rec.createdAt);
       } catch (e) {
-        s.error = scrubKeyShapes(e.message);
+        if (fanout && i === 0) rejectUrl(e);
+        s.error = scrubKeyShapes(fleet.scrub(e.message));
         for (const st of b.steps) { results.set(st.name, { name: st.name, ok: false, ms: 0, where: b.role, tail: `box setup failed: ${s.error}` }); out(summaryLine(st.name, false, 0, `${b.role}: setup failed`)); }
         return;
       }
@@ -176,6 +221,8 @@ async function main() {
       s.computeMs = compute;
     }));
     await localDone;
+    if (served) await client.expireSignedPreviewUrl(served.boxId, FANOUT_PORT, served.token).catch(() => {});
+    entry.fanout = fanout ? { seed: plan.boxes[0].role, fetched: Object.values(setup).filter((x) => x.fetchedFromSeed).length } : null;
     const failed = [...results.values()].filter((r) => r.ok === false);
     result = failed.length ? 'fail' : 'pass';
   } catch (e) {
@@ -183,34 +230,7 @@ async function main() {
     out(`check:remote  ERROR: ${errorMsg}`);
   } finally {
     clearTimeout(watchdog);
-    const td = await fleet.teardown(result === 'error' ? 'error' : 'done');
-    const end = Date.now();
-    const boxes = [...fleet.ledgerBoxes(), ...(fleet.snapshotBoxes ?? [])];
-    const cost = estimateCost(cfg, boxes, end);
-    const ordered = orderedResults(plan, results);
-    // Final table.
-    out(`\n${'-'.repeat(72)}`);
-    for (const r of ordered) out(summaryLine(r.name, r.ok, r.ms, r.where));
-    for (const r of ordered.filter((x) => x.ok === false)) {
-      out(`\n--- ${r.name} [${r.where}] (last 30 lines; full log in ${run.dir}) ---\n${scrubKeyShapes(r.tail ?? r.error ?? '')}`);
-    }
-    const wall = (end - t0) / 1000;
-    const setupS = Math.max(0, ...Object.values(setup).map((s) => (s.setupMs ?? 0) / 1000));
-    const computeS = Math.max(0, ...Object.values(setup).map((s) => (s.computeMs ?? 0) / 1000));
-    out(`\ncheck:remote ${result === 'pass' ? 'PASSED' : result === 'fail' ? `FAILED (${ordered.filter((r) => r.ok === false).length})` : 'ERROR'}  wall ${wall.toFixed(1)}s (setup ${setupS.toFixed(1)}s + compute ${computeS.toFixed(1)}s)  ${boxes.length} box(es)  est $${cost.usd.toFixed(4)}${cost.unverified ? ' (UNVERIFIED: a box end time is unknown, charged to now)' : ''}  teardown ${td.failed.length ? 'FAILED' : 'ok'}`);
-    out(`check:remote  logs: ${run.dir}`);
-    const line = {
-      ...entry, end: new Date(end).toISOString(), wallSeconds: Math.round(wall * 10) / 10, setupSeconds: Math.round(setupS * 10) / 10, computeSeconds: Math.round(computeS * 10) / 10,
-      setup, steps: ordered.map((r) => ({ name: r.name, box: r.where, ok: r.ok, seconds: Math.round(r.ms / 100) / 10 })),
-      boxes, cost, result, error: errorMsg, notes, teardown: td,
-      actualVsEstimate: { seconds: Math.round(wall), estimateSeconds: entry.estimate.seconds, ratio: Math.round((wall / entry.estimate.seconds) * 100) / 100 },
-      runDir: run.dir,
-    };
-    try { appendLedger(cfg.ledgerPath, line, secrets); } catch (e) { out(`check:remote  ledger write failed: ${e.message}`); }
-    writeFileSync(join(run.dir, 'summary.json'), `${JSON.stringify(line, null, 2)}\n`);
-    if (cost.usd > cfg.runCostCapUsd) out(`check:remote  NOTICE: this run cost about $${cost.usd.toFixed(3)}, above the per-run cap of $${cfg.runCostCapUsd}.`);
-    // Keep the warm base current for the next run (background, own ledger line, never blocks this one).
-    if (entry.snapshot && !entry.snapshot.fresh && !args.noRefresh && result !== 'error') backgroundRefresh(root, out);
+    await finish();
     process.exitCode = result === 'pass' ? 0 : 1;
   }
 }
@@ -252,8 +272,8 @@ async function waitForCapacity({ client, cfg, need, queue, out, runId }) {
     try { ourRunning = (await client.listSandboxes({ project: 'idx' })).filter((s) => !['destroyed', 'destroying', 'stopped', 'archived'].includes(String(s.state))).length; } catch {}
     const cap = capacity(cfg, { usage, region: cfg.target, ourRunning, need });
     if (cap.canStart >= need) {
-      if (Date.now() - t0 > 1000) out(`check:remote  capacity free after ${Math.round((Date.now() - t0) / 1000)}s in the queue`);
-      return cap;
+      if (lastSay) out(`check:remote  capacity free after ${Math.round((Date.now() - t0) / 1000)}s in the queue`);
+      return { ...cap, queuedSeconds: lastSay ? Math.round((Date.now() - t0) / 1000) : 0 };
     }
     if (!queue) throw new Error(`not enough room: need ${need} box(es), ${cap.canStart} can start now (${cap.note}; our running ${ourRunning}/${cfg.maxConcurrentBoxes})`);
     if (Date.now() - t0 > cfg.queueWaitMaxMin * 60_000) throw new Error(`waited ${cfg.queueWaitMaxMin} min in the queue for ${need} box(es); giving up (${cap.note})`);
@@ -271,7 +291,7 @@ async function runLocal(steps, { root, repo, ticket }) {
     const t0 = Date.now();
     if (s.name === 'changelog fragment for the ticket') {
       // Same as check:pr: nothing to describe on main itself or on an unchanged checkout of origin/main.
-      if (repo.branch === 'main' || (repo.commit === repo.originMain && !repo.dirty)) { rs.push({ name: s.name, ok: 'skip', ms: 0, where: 'local' }); continue; }
+      if (repo.branch === 'main' || !branchChanges(root)) { rs.push({ name: s.name, ok: 'skip', ms: 0, where: 'local' }); continue; }
       const dir = join(root, 'packages/protocol/changelog.d');
       const has = !!ticket && (existsSync(dir) ? readdirSync(dir) : []).some((n) => isFragmentFor(`packages/protocol/changelog.d/${n}`, ticket));
       rs.push({ name: s.name, ok: has, ms: Date.now() - t0, where: 'local', tail: has ? '' : `no packages/protocol/changelog.d/${ticket ?? '<KEY>'}.json` });
@@ -289,9 +309,10 @@ async function runLocal(steps, { root, repo, ticket }) {
   return rs;
 }
 
-function orderedResults(plan, results) {
+function orderedResults(plan, results, aborted = false) {
   const names = [...plan.local.map((s) => s.name), ...plan.boxes.flatMap((b) => b.steps.map((s) => s.name))];
-  return names.map((n) => results.get(n) ?? { name: n, ok: false, ms: 0, where: '-', tail: 'did not run' });
+  // A step that never ran is a failure, unless the run was stopped on purpose (then it is listed as not run).
+  return names.map((n) => results.get(n) ?? { name: n, ok: aborted ? 'skip' : false, ms: 0, where: aborted ? 'not run: stopped' : '-', tail: 'did not run' });
 }
 
 function backgroundRefresh(root, out) {
@@ -313,6 +334,10 @@ function pnpmVersion(root) {
   try { return /pnpm@([\d.]+)/.exec(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).packageManager)?.[1] ?? null; } catch { return null; }
 }
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+/** check:pr's rule: no changes on this branch (origin/main...HEAD plus uncommitted and untracked files) means nothing to describe. */
+function branchChanges(root) {
+  try { return (git(root, ['diff', '--name-only', 'origin/main...HEAD']) + git(root, ['status', '--porcelain'])).trim().length > 0; } catch { return true; }
+}
 function versionBumped(root) {
   try { return readFileSync(join(root, 'package.json'), 'utf8') !== git(root, ['show', 'origin/main:package.json']); } catch { return false; }
 }

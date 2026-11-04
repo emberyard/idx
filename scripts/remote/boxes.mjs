@@ -36,7 +36,8 @@ function installSignalHandlers(log) {
   const onSignal = (sig) => {
     const n = [...LIVE].reduce((a, f) => a + f.boxes.size, 0);
     log(`\n${sig}: tearing down ${n} box(es) before exit...`);
-    Promise.allSettled([...LIVE].map((f) => f.teardown(`signal ${sig}`))).finally(() => process.exit(130));
+    // Each fleet's owner may finish its own way (table + ledger line) through abortHook; otherwise just tear down.
+    Promise.allSettled([...LIVE].map((f) => (f.abortHook ? f.abortHook(sig) : f.teardown(`signal ${sig}`)))).finally(() => process.exit(130));
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);

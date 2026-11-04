@@ -17,7 +17,13 @@ const r4 = (x) => Math.round(x * 10000) / 10000;
 
 /** Pure: everything the report shows, computed from ledger entries. */
 export function aggregate(entries, cfg, now = new Date()) {
-  const runs = entries.filter((e) => e.type === 'run');
+  // `correction` lines amend an earlier run line by id (the ledger is append-only); e.g. a queue wait recorded before the field existed.
+  const fixes = new Map(entries.filter((e) => e.type === 'correction').map((e) => [e.runId, e.set ?? {}]));
+  const runs = entries.filter((e) => e.type === 'run').map((r) => ({ ...r, ...(fixes.get(r.runId) ?? {}) })).map((r) => ({
+    ...r,
+    // Time the checks themselves took: wall minus waiting in the queue and minus building a warm image first.
+    runSeconds: r.wallSeconds == null ? null : Math.max(0, r.wallSeconds - (r.queuedSeconds ?? 0) - ((r.snapshot?.builtNow ? r.snapshot.buildMs : 0) ?? 0) / 1000),
+  }));
   const group = (keyFn) => {
     const m = new Map();
     for (const r of runs) {
@@ -34,14 +40,14 @@ export function aggregate(entries, cfg, now = new Date()) {
   const gh = cfg.baselines.githubGateSeconds;
   const byTransport = {};
   for (const r of runs.filter((x) => x.purpose === 'gate' && x.result !== 'error' && x.setup)) {
-    const t = r.transport ?? 'unknown';
+    const t = r.transport === 'upload' && r.fanout ? 'upload-fanout' : r.transport ?? 'unknown';
     const setups = Object.values(r.setup).map((s) => (s.setupMs ?? 0) / 1000).filter((x) => x > 0);
-    (byTransport[t] ??= []).push({ runId: r.runId, wall: r.wallSeconds, setup: Math.max(0, ...setups), bytes: r.payload?.bytes ?? null });
+    (byTransport[t] ??= []).push({ runId: r.runId, wall: r.runSeconds, setup: Math.max(0, ...setups), bytes: r.payload?.bytes ?? null });
   }
   const problems = runs.filter((r) => (r.teardown?.failed?.length ?? 0) > 0 || r.teardown?.leftover === 'unknown' || (Array.isArray(r.teardown?.leftover) && r.teardown.leftover.length) || r.cost?.unverified);
   const failures = runs.filter((r) => r.result !== 'pass' && r.result !== 'not-configured').map((r) => ({
     runId: r.runId, start: r.start, purpose: r.purpose, ticket: r.ticket ?? 'none', agent: r.who?.agent ?? '?', result: r.result,
-    what: r.error ? String(r.error).slice(0, 160) : (r.steps ?? []).filter((s) => s.ok === false).map((s) => s.name).join(', ') || r.result,
+    what: r.error ? String(r.error).slice(0, 160) : summarizeSteps((r.steps ?? []).filter((s) => s.ok === false).map((s) => s.name)) || r.result,
   }));
   const est = runs.filter((r) => r.actualVsEstimate).map((r) => ({ runId: r.runId, purpose: r.purpose, estimate: r.actualVsEstimate.estimateSeconds, actual: r.actualVsEstimate.seconds, ratio: r.actualVsEstimate.ratio }));
   const totals = {
@@ -52,25 +58,31 @@ export function aggregate(entries, cfg, now = new Date()) {
     unverified: runs.filter((r) => r.cost?.unverified).length, teardownProblems: problems.length,
     deletesFailed: runs.reduce((s, r) => s + (r.teardown?.failed?.length ?? 0), 0),
   };
-  const gateMedian = median(gates.map((g) => g.wallSeconds));
+  const gateMedian = median(gates.map((g) => g.runSeconds));
   return {
     builtAt: now.toISOString(), ledgerLines: entries.length, ratesCheckedAt: cfg.ratesCheckedAt, ratesSource: cfg.ratesSource,
     first: runs[0]?.start ?? null, last: runs.at(-1)?.end ?? null,
     totals, byTicket: group((r) => r.ticket), byAgent: group((r) => r.who?.agent), byPurpose: group((r) => r.purpose), byDay: group((r) => String(r.start ?? '').slice(0, 10)).sort((a, b) => a.key.localeCompare(b.key)),
     gate: {
       passed: gates.length, medianWall: gateMedian, githubSeconds: gh, localSeconds: cfg.baselines.localGateSeconds, localNote: cfg.baselines.localGateNote,
-      savedPerRun: gateMedian != null ? r2(gh - gateMedian) : null, savedTotalMin: r2(gates.reduce((s, g) => s + Math.max(0, gh - g.wallSeconds), 0) / 60),
+      githubMeasuredAt: cfg.baselines.githubMeasuredAt ?? null,
+      savedPerRun: gateMedian != null ? r2(gh - gateMedian) : null, savedTotalMin: r2(gates.reduce((s, g) => s + Math.max(0, gh - g.runSeconds), 0) / 60),
       medianSetup: median(gates.map((g) => g.setupSeconds)), medianCompute: median(gates.map((g) => g.computeSeconds)), medianUsd: median(gates.map((g) => g.cost?.usd ?? 0)),
-      runs: gates.map((g) => ({ runId: g.runId, wall: g.wallSeconds, setup: g.setupSeconds, compute: g.computeSeconds, usd: g.cost?.usd ?? 0, transport: g.transport, start: g.start })),
+      runs: gates.map((g) => ({ runId: g.runId, wall: g.runSeconds, queued: g.queuedSeconds ?? 0, setup: g.setupSeconds, compute: g.computeSeconds, usd: g.cost?.usd ?? 0, transport: g.transport, start: g.start })),
     },
     byTransport,
     measurements: runs.filter((r) => r.measurement).map((r) => ({ runId: r.runId, ...r.measurement })),
-    failures, problems: problems.map((r) => ({ runId: r.runId, failed: r.teardown?.failed ?? [], leftover: r.teardown?.leftover, unverified: !!r.cost?.unverified })),
+    failures, problems: problems.map((r) => ({ runId: r.runId, start: r.start, failed: r.teardown?.failed ?? [], leftover: r.teardown?.leftover, unverified: !!r.cost?.unverified })),
     estimates: est,
+    corrections: [...fixes.entries()].map(([runId, set]) => ({ runId, set })),
     notices: entries.filter((e) => e.type === 'notice').map((e) => ({ at: e.at, level: e.level, message: e.message })),
     sweeps: entries.filter((e) => e.type === 'sweep').map((e) => ({ at: e.at, deleted: e.deleted?.length ?? 0, failed: e.failed?.length ?? 0 })),
     runsTable: runs.map((r) => ({ runId: r.runId, start: r.start, purpose: r.purpose, mode: r.mode, ticket: r.ticket ?? 'none', agent: r.who?.agent ?? '?', transport: r.transport ?? '-', result: r.result, wall: r.wallSeconds ?? 0, setup: r.setupSeconds ?? 0, compute: r.computeSeconds ?? 0, boxes: r.boxes?.length ?? 0, usd: r.cost?.usd ?? 0, unverified: !!r.cost?.unverified, teardown: (r.teardown?.failed?.length ? 'FAILED' : 'ok') })),
   };
+}
+
+function summarizeSteps(names) {
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
 }
 
 /** Spec for the repo's own report kit (used when no external kit is configured). */

@@ -135,7 +135,8 @@ export function gatePlan(cfg, { versionBump = false } = {}) {
     ['changelog fragments valid', 'pnpm --dir packages/protocol exec vitest run test/changelog-fragments.test.ts'],
     ['typecheck (all packages)', 'pnpm typecheck'],
   ];
-  const tests = ['tests (all packages except renderer)', "pnpm -r --if-present --workspace-concurrency=1 --filter '!@idx/renderer' test"];
+  // Exactly CI's command (.github/workflows/ci.yml, job `check`): pnpm's default workspace concurrency, not the root script's 1.
+  const tests = ['tests (all packages except renderer)', "pnpm -r --if-present --filter '!@idx/renderer' test"];
   const build = [['build', 'pnpm build'], ['headless host smoke', 'node scripts/headless/smoke.mjs']];
   const boxes = [];
   if (cfg.splitTests) {

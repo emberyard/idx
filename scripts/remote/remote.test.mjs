@@ -81,7 +81,8 @@ test('no leak: client errors, ledger lines and output scrub the key', async () =
 });
 
 test('no leak: no file in scripts/remote or the user docs carries a key shape', () => {
-  for (const f of readdirSync(HERE)) assert.doesNotMatch(readFileSync(join(HERE, f), 'utf8').replace(FAKE_KEY, ''), /dtn_[0-9a-f]{64}/, f);
+  const files = [...readdirSync(HERE).filter((f) => f.endsWith('.mjs')), ...readdirSync(join(HERE, 'report')).map((f) => join('report', f)), '../../docs/DEVELOPING.md'];
+  for (const f of files) assert.doesNotMatch(readFileSync(join(HERE, f), 'utf8').replaceAll(FAKE_KEY, ''), /dtn_[0-9a-f]{64}/, f);
 });
 
 test('labels: every box carries project, ticket, agent, purpose, run and an ISO ttl', () => {
@@ -217,4 +218,51 @@ test('args', () => {
   assert.equal(parseArgs(['--only', 'apps/host']).only, 'apps/host');
   assert.deepEqual(parseArgs(['--set', 'a=1', '--set', 'b=2']).sets, ['a=1', 'b=2']);
   assert.throws(() => parseArgs(['--bogus']), /unknown option/);
+});
+
+test('sweep: past ttl, no ttl, dead run marked; live and destroyed kept', async () => {
+  const { sweepReason } = await import('./sweep.mjs');
+  const now = Date.parse('2026-11-04T12:00:00Z');
+  const b = (labels, extra = {}) => ({ state: 'started', createdAt: '2026-11-04T11:00:00Z', labels, ...extra });
+  assert.match(sweepReason(b({ ttl: '2026-11-04T11:59:00Z', run: 'r' }), { now }), /past its ttl/);
+  assert.equal(sweepReason(b({ run: 'r' }), { now }), 'no ttl label');
+  assert.match(sweepReason(b({ ttl: '2026-11-04T13:00:00Z', run: 'r' }), { now, liveRun: () => false }), /no longer running/);
+  assert.equal(sweepReason(b({ ttl: '2026-11-04T13:00:00Z', run: 'r' }), { now, liveRun: () => true }), null);
+  assert.equal(sweepReason(b({ ttl: '2026-11-04T13:00:00Z', run: 'r' }), { now, liveRun: () => null }), null, 'a run from another machine is left to its ttl');
+  assert.equal(sweepReason(b({ ttl: '2026-11-04T11:00:00Z' }, { state: 'destroyed' }), { now }), null);
+});
+
+test('report: totals, groups, saved time and teardown problems from ledger lines', async () => {
+  const { aggregate, repoKitSpec } = await import('./report.mjs');
+  const run = (o) => ({ type: 'run', start: '2026-11-04T10:00:00Z', end: '2026-11-04T10:04:00Z', who: { agent: 'a1' }, boxes: [{}, {}], ...o });
+  const entries = [
+    run({ runId: '1', purpose: 'gate', ticket: 'IDX-1', result: 'pass', wallSeconds: 200, setupSeconds: 40, computeSeconds: 150, cost: { usd: 0.1, boxSeconds: 1200 }, transport: 'upload', setup: { a: { setupMs: 40000 } } }),
+    run({ runId: '2', purpose: 'gate', ticket: 'IDX-1', result: 'fail', wallSeconds: 300, cost: { usd: 0.2, boxSeconds: 1500 }, steps: [{ name: 'build', ok: false }] }),
+    run({ runId: '3', purpose: 'box', ticket: null, result: 'pass', wallSeconds: 60, cost: { usd: 0.01, boxSeconds: 60, unverified: true }, teardown: { failed: ['x'], leftover: [] } }),
+    { type: 'notice', level: 'daily-soft', message: 'n' },
+  ];
+  const A = aggregate(entries, cfg, new Date('2026-11-04T12:00:00Z'));
+  assert.equal(A.totals.runs, 3);
+  assert.equal(A.totals.usd, 0.31);
+  assert.equal(A.totals.deletesFailed, 1);
+  assert.equal(A.byTicket.find((g) => g.key === 'IDX-1').runs, 2);
+  assert.equal(A.byTicket.find((g) => g.key === 'none').runs, 1);
+  assert.equal(A.gate.medianWall, 200);
+  assert.equal(A.gate.savedPerRun, cfg.baselines.githubGateSeconds - 200);
+  assert.deepEqual(A.failures.map((f) => f.what), ['build']);
+  assert.equal(A.problems.length, 1);
+  assert.equal(A.notices.length, 1);
+  const spec = repoKitSpec(A);
+  assert.equal(spec.title, 'Remote check runs');
+});
+
+test('parity: the gate runs the same commands as the CI workflow', () => {
+  const ci = readFileSync(join(HERE, '../../.github/workflows/ci.yml'), 'utf8');
+  const cmds = gatePlan(cfg).boxes.flatMap((b) => b.steps.map((s) => s.cmd));
+  for (const c of ["pnpm -r --if-present --filter '!@idx/renderer' test", 'pnpm typecheck', 'pnpm build', 'node scripts/headless/smoke.mjs', 'node scripts/release-notes.ts --check', 'node scripts/check-readme-version.mjs', 'node scripts/check-personal-strings.mjs', 'pnpm drift:fakes', 'node scripts/compat/snapshot.mjs --check']) {
+    assert.ok(ci.includes(c), `ci.yml still runs: ${c}`);
+    assert.ok(cmds.includes(c), `the remote gate runs: ${c}`);
+  }
+  assert.ok(ci.includes('pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4'));
+  assert.ok(cmds.includes('pnpm --filter @idx/renderer exec vitest run --shard=1/4'));
 });

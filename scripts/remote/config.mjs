@@ -18,8 +18,10 @@ export const DEFAULTS = Object.freeze({
   rates: { vcpuHour: 0.0504, memGiBHour: 0.0162, diskGiBHour: 0.000108, freeDiskGiB: 5 },
   ratesCheckedAt: '2026-11-04',
   ratesSource: 'https://www.daytona.io/pricing',
-  // How the code reaches the box: 'snapshot' (prebuilt base + patch, the measured fastest) or 'upload' (packed worktree, always works).
-  transport: 'snapshot',
+  // How the code reaches the box: 'upload' (packed worktree; measured fastest with fan-out, needs nothing prebuilt) or 'snapshot'
+  // (prebuilt base + patch; slower to start: a fresh snapshot is pulled to each runner, measured 2026-11-04).
+  transport: 'upload',
+  uploadFanout: true, // upload once to the first box; the others fetch it from there inside the datacenter (signed, expiring URL)
   snapshotPrefix: 'idx-gate',
   snapshotKeep: 2,
   // Gate layout: one box for checks/typecheck/build, one for the non-renderer tests, and N renderer shards.
@@ -50,7 +52,8 @@ export const DEFAULTS = Object.freeze({
   excludeGlobs: ['docs/design/**', ...['png', 'jpg', 'jpeg', 'gif', 'webp', 'icns', 'mp4', 'mov', 'webm', 'pdf'].map((x) => `docs/**/*.${x}`)],
   secretFileGlobs: ['**/.env', '**/.env.*', '**/*.pem', '**/*.key', '**/*.p12', '**/*.p8', '**/id_rsa*', '**/id_ed25519*', '**/.npmrc', '**/.netrc'],
   // Baselines for the report (measured 2026-11-04 on the same commit): GitHub's full PR gate and a full local run on the Mac.
-  baselines: { githubGateSeconds: 489, localGateSeconds: null, localGateNote: 'not measured end to end on the Mac yet' },
+  // GitHub: 443 s on 0d41f55 (4 Nov 2026, 11:03:11 -> 11:10:34 UTC); lane C measured 489 s on f7b07a7 the same morning.
+  baselines: { githubGateSeconds: 443, githubMeasuredAt: '2026-11-04', localGateSeconds: null, localGateNote: 'not measured end to end on the Mac yet' },
 });
 
 export function cacheRoot() {
