@@ -137,7 +137,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
     });
     it('IDX-917: Details reads an outside markdown note through the desktop and shows it rendered, with a Raw tab', async () => {
       const abs = '/Users/r/elsewhere/notes.md';
-      pm().readMarkdown.mockResolvedValueOnce({ kind: 'text', text: '# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n' });
+      vi.mocked(pm().readMarkdown).mockResolvedValueOnce({ kind: 'text', text: '# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n' });
       const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><FileView path={abs} root={ROOT} timeline={[]} /></ChatLinksProvider>, { state: state(), client: createFakeHost({}) });
       expect(await screen.findByRole('heading', { name: 'Findings' })).toBeInTheDocument();
       expect(screen.getByRole('table')).toBeInTheDocument();

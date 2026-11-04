@@ -293,7 +293,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     color: var(--idx-well-muted);
   }
 }
-/* IDX-917: a markdown file as a page: never below the reading size, a line of about 75 characters, centred, with room to breathe. */
+/* ticket 917: a markdown file as a page: never below the reading size, a line of about 75 characters, centred, with room to breathe. */
 @utility prose-page {
   max-width: 75ch;
   margin-inline: auto;

@@ -112,7 +112,7 @@ export interface IdxPreload {
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** ticket 634: per path (absolute or `~/…`), a readable file or folder or null; null overall when this main cannot check (older build, tests). */
   pathInfo(paths: string[]): Promise<(PathInfo | null)[] | null>;
-  /** IDX-917: the text of a markdown note outside every project; null when it cannot be read or this main has no reader (older build, tests). */
+  /** ticket 917: the text of a markdown note outside every project; null when it cannot be read or this main has no reader (older build, tests). */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;

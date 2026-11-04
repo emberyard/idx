@@ -76,7 +76,7 @@ export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboar
   useFileLine.getState().set(t.abs, t.line);
   const target = fileOpenTarget(d.root, t.abs);
   // Details itself shows a picture, PDF or video from anywhere on disk; only text-like files outside the project (and HTML) are a dead end there.
-  // IDX-917: a markdown note outside the project opens in Details too, as a page (the desktop reads it); raw text in the Browser tab was not readable.
+  // ticket 917: a markdown note outside the project opens in Details too, as a page (the desktop reads it); raw text in the Browser tab was not readable.
   const detailsCan = target.kind === 'files' || (!isHtmlPath(t.abs) && (!isTextKind(fileKindOf(t.abs)) || fileKindOf(t.abs) === 'markdown'));
   if (!inDetails && !detailsCan) {
     if (d.projectId) d.actions.openUrlInPanel(d.projectId, target.url, d.chat);

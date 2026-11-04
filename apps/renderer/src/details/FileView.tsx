@@ -48,7 +48,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   useEffect(() => { if (at) setMode('source'); }, [at?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Now": read again whenever an edit of this file lands (its count or result changes).
   const version = edits.map((e) => (e.output === null ? 'r' : e.isError ? 'e' : 'o')).join('');
-  // IDX-917: a markdown note outside every project is read by the desktop (markdown only) so it opens as a page, not as raw text in the Browser tab.
+  // ticket 917: a markdown note outside every project is read by the desktop (markdown only) so it opens as a page, not as raw text in the Browser tab.
   const text = useAsync(
     () => (rel !== null && isTextKind(kind) ? client.call('files.read', { root, path: rel })
       : rel === null && kind === 'markdown' ? preload().readMarkdown(path) : Promise.resolve(null)),

@@ -2,7 +2,7 @@ import { LazyMarkdown } from '../chat/LazyMarkdown';
 import { MarkdownBaseContext } from '../chat/markdownBase';
 
 /**
- * IDX-917: a markdown file shown as a calm page: headings, lists, tables, code, links, and pictures found beside the file. The text goes
+ * ticket 917: a markdown file shown as a calm page: headings, lists, tables, code, links, and pictures found beside the file. The text goes
  * through the same renderer as chat answers, which never builds HTML from the file's own tags (a <script> shows as text), drops
  * javascript:/data: links, and sends web links to the default browser. The page follows the app theme (tokens only), is at least
  * the reading size, and holds a readable line length. The Raw tab of the file view shows the source.

@@ -15,7 +15,7 @@ import { isShellBlock } from './shellRun';
 
 const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline text-foreground wrap-anywhere';
 
-/** IDX-917: in a markdown page a relative picture is looked up beside the file; anything not local shows its alt text. In a chat (no folder) it stays as is. */
+/** ticket 917: in a markdown page a relative picture is looked up beside the file; anything not local shows its alt text. In a chat (no folder) it stays as is. */
 function Img({ src, alt, title }: { src?: string | undefined; alt?: string | undefined; title?: string | undefined }) {
   const dir = useContext(MarkdownBaseContext);
   if (dir === null) return <img src={src} alt={alt} title={title} />;
