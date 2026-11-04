@@ -2,17 +2,23 @@
 // IDX-843: `pnpm check:pr`. Run before opening a PR. Reproduces locally, offline, the rules CI enforces so the first CI round passes.
 // Reads `git diff origin/main...HEAD` (+ uncommitted/untracked files), runs only what those files can break, in parallel,
 // prints one PASS/FAIL/SKIP line per check with the exact fix command, then the total time. Exit 1 on any FAIL.
-// It does not fetch: if origin/main is old, `git fetch origin main` first (the only network step, and yours).
+// IDX-867: it first fetches origin/main (the only network step) and, if the branch is behind, rebases it when that is safe or stops with the fix line;
+// CI tests the PR merged into the newest main, so a pass on an old base proves nothing. `--no-fetch` (or CHECK_PR_NO_FETCH=1) skips the fetch for offline work.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
 import { isFragmentFor, line, plan, ticketFromBranch } from './check-pr-lib.mjs';
+import { syncBase } from './check-pr-sync.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
 const t0 = Date.now();
+
+const sync = syncBase(root, { fetch: !(process.argv.includes('--no-fetch') || process.env.CHECK_PR_NO_FETCH) });
+console.log(`check:pr  base: ${sync.ok ? '' : 'STOP: '}${sync.message}`);
+if (!sync.ok) process.exit(1);
 
 let branch = '';
 let files = [];
@@ -59,6 +65,7 @@ if (flags.versionBump) add('rollback schema table', node(['scripts/check-rollbac
 const rv = (name, tests, fix, when) => add(name, when ? vitest('apps/renderer', ['run', ...tests]) : 'skip', fix);
 rv('product name + tokens guard (renderer)', ['src/lib/tokenGuard.test.ts'], 'use PRODUCT_NAME / tokens; the literal product name is banned even in comments', flags.rendererGuards);
 rv('no bare numeric literals (renderer)', ['src/lib/constantsLint.test.ts'], 'move the number to packages/protocol/src/config.ts or tokens', flags.rendererGuards);
+rv('one definition of waiting for you (renderer)', ['src/store/needsYouSites.test.ts'], 'count through store/needsYou.ts, or add the file to NOT_A_COUNT with the reason', flags.renderer);
 rv('docs/KT.md in sync', ['src/guide/InAppGuide.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/guide/InAppGuide.test.tsx', flags.kt);
 rv('transcript row-count budgets', ['src/chat/TranscriptPaging.test.tsx', 'src/app/perf-budgets.test.tsx'], 'keep rendered rows within the budgets in config.ts (see the failure below)', flags.renderer);
 add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['run', 'src/notices/notices.test.ts']) : 'skip', 'pnpm --filter @idx/desktop notices');
@@ -66,7 +73,7 @@ add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['r
 // Host-side cheap guards CI runs in `check`.
 add('fake CLIs match captures', flags.host ? node(['scripts/drift-fakes.mjs']) : 'skip', 'pnpm drift:fakes shows the drift; update the fake or record again');
 add('phone protocol compatible', flags.host ? node(['scripts/compat/snapshot.mjs', '--check']) : 'skip', 'a method/event/field a phone uses was removed or renamed: restore it');
-add('check:pr script tests', files.some((f) => f.startsWith('scripts/dev/check-pr')) ? node(['--test', 'scripts/dev/check-pr.test.mjs']) : 'skip', 'node --test scripts/dev/check-pr.test.mjs');
+add('check:pr script tests', files.some((f) => f.startsWith('scripts/dev/check-pr')) ? node(['--test', 'scripts/dev/check-pr.test.mjs', 'scripts/dev/check-pr-sync.test.mjs']) : 'skip', 'node --test scripts/dev/check-pr.test.mjs scripts/dev/check-pr-sync.test.mjs');
 
 // Related tests: tests that are, or import, the changed files (vitest related; no network).
 for (const [dir, rel] of [...byPackage].sort()) {
