@@ -35,9 +35,9 @@ export function HomeHero() {
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-3 text-center">
-      {/* ticket 66: quiet; the projects below are the page. */}
-      <h1 className="text-base font-medium text-foreground">{NEW_CHAT_TITLE}</h1>
-      <p className="text-xs text-muted-foreground">{GLOSSARY.newChatHint}</p>
+      {/* ticket 66: quiet; the projects below are the page. ticket 926: the same title style as "Start a chat" (it was body size, no hierarchy at 4K). */}
+      <h1 className="text-xl font-semibold text-foreground">{NEW_CHAT_TITLE}</h1>
+      <p className="text-sm text-muted-foreground">{GLOSSARY.newChatHint}</p>
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}
       <ClaudePreflight {...fold('claude')} />
       <GeminiPreflight {...fold('gemini')} />

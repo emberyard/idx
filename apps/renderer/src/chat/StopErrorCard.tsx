@@ -41,7 +41,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const [open, setOpen] = useState(false);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" className="max-w-(--idx-size-prose-measure) rounded-xl border border-error/40 bg-error-surface px-3 py-2.5 text-sm text-foreground">
+    <div role="alert" data-testid="session-stopped" className="max-w-(--idx-size-prose-measure) rounded-xl border border-error/25 bg-error-surface px-3 py-2.5 text-sm text-foreground">
       <div className="flex items-start gap-2">
         <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-error-foreground" />
         <div className="min-w-0 flex-1">
@@ -51,7 +51,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             <pre data-testid="stop-detail" className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-well px-2 py-1.5 font-mono text-xs text-well-foreground">{detail}</pre>
           ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="outline" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
+            <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
               <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button>

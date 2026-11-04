@@ -20,7 +20,7 @@ const state = (lastError: string, withPrompt = true) => ({
 
 describe('ticket 926: stop error card', () => {
   it('says the plain reason, keeps the CLI words behind a fold, and Retry sends the last message again', async () => {
-    const client = createFakeHost({ 'session.send': () => ({}) });
+    const client = createFakeHost({ 'session.send': () => undefined });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state(RAW) });
     const card = screen.getByRole('alert');
     expect(card).toHaveTextContent(STOP_ERROR.title);

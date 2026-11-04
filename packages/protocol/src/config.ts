@@ -12041,11 +12041,11 @@ export const SIMPLER = {
     advancedHint: 'Settings with a default that suits most days.',
     /**
      * IDX-792: a settings row whose explanation is longer than this folds under More. IDX-926: was 110 characters cut to one line, which
-     * cut most rows mid-sentence (desktop critique); now two lines, so only the genuinely long ones fold.
+     * cut most rows mid-sentence (desktop critique); now three lines, so only the genuinely long ones fold.
      */
     more: 'More',
     less: 'Less',
-    descriptionClamp: 200,
+    descriptionClamp: 300,
     /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
     timeCardTitle: 'Where did my time go',
     timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',
