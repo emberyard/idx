@@ -35,8 +35,8 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
   return (
     <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
-      <span>{RESTART_RESUME.copy.row}</span>
-      <span className="hidden sm:inline">· {detail ?? RESTART_RESUME.copy.rowDetail}</span>
+      {/* ticket 926: title and detail are one run of text, so a wrap never starts a line with the "·". */}
+      <span className="min-w-0 flex-1">{RESTART_RESUME.copy.row}<span className="hidden sm:inline"> · {detail ?? RESTART_RESUME.copy.rowDetail}</span></span>
       {latest && mark ? (
         <span className="flex items-center gap-1">
           {canContinue ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button> : null}

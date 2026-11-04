@@ -1723,6 +1723,11 @@ export const PANEL_MENU = {
   restore: 'Restore panel',
   close: 'Close panel',
   /**
+   * IDX-926: a panel open on a tab with nothing for this chat (Diff before the first change) folds to a slim rail of tab icons
+   * instead of taking a third of the window to say "No changes"; it opens out by itself once the tab has something.
+   */
+  rail: { label: 'Panel tabs', diffEmpty: 'Diff: no changes in this chat yet', open: (tab: string): string => `Show ${tab}` },
+  /**
    * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
    * the panel (the menu after the tabs). The same action is also this submenu row, so the menu bar can reach it; it is not a
    * second button, and not a second row inside the panel.
@@ -2093,7 +2098,14 @@ export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
   sidebar: { min: 200, max: 420, default: 256 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
-  rightPanel: { min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35 },
+  rightPanel: {
+    min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
+    /**
+     * IDX-926: the panel docks beside the chat only when the chat keeps at least this much next to it; below that it floats over the
+     * chat (desktop critique: at 1024 wide a docked panel took 35% and squeezed the chat to about 410 px, under a readable line).
+     */
+    dockChatMin: 560,
+  },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
   /**
@@ -6823,6 +6835,61 @@ export const CHAT_PROCESSES = {
  *   - Archive stops the process and hides the chat (restorable). Quit stops every process. Stop chat stops one now.
  * "Busy" = working, waiting for you (approval / question), a background task, phone access on, or handed to a terminal.
  */
+/**
+ * IDX-926: a chat that stopped with an error says so where the person looks (the end of the chat, above the box): what went wrong in
+ * one plain line, the CLI's own words underneath (folded when long), and the ways on: Retry (sends the last message again; that also
+ * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
+ */
+export const STOP_ERROR = {
+  title: 'Stopped with an error',
+  retry: 'Retry',
+  retryHint: 'Send your last message again (this restarts the chat)',
+  restart: 'Restart chat',
+  restartHint: 'Start the chat again; nothing is sent',
+  copy: 'Copy error',
+  copyWhat: 'Error',
+  log: 'Diagnostics',
+  logHint: 'Open Settings > Diagnostics: the app and CLI logs',
+  showDetail: 'Show the full message',
+  hideDetail: 'Hide the full message',
+  /** The CLI's text is folded under its first line past this many characters. */
+  detailFoldChars: 160,
+  /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". */
+  statuses: {
+    400: 'The model service refused the request.',
+    401: 'The account is not signed in, or its key was refused.',
+    403: 'The account is not allowed to use this model.',
+    404: 'The model or the service address was not found.',
+    408: 'The model service took too long to answer.',
+    413: 'The request was too large for the model.',
+    429: 'Too many requests: the account hit a rate limit. Try again in a minute.',
+    500: 'The model service had an internal error. Try again.',
+    502: 'The model service was unreachable. Try again.',
+    503: 'The model service is unavailable right now. Try again in a moment.',
+    504: 'The model service timed out. Try again.',
+    529: 'The model service is overloaded. Try again in a moment.',
+  } as Readonly<Record<number, string>>,
+  network: 'The network connection to the model service failed.',
+  networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
+  /** Used when the CLI said nothing more useful than "stopped". */
+  fallback: 'The CLI stopped before it finished.',
+} as const;
+
+/** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
+export function describeStopError(raw: string): { reason: string; detail: string | null; status: number | null } {
+  const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
+  const api = /API Error:?\s*(\d{3})\b/i.exec(text);
+  const status = api ? Number(api[1]) : null;
+  const known = status !== null ? STOP_ERROR.statuses[status] : undefined;
+  if (known) return { reason: known, detail: text, status };
+  if (STOP_ERROR.networkPattern.test(text)) return { reason: STOP_ERROR.network, detail: text, status };
+  if (!text) return { reason: STOP_ERROR.fallback, detail: null, status };
+  const first = text.split('\n')[0]!;
+  return first.length <= STOP_ERROR.detailFoldChars && first === text
+    ? { reason: /[.!?]$/.test(first) ? first : `${first}.`, detail: null, status }
+    : { reason: STOP_ERROR.fallback, detail: text, status };
+}
+
 export const CHAT_STOP = {
   /** localStorage: the one-time "a chat was stopped to free memory" tip was shown. */
   tipSeenKey: 'idx.stopChat.tipSeen',
@@ -7633,6 +7700,28 @@ export const COMPACT_ROW = {
  * IDX-222: quiet work blocks. A tool step's header says what it did in one line; the full script, failed-call text and
  * hook output open on click. All wording and limits here.
  */
+/**
+ * IDX-926: a reply a background task or helper wrote for the person (the CLI's task summary) is a reply, not a log: it shows as normal
+ * markdown, open, at full height (a very long one folds after its opening block with a plain "Show the rest" line, like any answer).
+ * Rahul: a collapsed one-line row ("I · All six primary ids exist ...") hid a full reply, so it looked like the model had skimmed.
+ * Only a short status line ("Upload the raw files") stays inline in the row. Settings switch (General): `openBackgroundReplies`.
+ */
+export const BACKGROUND_REPLY = {
+  /** A task summary at least this long, or with a line break, is a reply (shown as markdown, open by default). */
+  minChars: 120,
+  /**
+   * The most of a task's reply kept on its finished row (characters). The card and tray keep `AGENT_ACTIVITY.taskSummaryMaxChars`; the
+   * row used that 240 too, so a reply was cut mid-sentence (Rahul's screenshot: a code fence cut off at the bottom).
+   */
+  maxChars: 20_000,
+  /** The row's title when the task's own name is known ("Finished: Check model cards one to three"). */
+  title: (name: string, failed: boolean): string => `${failed ? 'Failed' : 'Finished'}: ${name}`,
+  setting: {
+    label: 'Open replies from background work',
+    description: 'When a background task or helper finishes with a reply for you, show it in full as normal text. Off: it starts folded to one line; click to read it.',
+  },
+} as const;
+
 export const QUIET_WORK = {
   /** A Bash script shows this many lines when opened; "Show more" for the rest. */
   commandPreviewLines: 6,
@@ -10804,7 +10893,9 @@ export const LONG_REPLY = {
   foldAfterLines: 40,
   /** A rest shorter than this is not worth a fold. */
   minRestLines: 8,
-  label: (n: number): string => `Rest of reply \u00b7 ${n} ${n === 1 ? 'line' : 'lines'}`,
+  /** IDX-926: a plain "Show all" (Rahul: a fold must say clearly that more of the reply is there); open, it reads "Show less". */
+  label: (n: number): string => `Show all \u00b7 ${n} more ${n === 1 ? 'line' : 'lines'}`,
+  less: 'Show less',
 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -11305,6 +11396,7 @@ export const SETTINGS_RESET = {
         show: (v) => `${v.runShellEnabled === false ? 'Off' : 'On'}${v.runShellConfirmAll ? ', ask every time' : ''}${Array.isArray(v.runShellOff) && v.runShellOff.length > 0 ? `, ${v.runShellOff.length} kind(s) not asked` : ''}${Array.isArray(v.runShellCustom) && v.runShellCustom.length > 0 ? `, ${v.runShellCustom.length} own word(s)` : ''}` },
       { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
       { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
+      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
@@ -11972,10 +12064,13 @@ export const SIMPLER = {
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
     advanced: 'Advanced',
     advancedHint: 'Settings with a default that suits most days.',
-    /** IDX-792: a settings row whose explanation is longer than one line. */
+    /**
+     * IDX-792: a settings row whose explanation is longer than this folds under More. IDX-926: was 110 characters cut to one line, which
+     * cut most rows mid-sentence (desktop critique); now three lines, so only the genuinely long ones fold.
+     */
     more: 'More',
     less: 'Less',
-    descriptionClamp: 110,
+    descriptionClamp: 300,
     /** Diagnostics: the one door to "Where did my time go" besides ⌘K. */
     timeCardTitle: 'Where did my time go',
     timeCardBody: 'Your time in chats, the time agents worked and how long they waited on you, by day or week.',

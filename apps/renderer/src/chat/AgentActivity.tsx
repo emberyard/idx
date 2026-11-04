@@ -1,10 +1,10 @@
-import { AGENT_ACTIVITY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxOr } from '../store/context';
 import { Button, Fold, FOLD_HEADER, FoldChevron, StatusGlyph, type GlyphKind, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
@@ -12,6 +12,11 @@ import { useFoldDefault } from './detailLevel';
 import { LimitResume, LimitStoppedRow } from '../accounts/LimitStopped';
 import { isLimitText, nameFromText } from '../accounts/limit';
 import { blockOfNotice, isHookBlockNotice, parseHookDenial, type HookBlock } from './hookBlock';
+import { usePrefs } from '../theme/prefs';
+import { stripInlineMarkdown } from './inlineMarkdown';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { LongReplyFold } from './LongReplyFoldView';
+import { splitLongReply } from './longReply';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -155,9 +160,31 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   );
 }
 
+/** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */
+export const isBackgroundReply = (p: NoticePart): boolean => {
+  const d = p.kind === 'task_done' ? noticeDetail(p) : undefined;
+  return d !== undefined && (d.length >= BACKGROUND_REPLY.minChars || d.includes('\n'));
+};
+/** The name of a background task from its own task part (the description the agent gave it), when the chat has it. */
+function taskDescription(messages: readonly { parts: readonly { type: string }[] }[] | undefined, taskId: string): string | null {
+  for (const m of messages ?? []) for (const p of m.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId && (p as TaskPart).description) return (p as TaskPart).description.split('\n')[0]!.trim() || null;
+  return null;
+}
+/** The folded row's one line: the reply's first sentence as plain words (markdown marks and list bullets off). */
+export function replySummary(text: string): string {
+  const first = text.split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').trim()).find((l) => l !== '' && !/^(\x60{3}|~{3}|\|)/.test(l)) ?? '';
+  const plain = stripInlineMarkdown(first);
+  return /^(.+?[.!?])(\s|$)/.exec(plain)?.[1] ?? plain;
+}
+
 function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined; repeat?: number | undefined; sessionId?: string | undefined }) {
   const detail = noticeDetail(part);
-  const fold = useFold(id ?? null, useFoldDefault('notice'), { disabled: !detail });
+  const reply = isBackgroundReply(part);
+  // ticket 926: a reply is open by default (Settings ▸ General ▸ Open replies from background work); log-like notices follow the Detail level.
+  const openReplies = usePrefs((p) => p.openBackgroundReplies);
+  // ticket 926: a reply is titled by the task it answers ("Finished: Check model cards one to three"), not a generic "Background task finished".
+  const taskName = useIdxOr((s) => (reply && sessionId && part.taskId ? taskDescription(s.messages[sessionId], part.taskId) : null), null);
+  const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });
   const open = fold.open;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
@@ -176,18 +203,29 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
         className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
         {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-error-foreground', toned && part.tone === 'warning' && 'text-warning-foreground')} />
-        <span className="min-w-0 truncate">{titleOf(part)}</span>
+        {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
+        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
-        {part.kind === 'task_done' && detail && !open ? <span className="min-w-0 truncate opacity-80">· {detail}</span> : null}
+        {part.kind === 'task_done' && detail && !open ? <span data-reply-summary title={reply ? undefined : detail} className="min-w-0 truncate opacity-80">· {reply ? replySummary(detail) : detail}</span> : null}
       </button>
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
-      {open && detail ? (
+      {open && detail && reply ? (
+        // ticket 926: a reply reads like any answer: markdown at the reading size, full height (a very long one folds after its opening block).
+        <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 border-l-2 border-border pl-3 text-foreground">
+          <BackgroundReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
+        </div>
+      ) : open && detail ? (
         <pre {...fold.panelProps} className="mb-1 ml-6 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
       ) : null}
     </div>
   );
 }
 export const NoticeRow = memo(NoticeRowImpl);
+
+function BackgroundReplyBody({ id, text }: { id: string; text: string }) {
+  const split = splitLongReply(text);
+  return split ? <LongReplyFold id={id} head={split.head} rest={split.rest} lines={split.restLines} /> : <Markdown text={text} />;
+}
 
 /** ticket 62: the quiet "Retrying… (2/10)" / "Compacting conversation…" line under a working turn. */
 export function ActivityLine({ sessionId }: { sessionId: string }) {

@@ -22,6 +22,7 @@ import { buildTimeline } from './timeline';
 import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
 import { OutgoingRows, useHasOutgoing } from './OutgoingRows';
+import { TranscriptStopError } from './StopErrorCard';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
@@ -190,6 +191,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <ScheduledWork sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
+        {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
+        <TranscriptStopError sessionId={sessionId} />
         <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
       </div>

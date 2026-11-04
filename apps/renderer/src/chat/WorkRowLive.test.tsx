@@ -21,3 +21,18 @@ describe('Working row does not repeat the live status line', () => {
     expect(screen.queryByTestId('live-step')).toBeNull();
   });
 });
+
+// ticket 926: in a chat that stopped with an error, a run with a failed step starts open (the failure sits next to the error card).
+describe('failed run in an errored chat', () => {
+  it('starts open; the same run in a healthy chat stays folded', async () => {
+    const { renderWithIdx } = await import('../test/render');
+    const { makeSession } = await import('../test/fixtures');
+    const failed = { kind: 'tool' as const, call: { id: 'f', name: 'Bash', input: { command: 'pnpm test' }, output: 'FAIL x', isError: true } };
+    const item = work({ id: 'w-err', live: false, durationMs: 1000, entries: [failed] });
+    const one = renderWithIdx(<WorkRow item={item} now={0} sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'error' }) } } });
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-expanded', 'true');
+    one.unmount();
+    renderWithIdx(<WorkRow item={{ ...item, id: 'w-ok' }} now={0} sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) } } });
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});

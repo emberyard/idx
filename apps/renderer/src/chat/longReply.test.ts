@@ -15,7 +15,7 @@ describe('IDX-739 long reply fold', () => {
     expect(s.rest.startsWith('## Evidence')).toBe(true);
     expect(s.restLines).toBe(1 + 30 + 1 + 20);
     expect(`${s.head}\n\n${s.rest}`).toBe(md);
-    expect(LONG_REPLY.label(s.restLines)).toBe('Rest of reply · 52 lines');
+    expect(LONG_REPLY.label(s.restLines)).toBe('Show all · 52 more lines');
   });
   it('a reply that opens with a heading keeps that heading and its block', () => {
     const md = `# Result\nYes.\n\n## Evidence\n${para(45)}`;

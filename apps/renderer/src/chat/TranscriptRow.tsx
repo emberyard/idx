@@ -30,6 +30,7 @@ import { ShellRunRow } from './ShellRunRow';
 import { StoppedRow } from './StoppedRow';
 import { RestartedRow } from './RestartedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
+import { LongReplyFold } from './LongReplyFoldView';
 import type { TimelineItem } from './timeline';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
@@ -308,7 +309,9 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
     case 'work': {
-      const row = item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
+      // ticket 926: a finished run with nothing in it (its steps were sub-agents, shown on their own rows) said a bare "Worked": no row.
+      const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected;
+      const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{row}</div> : row;
     }
     case 'text':
@@ -359,23 +362,6 @@ function TextRow({ item, sessionId, latest }: { item: TextItem; sessionId: strin
           around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
       {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
     </div>
-  );
-}
-
-/** ticket 739: the opening block of a long reply, then one line that opens the rest (remembered per chat like every fold). */
-function LongReplyFold({ id, head, rest, lines }: { id: string; head: string; rest: string; lines: number }) {
-  const fold = useFold(id, false);
-  return (
-    <>
-      <Markdown text={head} />
-      <div data-long-reply={fold.open ? 'open' : 'folded'}>
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
-          <FoldChevron open={fold.open} />
-          <span className="min-w-0 truncate">{LONG_REPLY.label(lines)}</span>
-        </button>
-        {fold.open ? <div {...fold.panelProps}><Markdown text={rest} /></div> : null}
-      </div>
-    </>
   );
 }
 

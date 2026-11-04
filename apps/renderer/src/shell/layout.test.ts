@@ -42,11 +42,13 @@ describe('responsive panel', () => {
     expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
     expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
   });
-  it('docks while chat + panel fit at their minimums, floats over the chat below that', () => {
-    const fit = LAYOUT.mainMin + LAYOUT.rightPanel.min;
+  it('docks while the chat keeps a readable column beside a minimum panel, floats over the chat below that (ticket 926)', () => {
+    const fit = LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min;
     expect(panelPlacement(fit, 0)).toBe('dock');
     expect(panelPlacement(fit - 1, 0)).toBe('overlay');
-    expect(panelPlacement(1000, 256)).toBe('dock');
+    expect(panelPlacement(1280, 256)).toBe('dock');
+    expect(panelPlacement(1024, 256)).toBe('overlay'); // was docked: the chat got about 410 px
+
     expect(panelPlacement(626, 0)).toBe('overlay'); // a 720 window at 115% zoom
   });
   it('a floating panel keeps its width, never under its minimum nor wider than the window', () => {

@@ -1,12 +1,13 @@
 import { breakpoints } from '@idx/tokens';
 import { UsageBar } from '../usage/UsageBar';
-import { DETAILS, RENDERER } from '#config';
+import { DETAILS, PANEL_MENU, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { cn } from '../lib/cn';
+import { PanelRail, selectPanelFolded } from '../panel/PanelRail';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, detailsPlacement, drawerWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
 
 interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void }
@@ -16,7 +17,8 @@ export const useShell = () => useContext(ShellContext);
 export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode }) {
   const wide = useMediaQuery(`(min-width: ${breakpoints.wide}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx((s) => s.rightPanel.open);
+  const panelFolded = useIdx(selectPanelFolded);
+  const panelOpen = useIdx((s) => s.rightPanel.open) && !panelFolded;
   const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
@@ -68,9 +70,11 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
             <main hidden={maximized && panel ? true : undefined} className="flex min-w-0 flex-1 flex-col">{main}</main>
-            {panelOpen && panel && placement === 'drawer' && !maximized ? (
-              <div data-testid="details-scrim" aria-label={DETAILS.copy.drawerScrim} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 bg-background/60" />
+            {/* ticket 926: a floating panel (overlay) dims the chat under it too, so the cut-off lines read as "behind", and a click there closes it. */}
+            {panelOpen && panel && placement !== 'dock' && !maximized ? (
+              <div data-testid="details-scrim" aria-label={details ? DETAILS.copy.drawerScrim : PANEL_MENU.close} role="presentation" onMouseDown={() => actions.closePanel()} className="absolute inset-0 z-20 bg-background/60" />
             ) : null}
+            {panelFolded && panel ? <PanelRail /> : null}
             {panelOpen && panel ? (
               <PanelAside placement={placement} maximized={maximized} width={panelWidth}>
                 {placement === 'dock' && !maximized ? (
