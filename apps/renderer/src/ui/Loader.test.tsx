@@ -51,7 +51,36 @@ describe('Loader (ticket 651: one calm loader that reads as alive)', () => {
     expect(css).not.toMatch(/steps\(/);
     expect(css).toMatch(/--animate-loader: idx-spin var\(--idx-motion-loader-period\) linear infinite/);
   });
-  it('reduced motion: a loader breathes forever instead of freezing into an arc', () => {
-    expect(reducedBlock).toMatch(/\[data-loader-mark\]\s*\{[^}]*animation-name: idx-breathe !important[^}]*animation-iteration-count: infinite !important/);
+  it('reduced motion: a loader breathes forever instead of freezing into an arc (a quiet one stays still)', () => {
+    expect(reducedBlock).toMatch(/\[data-loader-mark\]:not\(\[data-loader-mark="quiet"\]\)\s*\{[^}]*animation-name: idx-breathe !important[^}]*animation-iteration-count: infinite !important/);
+  });
+  it('IDX-942: a quiet loader (work not visibly going on) does not move at all and is faint', () => {
+    const { container } = render(<><Loader quiet /><StatusGlyph kind="working" label="w" quiet /><StatusGlyph kind="running" label="r" quiet /></>);
+    const marks = [...container.querySelectorAll('[data-loader-mark]')];
+    expect(marks.map((m) => m.getAttribute('data-loader-mark'))).toEqual(['quiet', 'quiet', 'quiet']);
+    for (const m of marks) {
+      expect(m.getAttribute('class')).not.toMatch(/animate-/);
+      expect(m.getAttribute('class')).toContain('opacity-(--idx-effect-disabled-opacity)');
+    }
+    expect(container.querySelectorAll('[data-glyph][data-quiet]')).toHaveLength(2);
+  });
+  it('IDX-942: only a working mark ever moves; every settled glyph is still', () => {
+    const settled = ['idle', 'done', 'error', 'unread', 'input', 'plan', 'approval', 'approval-safe', 'approval-serious', 'answer', 'limit'] as const;
+    const { container } = render(<>{settled.map((k) => <StatusGlyph key={k} kind={k} label={k} />)}<StatusGlyph kind="idle" label="stopped" hollow /></>);
+    expect(container.querySelectorAll('[class*="animate-"]')).toHaveLength(0);
+  });
+  it('IDX-942: one spinner style: no component turns an icon with animate-spin (they use the Loader)', async () => {
+    const { readdirSync, statSync } = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const hits: string[] = [];
+    const walk = (d: string) => {
+      for (const n of readdirSync(d)) {
+        const p = join(d, n);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.tsx$/.test(n) && !/\.test\./.test(n) && /animate-spin\b/.test(readFileSync(p, 'utf8'))) hits.push(p.slice(root.length));
+      }
+    };
+    walk(root);
+    expect(hits).toEqual([]);
   });
 });

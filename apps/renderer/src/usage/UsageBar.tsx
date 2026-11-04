@@ -5,6 +5,7 @@ import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../
 import { meterTone } from '../accounts/parts';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
+import { Loader } from '../ui/Loader';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
@@ -144,7 +145,7 @@ export function UsageBar() {
           <p className="flex items-center justify-between gap-2 text-sm font-medium">
             <span>{C.panelTitle}</span>
             <button type="button" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()} className="inline-flex h-control-xs items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-hover disabled:opacity-50">
-              <RefreshCw aria-hidden className={cn('size-icon-sm', busy === 'all' && 'animate-spin')} />{busy === 'all' ? C.rechecking : C.recheckAll}
+              {busy === 'all' ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}{busy === 'all' ? C.rechecking : C.recheckAll}
             </button>
           </p>
           {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
@@ -169,7 +170,7 @@ function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsag
           {readable && onRecheck ? (
             <button type="button" aria-label={C.recheckOne(a.label)} title={C.recheckOne(a.label)} disabled={disabled} onClick={onRecheck}
               className="inline-flex size-control-xs items-center justify-center rounded-md hover:bg-hover hover:text-foreground disabled:opacity-50">
-              <RefreshCw aria-hidden className={cn('size-icon-sm', busy && 'animate-spin')} />
+              {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
             </button>
           ) : null}
         </span>

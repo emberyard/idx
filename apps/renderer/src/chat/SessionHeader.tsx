@@ -309,7 +309,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
-      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
+      {rowW !== null && rowW < TURN.headerHideBelow ? null : <TurnTag info={turn} variant="header" sessionId={sessionId} column={multi && !focused} now={turnNow} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">

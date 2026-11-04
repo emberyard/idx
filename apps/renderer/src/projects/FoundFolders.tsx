@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
-import { Button, DropdownMenu, IconButton, Tooltip, toast, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, Loader, Tooltip, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
@@ -152,7 +152,7 @@ export function FoundFoldersPanel({ onCount }: { onCount?: (n: number) => void }
             <Button size="xs" variant="ghost" data-found-restore onClick={() => void run(() => client.call('found.restore', {}))}>{C.restoreIgnored}</Button>
           </span>
         ) : null}
-        <Button size="xs" variant="outline" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}><RefreshCw aria-hidden className={cn(s.running && 'animate-spin motion-reduce:animate-none')} />{C.scanNow}</Button>
+        <Button size="xs" variant="outline" data-found-scan disabled={s.running} onClick={() => void run(() => client.call('found.scan', {}))}>{s.running ? <Loader /> : <RefreshCw aria-hidden />}{C.scanNow}</Button>
       </div>
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-warning-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}

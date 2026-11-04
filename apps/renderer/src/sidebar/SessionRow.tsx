@@ -1,4 +1,4 @@
-import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -34,6 +34,7 @@ import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
+import { useQuietMark } from '../chat/quietMotion';
 import { ObserverMark } from './ObserverMark';
 import { SubagentTree } from '../subagents/SubagentTree';
 import { useTurn } from '../store/useTurn';
@@ -91,6 +92,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model);
   const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState });
+  // IDX-942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
+  const quietMark = useQuietMark(session.id, glyph.kind === 'running' || glyph.kind === 'working');
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
@@ -202,7 +205,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <StatusGlyph kind={glyph.kind} label={interrupted ? `${glyph.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${glyph.label}, ${CHAT_STOP.copy.stoppedLabel}` : glyph.label} hollow={stopped || interrupted} {...(interrupted || stopped || limitTip ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
+          <StatusGlyph kind={glyph.kind} label={interrupted ? `${glyph.label}, ${RESTART_RESUME.copy.glyphLabel}` : stopped ? `${glyph.label}, ${CHAT_STOP.copy.stoppedLabel}` : glyph.label} hollow={stopped || interrupted} quiet={quietMark} {...(interrupted || stopped || limitTip || quietMark ? { title: [interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' · ') } : {})} />
           <Truncate text={title} full={!simpler && about && placement === 'title' ? undefined : session.titleFull} className={cn('flex-1 text-sm', slim ? 'text-sidebar-muted-foreground' : active ? 'text-foreground-strong' : 'text-sidebar-foreground')} />
           {slim ? null : <BranchBadge sessionId={session.id} />}
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}

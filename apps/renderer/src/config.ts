@@ -18,6 +18,7 @@ export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
 export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, USAGE_BAR, USAGE_PAGE, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, CHAT_TOTALS, PRICE_TABLE, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS } from '@idx/protocol/config';
 export { HEADLESS, CLI_BRIDGE } from '@idx/protocol/config';
+export { MOTION_RULES } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';

@@ -16,26 +16,30 @@ const turns: Message[] = [
   makeMessage({ id: 'u3', sessionId: 's1', role: 'user', parts: [textPart('three')], ts: 5 }),
   makeMessage({ id: 'a3', sessionId: 's1', role: 'assistant', parts: [tool('t3')], ts: 6 }),
 ];
-function pulses(status: SessionStatus): number {
+/** IDX-942: what moves or says "live" in the transcript for a status: pulsing elements and work rows marked live. */
+function marks(status: SessionStatus): { pulses: number; live: number; spinners: number } {
   const { container, unmount } = renderWithIdx(<Transcript sessionId="s1" />, {
     state: {
       activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) },
       messages: { s1: turns }, messagesLoad: { s1: { status: 'ready', error: null } },
     },
   });
-  // ticket 347: the live status line's own dot is the connection heartbeat, not a turn's pulse.
-  const n = [...container.querySelectorAll('.animate-pulse-status')].filter((e) => !e.closest('[data-testid="live-status"]')).length;
+  const out = {
+    pulses: container.querySelectorAll('.animate-pulse-status').length,
+    live: container.querySelectorAll('[data-work-label][data-live]').length,
+    // The thread's moving mark is the live status line or the running step itself (the app shows one of them: the line steps aside while
+    // the steps are open; jsdom has no fold scope, so both render here). Nothing else in the thread turns.
+    spinners: [...container.querySelectorAll('[data-loader-mark=moving]')].filter((e) => !e.closest('[data-testid="live-status"], [data-tool-step][data-status=running]')).length,
+  };
   unmount();
-  return n;
+  return out;
 }
 
-describe('working pulse', () => {
-  it('a resumed (idle) session with an unfinished work row does not pulse', () => {
-    expect(pulses('idle')).toBe(0);
-    expect(pulses('done')).toBe(0);
-    expect(pulses('error')).toBe(0);
+describe('working marks in the thread (IDX-942)', () => {
+  it('a finished, stopped or failed chat with an unfinished work row shows nothing live and nothing moving', () => {
+    for (const st of ['idle', 'done', 'error'] as const) expect(marks(st)).toEqual({ pulses: 0, live: 0, spinners: 0 });
   });
-  it('while a turn runs only the current (last) turn pulses, never older ones', () => {
-    expect(pulses('working')).toBe(1);
+  it('while a turn runs only the current (last) turn is live, and its label does not pulse', () => {
+    expect(marks('working')).toEqual({ pulses: 0, live: 1, spinners: 0 });
   });
 });

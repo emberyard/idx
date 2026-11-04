@@ -3845,6 +3845,20 @@ export const LIVE_STATUS = {
   },
 } as const;
 
+/**
+ * IDX-942: the motion rules every working mark follows (docs/design/motion-language.md). A mark moves only while the work visibly goes
+ * on: it stops (a still, faint mark) when the chat's CLI is not running or has said nothing for `LIVE_STATUS.quietHintMs`.
+ */
+export const MOTION_RULES = {
+  /** How often a working mark asks "still producing output?" (it re-renders only then, never per frame). */
+  quietCheckMs: 5000,
+  /** The same question for a chat that is not working: rarely, since the answer is always "no". */
+  idleCheckMs: 60_000,
+  /** Hover text of a still working mark. */
+  quietTitle: 'Working, but no output lately',
+  stoppedTitle: 'Says working, but its CLI is not running',
+} as const;
+
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
 
 export const TERMINAL = {

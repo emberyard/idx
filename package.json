@@ -147,6 +147,7 @@
     "live:frecency": "node --no-warnings scripts/live/frecency-check.mjs",
     "live:simpler": "node --no-warnings scripts/live/simpler-check.mjs",
     "live:loaders": "node --no-warnings scripts/live/loader-check.mjs",
+    "live:motion": "node --no-warnings scripts/live/motion-check.mjs",
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",

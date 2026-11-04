@@ -1,0 +1,7 @@
+{
+  "headline": "Working marks stop moving when nothing is happening, and a working chat shows one moving mark, not four.",
+  "improved": [
+    "A chat whose CLI is no longer running, or has said nothing for a while, shows a still, faint working mark in the sidebar and header instead of one that spins for hours; hover says why.",
+    "The Working row in a chat no longer pulses next to the live status line, and refresh buttons use the same loader as the rest of the app."
+  ]
+}

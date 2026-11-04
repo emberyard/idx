@@ -3,6 +3,8 @@ import { isSimpler, useSimpler } from '../store/labs';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { Loader } from '../ui/Loader';
+import { useIdxOr } from '../store/context';
+import { quietTitle, useQuietMark } from './quietMotion';
 import { formatAge } from '../lib/format';
 import type { TurnInfo } from '../store/turn';
 import { isBlocker } from '../store/turn';
@@ -29,9 +31,12 @@ const TONE: Record<TurnInfo['turn'], string> = {
  * `header` also says Not sure (the honest answer for a CLI in a terminal that reports nothing) and Nothing pending. The sentence behind it
  * is the tooltip. Colour is never the only channel: the words are there.
  */
-export function TurnTag({ info, variant, now, className, compact = false, column = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean }) {
+export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** IDX-942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined }) {
   // ticket 737 (Simpler layout): one attention vocabulary: Needs you / Working, and Not sure only where the CLI cannot tell (no "Nothing pending").
   const simpler = useSimpler();
+  const quiet = useQuietMark(sessionId, variant === 'header' && info?.turn === 'ai');
+  const liveKnown = useIdxOr((s) => s.liveKnown, false);
+  const procLive = useIdxOr((s) => (sessionId ? s.live[sessionId] === true : true), true);
   if (!info) return null;
   const LABEL = simpler ? SIMPLER.copy.turnLabel : TURN.label;
   const SHORT = simpler ? SIMPLER.copy.turnLabel : TURN.short;
@@ -48,8 +53,8 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   const title = turnTitle(info, now);
   if (working) {
     return (
-      <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
-        <span role="img" aria-label={LABEL.ai} data-turn-working className="inline-flex size-icon-status items-center justify-center"><Loader /></span>
+      <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={quiet ? `${quietTitle(liveKnown, procLive)}. ${title}` : title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
+        <span role="img" aria-label={LABEL.ai} data-turn-working data-quiet={quiet || undefined} className="inline-flex size-icon-status items-center justify-center"><Loader quiet={quiet} /></span>
         {info.flagged ? <FlagMark info={info} header compact={compact} /> : null}
       </span>
     );

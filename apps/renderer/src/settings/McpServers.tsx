@@ -5,7 +5,7 @@ import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
 import { useClient } from '../store/context';
-import { Badge, type BadgeTone, Button, EmptyState, SkeletonList, toast } from '../ui';
+import { Badge, type BadgeTone, Button, EmptyState, Loader, SkeletonList, toast } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 
 /*
@@ -75,7 +75,7 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">
-                {off ? null : <Button size="xs" variant="outline" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}><RefreshCw aria-hidden className={pending ? 'animate-spin' : undefined} />{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
+                {off ? null : <Button size="xs" variant="outline" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
                 <Button size="xs" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
               </div>
             </div>
