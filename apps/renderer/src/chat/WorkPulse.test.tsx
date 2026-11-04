@@ -36,6 +36,18 @@ function marks(status: SessionStatus): { pulses: number; live: number; spinners:
 }
 
 describe('working marks in the thread (IDX-942)', () => {
+  it('a turn that only streams its answer has no bare "Working" row above it (the live line says it once)', () => {
+    const msgs: Message[] = [
+      makeMessage({ id: 'u9', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 }),
+      makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [textPart('Writing the answer now')], ts: 2 }),
+    ];
+    const { container, unmount } = renderWithIdx(<Transcript sessionId="s1" />, {
+      state: { activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, messagesLoad: { s1: { status: 'ready', error: null } } },
+    });
+    expect(container.querySelector('[data-work-label]')).toBeNull();
+    unmount();
+  });
+
   it('a finished, stopped or failed chat with an unfinished work row shows nothing live and nothing moving', () => {
     for (const st of ['idle', 'done', 'error'] as const) expect(marks(st)).toEqual({ pulses: 0, live: 0, spinners: 0 });
   });

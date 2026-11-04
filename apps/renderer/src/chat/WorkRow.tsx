@@ -62,6 +62,9 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 755: the duration lives on the header. A row names the run and the steps.
   const head = item.live ? WORK_ROW.working : thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
+  // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
+  // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
+  if (empty && item.live && !exp) return null;
   return (
     <div className="border-b border-border/60" data-fold={item.id}>
       <button {...fold.buttonProps} disabled={empty}

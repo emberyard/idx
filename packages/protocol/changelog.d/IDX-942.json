@@ -2,7 +2,7 @@
   "headline": "Working marks stop moving when nothing is happening, and a working chat shows one moving mark, not four.",
   "improved": [
     "A chat whose CLI is no longer running, or has said nothing for a while, shows a still, faint working mark in the sidebar and header instead of one that spins for hours; hover says why.",
-    "The Working row in a chat no longer pulses next to the live status line, and refresh buttons use the same loader as the rest of the app.",
+    "The Working row in a chat no longer pulses next to the live status line, a turn that is only writing its answer no longer shows a bare Working row above it, and refresh buttons use the same loader as the rest of the app.",
     "With Reduce Motion on, the phone web app keeps a slow breath on working marks instead of freezing them, and the iPhone app no longer replays a screen's slide when it opens."
   ],
   "fixed": [
