@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { ApprovalRows, BypassLog } from './ApprovalSettings';
 import { BypassHeldList } from './BypassHeldList';
 
-describe('IDX-916: Bypass kinds in Settings (Tell me by default, Hold and ask per kind, Reset)', () => {
+describe('ticket 916: Bypass kinds in Settings (Tell me by default, Hold and ask per kind, Reset)', () => {
   it('the old switches are gone from the approval rows', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }) } as never);
     renderWithIdx(<ApprovalRows />, { client });

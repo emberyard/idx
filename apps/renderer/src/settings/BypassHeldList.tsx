@@ -10,7 +10,7 @@ const C = BYPASS_HELD.copy;
 type Choice = 'notify' | 'hold';
 
 /**
- * IDX-916 (was ticket 739's held list): Settings ▸ Trust & permissions ▸ Bypass. Bypass never stops to ask: each risky kind runs and
+ * ticket 916 (was ticket 739's held list): Settings ▸ Trust & permissions ▸ Bypass. Bypass never stops to ask: each risky kind runs and
  * the person is told (a chat line, a phone alert, an email when an address is set). Per kind: Tell me (default) or Hold and ask, with
  * Reset per row and Reset all. Below: the email address (and, folded, the sender and the key file), what runs without a notice, and
  * the kinds he told Bypass to stop asking for per project (only kinds set to Hold and ask can get there), each with Ask again.

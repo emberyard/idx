@@ -10,7 +10,7 @@ const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
 
 /**
  * ticket 824: the line after a Bypass chat's request was allowed. It reads without opening anything: who allowed it, how risky it was, why,
- * and the first line of what was asked. Opening it shows the whole command and the rule that judged it. IDX-916: a request that did
+ * and the first line of what was asked. Opening it shows the whole command and the rule that judged it. ticket 916: a request that did
  * something risky ("Ran in Bypass: Publish or deploy") also says how to undo it, always visible.
  */
 export function ApprovalRow({ part, id }: { part: NoticePart & { approval: NonNullable<NoticePart['approval']> }; id?: string | undefined }) {

@@ -505,7 +505,7 @@ export interface RpcMap {
   'approvals.alwaysAsk': { params: { ruleId: string; on: boolean }; result: { alwaysAsk: string[] } };
   /** ticket 739: the answer to "Stop asking for <kind> in this project?". */
   'approvals.bypassOffer': { params: { sessionId: string; messageId: string; accept: boolean }; result: { ok: boolean } };
-  /** IDX-916: what Bypass ran without asking (Diagnostics ▸ What Bypass did). */
+  /** ticket 916: what Bypass ran without asking (Diagnostics ▸ What Bypass did). */
   'approvals.bypassLog': { params: Empty; result: { entries: BypassNoticeLogEntry[] } };
   'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
   'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };

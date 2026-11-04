@@ -80,8 +80,8 @@ export function ApprovalsLog() {
 }
 
 /**
- * IDX-916: Settings ▸ Diagnostics ▸ What Bypass did: each risky request Bypass ran without asking (newest first): when, which chat, the
- * kinds, the whole command on demand, and how the person was told (phone, email). Kept in memory since IDX started.
+ * ticket 916: Settings ▸ Diagnostics ▸ What Bypass did: each risky request Bypass ran without asking (newest first): when, which chat, the
+ * kinds, the whole command on demand, and how the person was told (phone, email). Kept in memory since the app started.
  */
 export function BypassLog() {
   const client = useClient();

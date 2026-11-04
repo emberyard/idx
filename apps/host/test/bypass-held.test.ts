@@ -128,7 +128,7 @@ describe('IDX-739 Bypass held list in the session service', () => {
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'bypass' });
     const d = env.lastDriver();
     const modalCard = "cat > /tmp/idx-bench/modal_jb.py <<'EOF'\nimport modal\n# 4 parallel RTX PRO 6000 containers\nEOF\ncd /tmp/idx-bench && nohup modal run --detach modal_jb.py > jb.log 2>&1 &";
-    const requests: Array<[string, string, unknown]> = [
+    const requests: Array<[string, string, Record<string, unknown>]> = [
       ['modal', 'Bash', { command: modalCard }],
       ['unknown', 'Bash', { command: 'frobnicate --all ./x' }],
       ['bg', 'Bash', { command: 'sleep 600 &' }],
@@ -148,7 +148,7 @@ describe('IDX-739 Bypass held list in the session service', () => {
     expect(view.pendingPermissions).toEqual([]);
     const answered = d.calls.filter((c) => c.method === 'answerPermission');
     expect(answered.map((c) => c.args[0]).sort()).toEqual(requests.map((r) => r[0]).sort());
-    expect(answered.find((c) => c.args[0] === 'plan')!.args[1]).toMatchObject({ decision: 'allow', mode: 'bypass' });
+    expect(answered.find((c) => c.args[0] === 'plan')!.args[1] as Record<string, unknown>).toMatchObject({ decision: 'allow', mode: 'bypass' });
     expect(JSON.stringify(view.messages)).not.toContain('Held in Bypass');
     expect(env.sessions.get(s.id).status).not.toBe('needs_you');
     expect(env.sessions.get(s.id).permissionMode).toBe('bypass');

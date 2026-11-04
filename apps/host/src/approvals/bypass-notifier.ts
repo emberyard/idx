@@ -3,6 +3,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
 import type { BypassNoticeLogEntry, HostSettings } from '@idx/protocol/schemas';
 import type { BypassRan } from './approval-service.js';
+import { accepted } from '../phone/web-push.js';
 
 const N = BYPASS_HELD.notice;
 const C = BYPASS_HELD.copy;
@@ -136,7 +137,7 @@ export class BypassNotifier {
         try { base = (await this.d.openBase?.()) ?? null; } catch { /* no link: the email still goes */ }
         const mail = this.compose(to, items, base);
         const status = await (this.d.transport ?? resendTransport)(key, mail);
-        if (status >= 200 && status < 300) this.#told(items, 'email');
+        if (accepted(status)) this.#told(items, 'email');
         else this.d.log(`bypass email refused (status ${status})`);
       } catch (err) { this.d.log(`bypass email failed: ${String((err as Error).message ?? err)}`); }
     })();
