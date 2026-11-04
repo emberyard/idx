@@ -10501,6 +10501,11 @@ export const DISPLAY = {
     hint: 'Scales text, rows and controls together. Auto picks from the window width: bigger on a 4K or wide window, unchanged on a laptop.',
     thisWindow: 'This window',
     sameEverywhere: 'Same as everywhere',
+    /** IDX-938: one row. A window's own size (⌘+ / ⌘−) is said under it, with the way back. */
+    windowOwn: (label: string, keys: string): string => `This window uses ${label} (set with ${keys}).`,
+    useEverywhere: 'Use the size above here too',
+    rowLabel: 'Text and controls, every window',
+    reset: 'Reset',
     toast: (label: string) => `Display size: ${label}`,
   },
   /** Event the renderer fires after a zoom change so native views (the Browser panel) re-place themselves. */

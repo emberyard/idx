@@ -363,7 +363,12 @@ export const size = {
   'resize-handle': '6px',
 } as const;
 
-export const breakpoints = { wide: 1000 } as const;
+/**
+ * `wide`: from this window width (CSS px, after Display size) the sidebar (and the Settings section list) docks; below it, it is a drawer.
+ * IDX-938 (audit c041): 900, was 1000. A 1440 window at Display size Extra large is 960 CSS px and lost both; a 900 px window still
+ * leaves the chat about 640 px beside a 256 px sidebar.
+ */
+export const breakpoints = { wide: 900 } as const;
 
 /**
  * Numeric layout values used by positioning code (px). `floatTopInset` keeps floating layers (menus, tooltips,
