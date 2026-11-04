@@ -91,7 +91,7 @@ describe('IDX-62 agent activity in the host', () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });
     env.events.length = 0;
-    await env.sessions.stop(s.id);
+    await env.sessions.release(s.id, { force: true });
     expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
     expect(sessionEvents().some((e) => e.type === 'message' && e.message.id === 'task:b1' && e.message.parts[0]?.type === 'task' && e.message.parts[0].status === 'stopped')).toBe(true);
   });
@@ -99,7 +99,7 @@ describe('IDX-62 agent activity in the host', () => {
   it('IDX-945: a finished task is left as it ended when the CLI stops', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('completed')] });
-    await env.sessions.stop(s.id);
+    await env.sessions.release(s.id, { force: true });
     expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'completed' });
   });
 
