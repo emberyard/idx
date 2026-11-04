@@ -35,9 +35,19 @@ describe('⌘K message search', () => {
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'certificate');
     const row = await screen.findByRole('option', { name: /signing certificate/ });
     expect(row.querySelector('mark')?.textContent).toBe('certificate');
-    expect(row).toHaveTextContent('Grok');
+    // ticket 935: the CLI is the chat's own mark (as in the sidebar), not a word badge on every row; the age is in the sidebar's form.
+    expect(within(row).getByRole('img', { name: /Grok/ })).toBeInTheDocument();
     expect(row).toHaveTextContent('Launch post');
-    expect(row).toHaveTextContent('3h ago');
+    expect(row.querySelector('[data-option-meta]')).toHaveTextContent(/^3h$/);
+  });
+
+  it('ticket 935: a message in a chat already listed under Chats is not listed again', async () => {
+    const client = createFakeHost({ 'session.search': () => [hit({ snippet: 'launch post draft', matchStart: 0, matchLength: 6, matches: [[0, 6]] })] });
+    const { user } = renderWithIdx(<CommandPalette />, { state, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'launch');
+    expect(await screen.findByRole('option', { name: /Launch post/ })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.queryByRole('group', { name: 'Messages' })).toBeNull();
   });
 
   it('sends the whole query to the host, prefixes included, and still ranks projects and chats on the words alone', async () => {

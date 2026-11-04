@@ -22,7 +22,10 @@ describe('ticket 63: ⌘K "From terminal"', () => {
     const { user } = renderWithIdx(<CommandPalette />, { client, state });
     expect(client.calls).toContainEqual({ method: 'session.terminalChats', params: { recentOnly: true, limit: 8 } });
     const group = await screen.findByRole('group', { name: 'From terminal' });
-    expect(within(group).getByRole('option', { name: /Refactor auth/ })).toHaveTextContent('site · 2m ago');
+    // ticket 935: the age in the sidebar's form, in its own column.
+    const row = within(group).getByRole('option', { name: /Refactor auth/ });
+    expect(row).toHaveTextContent('site');
+    expect(row.querySelector('[data-option-meta]')).toHaveTextContent(/^2m$/);
     await user.type(screen.getByRole('textbox'), 'refactor');
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Refactor auth')]);
   });

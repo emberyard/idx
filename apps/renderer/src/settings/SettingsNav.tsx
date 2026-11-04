@@ -1,7 +1,9 @@
 import { Link2, Activity, Gauge, Archive, ArrowLeft, Clock, FileText, FlaskConical, HardDrive, Info, Keyboard, ListChecks, MessagesSquare, Palette, Plug, ShieldCheck, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react';
 import { SHARED_INSTRUCTIONS } from '@idx/protocol/config-shared-instructions';
 import { ACTION_COPY, DATA_REMOVAL, INTEL_POINTERS, LABS, PHONE_REMOTE, SIMPLER, USAGE_PAGE, type SimplerSectionId, TIME_LEDGER, TRUST, WORKING_RULES } from '#config';
+import { useState } from 'react';
 import { cn } from '../lib/cn';
+import { SettingsSearch } from './SettingsSearch';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 
@@ -41,16 +43,20 @@ export function SettingsNav() {
   // Sub-pages keep their parent selected (Third-party notices lives under About).
   const current = useIdx((s) => simplerGroupOf(s.settingsSection).id);
   const actions = useActions();
+  // ticket 935: while the search box has text, its results take the place of the sections.
+  const [query, setQuery] = useState('');
+  const searching = query.trim().length > 0;
   return (
     <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
-      {SIMPLER_SECTIONS.map((s) => (
+      <div className={cn('flex flex-col pb-1.5', searching && 'min-h-0 flex-1')}><SettingsSearch query={query} onQuery={setQuery} /></div>
+      {searching ? null : SIMPLER_SECTIONS.map((s) => (
         <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
           className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon [&_svg]:text-sidebar-muted-foreground',
             s.id === current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
           <s.icon aria-hidden />{s.label}
         </button>
       ))}
-      <div className="flex-1" />
+      {searching ? null : <div className="flex-1" />}
       <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-row-hover">
         <ArrowLeft aria-hidden className="size-icon" />{ACTION_COPY.backToChats}
       </button>
