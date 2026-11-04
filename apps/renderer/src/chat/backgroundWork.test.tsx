@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -126,6 +127,22 @@ describe('ticket 393: Background work', () => {
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('12 of 50 · ETA 3m10s');
     expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
     expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });
+  });
+  it('ticket 945: a running job whose output has not changed for the stuck minutes, with no processor sample, says "No output for …" with Keep waiting', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const client = createFakeHost();
+      client.handlers['session.jobTail'] = () => ({ lines: ['waiting for upload slot'] });
+      const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]), client });
+      await openJobs(user);
+      const row = await waitFor(() => { const r = screen.getByTestId('background-work').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelector('[data-bg-tail]')).not.toBeNull(); return r; });
+      expect(row.querySelector('[data-bg-silent]')).toBeNull();
+      await act(async () => { vi.setSystemTime(Date.now() + (STUCK_JOBS.capMinutes + 1) * 60_000); vi.advanceTimersByTime(5_000); });
+      await waitFor(() => expect(row.querySelector('[data-bg-silent]')).toHaveTextContent(BACKGROUND_WORK.silent('')));
+      expect(row.querySelector('[data-bg-stuck-label]')).toBeNull();
+      await user.click(row.querySelector('[data-bg-keep-waiting]') as HTMLElement);
+      expect(row.querySelector('[data-bg-silent]')).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
   it('ticket 398: a detached job (found in the command) reads as a shell job with the note on hover; no Stop without a pid', async () => {
     const s = state([

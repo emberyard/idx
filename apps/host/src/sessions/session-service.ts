@@ -85,7 +85,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
-import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -2725,6 +2725,11 @@ export class SessionService {
     if (this.liveShown.get(id) === now) return;
     this.liveShown.set(id, now);
     this.deps.broadcast('session.event', { sessionId: id, event: { type: 'live', live: now, ...(why ? { why } : {}) } });
+    // IDX-945: the chat's CLI ended (not paused for a terminal, which keeps its own tasks): the subagents and background shells it ran
+    // ended with it. Their rows say so now, so no Background work line counts a dead task as running for hours.
+    if (!now && entry?.paused !== true) {
+      for (const m of this.store.stopStaleTasks(TASK_ENDS.cliEnded, this.deps.now(), id)) this.emit(id, { type: 'message', message: m });
+    }
   }
 
   /**

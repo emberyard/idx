@@ -68,6 +68,10 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const { lines: tail, changedAt, cpu } = useJobTail(sessionId, task);
   const capPref = usePrefs((p) => p.stuckJobMinutes);
   const stuck = stuckVerdict(task, messages, now, changedAt, resolveStuckMinutes(capPref), cpu);
+  // ticket 945: no output change for the same minutes, and no processor sample to call it stuck: say so plainly, with Keep waiting.
+  const [keptAt, setKeptAt] = useState<number | undefined>(undefined);
+  const silentMs = task.status === 'running' && !agent && changedAt !== undefined ? Math.max(0, now - changedAt) : null;
+  const silent = stuck === null && silentMs !== null && silentMs >= resolveStuckMinutes(capPref) * UNITS.minuteMs && keptAt !== changedAt;
   // The job's own output when the host can read it; else the SDK's one reported line.
   // ticket 755: this row is the job's one place. A running sub-agent keeps its progress line here (the model-written line, else the step it is on).
   const agentLine = agent && tail.length === 0
@@ -106,6 +110,12 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
         {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
         {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-warning-foreground">{stuck.reason}</span> : null}
+        {silent && silentMs !== null ? (
+          <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
+            <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
+            <Button size="xs" variant="ghost-muted" data-bg-keep-waiting title={BACKGROUND_WORK.keepWaitingTitle} onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
+          </span>
+        ) : null}
         {percent !== null ? (
           <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">
             <div className="h-full rounded-full bg-status-working" style={{ width: `${percent}%` }} />

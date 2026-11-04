@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { TASK_ENDS } from '@idx/protocol/config';
 import { waitFor } from './helpers.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -86,14 +87,31 @@ describe('IDX-62 agent activity in the host', () => {
     expect(env.sessions.search('needle-in-subagent', 10)).toEqual([]);
   });
 
+  it('IDX-945: when a chat\'s CLI stops, its subagents and background shells stop with it (no task left "running" for hours)', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });
+    env.events.length = 0;
+    await env.sessions.stop(s.id);
+    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
+    expect(sessionEvents().some((e) => e.type === 'message' && e.message.id === 'task:b1' && e.message.parts[0]?.type === 'task' && e.message.parts[0].status === 'stopped')).toBe(true);
+  });
+
+  it('IDX-945: a finished task is left as it ended when the CLI stops', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('completed')] });
+    await env.sessions.stop(s.id);
+    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'completed' });
+  });
+
   it('a host restart marks tasks left running as stopped', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });
-    await env.sessions.stopAll();
     env.events.length = 0;
+    await env.sessions.stopAll();
     env.sessions.settleOrphans();
-    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped', error: 'IDX restarted' });
-    expect(sessionEvents()[0]).toMatchObject({ type: 'message', message: { id: 'task:b1' } });
+    // IDX-945: quitting stops the CLI first, and its tasks end with it (a restart then finds none left running).
+    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
+    expect(sessionEvents().find((e) => e.type === 'message')).toMatchObject({ type: 'message', message: { id: 'task:b1' } });
   });
 });
 

@@ -145,7 +145,7 @@ export function ContextReviewAboveSend({
   if (!allowed) return null;
   return (
     <>
-      {bypass && kind && openKey ? <p data-testid="context-review-auto" className="mb-1 px-1 text-xs text-muted-foreground">{kind === 'compaction' ? CONTEXT_REVIEW.autoApprovedCompaction : CONTEXT_REVIEW.autoApprovedFork}</p> : null}
+      {bypass && kind && openKey && !autoSeen.has(openKey) ? <AutoNote noteKey={openKey} text={kind === 'compaction' ? CONTEXT_REVIEW.autoApprovedCompaction : CONTEXT_REVIEW.autoApprovedFork} /> : null}
       {!bypass && kind && openKey ? (
         <ContextReviewCard
           kind={kind}
@@ -160,4 +160,18 @@ export function ContextReviewAboveSend({
       {note ? <p data-testid="context-review-note" className="mb-2 px-1 text-xs text-muted-foreground">{CONTEXT_REVIEW.noteLabel}: {note}</p> : null}
     </>
   );
+}
+
+/**
+ * ticket 945: the Bypass note says once that a compaction or hand-off went through, then goes (the transcript's compaction row keeps the
+ * record). Before, it stood above the box for the rest of the chat and read like a state that never ended. Per window, never stored.
+ */
+const autoSeen = new Set<string>();
+function AutoNote({ noteKey, text }: { noteKey: string; text: string }) {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => { autoSeen.add(noteKey); setShown(false); }, CONTEXT_REVIEW.autoNoteMs);
+    return () => window.clearTimeout(t);
+  }, [noteKey]);
+  return shown ? <p data-testid="context-review-auto" className="mb-1 px-1 text-xs text-muted-foreground">{text}</p> : null;
 }
