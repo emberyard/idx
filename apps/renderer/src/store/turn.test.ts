@@ -26,6 +26,10 @@ describe('whose turn it is (IDX-502)', () => {
     expect(turnOf(facts({ agent, session: { kind, status: 'idle', providerSessionId: undefined } }))).toMatchObject({ turn: 'idle', cause: 'new' });
   });
 
+  it('a chat with messages but no CLI id never says "Nothing said yet" (it would contradict its own transcript)', () => {
+    expect(turnOf(facts({ session: { status: 'idle', providerSessionId: undefined, lastActivityAt: NOW - 86_400_000 } }))).toMatchObject({ turn: 'idle', cause: 'nothing' });
+  });
+
   it('names the right CLI in every sentence', () => {
     for (const [agent] of AGENTS) {
       const name = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' }[agent];

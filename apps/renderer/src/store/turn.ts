@@ -31,7 +31,7 @@ export interface TurnInfo {
 }
 
 export interface TurnFacts {
-  session: Pick<Session, 'id' | 'kind' | 'status' | 'providerSessionId' | 'handoff' | 'lastEventAt' | 'restartInterrupt' | 'archived'>;
+  session: Pick<Session, 'id' | 'kind' | 'status' | 'providerSessionId' | 'handoff' | 'lastEventAt' | 'lastActivityAt' | 'restartInterrupt' | 'archived'>;
   agent: AgentChoice | null;
   /** Why the chat waits on you, from the Needs you rule (store/needsYou.ts `waitCauseOf`); null when nothing waits. */
   waiting: WaitCause | null;
@@ -71,7 +71,10 @@ export function turnOf(f: TurnFacts): TurnInfo | null {
     if (f.mark?.handledAt !== undefined && f.mark.handledAt >= s.lastEventAt) return make('idle', 'handled');
     return make('you', 'finished');
   }
-  if (s.providerSessionId === undefined) return make('idle', 'new');
+  // "Nothing said yet" only for a chat with no activity at all: a chat whose CLI never reported its id but holds messages (an import, a
+  // restart before the first reply) has been talked to, so it says "nothing pending" instead of contradicting its own transcript.
+  if (s.providerSessionId === undefined && s.lastActivityAt === undefined) return make('idle', 'new');
+  if (s.providerSessionId === undefined) return make('idle', 'nothing');
   return quiet ? make('unknown', 'quiet') : make('idle', 'nothing');
 }
 

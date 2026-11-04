@@ -40,17 +40,7 @@ const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && 
 function Item({ a, now }: { a: StripAccount; now: number }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
-  const absent = absentCommand(a);
   if (!w) {
-    if (absent !== undefined) {
-      return (
-        <span data-bar-account={a.id} data-testid="usage-bar-absent" className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
-          <span>{USAGE_ABSENT.notReported}</span>
-          <span className="font-mono">{USAGE_ABSENT.run(absent)}</span>
-        </span>
-      );
-    }
     if (!failed && a.planWindows) {
       return (
         <span data-bar-account={a.id} data-testid="usage-bar-waiting" className="flex shrink-0 items-center gap-1 text-muted-foreground">
@@ -63,7 +53,7 @@ function Item({ a, now }: { a: StripAccount; now: number }) {
     return (
       <span data-bar-account={a.id} data-testid="usage-bar-unavailable" className="flex shrink-0 items-center gap-1 text-muted-foreground">
         <span className="max-w-24 truncate text-foreground/90">{a.label}</span>
-        <span>{C.unavailable(a.label)}</span>
+        <span>{C.unavailableShort}</span>
       </span>
     );
   }
@@ -114,7 +104,9 @@ export function UsageBar() {
   const openAccounts = (): void => actions.openSettings('profiles');
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   if (lab.state === 'off') return null;
-  const onBar = (a: StripAccount): boolean => a.reported || a.check?.ok === false || !a.planWindows;
+  // IDX-925: a CLI that never reports a plan window (Gemini, Grok, Cursor, Antigravity) has nothing to show on the bar: "Not reported Run: gemini"
+  // on every screen was noise, and it showed even when that CLI was not installed. The panel still lists it with how to check it.
+  const onBar = (a: StripAccount): boolean => a.planWindows && (a.reported || a.check?.ok === false);
   const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
   const more = accounts.filter(onBar).length - shown.length;
   const best = bestNow(accounts, now);
@@ -122,8 +114,6 @@ export function UsageBar() {
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
   const summary = shown.length === 0 ? C.nothingYet : shown.map((a) => {
-    const absent = absentCommand(a);
-    if (absent !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
   }).join(', ');
@@ -135,7 +125,8 @@ export function UsageBar() {
         {shown.length === 0 ? <span>{C.nothingYet}</span> : shown.map((a) => <Item key={a.id} a={a} now={now} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
-      {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {/* IDX-925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
+      {checksFailed ? <button type="button" className="shrink-0 underline" onClick={openAccounts}>{C.openAccounts}</button> : shown.length === 0 ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
           <p className="flex items-center justify-between gap-2 text-sm font-medium">

@@ -40,7 +40,7 @@ describe('sidebar session row menu', () => {
     const gem = tree('Gem chat');
     expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
     expect(gem.Copy).toEqual(['Copy chat ID', 'Copy resume command']);
-    expect(gem.More).toEqual(['Show terminalThe gemini CLI in a terminal (same conversation)']);
+    expect(gem.More).toEqual(["Show terminalContinue this same conversation in the Gemini CLI's own terminal"]);
     expect(gem.top.some((t) => t.startsWith('Fork'))).toBe(false); // Gemini chats cannot be forked: left out
     openVia('hover', 'Gem chat');
     await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
@@ -78,7 +78,7 @@ describe('sidebar session row menu', () => {
     expect(a).toEqual({
       top: ['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
       Copy: ['Copy chat ID', 'Copy resume command'],
-      More: ['Show terminalThe claude CLI in a terminal (same conversation)'],
+      More: ["Show terminalContinue this same conversation in the Claude CLI's own terminal"],
     });
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {

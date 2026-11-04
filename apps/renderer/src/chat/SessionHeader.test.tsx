@@ -1,3 +1,4 @@
+import { ATTENTION_STATE } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -294,5 +295,19 @@ describe('IDX-293: how new chats open (ticket 639: the project menu, Project set
     await openMenu(user);
     const menu = await openGroup(user, 'More');
     expect(within(menu).queryByRole('menuitem', { name: /^New chats here/ })).toBeNull();
+  });
+});
+
+describe('IDX-925: an errored chat names its state in the header', () => {
+  it('says Error after the error left Needs you (seen), not a blank header, and not Needs you', () => {
+    const err = makeSession({ id: 's1', projectId: 'p1', title: 'Run the invoice tests', providerSessionId: 'prov-1', status: 'error' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: err }, attention: [] } });
+    const tag = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('img', { name: ATTENTION_STATE.reasons.error.word });
+    expect(tag.closest('[data-turn-tag]')).toHaveAttribute('data-turn-cause', 'error');
+    expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
+  });
+  it('a calm finished chat still has no tag', () => {
+    renderWithIdx(<SessionHeader />, { state });
+    expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
   });
 });

@@ -33,14 +33,14 @@ export const HOME_PAGE = {
     sections: {
       review: 'Ready for review',
       working: 'Working',
-      pickUp: 'Pick up where you left',
+      pickUp: 'Recent chats',
       unsaved: 'Unsaved work in old folders',
       tickets: 'My tickets',
     },
     empty: {
       review: 'No unread replies or pull requests to look at.',
       working: 'No chat is working.',
-      pickUp: 'No earlier chats.',
+      pickUp: 'No recent chats.',
       unsaved: 'No old folder holds unsaved work.',
       tickets: 'No chat names a ticket yet.',
     },
@@ -54,10 +54,14 @@ export const HOME_PAGE = {
     ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
     noProject: 'No project',
     /** IDX-790: an empty Home is one next step, not six zero cards. */
-    nextTitle: 'Nothing is open',
+    nextTitle: 'Open a folder to start',
     openFolder: 'Open a folder',
     newChat: 'New chat',
-    nextHint: 'Or press ⌘P, or drop a folder.',
+    nextHint: 'A project is a folder on this Mac; its chats work in it. You can also drop a folder here, or start a chat without one.',
+    /** IDX-925: projects exist but none is open in this window. */
+    closedTitle: 'No project is open here',
+    closedHint: 'Your projects are closed in this window, not gone. Reopen one from Projects.',
+    openProjects: 'Open Projects',
     /** IDX-879: projects are open but nothing is ready, working, recent, unsaved or ticketed: one quiet line, not a second project list. */
     quiet: 'Nothing new here. Your projects and anything that needs you are in the sidebar.',
   },

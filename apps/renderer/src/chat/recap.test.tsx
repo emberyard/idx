@@ -133,11 +133,12 @@ describe('RecapCard', () => {
     expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
   });
 
-  it('Labs cost hint on, size not reported: Continue stays first and the line says not reported', async () => {
+  it('Labs cost hint on, size not reported: Continue stays first and no size line shows', async () => {
     setup({ idleMs: 2 * HOUR, labs: lab('on'), f: facts({ kind: 'gemini', contextTokens: null }) });
     await screen.findByRole('region', { name: RECAP.copy.title });
-    await waitFor(() => expect(document.querySelector('[data-recap-cost="unknown"]')).not.toBeNull());
-    expect(screen.getAllByRole('button')[0]).toHaveTextContent(RECAP.copy.continue);
+    await waitFor(() => expect(screen.getAllByRole('button')[0]).toHaveTextContent(RECAP.copy.continue));
+    expect(document.querySelector('[data-recap-cost]')).toBeNull();
+    expect(screen.queryByText(REOPEN_COST.copy.unknown('Gemini'))).toBeNull();
   });
 
   it('Put away snoozes the chat until it replies', async () => {

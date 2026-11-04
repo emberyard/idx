@@ -109,7 +109,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     expect(views.find((v) => v.getAttribute('data-id') === 'tc')).toHaveAttribute('data-auto', 'true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toHaveLength(1);
     expect(screen.getByRole('radiogroup', { name: 'Show this chat as' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Terminal' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Claude CLI' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('IDX-429: a Gemini terminal chat stays a shell until Continue and says Interrupted: Continue', async () => {

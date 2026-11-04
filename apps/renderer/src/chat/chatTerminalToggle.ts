@@ -21,7 +21,7 @@ export function chatTerminalToggle(s: Subject, o: { inViewWindow: boolean }): Ch
   if (o.inViewWindow) return { state: 'hidden' };
   if (s.kind !== 'claude' && s.kind !== 'gemini' && s.kind !== 'grok' && s.kind !== 'cursor') return { state: 'hidden' };
   if (s.kind === 'gemini' && s.providerSessionId?.startsWith('agy:')) return { state: 'hidden' };
-  const hint = CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.cli[s.kind]!);
+  const hint = CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[s.kind]!);
   if (s.kind === 'claude' || s.handedOff) return { state: 'offered', hint };
   if (s.providerSessionId === undefined) return { state: 'disabled', hint, reason: CHAT_TERMINAL.copy.notStarted };
   if (s.status === 'working') return { state: 'disabled', hint, reason: CHAT_TERMINAL.copy.working };

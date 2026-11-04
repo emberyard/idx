@@ -399,11 +399,11 @@ try {
   const clickRadio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); if (r) r.click(); return !!r; })()`);
   const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
   await until('chat quiet before the switch', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 15000);
-  const tg = await until('the Terminal segment is offered', async () => { const r = await radio('Terminal'); return r && r.disabled === null ? r : null; }, 10000);
-  check('5b: Chat | Terminal is in the header, Terminal offered, naming `grok`', tg.title === 'The grok CLI in a terminal (same conversation)' && (await radio('Chat'))?.checked === 'true', tg);
+  const tg = await until('the Terminal segment is offered', async () => { const r = await radio('Grok CLI'); return r && r.disabled === null ? r : null; }, 10000);
+  check('5b: Chat | Terminal is in the header, Terminal offered, naming `grok`', tg.title === "Continue this same conversation in the Grok CLI's own terminal" && (await radio('Chat'))?.checked === 'true', tg);
   check('5b: before the switch the chat\'s Grok process is running', acpProcs().length === 1, acpProcs());
   const termBefore = events().filter((e) => e.event === 'terminal').length;
-  await clickRadio('Terminal');
+  await clickRadio('Grok CLI');
   await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
   const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1) && events().filter((e) => e.event === 'terminal').length > termBefore ? events().filter((e) => e.event === 'terminal').at(-1) : null, 20000);
   check('5b: one writer: the chat\'s Grok process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
@@ -415,7 +415,7 @@ try {
   check('5b: the chat is locked to that terminal tab', typeof held.handoff?.terminalId === 'string', held.handoff);
   const refused = await host.call('session.send', { id: s.id, input: { text: 'while in terminal' } }).then(() => null, (e) => e.message);
   check('5b: the chat refuses writes while the terminal holds it', /continuing in the terminal/i.test(refused ?? ''), refused);
-  check('5b: the header shows Terminal, the real terminal fills the chat column', (await radio('Terminal'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
+  check('5b: the header shows Terminal, the real terminal fills the chat column', (await radio('Grok CLI'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
   const tid = held.handoff.terminalId;
   await host.call('terminal.write', { terminalId: tid, data: 'hello from the terminal\r' });
   await until('status from the terminal output: working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 15000);

@@ -9271,6 +9271,8 @@ export const USAGE_BAR = {
     couldNotCheck: (why: string) => `Could not check: ${why}`,
     /** A failed check with no figure: one line and the place that fixes it. No "Used", no "Checked just now". */
     unavailable: (name: string) => `Usage unavailable for ${name}`,
+    /** IDX-925: on the bar the account's name is already beside it ("Personal unavailable", not "Personal Usage unavailable for Personal"). */
+    unavailableShort: 'unavailable',
     openAccounts: 'Open Accounts',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',
@@ -10435,7 +10437,11 @@ export const CHAT_TERMINAL = {
   cli: { claude: 'claude', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent' } as Readonly<Record<string, string>>,
   name: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' } as Readonly<Record<string, string>>,
   copy: {
-    hint: (cli: string): string => `The ${cli} CLI in a terminal (same conversation)`,
+    /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
+    chatLabel: 'Chat',
+    chatHint: 'This conversation in the chat view',
+    cliLabel: (name: string): string => `${name} CLI`,
+    hint: (cli: string): string => `Continue this same conversation in the ${cli} CLI's own terminal`,
     notStarted: 'After the first reply',
     working: 'Wait for the reply to finish',
     needsYou: 'Answer the approval first',
@@ -10958,10 +10964,11 @@ export const RECAP = {
     merged: 'merged',
     files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n} files`} +${add} −${del}`,
     noReply: 'No reply with text yet.',
-    continue: 'Continue',
-    fresh: 'Fresh with hand-off',
+    continue: 'Continue here',
+    /** Plain words for the hand-off: a new chat whose box holds notes from this one (nothing is sent until Enter). */
+    fresh: 'Start fresh with notes',
     done: 'Done with this',
-    freshHelp: 'Opens a new chat in this project on the same CLI with a hand-off message made from these quotes and a link to this chat. Nothing is sent until you press Enter.',
+    freshHelp: 'Opens a new chat in this project on the same CLI, with notes from this chat (your asks, the last reply, files changed and a link back) in the box. Nothing is sent until you press Enter.',
     doneHelp: 'Parks the chat: it folds into "N parked chats" and comes back when it needs you or works. Nothing is deleted.',
     continueHelp: 'Hides this card; the chat goes on as it is.',
     settingLabel: 'Chat recap',
@@ -11239,7 +11246,7 @@ export const REOPEN_COST = {
     warm: (tokens: string) => `≈${tokens} tokens in context`,
     unknown: (cli: string) => `Size not reported by ${cli}`,
     compacted: 'already compacted once',
-    bigNote: 'Big and idle: a fresh chat with a hand-off re-reads far less.',
+    bigNote: 'Big and idle: starting fresh with notes re-reads far less.',
   },
 } as const;
 
@@ -12196,9 +12203,20 @@ export const FIRST_RUN = {
   labId: 'setup.first-run',
   /** The CLIs it lists, in order (Antigravity is read from the Gemini check). */
   clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly CliId[],
+  /**
+   * IDX-925: the install command shown (with Copy, never run) under a CLI that is not installed. Only commands read from the vendor's own
+   * page: Claude code.claude.com/docs/en/setup and Gemini github.com/google-gemini/gemini-cli (both read 4 Nov 2026); Grok and Cursor reuse
+   * their CLI tables. Antigravity has none here, so it keeps the plain "install it yourself" line.
+   */
+  install: {
+    claude: 'curl -fsSL https://claude.ai/install.sh | bash',
+    gemini: 'npm install -g @google/gemini-cli',
+    grok: GROK_CLI.installCommand,
+    cursor: CURSOR_CLI.installCommand,
+  } as Readonly<Partial<Record<CliId, string>>>,
   copy: {
     title: `Welcome to ${PRODUCT_NAME}`,
-    intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything, and you can skip it.',
+    intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything: install commands are only shown for you to copy. You can skip it.',
     cliHeading: 'Your CLIs',
     checking: 'Checking…',
     state: { ok: 'Ready', missing: 'Not installed', 'signed-out': 'Not signed in', 'old-build': 'Old build', unknown: 'Could not check' } as Readonly<Record<string, string>>,
@@ -12208,14 +12226,15 @@ export const FIRST_RUN = {
     defaultHeading: 'New chats start with',
     defaultHint: 'Only the CLIs that are ready are listed. You can change this later in Settings.',
     lastUsed: 'Last used',
-    themeHeading: 'Appearance',
-    themeLine: (resolved: string): string => `Follows your Mac’s setting (now ${resolved}).`,
-    themeChange: 'Change in Settings ▸ Appearance.',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
     dataUnknown: 'Shown in Settings ▸ Diagnostics.',
     skip: 'Skip for now',
-    done: 'Done',
+    /** IDX-925: the last step is the first project (Skip for now only closes). */
+    openFolder: 'Open your first folder',
+    installCopy: 'Copy',
+    installWhat: 'Install command',
+    installRun: 'Run this in a terminal, then Check again:',
   },
 } as const;
 

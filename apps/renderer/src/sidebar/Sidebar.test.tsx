@@ -194,3 +194,16 @@ describe('Sidebar (ticket 66): Quick chats', () => {
 
   });
 });
+
+describe('IDX-925: a first run sidebar holds only what can be used', () => {
+  it('with no project at all: no empty Open projects heading and no windows tip', () => {
+    renderWithIdx(<Sidebar />, { state: { ...ready, projects: {}, sessions: {}, activeProjectId: null, windowProjectIds: [] } });
+    expect(document.querySelector('[data-sidebar-section="other-projects"]')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Tip: windows' })).toBeNull();
+  });
+  it('with projects that are only closed: Open projects stays, with its how-to note', () => {
+    renderWithIdx(<Sidebar />, { state: { ...ready, projects, sessions: {}, activeProjectId: null, windowProjectIds: [] } });
+    expect(document.querySelector('[data-sidebar-section="other-projects"]')).not.toBeNull();
+    expect(document.querySelector('[data-open-projects-empty]')).not.toBeNull();
+  });
+});

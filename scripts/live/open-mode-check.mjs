@@ -151,7 +151,7 @@ try {
   await sleep(300);
 
   // 4. Terminal again, restart, still remembered
-  check('toggle to Terminal again', await segment('Terminal'));
+  check('toggle to Terminal again', await segment('Claude CLI'));
   await until('handoff confirm', () => clickButton(M, '^Open in terminal$'), 6000).catch(() => null); // a started chat asks once (in-app dialog)
   await until('terminal again', async () => (await surface()) === 'terminal', 15000);
   check('persisted before quit', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'terminal');
