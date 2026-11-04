@@ -13,7 +13,7 @@ const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0
 const session = (id: string, title: string): Session => ({ id, projectId: 'p', kind: 'claude', title, status: 'needs_you', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as unknown as Session);
 const attn = (sessionId: string, since: number): Attention => ({ sessionId, projectId: 'p', kind: 'permission', since } as unknown as Attention);
 const perm = (id: string): Permission => ({ id, tool: 'Bash', input: { command: 'pnpm test' }, title: 'Run the tests?', risk: { level: 'safe', reason: 'Runs tests.' } } as unknown as Permission);
-const conn = { call: jest.fn(async (method: string) => (method === 'safety.get' ? { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } : method === 'session.messages' ? { messages: [], pendingPermissions: [] } : {})) } as unknown as Connection;
+const conn = { call: jest.fn(async (method: string) => (method === 'safety.get' ? { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } : method === 'session.messages' ? { messages: [], pendingPermissions: useApp.getState().chats.a?.pending ?? [] } : {})) } as unknown as Connection;
 const on = [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }];
 const setup = (pending: Permission[], attention: Attention[]) => useApp.setState({
   conn: 'online', hosts: [], labs: on as never, projects: [], snoozes: [], attention, route: { name: 'chat', id: 'a' }, history: [{ route: { name: 'inbox' }, tab: 'inbox' }],

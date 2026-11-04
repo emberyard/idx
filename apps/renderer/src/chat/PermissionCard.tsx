@@ -212,7 +212,7 @@ function useAgent(sessionId: string): string {
 }
 
 /**
- * IDX-916: serious = the judge says so, Bypass held the line, or there is no verdict and the command deletes or spends. Safe and
+ * ticket 916: serious = the judge says so, Bypass held the line, or there is no verdict and the command deletes or spends. Safe and
  * caution requests keep the everyday Allow once (a delete the judge graded caution, such as one file in the project, is not slowed).
  */
 export function isSeriousRequest(permission: Pick<Permission, 'risk' | 'held'>, danger: boolean): boolean {
@@ -223,7 +223,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
   const [reason, setReason] = useState(false);
-  // IDX-916: a serious request has no filled Allow. Deny leads; Review opens a hold-to-allow (same words and hold as the iPhone).
+  // ticket 916: a serious request has no filled Allow. Deny leads; Review opens a hold-to-allow (same words and hold as the iPhone).
   const [review, setReview] = useState(false);
   // ticket 371: a stopped chat cannot take Allow / Deny in place: the same buttons resume it and send the verdict as the next message.
   const { stopped, resuming } = useStoppedChat(permission.sessionId);

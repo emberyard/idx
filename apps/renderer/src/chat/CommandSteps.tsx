@@ -25,7 +25,7 @@ function TagChip({ step }: { step: CommandStep }) {
 }
 
 /** ticket 753: a step Bypass held, shown first with the reason for that exact line. */
-export function CommandSteps({ command, d, held, expanded = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** IDX-916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
+export function CommandSteps({ command, d, held, expanded = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** ticket 916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
   const [openOwn, setOpen] = useState(false);
   const open = openOwn || expanded;
   const [copied, setCopied] = useState(false);
