@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="balanced">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Check Runs</title>
+<meta name="description" content="Every run of the pre-merge check on cloud machines: time, cost, who ran it, for which task, and whether each machine was removed. Built from the run log by remote:report.">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('rk-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="tokens.css" data-kit>
+<link rel="stylesheet" href="kit.css" data-kit>
+<style>
+  .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 22px; }
+  .split h4 { font-size: var(--fs-xs); color: var(--muted); font-weight: 650; margin-bottom: 6px; text-transform: uppercase; letter-spacing: var(--track-caps); }
+  .okline { font-size: var(--fs-sm); color: var(--muted); }
+  .rk { list-style: none; margin: 0; padding: 0; display: grid; }
+  .rk > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 9px 0; border-top: 1px solid var(--hair); font-size: var(--fs-sm); }
+  .rk > li:first-child { border-top: 0; padding-top: 2px; }
+  .rk .t { font-weight: 620; } .rk .r { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+  .rk .s { grid-column: 1 / -1; color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><b>Cloud check runs</b><span id="brand-sub"></span></div>
+    <ul class="nav" id="nav"></ul>
+    <div class="rail-foot">
+      <button class="btn wbtn" data-drawer="words">Words used here <kbd>W</kbd></button>
+      <div class="seg" role="group" aria-label="Theme"><button data-set-theme="light">Light</button><button data-set-theme="balanced">Balanced</button><button data-set-theme="dark">Dark</button></div>
+      <div class="keys hide-sm"><kbd>⌘K</kbd><span>find anything</span><kbd>j k</kbd><span>next / previous</span><kbd>?</kbd><span>all keys</span></div>
+    </div>
+  </aside>
+  <main>
+    <div id="mast"></div>
+    <section class="sec" id="s-speed" data-nav="Speed"><div class="sec-h"><h2 id="h-speed">How long a full check takes</h2></div><div class="grid stretch" id="g1"></div></section>
+    <section class="sec" id="s-money" data-nav="Cost and who"><div class="sec-h"><h2 id="h-money">Where the time and money went</h2></div><div class="grid stretch" id="g2"></div></section>
+    <section class="sec" id="s-trust" data-nav="Problems"><div class="sec-h"><h2 id="h-trust">Failures, removal problems and estimates</h2></div><div class="grid stretch" id="g3"></div></section>
+    <footer class="foot">
+      <div><h4>Marks</h4><span><i class="cf" data-c="m"></i> measured · <i class="cf" data-c="d"></i> worked out from measured numbers · <i class="cf" data-c="e"></i> estimate · <i class="cf" data-c="u"></i> unknown. Hover any mark.</span></div>
+      <div><h4>Sources</h4><span id="src-line"></span><div id="issues"></div></div>
+      <div><h4>Unknowns</h4><span>Real billed spend shows only in the cloud provider's dashboard; every dollar here is list price times seconds alive. A machine with no recorded end is charged until the report was built and marked unverified.</span></div>
+      <div><h4>Corrections</h4><span id="corr"></span></div>
+      <div><h4>Left out on purpose</h4><span>Per-step logs (they sit in each run's folder) and the raw run log lines (open "All runs").</span></div>
+    </footer>
+  </main>
+</div>
+<script type="application/json" id="data" data-src="remote-runs-data.json"></script>
+<script src="vendor/anime-4.5.0.umd.min.js" data-kit></script>
+<script src="components.js" data-kit></script>
+<script src="glossary.js" data-kit></script>
+<script src="remote-runs.js" data-page></script>
+</body>
+</html>

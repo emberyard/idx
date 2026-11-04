@@ -10,6 +10,13 @@
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
     "check:pr": "node scripts/dev/check-pr.mjs",
+    "check:remote": "node scripts/remote/check-remote.mjs",
+    "remote:box": "node scripts/remote/box.mjs",
+    "remote:sweep": "node scripts/remote/sweep.mjs",
+    "remote:snapshot": "node scripts/remote/snapshot-cli.mjs",
+    "remote:report": "node scripts/remote/report.mjs",
+    "remote:config": "node scripts/remote/config-cli.mjs",
+    "test:remote": "node --test scripts/remote/remote.test.mjs",
     "test": "pnpm -r --if-present --workspace-concurrency=1 test",
     "test:faults": "pnpm --dir apps/host exec vitest run test/faults && pnpm --dir packages/acp exec vitest run src/connection.faults.test.ts",
     "build": "pnpm -r --if-present build",

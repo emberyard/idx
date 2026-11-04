@@ -251,6 +251,60 @@ A pull request whose files are only `docs/*.md`, `docs/design/**`, `packages/pro
 The pnpm store is already restored by `actions/setup-node` (`cache: pnpm`); the four renderer shards all bill similar time, so the shard count stays 4.
 Pushes to `main` stay a full run: none of those 148 runs shared a commit between push and pull_request (squash merges are new commits), and Release skips its own tests when `gate` is green on that commit.
 
+## Remote runs: the full gate on throwaway cloud boxes (IDX-868)
+
+`pnpm check:remote` runs the whole gate (the CI `check` job split over two boxes, plus the renderer in 4 shards) on throwaway Daytona
+sandboxes, in parallel, from **this worktree as it is**: uncommitted and untracked files included, `.gitignore` respected, `docs/design/**`
+and doc media left out, secret-looking files (`.env*`, keys) dropped, and the upload refused if the API key appears in any file. Steps run
+as the `node` user (root ignores file permissions and breaks host tests). It prints one line per finished step, then a PASS/FAIL table with
+the same step names as `check:pr` and CI, writes every step's full log to a run folder, appends one line to the run ledger, and always
+deletes its boxes (also on failure, Ctrl-C and SIGTERM; 3 tries each, then a loud block with the exact `remote:sweep --id` line).
+
+| Command | What it does |
+|---|---|
+| `pnpm check:remote` | Full gate, about 3–4 minutes, about $0.08–0.14 (measured; see the ledger). Exit 0 pass, 1 fail, 2 error, 3 not set up, 4 blocked by a budget guard. |
+| `pnpm check:remote --only apps/host` · `--only apps/host/test/x.test.ts` | Typecheck + tests of one package or one test file, one box. |
+| `pnpm remote:box --cmd "<shell>" [--with-code] [--get <path>]` | On-demand box for experiments and heavy captures: create, (optionally) put this worktree in `/work/idx`, run, copy files out, delete. |
+| `pnpm remote:sweep [--yes] [--id <id>] [--run <runId>]` | Lists every `project=idx` box; marks those past their `ttl` label, without one, or whose run on this Mac is gone. Dry run unless `--yes`; deletes by exact id only. |
+| `pnpm remote:snapshot build\|list\|prune` | The warm base image (repo at an origin/main commit, `node_modules` and pnpm store installed). Built by upload, no GitHub credentials. |
+| `pnpm remote:report [--review]` | One HTML report from the ledger: time, cost and counts per ticket, agent, purpose and day; setup vs compute; estimate vs actual; failures and teardown problems; time saved against GitHub's gate. |
+| `pnpm remote:config [--reset]` | Prints the settings in force; `--reset` moves your override file aside. |
+| `pnpm test:remote` | Unit tests (`scripts/remote/remote.test.mjs`; CI runs them through `packages/protocol/test/remote-runner.test.ts`). |
+
+**How the code gets in (`transport`).** `upload` (default) packs the worktree's tree (a temporary git index, so the real index and branch
+are never touched). With `uploadFanout` (default on) the Mac uploads it **once** to the first box, which serves it on one port; the other
+boxes fetch it inside the datacenter through a signed preview URL (bound to that port, expires in 5 minutes, revoked once all have it) and
+check its sha256; a box whose fetch fails gets a direct upload. Each box then installs cold (13–24 s). `snapshot` starts boxes from the warm
+base and uploads only a binary patch (`git diff --binary` from the base tree), installing only when `pnpm-lock.yaml` changed. Either way the
+box hashes its tree (`git add -A && git write-tree`) and the run stops unless it equals the tree hash computed on the Mac: a run always names
+commit + exact tree (+ patch hash) in the ledger, and an old base can never be tested by mistake. Why upload is the default (measured
+4 Nov 2026, numbers in the IDX-868 notes): ready in 24–37 s with fan-out against 45–63 s from a snapshot (a fresh snapshot is pulled to each
+runner, and a reused one loads its files lazily: 40 s for the first `git add`); letting boxes pull from GitHub was about 15 s faster but
+needs a repo credential in every box, and the org has deploy keys turned off.
+
+**Settings (`scripts/remote/config.mjs`, one table).** Box size 4 vCPU / 4 GiB (measured best; Daytona caps a sandbox at 4 vCPU / 8 GiB),
+up to 20 concurrent boxes (80 of a 100 vCPU quota; the live org quota is read before every run and a run **queues** when there is no room,
+up to 30 min), per-run cost cap $1, soft daily notice $10 (printed and written to the ledger), hard stop $25/day (`--override-daily-cap`
+needs the owner's yes). Each box gets labels `project=idx ticket agent purpose run role ttl`, a hard wall-clock TTL of 2.5x the expected
+duration (rolling median of the last 20 passing runs of that purpose, else the measured default; at least 10 min), auto-stop after 10 idle
+minutes and delete-on-stop; the script also runs its own watchdog at the TTL. Prices live in the same table with the date they were read
+(`ratesCheckedAt`); cost is list price x seconds alive, labelled an estimate, and a box with no recorded end is charged until now and marked
+unverified (never assumed free). Overrides: `~/.config/idx/remote.json` (or `IDX_REMOTE_CONFIG`), env, or `--set key=value` for one run;
+unknown keys are refused. Ledger default: `<OS cache>/idx/remote-runs/ledger.jsonl` (`ledgerPath`, or `IDX_REMOTE_LEDGER`).
+
+**The key.** `DAYTONA_API_KEY` (and `DAYTONA_ORGANIZATION_ID` when the key needs it), or `keyCommand` in the user config: an argv list run
+without a shell that prints the key or JSON `{api_key, api_url, organization_id}`. Read at run time, checked by length (never by "found"),
+held only in memory, scrubbed from every error, refused by the ledger writer, never sent to a box. No key: one clear message, exit 3,
+nothing created. Who ran it: `IDX_AGENT_NAME`, else the CLI session id, else the OS user; the ticket comes from the branch name (a warning
+and `ticket=none` without one).
+
+**What does not run remotely.** iOS simulators and anything Xcode, code signing and notarizing (the Mac runner keeps them), and the live
+Electron suites (`pnpm live:*`): they start on Linux under Xvfb with `ELECTRON_DISABLE_SANDBOX=1` but need harness changes first (Electron
+path, DISPLAY, port-claims folder) and one screenshot hangs after a window shrink. Heavy local work still goes through the heavy-job lock.
+
+**Fault drill.** `IDX_REMOTE_FAULT=refuse-delete` makes the first box's deletes fail on purpose: the run prints the loud block, the ledger
+marks the box and its cost unverified, and `pnpm remote:sweep --yes` removes it.
+
 ## Fake CLI drift check (IDX-730)
 
 `pnpm drift:fakes` (`scripts/drift-fakes.mjs`, logic in `scripts/drift-fakes-lib.mjs`, CI step "Fake CLIs match their captures", about 2 s, no network, no real CLI) keeps the fake CLIs honest. For Grok, Gemini and Cursor (old shape, signed out, new shape) it spawns the fake with `node`, runs a short ACP session (initialize, session/new, set mode/model/option, a plain prompt, `!edit`, `!permission`, session/load), reduces every message the fake sent to a shape and compares it with the newest real capture fixture of that CLI. Claude is compared on the `result` message's `usage` / `modelUsage` against `claude-2.1.295-result-usage.json`. Agy is not checked: its fake replays the capture file itself.
