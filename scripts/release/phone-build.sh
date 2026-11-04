@@ -22,7 +22,17 @@ git -C "$HERE" fetch origin main >/dev/null 2>&1 || true
 git -C "$HERE" cat-file -e "$SHA^{commit}" 2>/dev/null || { ts "commit $SHA is not here; git fetch origin main"; exit 1; }
 [ -d "$WT" ] || git -C "$HERE" worktree add --detach "$WT" "$SHA" || { ts "could not create worktree $WT"; exit 1; }
 ts "pnpm install"; pnpm --dir "$WT" install --frozen-lockfile >"$LOG.install" 2>&1 || { ts "install failed, see $LOG.install"; exit 1; }
-ts "pod install (without ANTHROPIC_API_KEY in the environment)"
-(cd "$WT/apps/mobile/ios" 2>/dev/null && env -u ANTHROPIC_API_KEY pod install >"$LOG.pod" 2>&1) || ts "pod install exit $? (see $LOG.pod); testflight.sh may prebuild"
+# apps/mobile/ios is generated and gitignored, so a fresh worktree has none: prebuild first, then pod install. IDX-852: the first `pod` on PATH can be an
+# old rvm CocoaPods that crashes on react-native-safe-area-context, so use Homebrew's pod with a clean gem env.
+MOB="$WT/apps/mobile"; POD="${IDX_POD:-/opt/homebrew/bin/pod}"
+[ -x "$POD" ] || { ts "Homebrew CocoaPods not found at $POD (brew install cocoapods, or set IDX_POD)"; exit 1; }
+if [ ! -d "$MOB/ios" ]; then
+  ts "expo prebuild (ios/ is generated and missing)"
+  (cd "$MOB" && env -u ANTHROPIC_API_KEY pnpm exec expo prebuild --platform ios --no-install) >"$LOG.prebuild" 2>&1 || { ts "expo prebuild failed, see $LOG.prebuild"; exit 1; }
+fi
+ts "pod install (Homebrew pod, clean gem env, no ANTHROPIC_API_KEY)"
+(cd "$MOB/ios" && env -u GEM_PATH -u GEM_HOME -u RUBYOPT -u RUBYLIB -u ANTHROPIC_API_KEY PATH="/opt/homebrew/bin:$PATH" "$POD" install) >"$LOG.pod" 2>&1 \
+  || { ts "pod install failed, see $LOG.pod: $(grep -m1 -E 'Error|error|\[!\]' "$LOG.pod")"; exit 1; }
+[ -d "$MOB/ios/IDX.xcworkspace" ] && [ -d "$MOB/ios/Pods" ] || { ts "pod install finished but ios/IDX.xcworkspace or ios/Pods is missing in $MOB/ios"; exit 1; }
 ts "testflight.sh"
 if (cd "$WT/apps/mobile" && bash scripts/testflight.sh); then ts "TESTFLIGHT OK $S8"; else ts "TESTFLIGHT FAILED $S8"; exit 1; fi
