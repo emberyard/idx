@@ -439,10 +439,16 @@ export type PhoneState = z.infer<typeof PhoneState>;
 /** IDX-624 S2: one kind of phone alert (a permission or question waiting, a finished reply, an error, a stopped turn). */
 export const PhoneAlertKind = z.enum(PHONE_REMOTE.push.kinds);
 export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
+/** IDX-916: one request Bypass ran with something risky in it (Settings ▸ Diagnostics ▸ What Bypass did). `told` = how the person was told. */
+export const BypassNoticeLogEntry = z.object({
+  id: z.string(), ts: Timestamp, sessionId: z.string(), project: z.string(), chat: z.string(), tool: z.string(), command: z.string(),
+  kinds: z.array(z.string()), reasons: z.array(z.string()), told: z.array(z.enum(['phone', 'email'])),
+});
+export type BypassNoticeLogEntry = z.infer<typeof BypassNoticeLogEntry>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
 export const PhonePushChannel = z.enum(PHONE_REMOTE.push.channels);
 export type PhonePushChannel = z.infer<typeof PhonePushChannel>;
-export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean().default(true), limit: z.boolean().default(true) });
+export const PhoneAlertKinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean().default(true), limit: z.boolean().default(true), bypass: z.boolean().default(true) });
 export type PhoneAlertKinds = z.infer<typeof PhoneAlertKinds>;
 /** IDX-624 S2: a phone's alerts as Settings and the phone show them (every value has a default; `custom` = something differs from it). */
 export const PhoneAlertState = z.object({
@@ -743,6 +749,8 @@ export const NoticePart = z.object({
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
   /** ticket 824: what a Bypass chat's request was for: the whole command, the verdict and the rule the app already recorded. */
   approval: z.object({ command: z.string().max(4000), level: z.enum(['safe', 'caution', 'serious']), reason: z.string().max(500), ruleId: z.string().max(100).optional() }).optional(),
+  /** IDX-916: the request ran in Bypass with something risky in it (the person was told): its kinds and how to undo it, when that is possible. */
+  bypassRan: z.object({ kinds: z.array(z.string().max(40)).max(12), undo: z.string().max(1000).optional() }).optional(),
   /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
   childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
@@ -1278,10 +1286,14 @@ export const HostSettings = z.object({
   approvalAwayMinutes: z.number().min(AWAY_ANSWER.offMinutes).max(AWAY_ANSWER.maxMinutes).optional(),
   /** IDX-851: ask before IDX lets Claude Code / Gemini CLI skip their "trust this folder" question (absent = QUIET_FILES.askFirstDefault, off). */
   quietFilesAskFirst: z.boolean().optional(),
-  /** IDX-660: in Bypass, still ask before a command sends a secret file off this Mac (default on). */
+  /** IDX-660: retired by IDX-916 (the secret kind's Bypass row decides); kept so an old stored value still parses. Never read. */
   approvalBypassAskSecrets: z.boolean().optional(),
-  /** ticket 838: the kinds Bypass holds (default: BYPASS_HELD.defaultHeld). */
+  /** IDX-916 (was ticket 838): the kinds set to "Hold and ask" in Bypass (default: BYPASS_HELD.defaultHeld, none: every kind runs and is reported). */
   approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'])).max(10).optional(),
+  /** IDX-916: where Bypass emails what it ran (absent or empty = no email), the sender, and an optional file holding RESEND_API_KEY. */
+  bypassNoticeEmail: z.string().max(200).optional(),
+  bypassNoticeEmailFrom: z.string().max(200).optional(),
+  bypassNoticeKeyFile: z.string().max(1000).optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */

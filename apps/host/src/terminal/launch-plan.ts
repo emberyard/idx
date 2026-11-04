@@ -55,7 +55,8 @@ export function grokOrCursorArgs(t: Pick<HandoffTarget, 'kind' | 'providerSessio
   }
   // A Cursor chat that started in the terminal keeps starting on its included model and in its own flags (Plan; Bypass only if chosen).
   const model = !grok && t.cursorModel ? [TERMINAL_START.cursorModelFlag, t.cursorModel] : []
-  const modeArgs = mode ? [...(grok ? GROK_CLI.terminalModes[mode] : t.cursorModel ? TERMINAL_START.cursorModes[mode] : CURSOR_CLI.modes[mode].args ?? [])] : []
+  // IDX-916: a Bypass Cursor chat resumed in the terminal keeps --force (CURSOR_CLI.modes.bypass has no flag: the chat view answers itself).
+  const modeArgs = mode ? [...(grok ? GROK_CLI.terminalModes[mode] : t.cursorModel || mode === 'bypass' ? TERMINAL_START.cursorModes[mode] : CURSOR_CLI.modes[mode].args ?? [])] : []
   return [grok ? GROK_CLI.resumeFlag : CURSOR_CLI.resumeFlag, t.providerSessionId, ...model, ...modeArgs]
 }
 

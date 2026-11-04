@@ -79,7 +79,7 @@ export class PhonePush {
   private readonly lastSent = new Map<string, number>();
   private readonly ownStops = new Map<string, number>();
   /** IDX-674 P0: alerts held while the person was at the Mac (one per chat and kind, the newest time). */
-  private readonly held = new Map<string, { kind: PhoneAlertKind; sessionId: string; at: number }>();
+  private readonly held = new Map<string, { kind: PhoneAlertKind; sessionId: string; at: number; line?: string | undefined }>();
   /** IDX-747 P6: limit notices already alerted (a notice row can be written again as it is updated). */
   private readonly limitSeen = new Set<string>();
   private readonly inflight = new Set<Promise<unknown>>();
@@ -191,8 +191,9 @@ export class PhonePush {
       const still = h.kind === 'approval' ? now === 'permission' || now === 'question'
         : h.kind === 'failed' ? now === 'error'
           : h.kind === 'finished' ? now === 'done' && t - h.at <= PHONE_REMOTE.quiet.holdMs
-            : t - h.at <= PHONE_REMOTE.quiet.holdMs && this.status.get(h.sessionId) !== 'working';
-      if (still) this.alert(h.kind, h.sessionId);
+            : h.kind === 'bypass' ? t - h.at <= PHONE_REMOTE.quiet.holdMs // IDX-916: what ran is still news while the chat works on
+              : t - h.at <= PHONE_REMOTE.quiet.holdMs && this.status.get(h.sessionId) !== 'working';
+      if (still) this.alert(h.kind, h.sessionId, h.line);
     }
   }
 
@@ -239,28 +240,37 @@ export class PhonePush {
     this.alert('supervisor', sessionId);
   }
 
-  private alert(kind: PhoneAlertKind, sessionId: string): void {
+  /**
+   * IDX-916: a Bypass chat ran something risky without asking. `line` names the kinds only (never the command, output or paths).
+   * True = a phone wants it (sent now, or held while you are at the Mac). The notifier already batches these.
+   */
+  bypassAlert(sessionId: string, line: string): boolean {
+    return this.alert('bypass', sessionId, line);
+  }
+
+  private alert(kind: PhoneAlertKind, sessionId: string, line?: string): boolean {
     const key = `${sessionId}:${kind}`;
     const t = this.deps.now();
-    // IDX-674 P0: quiet while you are at the Mac (the Mac shows it); held, and sent when you step away if it still applies.
-    if (this.deps.atMac?.() === true) {
-      this.held.set(key, { kind, sessionId, at: t });
-      return;
-    }
-    if (t - (this.lastSent.get(key) ?? -Infinity) < P.cooldownMs) return;
     const wants = this.deps.store.devices().filter((d) => {
       const s = alertState(d.alerts);
       return s.subscribed && s.enabled && s.kinds[kind];
     });
-    if (wants.length === 0) return;
+    // IDX-674 P0: quiet while you are at the Mac (the Mac shows it); held, and sent when you step away if it still applies.
+    if (this.deps.atMac?.() === true) {
+      this.held.set(key, { kind, sessionId, at: t, ...(line === undefined ? {} : { line }) });
+      return wants.length > 0;
+    }
+    if (t - (this.lastSent.get(key) ?? -Infinity) < P.cooldownMs) return false;
+    if (wants.length === 0) return false;
     const names = this.deps.describe(sessionId);
-    if (!names) return;
+    if (!names) return false;
     this.lastSent.set(key, t);
     const payload: AlertPayload = {
-      v: 1, kind, title: cut(names.project), body: `${cut(names.chat)} · ${P.copy.state[kind]}`,
+      v: 1, kind, title: cut(names.project), body: `${cut(names.chat)} · ${cut(line ?? P.copy.state[kind])}`,
       url: P.chatUrl(sessionId), tag: `chat:${sessionId}`, sessionId, badge: this.deps.badge(),
     };
     for (const d of wants) void this.deliver(d, payload, kind);
+    return true;
   }
 
   /** One alert to every channel this phone has; the push service's status per channel (0 = not sent). */

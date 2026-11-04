@@ -78,6 +78,7 @@ import { plainCommand } from '@idx/protocol/jobs';
 import { summarizeTool } from '@idx/protocol/approvals';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import type { BypassNotice } from '@idx/protocol/bypass-policy';
 import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
@@ -169,7 +170,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf'>>) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -3066,6 +3067,8 @@ export class SessionService {
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); this.noteEdit(sessionId); }),
       // IDX-209: a Diagnostics line for every osascript attempt (never the command itself: it may hold private text).
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
+      // IDX-916: Claude ran a risky call in Bypass without a card: a line in the chat, and the person is told (phone, email, log).
+      on('bypassRan', (e) => { this.noteBypassRan(sessionId, e.toolUseId ?? newId(), e.tool, e.input, e.notices as BypassNotice[]); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
@@ -3255,14 +3258,12 @@ export class SessionService {
     let bypass: false | 'quiet' | 'noted' = false;
     try { bypass = permission.elicitation === undefined ? (this.deps.approvals?.bypassAllows?.(sessionId, permission) ?? false) : false; } catch (err) { this.deps.log(`approvals bypass check failed for ${sessionId}`, err); }
     if (bypass) {
-      if (bypass === 'noted') {
-        const message: Message = {
-          id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
-          parts: [{ type: 'notice', kind: 'info', title: APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input), ...this.approvalFact(sessionId, permission) }],
-        };
-        this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
-      }
-      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
+      let notices: BypassNotice[] | undefined;
+      try { notices = this.deps.approvals?.noticesOf?.(permission.id); } catch { notices = undefined; }
+      if (bypass === 'noted') this.emitBypassLine(sessionId, permission, notices);
+      // IDX-916: a plan approved by Bypass leaves plan mode straight back into Bypass.
+      const extra = permission.tool === APPROVALS.planTool ? { mode: 'bypass' as const } : undefined;
+      void this.answerPermission(sessionId, permission.id, 'allow', extra).catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;
     }
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
@@ -3273,6 +3274,35 @@ export class SessionService {
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
     try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /**
+   * IDX-916: the line in the chat after a Bypass request ran: "Allowed by Bypass", or "Ran in Bypass: <kinds>" with how to undo it when
+   * it did something risky (the person is also told by phone and email; that is the approval service's job).
+   */
+  private emitBypassLine(sessionId: string, permission: Permission, notices: readonly BypassNotice[] | undefined): void {
+    const kinds = [...new Set((notices ?? []).map((n) => n.category))];
+    const labels = kinds.map((k) => BYPASS_HELD.categories[k].label);
+    const undo = [...new Set(kinds.map((k) => BYPASS_HELD.undo[k]).filter((u) => u !== ''))].join(' ');
+    const fact = this.approvalFact(sessionId, permission);
+    const message: Message = {
+      id: `${APPROVALS.bypassNoticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+      parts: [{
+        type: 'notice', kind: 'info', title: kinds.length > 0 ? BYPASS_HELD.copy.ranTitle(labels.join(', ')) : APPROVALS.copy.bypassAllowed, detail: summarizeTool(permission.tool, permission.input),
+        ...(kinds.length > 0 ? { tone: 'warning' as const, bypassRan: { kinds, ...(undo === '' ? {} : { undo }) } } : {}),
+        // A risky request's row always says why, even when the judge's own verdict for it was milder.
+        ...(kinds.length > 0 && fact.approval ? { approval: { ...fact.approval, level: 'serious' as const, reason: notices![0]!.reason.slice(0, APPROVALS.copy.reasonMax), ruleId: notices![0]!.ruleId } } : fact),
+      }],
+    };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+  }
+
+  /** IDX-916: Claude ran a risky call in Bypass (its PreToolUse callback saw it and let it run): log, tell the person, and the chat line. */
+  private noteBypassRan(sessionId: string, id: string, tool: string, input: unknown, notices: readonly BypassNotice[]): void {
+    try {
+      this.deps.approvals?.ranInBypass?.(sessionId, { id, tool, input, notices });
+      this.emitBypassLine(sessionId, { id, sessionId, tool, input, ts: this.deps.now() } as Permission, notices);
+    } catch (err) { this.deps.log(`bypass notice for ${sessionId} failed`, err); }
   }
 
   /** ticket 824: the whole command and the verdict the app recorded for this request, for the "Allowed by Bypass" row. Never a failure for the row. */

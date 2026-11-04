@@ -1,6 +1,6 @@
 /** IDX-169/170 Trust & permissions: wire types. Spread into `methods` from one line. */
 import { z } from 'zod';
-import { ProjectId } from './entities.js';
+import { BypassNoticeLogEntry, ProjectId } from './entities.js';
 
 const Outcome = z.enum(['trusted', 'already', 'skipped', 'error']);
 export type TrustOutcomeWire = z.infer<typeof Outcome>;
@@ -36,6 +36,8 @@ export const ApprovalEntry = z.object({
   /** IDX-739: held by the Bypass held list (learn key) and the project it was asked in. */
   bypassKey: z.string().optional(),
   projectId: z.string().optional(),
+  /** IDX-916: the risky kinds it did in Bypass without a card (it ran and the person was told). */
+  notices: z.array(z.object({ category: z.string(), key: z.string(), reason: z.string(), ruleId: z.string() })).optional(),
 });
 export type ApprovalEntry = z.infer<typeof ApprovalEntry>;
 
@@ -46,6 +48,8 @@ export const trustMethods = {
   'approvals.log': { params: z.object({}), result: z.object({ entries: z.array(ApprovalEntry), alwaysAsk: z.array(z.string()) }) },
   /** ticket 190: "Always ask for this kind": the judge never answers this rule id. */
   'approvals.alwaysAsk': { params: z.object({ ruleId: z.string().min(1).max(64), on: z.boolean() }), result: z.object({ alwaysAsk: z.array(z.string()) }) },
+  /** IDX-916: Settings ▸ Diagnostics ▸ What Bypass did: the risky requests Bypass ran without asking, newest first, and how the person was told. */
+  'approvals.bypassLog': { params: z.object({}), result: z.object({ entries: z.array(BypassNoticeLogEntry) }) },
   /** IDX-739: the answer to "Stop asking for <kind> in this project?" (the notice row in the chat). */
   'approvals.bypassOffer': { params: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1), accept: z.boolean() }), result: z.object({ ok: z.boolean() }) },
   /**

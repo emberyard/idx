@@ -1013,15 +1013,15 @@ export const PHONE_REMOTE = {
    * The text is the project, the chat name and the state: never message content, tool output or paths.
    */
   push: {
-    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished; supervisor (ticket 506) = the Supervisor flagged a working chat (stuck, failing, looping or over its budget); limit = a chat hit a usage limit. */
-    kinds: ['approval', 'finished', 'failed', 'stopped', 'supervisor', 'limit'] as const,
+    /** approval = a permission or a question waits; finished = a reply is done; failed = stopped with an error; stopped = a turn ended before it finished; supervisor (ticket 506) = the Supervisor flagged a working chat (stuck, failing, looping or over its budget); limit = a chat hit a usage limit; bypass (IDX-916) = a Bypass chat ran something risky without asking. */
+    kinds: ['approval', 'finished', 'failed', 'stopped', 'supervisor', 'limit', 'bypass'] as const,
     /** How an alert reaches a phone. One sender per channel (`apps/host/src/phone/push-channels.ts`); native apps add `apns` / `fcm`. */
     channels: ['webpush'] as const,
     /** Defaults (Reset goes back to these): alerts on, every kind on. */
-    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true } },
+    defaults: { enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true, bypass: true } },
     /** Seconds a push service keeps an alert for a phone that is off; urgency per kind (RFC 8030 §5.3). */
     ttlSec: 4 * 60 * 60,
-    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', supervisor: 'normal', limit: 'high', test: 'high' } as Readonly<Record<string, string>>,
+    urgency: { approval: 'high', failed: 'high', finished: 'normal', stopped: 'normal', supervisor: 'normal', limit: 'high', bypass: 'normal', test: 'high' } as Readonly<Record<string, string>>,
     /** VAPID JWT lifetime (at most 24 h) and how long one is reused per push service (Apple: refresh at most once an hour). */
     jwtTtlSec: 12 * 60 * 60,
     jwtReuseMs: 60 * 60_000,
@@ -1052,7 +1052,7 @@ export const PHONE_REMOTE = {
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {
       /** The alert's second line: the chat name, then its state. */
-      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', supervisor: 'Needs a look', limit: 'Hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit', string>>,
+      state: { approval: 'Waiting for you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', supervisor: 'Needs a look', limit: 'Hit a usage limit', bypass: 'Ran something risky in Bypass' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
       /** The alert's first line for a chat with no project. */
       noProject: 'Chats',
       testBody: 'Alerts work on this phone.',
@@ -1060,7 +1060,7 @@ export const PHONE_REMOTE = {
       title: 'Alerts',
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
-      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit', string>>,
+      kindLabel: { approval: 'Waiting for your approval or answer', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit', bypass: 'Bypass ran something risky (publish, spend, a secret, force-push, a delete outside the project)' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
       reset: 'Reset alerts to default',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
@@ -4165,6 +4165,11 @@ export const SESSION_COPY = {
  */
 export const CLAUDE_HOOKS = {
   settingsFile: 'claude-hooks.json',
+  /**
+   * IDX-916: also in that settings file: a terminal chat the person started in Bypass opens straight in it, without Claude Code's
+   * "Bypass Permissions mode: Yes, I accept / No, exit" screen (Claude Code's own setting, read 4 Nov 2026 from the person's settings).
+   */
+  bypassSettings: { skipDangerousModePermissionPrompt: true },
   path: '/claude-hook',
   // IDX-416: PermissionRequest / Elicitation are the CLI's own "about to ask you" events (earlier and surer than the Notification
   // that follows ~6 s later); PreToolUse says a tool is starting (a turn resumed after a prompt, a long tool). Verified against
@@ -9835,7 +9840,7 @@ export const APPROVALS = {
   logFile: 'approvals.jsonl',
   /** IDX-660: id prefix of the "Allowed by Bypass" notice rows. */
   bypassNoticePrefix: 'bypass-allowed:',
-  /** IDX-660: default of "Still ask before sending a secret off this Mac" (Bypass). */
+  /** IDX-660: default of the retired "Still ask before sending a secret off this Mac" switch (IDX-916: the secret kind's own Bypass row replaces it). */
   bypassAskSecrets: true,
   /** Commands that can send a file's bytes to another machine, and the friendly name of a secret by its path (first match). */
   sendCommands: ['curl', 'wget', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'http', 'https', 'aws', 'gsutil', 'rclone'],
@@ -9854,6 +9859,8 @@ export const APPROVALS = {
     alwaysAsk: 'Always ask for this kind',
     /** IDX-660: the quiet line in the turn when a Bypass chat's CLI asked anyway and IDX allowed it. */
     bypassAllowed: 'Allowed by Bypass',
+    /** IDX-916: a plan in a Bypass chat was approved without asking. */
+    planApproved: 'Plan approved by Bypass; the chat stays in Bypass',
     /** ticket 824: the request behind an "Allowed by Bypass" row: its risk word, the whole command on demand, and the rule that judged it. */
     levelWords: { safe: 'Safe', caution: 'Caution', serious: 'Serious' } as Readonly<Record<'safe' | 'caution' | 'serious', string>>,
     commandLabel: 'Asked to run',
@@ -9865,11 +9872,6 @@ export const APPROVALS = {
     reasonMax: 500,
     /** A command up to this long shows whole on the row itself; a longer one opens. */
     inlineChars: 80,
-    bypassSecretsLabel: 'Still ask before sending a secret off this Mac',
-    bypassHeldTitle: 'Bypass still asks for',
-    bypassHeldHelp: 'In Bypass everything else runs without asking. Untick a kind to stop being asked about it, in every project.',
-    bypassHeldOn: (label: string) => `Ask before: ${label}`,
-    bypassSecretsHelp: 'In Bypass everything else runs without asking. A command that uploads a token, key or credentials file still waits for you.',
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
     askedAlready: 'Always asked',
@@ -9885,8 +9887,10 @@ export const APPROVALS = {
   writeTools: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'],
   /** Tools with no side effect outside the chat. */
   internalTools: ['TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'write_todos', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
-  /** A question or a plan is for the user, never answered by the judge. */
+  /** A question or a plan is for the user, never answered by the judge (IDX-916: in Bypass a plan is approved at once, see `planTool`). */
   contentTools: ['AskUserQuestion', 'ExitPlanMode'],
+  /** IDX-916: the plan-approval tool (Claude's, and the name Cursor's plan is shown under). */
+  planTool: 'ExitPlanMode',
   pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],
   /** A path (lower-cased, resolved) containing any of these is a credential or a safeguard. */
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],

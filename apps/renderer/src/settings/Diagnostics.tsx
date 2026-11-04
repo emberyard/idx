@@ -1,5 +1,6 @@
 import { FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
-import { ApprovalsLog } from './ApprovalSettings';
+import { ApprovalsLog, BypassLog } from './ApprovalSettings';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useState } from 'react';
 import { ACCOUNTS, APPROVALS, FOLDS, GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, HEALTH, OBSERVABILITY, PERF, REAL_SMOKE, SIMPLER, TIME_LEDGER, UNITS, USAGE_LEDGER } from '#config';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
@@ -114,6 +115,7 @@ export function Diagnostics() {
             {healthOn ? <Section title={HEALTH.copy.section}><LogHealth /></Section> : null}
             <Section title="Running now"><RunningNow /></Section>
             <Section title={SUPERVISOR.copy.section}><SupervisorCard /></Section>
+            <Section title={BYPASS_HELD.copy.logTitle}><BypassLog /></Section>
             <Section title={APPROVALS.section}><ApprovalsLog /></Section>
             <Section title={REAL_SMOKE.copy.section}><RealCliCheck /></Section>
             <Section title="Account usage"><AccountUsage /></Section>

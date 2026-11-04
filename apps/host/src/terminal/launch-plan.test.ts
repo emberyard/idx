@@ -111,8 +111,8 @@ describe('planLaunch', () => {
       expect(p).toMatchObject({ cwd: '/real', captureClaude: false })
     })
     it.each([
-      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', " '--auto-review'"] /* IDX-711: Smart Auto */, ['dont-ask', ''], ['bypass', ''],
-    ] as const)('cursor %s (never --force: the terminal asks, like Ask)', async (mode, flags) => {
+      ['ask', ''], ['accept-edits', ''], ['plan', " '--mode' 'plan'"], ['auto', " '--auto-review'"] /* IDX-711: Smart Auto */, ['dont-ask', ''], ['bypass', " '--force'"] /* IDX-916: Bypass never asks */,
+    ] as const)('cursor %s (--force only for Bypass)', async (mode, flags) => {
       expect((await go({ kind: 'cursor', permissionMode: mode, cliPath: '/c/cursor-agent' })).launchLine).toBe(`exec command '/c/cursor-agent' '--resume' '${ID}'${flags}`)
     })
     it('no resolved binary: the plain command name', async () => {

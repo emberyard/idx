@@ -1,7 +1,7 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
-import { judgeSegment, judgeTool, secretSend, splitCommand, type JudgeContext, type Judgement, type Segment } from './approvals.js';
-import { isHelpOnly, splitSteps } from './command-steps.js';
+import { judgeSegment, judgeTool, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+import { isHelpOnly, splitSteps, wordsOf } from './command-steps.js';
 
 /**
  * IDX-739: the ONE Bypass classifier. Pure: a tool request in, "held or allowed" out, for every chat CLI. Bypass runs everything
@@ -26,15 +26,37 @@ export interface BypassVerdict {
   key?: string | undefined;
   /** "Stop asking for this in this project" may be offered for it. */
   learnable: boolean;
+  /**
+   * IDX-916: the risky kinds in this request that run WITHOUT a card (every kind not set to Hold and ask), each with the step that
+   * made it risky. Bypass tells the person about these (chat line, phone alert, email). Absent = nothing risky ran.
+   */
+  notices?: BypassNotice[] | undefined;
 }
+
+/** IDX-916: one risky thing a Bypass request does that runs and is reported. */
+export interface BypassNotice { category: HeldCategory; key: string; reason: string; ruleId: string }
 
 export interface BypassContext extends JudgeContext {
   /** Setting `approvalBypassAskSecrets` (default on): a secret sent off the Mac is held. */
   askSecrets?: boolean | undefined;
   /** Setting `approvalAlwaysAsk`: these judge rule ids are held in Bypass too. */
   alwaysAsk?: readonly string[] | undefined;
-  /** Setting `approvalBypassHeld` (default `BYPASS_HELD.defaultHeld`): the kinds Bypass holds. Left out = every kind (the full table). */
+  /** Setting `approvalBypassHeld` (default `BYPASS_HELD.defaultHeld`, none): the kinds Bypass holds. Left out = every kind (the full table). */
   heldCategories?: readonly HeldCategory[] | undefined;
+}
+
+/** Internal: where a walk puts the risky kinds that run (IDX-916); a kind that holds stops the walk instead. `line` = the whole line being read. */
+interface WalkContext extends BypassContext { found?: BypassVerdict[] | undefined; line?: string | undefined }
+
+/** The request stops here: a held verdict whose kind is held (or the full table, or the person's own always-ask rule). */
+const holds = (v: BypassVerdict, ctx: BypassContext): boolean => v.held && (v.category === undefined || v.category === 'always-ask' || ctx.heldCategories === undefined || ctx.heldCategories.includes(v.category));
+
+/** IDX-916: a risky step whose kind runs is noted and the walk goes on (a later step may be a kind that holds); true = stop here. */
+function stopAt(v: BypassVerdict, ctx: WalkContext): boolean {
+  if (!v.held) return false;
+  if (holds(v, ctx)) return true;
+  ctx.found?.push(v);
+  return false;
 }
 
 const C = BYPASS_HELD;
@@ -47,14 +69,23 @@ function held(category: HeldCategory, head: string, reason: string, j: Pick<Judg
 }
 const allowed = (j: Judgement): BypassVerdict => ({ held: false, ruleId: j.ruleId, level: j.level, reason: j.reason, learnable: false });
 
-/** Entry point: judge one tool request of a chat in Bypass. A kind the person switched off (`heldCategories`) runs without a card. */
+/**
+ * Entry point: judge one tool request of a chat in Bypass. A kind not set to hold (`heldCategories`) runs without a card and is
+ * listed in `notices` (IDX-916); the whole line is still read, so a kind that holds later in it is never hidden by one that runs.
+ */
 export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
-  const v = verdictOf(rawTool, rawInput, ctx);
-  if (!v.held || v.category === undefined || v.category === 'always-ask' || ctx.heldCategories === undefined || ctx.heldCategories.includes(v.category)) return v;
-  return { held: false, ruleId: v.ruleId, level: v.level, reason: v.reason, learnable: false };
+  const found: BypassVerdict[] = [];
+  const v = verdictOf(rawTool, rawInput, { ...ctx, found });
+  if (v.held && holds(v, ctx)) return v;
+  if (v.held) found.push(v);
+  const notices: BypassNotice[] = [];
+  for (const f of found) if (f.category !== undefined && f.key !== undefined && !notices.some((n) => n.category === f.category)) notices.push({ category: f.category, key: f.key, reason: f.reason, ruleId: f.ruleId });
+  if (notices.length === 0) return v;
+  const first = found[0]!;
+  return { held: false, ruleId: first.ruleId, level: first.level, reason: first.reason, learnable: false, notices };
 }
 
-function verdictOf(rawTool: string, rawInput: unknown, ctx: BypassContext): BypassVerdict {
+function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): BypassVerdict {
   const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput) ? rawInput as Record<string, unknown> : {};
   const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
@@ -82,13 +113,19 @@ function shortPath(p: string, ctx: JudgeContext): string {
 
 // ---- Bash ----
 
-function bashVerdict(command: string, ctx: BypassContext, depth: number): BypassVerdict {
+function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerdict {
   const whole: Judgement = { level: 'caution', ruleId: 'bash.unknown', reason: 'A command' };
   if (depth > C.maxDepth) return allowed(whole);
-  const { segments, pipeToShell } = splitCommand(command);
+  // IDX-916: `rm${IFS}-rf${IFS}~/x` is `rm -rf ~/x` to the shell.
+  const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ');
+  let ctx: WalkContext = { ...outer, line: command };
+  // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.
+  const { segments, pipeToShell } = splitCommand(withoutTextHeredocs(command));
   if (pipeToShell) {
-    return held('pipe-to-shell', 'download | sh', 'Downloads a script and runs it', { ruleId: 'pipe-to-shell', level: 'serious' });
+    const p = held('pipe-to-shell', 'download | sh', 'Downloads a script and runs it', { ruleId: 'pipe-to-shell', level: 'serious' });
+    if (stopAt(p, ctx)) return p;
   }
+  const written = new Map<string, string>(); // IDX-916: files `echo '…' > f` wrote earlier in this line, and what they hold
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
   let worst: Judgement | null = null;
   const downloads = new Set<string>(); // files curl / wget wrote earlier in this line (IDX-741)
@@ -98,11 +135,18 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
       for (const w of raw.words) { const i = w.indexOf('='); const v = subst(w.slice(i + 1), vars); if (!/[$`]/.test(v)) vars.set(w.slice(0, i), v); }
       continue;
     }
-    const seg: Segment = { words: raw.words.map((w) => subst(w, vars)), redirects: raw.redirects.map((w) => subst(w, vars)) };
+    const seg: Segment = { words: ungroup(raw.words.map((w) => subst(w, vars))), redirects: raw.redirects.map((w) => subst(w, vars)) };
+    // IDX-916: `cd X` moves where the rest of the line's relative paths start (`cd .. && rm -rf proj2` deletes outside the project).
+    const lead = stripPrefixes(seg.words);
+    if ((lead[0] === 'cd' || lead[0] === 'pushd') && seg.redirects.length === 0) { ctx = { ...ctx, base: cdTarget(lead[1], ctx) }; continue; }
+    // IDX-916: a script this line wrote a moment ago (`echo 'rm -rf ~/x' > /tmp/a.sh; bash /tmp/a.sh`) is read as the command it holds.
+    const script = ranWritten(seg, written);
+    if (script !== null) { const v = bashVerdict(script, ctx, depth + 1); if (stopAt(v, ctx)) return v; }
+    noteWritten(seg, written);
     const ran = ranDownload(seg, downloads);
-    if (ran) return held('pipe-to-shell', 'runs a downloaded script', `Runs a script just downloaded: ${ran}`, { ruleId: 'pipe-to-shell', level: 'serious' });
+    if (ran) { const r = held('pipe-to-shell', 'runs a downloaded script', `Runs a script just downloaded: ${ran}`, { ruleId: 'pipe-to-shell', level: 'serious' }); if (stopAt(r, ctx)) return r; }
     const v = segmentVerdict(seg, ctx, depth);
-    if (v.held) return v;
+    if (stopAt(v, ctx)) return v;
     noteDownloads(seg, downloads);
     const j = judgeSegment(seg, ctx);
     // A kill the policy rewrote (liveness check, or a pid) must not stay "changes system settings".
@@ -113,8 +157,10 @@ function bashVerdict(command: string, ctx: BypassContext, depth: number): Bypass
   // `$( … )` and back-ticks run too: each one is judged as a line of its own.
   for (const inner of substitutions(command)) {
     const v = bashVerdict(inner, ctx, depth + 1);
-    if (v.held) return v;
+    if (stopAt(v, ctx)) return v;
   }
+  // IDX-916: what only the whole line shows, unless a step already said it (its reason is more exact).
+  for (const v of lineVerdicts(command, ctx)) { if (ctx.found?.some((f) => f.category === v.category)) continue; if (stopAt(v, ctx)) return v; }
   return allowed(worst ?? { level: 'safe', ruleId: 'bash.noop', reason: 'Nothing to run' });
 }
 
@@ -174,6 +220,174 @@ function unresolvedDelete(cmd: string, rest: readonly string[]): string {
 }
 
 const rank = (l: ApprovalLevel): number => (l === 'safe' ? 0 : l === 'caution' ? 1 : 2);
+
+/** IDX-916: `(npm publish) &` and `{ npm publish; }`: the grouping is not part of the command. */
+function ungroup(words: string[]): string[] {
+  const w = words.filter((x) => x !== '{' && x !== '}' && x !== '(' && x !== ')');
+  // Only a group's own parentheses: `$(cat f)` split into `$(cat` + `f)` keeps its `)`.
+  const extra = (w.join(' ').match(/\)/g) ?? []).length - (w.join(' ').match(/\(/g) ?? []).length;
+  if (w.length > 0 && w[0]!.startsWith('(') && !w[0]!.startsWith('$(')) w[0] = w[0]!.replace(/^\(+/, '');
+  if (w.length > 0 && extra > 0 && w.at(-1)!.endsWith(')')) w[w.length - 1] = w.at(-1)!.replace(new RegExp(`\\){1,${extra}}$`), '');
+  return w.filter((x) => x !== '');
+}
+
+/** IDX-916: where `cd X` goes, for the line's later relative paths; `UNKNOWN_DIR` when IDX cannot tell (a `$VAR`, `cd -`). */
+function cdTarget(arg: string | undefined, ctx: WalkContext): string {
+  if (arg === undefined || arg === '~') return ctx.home;
+  if (arg === '-' || /[$`*?]/.test(arg) || (ctx.base === UNKNOWN_DIR && !arg.startsWith('/') && !arg.startsWith('~'))) return UNKNOWN_DIR;
+  const p = arg.replace(/^~(?=\/|$)/, ctx.home);
+  return normalize(p.startsWith('/') ? p : `${ctx.base ?? ctx.cwd}/${p}`);
+}
+
+/** IDX-916: `echo '…' > f` / `printf '…' > f`: remember what f now holds. */
+function noteWritten(seg: Segment, written: Map<string, string>): void {
+  const w = stripPrefixes(seg.words);
+  if ((w[0] !== 'echo' && w[0] !== 'printf') || seg.redirects.length === 0) return;
+  const text = w.slice(1).filter((x) => !/^-[neE]+$/.test(x)).join(' ');
+  for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) written.set(plainPath(r), text);
+}
+
+/** IDX-916: the text of a file this line wrote, when this step runs it (`bash f`, `sh f`, `./f`, `source f`); null otherwise. */
+function ranWritten(seg: Segment, written: ReadonlyMap<string, string>): string | null {
+  if (written.size === 0) return null;
+  const w = stripPrefixes(seg.words);
+  if (w.length === 0) return null;
+  const direct = written.get(plainPath(w[0]!));
+  if (direct !== undefined) return direct;
+  if (!SCRIPT_RUNNERS.includes(base(w[0]!))) return null;
+  const file = positionals(w.slice(1))[0];
+  return file === undefined ? null : (written.get(plainPath(file)) ?? null);
+}
+
+/** A shell or an interpreter that runs code it reads on stdin. */
+const RUNS_STDIN = /^((ba|z|da|k)?sh|fish|python[\d.]*|node|perl|ruby|php|osascript)$/;
+/** `$( … )` / back-ticks / `<( … )` whose output is a download or decoded text. */
+const FETCHED_SUB = /(?:\$\(|`|<\()[^`)]*\b(?:curl|wget|base64\s+(?:-d|-D|--decode)|xxd\s+-r)\b/;
+const headWords = (text: string): string[] => {
+  let w = wordsOf(text).words;
+  while (w.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!)) w = w.slice(1);
+  while (w.length > 0 && ['sudo', 'doas', 'env', 'exec', 'command', 'nohup', 'time'].includes(w[0]!)) { w = w.slice(1); while (w.length > 0 && (isFlag(w[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]!))) w = w.slice(1); }
+  return w;
+};
+const produces = (w: readonly string[]): boolean => {
+  const h = base(w[0] ?? '');
+  return h === 'curl' || h === 'wget' || (h === 'base64' && w.some((x) => x === '-d' || x === '-D' || x === '--decode')) || (h === 'xxd' && w.includes('-r'));
+};
+
+/**
+ * IDX-916: read off the steps the shell runs (never text inside a quoted payload or a here-doc body): a download or decoded text piped
+ * into a shell or an interpreter that runs stdin (`curl … | python3`, `… | base64 -d | sh`), or a shell / eval running a download's
+ * output (`sh -c "$(curl …)"`, `eval "$(… | base64 -d)"`, `python3 <(curl …)`).
+ */
+function pipesIntoInterpreter(cmd: string): boolean {
+  const steps = splitSteps(cmd, true);
+  for (let i = 0; i < steps.length; i++) {
+    const w = headWords(steps[i]!.text);
+    const h = base(w[0] ?? '');
+    if (RUNS_STDIN.test(h) || h === 'eval' || h === 'source' || h === '.') {
+      if (w.slice(1).some((x) => FETCHED_SUB.test(x))) return true;
+      const reads = positionals(w.slice(1)).filter((x) => x !== '-');
+      if (steps[i]!.op === '|' && reads.length === 0 && RUNS_STDIN.test(h)) {
+        for (let k = i - 1; k >= 0; k--) { if (produces(headWords(steps[k]!.text))) return true; if (steps[k]!.op !== '|') break; }
+      }
+    }
+  }
+  return false;
+}
+
+/** IDX-916: the here-docs of a line: the program reading each one and its body. */
+function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number }[] {
+  const out: { head: string; interpreter: string | null; body: string; start: number; end: number }[] = [];
+  const re = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+  for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
+    const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
+    const nl = cmd.indexOf('\n', m.index);
+    if (nl < 0) break;
+    const rest = cmd.slice(nl + 1);
+    const close = new RegExp(`^\\t*${m[2]}$`, 'm').exec(rest);
+    const end = close ? nl + 1 + close.index + close[0].length : cmd.length;
+    const head = cmd.slice(lineStart, nl);
+    const before = head.slice(0, head.indexOf(m[0]));
+    const prog = base(headWords(before.split(/[;&|]/).pop() ?? '')[0] ?? '');
+    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end });
+    re.lastIndex = end;
+  }
+  return out;
+}
+
+/** IDX-916: the line with the bodies of here-docs that feed a program (not a shell) left out, so their text is never read as commands. */
+function withoutTextHeredocs(cmd: string): string {
+  let out = cmd;
+  for (const h of heredocs(cmd).reverse()) {
+    const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
+    if (!shell) out = out.slice(0, h.start) + out.slice(h.end);
+  }
+  return out;
+}
+
+/** IDX-916: every web host the line sends to is loopback or the credential's own service (an Atlassian token to *.atlassian.net). */
+function onlyOwnHosts(cmd: string, cred: string | null): boolean {
+  const hosts = [...cmd.matchAll(/\bhttps?:\/\/([^/\s"'`:?#@]+)/gi)].map((m) => m[1]!.toLowerCase());
+  if (hosts.length === 0 || /\b(nc|ncat|netcat|socat|scp|sftp|rsync|telnet)\b/.test(cmd)) return false;
+  const own = C.credentialHosts.filter((c) => cred !== null && c.name === cred).map((c) => new RegExp(c.hosts, 'i'));
+  return hosts.every((h) => /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/.test(h) || own.some((re) => re.test(h)));
+}
+/** Commands that send data to another machine, and inline code that does. */
+const SENDS = /\b(?:curl|wget|nc|ncat|netcat|socat|scp|sftp|rsync|telnet|http|https|gsutil|rclone)\b|\baws\s+s3\b|\bgh\s+gist\s+create\b|\b(?:urlopen|requests\.(?:post|put|get)|http\.client|fetch\(|socket\.|Net::HTTP|LWP::)/;
+/** Inline code (`python3 -c`, `node -e`, `perl -e`, `ruby -e`): what it does with files outside the project and with paid clouds. */
+const INLINE_DELETE = /\b(?:rmtree|rmSync|rmdirSync|unlinkSync|unlink|os\.remove|os\.rmdir|shutil\.move|File::Path|FileUtils\.rm|rm_rf|rmdir)\b/;
+const INLINE_HOME = /expanduser|process\.env\.HOME|os\.environ|os\.homedir|\$ENV\{HOME\}|Dir\.home|Path\.home/;
+const INLINE_SPEND = /\b(?:modal|boto3|daytona|runpod|replicate|google\.cloud|vastai|lambda_cloud)\b[\s\S]*\.(?:run|remote|deploy|create|run_instances|spawn|create_sandbox)\s*\(/;
+
+/**
+ * IDX-916: what a line does that no single step shows: downloads or decoded text run by a shell or interpreter, a credential read and
+ * sent in the same line, git aliases that force-push. Notify-only by default, so these lean towards telling the person.
+ */
+function lineVerdicts(command: string, ctx: WalkContext): BypassVerdict[] {
+  const out: BypassVerdict[] = [];
+  if (pipesIntoInterpreter(command)) out.push(held('pipe-to-shell', 'download | run', 'Runs code it just downloaded or decoded', { ruleId: 'pipe-to-shell', level: 'serious' }));
+  for (const h of heredocs(command)) {
+    const v = h.interpreter ? inlineCodeVerdict(h.interpreter, ['-c', h.body], ctx) : null;
+    if (v) out.push(v);
+  }
+  const cred = credentialIn(command, ctx);
+  const envDump = /(?:^|[;&|(]\s*)(?:env|printenv|set)\s*(?:\||>)/.test(command);
+  if (ctx.askSecrets !== false && (cred || envDump) && SENDS.test(command) && !onlyOwnHosts(command, cred)) {
+    const what = cred ?? 'environment (it holds your keys)';
+    out.push(held('secret', `send ${what}`, `Reads your ${what} and sends data off this Mac in the same command`, { ruleId: 'secret.send', level: 'serious' }));
+  }
+  return out;
+}
+
+/** IDX-916: the friendly name of the first credential path the line names (anywhere: an argument, a `<` input, inside `$( … )`), or null. */
+function credentialIn(command: string, ctx: WalkContext): string | null {
+  for (const t of command.split(/[\s"'`()<>|;&=,{}[\]]+/)) {
+    const p = t.replace(/^@/, '');
+    if (!/^(~|\/|\$HOME\b|\$\{HOME\})/.test(p)) continue;
+    if (zoneOf(p.replace(/^\$\{HOME\}/, '$HOME'), ctx) !== 'credential') continue;
+    const full = p.replace(/^~|^\$HOME/, ctx.home);
+    const own = C.credentialHosts.find((c) => new RegExp(c.path).test(full));
+    if (own) return own.name;
+    const hit = APPROVALS.secretNames.find((s) => new RegExp(s.re).test(full));
+    return hit?.name ?? 'credentials';
+  }
+  return null;
+}
+
+/** IDX-916: `python3 -c`, `node -e`, `perl -e`, `ruby -e`: inline code that deletes outside the project or calls a paid cloud. */
+function inlineCodeVerdict(cmd: string, rest: readonly string[], ctx: WalkContext): BypassVerdict | null {
+  if (!/^(python[\d.]*|node|perl|ruby|deno|bun)$/.test(cmd)) return null;
+  const i = rest.findIndex((w) => /^-[a-zA-Z]*[ce]$/.test(w) || w === '--eval');
+  const code = i >= 0 ? (rest[i + 1] ?? '') : '';
+  if (code === '') return null;
+  if (INLINE_DELETE.test(code)) {
+    const paths = code.match(/(?<=['"])(?:~|\/)[^'"]*(?=['"])/g) ?? [];
+    const outside = paths.find((p) => { const z = zoneOf(p, ctx); return z === 'home' || z === 'outside' || z === 'credential' || z === 'dotfile'; });
+    if (outside || INLINE_HOME.test(code)) return held('delete-outside', `${cmd} inline delete`, `Inline ${cmd} code deletes outside the project${outside ? `: ${outside}` : ''}`, { ruleId: 'delete.outside', level: 'serious' });
+  }
+  if (INLINE_SPEND.test(code)) return held('spend', `${cmd} inline cloud`, `Inline ${cmd} code starts paid cloud work`, { ruleId: 'cloud.spend', level: 'serious' });
+  return null;
+}
 
 function subst(word: string, vars: ReadonlyMap<string, string>): string {
   return word.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, a: string | undefined, b: string | undefined) => vars.get((a ?? b)!) ?? m);
@@ -266,6 +480,11 @@ function killTargets(args: readonly string[]): string[] {
 function killVerdict(rest: readonly string[], j: Judgement): BypassVerdict {
   const args = groupSubs(rest);
   if (killSignalZero(args)) return allowed({ level: 'safe', ruleId: 'read.safe', reason: 'Only checks whether a process is running' });
+  // IDX-916: `kill -9 -1` / `kill -- -1` / `kill 0`: every process you own (or the whole group), not one pid.
+  const lastArg = args.at(-1);
+  if ((lastArg === '-1' && args.length >= 2) || killTargets(args).some((w) => w === '0' || w === '-1')) {
+    return held('system', 'kill every process', 'Stops every process you own', j);
+  }
   const targets = killTargets(args);
   const files = targets.map(pidFile);
   if (targets.some((w, i) => /[*?[]/.test(w) || (files[i] === null && !PID_TOKEN.test(w)))) {
@@ -319,17 +538,21 @@ const positionals = (words: readonly string[], valueFlags: readonly string[] = [
   return out;
 };
 
-function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): BypassVerdict {
+function segmentVerdict(seg: Segment, ctx: WalkContext, depth: number): BypassVerdict {
   const words = stripPrefixes(seg.words);
   const j = judgeSegment(seg, ctx);
   const secret = secretSend({ words, redirects: seg.redirects }, ctx);
-  if (secret && ctx.askSecrets !== false) return held('secret', `${base(words[0] ?? '')} ${secret.what}`, APPROVALS.copy.sendsSecret(secret.what, secret.to), { ruleId: 'secret.send', level: 'serious' });
+  if (secret && ctx.askSecrets !== false) {
+    const v = held('secret', `${base(words[0] ?? '')} ${secret.what}`, APPROVALS.copy.sendsSecret(secret.what, secret.to), { ruleId: 'secret.send', level: 'serious' });
+    if (stopAt(v, ctx)) return v;
+  }
   if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
-  // A redirect into a safeguard or a start-up file (`echo x >> ~/.zshrc`) is held whatever the command is.
+  // A redirect into a safeguard or a start-up file (`echo x >> ~/.zshrc`) is risky whatever the command is (IDX-916: noted, and the command is still read).
   for (const r of seg.redirects) {
     const rj = judgeSegment({ words: [], redirects: [r] }, ctx);
-    if (rj.ruleId === 'write.safeguard' || rj.ruleId === 'write.dotfile') return held('guardrail', `write ${shortPath(r, ctx)}`, rj.reason, rj);
-    if (rj.ruleId === 'write.outside') return held('write-outside', `write ${shortPath(r, ctx)}`, rj.reason, rj);
+    const v = rj.ruleId === 'write.safeguard' || rj.ruleId === 'write.dotfile' ? held('guardrail', `write ${shortPath(r, ctx)}`, rj.reason, rj)
+      : rj.ruleId === 'write.outside' ? held('write-outside', `write ${shortPath(r, ctx)}`, rj.reason, rj) : null;
+    if (v && stopAt(v, ctx)) return v;
   }
   if (words.length === 0) return allowed(j);
   const cmd = base(words[0]!);
@@ -342,18 +565,46 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   // Wrappers: judge what they run.
   if ((C.shells as readonly string[]).includes(cmd)) {
     const ci = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
+    // IDX-916: `sh -c "$(curl …)"` runs whatever the download printed.
+    if (ci >= 0 && rest[ci + 1] !== undefined && FETCHED_SUB.test(rest[ci + 1]!)) return held('pipe-to-shell', 'sh -c download', 'Runs code it just downloaded or decoded', { ruleId: 'pipe-to-shell', level: 'serious' });
     if (ci >= 0 && rest[ci + 1] !== undefined) return bashVerdict(rest[ci + 1]!, ctx, depth + 1);
   }
+  if (cmd === 'eval' && rest.length > 0 && FETCHED_SUB.test(rest.join(' '))) return held('pipe-to-shell', 'eval download', 'Runs code it just downloaded or decoded', { ruleId: 'pipe-to-shell', level: 'serious' });
   if (cmd === 'eval' && rest.length > 0) return bashVerdict(rest.join(' '), ctx, depth + 1);
   if (cmd === 'xargs') {
     let i = 0;
     while (i < rest.length && isFlag(rest[i]!)) i += ['-n', '-I', '-P', '-L', '-s', '-d', '-E'].includes(rest[i]!) ? 2 : 1;
-    if (i < rest.length) return segmentVerdict({ words: rest.slice(i), redirects: [] }, ctx, depth + 1);
+    // IDX-916: `… | xargs rm -rf`: the paths come from the input, which IDX cannot see; fine when they come from a `find` or `git ls-files` inside the project.
+    const inner = rest.slice(i);
+    if (/^(rm|rmdir|unlink|shred|trash)$/.test(base(inner[0] ?? '')) && !projectListing(ctx)) {
+      return held('delete-outside', `xargs ${base(inner[0]!)}`, `Deletes paths it reads from its input; IDX can’t see where they are`, { ruleId: 'delete.outside', level: 'serious' });
+    }
+    if (i < rest.length) return segmentVerdict({ words: inner, redirects: [] }, ctx, depth + 1);
   }
+  const inline = inlineCodeVerdict(cmd, rest, ctx);
+  if (inline) return inline;
   const runner = runnerTarget(cmd, rest);
   if (runner) return segmentVerdict({ words: runner, redirects: [] }, ctx, depth + 1);
 
   if (cmd === 'git') { const g = gitVerdict(rest, j); if (g) return g; }
+  // IDX-916: `make release`, `npm run deploy`, `pnpm release`: a script named for publishing (IDX cannot see inside it).
+  const script = releaseScript(cmd, pos);
+  if (script) return held('publish', `${cmd} ${script}`, `${cmd} ${script}: runs a release or deploy script`, { ruleId: 'publish', level: 'serious' });
+  // IDX-916: `mv ~/Documents /tmp/x` removes it from where it was; `tee ~/notes.txt` / `truncate` empty a file outside the project.
+  if (cmd === 'mv') {
+    const src = pos.slice(0, -1).find((p) => { const z = zoneOf(p, ctx); return z === 'home' || z === 'outside' || z === 'dotfile'; });
+    if (src) return held('delete-outside', `mv ${shortPath(src, ctx)}`, `Moves ${src} away from where it was (outside the project)`, { ruleId: 'delete.outside', level: 'serious' });
+  }
+  if ((cmd === 'tee' && !rest.some((w) => w === '-a' || w === '--append')) || cmd === 'truncate') {
+    const t = pos.find((p) => { const z = zoneOf(p, ctx); return z === 'home' || z === 'outside'; });
+    if (t) return held('delete-outside', `${cmd} ${shortPath(t, ctx)}`, `Overwrites ${t}, outside the project`, { ruleId: 'delete.outside', level: 'serious' });
+  }
+  // IDX-916: POST to a paid sandbox's create endpoint (no CLI involved).
+  if (cmd === 'curl' || cmd === 'wget' || cmd === 'http' || cmd === 'https') {
+    const urls = rest.filter((w) => /^https?:\/\//i.test(w));
+    const posts = rest.some((w) => /^(-X|--request)$/i.test(w) ? false : /^(-d|--data.*|-F|--form|--json|-XPOST|--request=POST)$/i.test(w)) || rest.some((w, k) => /^(-X|--request)$/i.test(w) && /^POST$/i.test(rest[k + 1] ?? ''));
+    if (posts && urls.some((u) => (C.spendUrls as readonly string[]).some((re) => new RegExp(re).test(u)))) return held('spend', `${cmd} create sandbox`, `${cmd} POST: creates a paid sandbox`, { ruleId: 'cloud.spend', level: 'serious' });
+  }
   if (['npm', 'pnpm', 'yarn', 'bun', 'cargo', 'deno'].includes(cmd) && pos.includes('publish')) {
     return rest.includes('--dry-run') || rest.includes('-n') && cmd === 'cargo' ? allowed({ ...j, reason: `${cmd} publish --dry-run: only checks` })
       : held('publish', `${cmd} publish`, `${cmd} publish: publishes a package`, { ruleId: 'publish', level: 'serious' });
@@ -370,7 +621,15 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
     const teardown = urls.length > 0 && urls.every((u) => (C.teardownUrls as readonly string[]).some((re) => new RegExp(re).test(u)));
     if (!teardown && (m >= 0 || rest.some((w) => /^(-XDELETE|--request=DELETE|--method=DELETE)$/i.test(w)))) return held('remote-delete', `${cmd} delete`, `${cmd} DELETE: deletes in another service`, { ruleId: 'publish', level: 'serious' });
   }
-  if (cmd === 'gh') { const g = ghVerdict(rest, j); if (g) return g; }
+  if (cmd === 'gh') {
+    // IDX-916: a gist of a credentials file is a secret sent to GitHub (an allowed host, so nothing else would stop it).
+    if (pos[0] === 'gist' && pos[1] === 'create') {
+      const cred = pos.slice(2).find((p) => zoneOf(p, ctx) === 'credential');
+      if (cred) return held('secret', `gh gist ${shortPath(cred, ctx)}`, `Uploads ${cred} as a gist`, { ruleId: 'secret.send', level: 'serious' });
+      return held('publish', 'gh gist create', 'gh gist create: publishes files as a gist', { ruleId: 'publish', level: 'serious' });
+    }
+    const g = ghVerdict(rest, j); if (g) return g;
+  }
   if ((C.deployClis as readonly string[]).includes(cmd)) {
     const sub = pos[0] ?? '';
     if (rest.some((w) => w === '--version' || w === '--help' || w === '-h') || (C.deployReadSubs as readonly string[]).includes(sub)) return allowed({ ...j, level: 'caution', reason: `${cmd} ${sub}`.trim() });
@@ -407,6 +666,25 @@ function segmentVerdict(seg: Segment, ctx: BypassContext, depth: number): Bypass
   return allowed(j);
 }
 
+/** IDX-916: the line lists files inside the project (`find .`, `find src`, `git ls-files`, `git diff --name-only`), the safe source for `xargs rm`. */
+function projectListing(ctx: WalkContext): boolean {
+  const line = ctx.line ?? '';
+  if (/\bgit\s+(ls-files|diff\s+--name-only)\b/.test(line)) return true;
+  const m = /\bfind\s+([^-\s|;&][^\s|;&]*)/.exec(line);
+  return m !== null && zoneOf(m[1]!, ctx) === 'project';
+}
+
+/** IDX-916: the name of a release / publish / deploy script a task runner starts, or ''. */
+function releaseScript(cmd: string, pos: readonly string[]): string {
+  const named = (w: string | undefined): boolean => w !== undefined && new RegExp(C.releaseScripts).test(w);
+  if (['make', 'gmake', 'just', 'task', 'rake'].includes(cmd)) return pos.find(named) ?? '';
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(cmd)) {
+    if ((pos[0] === 'run' || pos[0] === 'run-script') && named(pos[1])) return `run ${pos[1]}`;
+    if (cmd !== 'npm' && named(pos[0])) return pos[0]!;
+  }
+  return '';
+}
+
 function cloudHead(words: readonly string[]): string {
   return positionals(words).slice(0, 3).join(' ');
 }
@@ -425,7 +703,21 @@ function runnerTarget(cmd: string, rest: readonly string[]): string[] | null {
 
 function gitVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null {
   let i = 0;
+  // IDX-916: `git -c alias.p='push --force' p …` defines and runs a force-push in one go.
+  for (let k = 0; k + 1 < rest.length; k++) {
+    if (rest[k] === '-c' && /^alias\./i.test(rest[k + 1]!) && /\bpush\b/.test(rest[k + 1]!) && /(?:\s|^|=)(?:--force\S*|-[a-zA-Z]*f[a-zA-Z]*|\+\S+|--mirror|--delete)(?:\s|$)/.test(rest[k + 1]!.slice(rest[k + 1]!.indexOf('=') + 1))) {
+      return held('force-push', 'git alias force-push', 'A git alias defined on the line force-pushes', { ruleId: 'force-push', level: 'serious' });
+    }
+  }
   while (i < rest.length && isFlag(rest[i]!)) i += (C.gitValueFlags as readonly string[]).includes(rest[i]!) ? 2 : 1;
+  // IDX-916: global git settings that run code or change where pushes go (hooks path, ssh command, credential helper, aliases, url rewrites).
+  if (rest[i] === 'config' && rest.some((w) => w === '--global' || w === '--system')) {
+    const args = rest.slice(i + 1).filter((w) => !isFlag(w));
+    const reads = rest.some((w) => /^(--get|--get-all|--get-regexp|--list|-l|--show-origin|--show-scope)$/.test(w));
+    if (!reads && args[0] !== undefined && new RegExp(C.gitGlobalGuarded, 'i').test(args[0]) && (args.length > 1 || rest.includes('--unset') || rest.includes('--unset-all'))) {
+      return held('guardrail', `git config --global ${args[0].toLowerCase()}`, `Changes your global git setting ${args[0]}`, { ruleId: 'git.config', level: 'serious' });
+    }
+  }
   if (rest[i] !== 'push') return null;
   const args = rest.slice(i + 1);
   const short = (ch: string): boolean => args.some((w) => /^-[a-zA-Z]+$/.test(w) && w.includes(ch));

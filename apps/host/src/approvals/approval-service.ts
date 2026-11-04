@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approvals';
-import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
+import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { AWAY_ANSWER, awayAnswers, awayPlanMode, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
@@ -15,7 +15,12 @@ export interface ApprovalEntry {
   /** IDX-739: held by the Bypass held list (its learn key) and the chat's project. */
   bypassKey?: string | undefined; projectId?: string | undefined; learnable?: boolean | undefined;
   via?: 'phone' | undefined; always?: boolean | undefined;
+  /** IDX-916: the risky kinds this request did in Bypass without a card (it ran and the person was told). */
+  notices?: BypassNotice[] | undefined;
 }
+
+/** IDX-916: one request that ran in Bypass with something risky in it: what the notices (chat line, phone, email, log) are made of. */
+export interface BypassRan { id: string; ts: number; sessionId: string; projectId?: string | undefined; tool: string; command: string; notices: BypassNotice[] }
 
 /** IDX-739: "Stop asking for <label> in this project?", made once after enough Allows of one held kind. */
 export interface BypassOffer { projectId: string; key: string; label: string }
@@ -42,6 +47,8 @@ export interface ApprovalDeps {
   answerAway?: ((sessionId: string, permissionId: string, extra: { answers?: Record<string, string | string[]>; mode?: string }) => Promise<unknown>) | undefined;
   /** IDX-742: leave the visible note in the chat ("IDX chose 'X' because you were away"). */
   noteAway?: ((sessionId: string, permissionId: string, what: string) => void) | undefined;
+  /** IDX-916: a risky request ran in Bypass without a card: tell the person (phone alert, email, the What Bypass did log). */
+  ran?: ((r: BypassRan) => void) | undefined;
 }
 
 /**
@@ -126,22 +133,56 @@ export class ApprovalService {
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
-  /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the secret switch and "Always ask for this kind"). */
+  /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the kinds set to Hold and ask, "Always ask for this kind"). */
   bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict {
     const s = this.d.settings.get();
-    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: s.approvalBypassAskSecrets ?? APPROVALS.bypassAskSecrets, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld });
+    // IDX-916: secrets are always looked for; the secret kind's own row decides whether it waits or runs and is reported.
+    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: true, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld });
+  }
+
+  /**
+   * IDX-916: a risky request ran in Bypass without a card (Claude reports it from its PreToolUse callback; Grok, Gemini and Cursor
+   * through `bypassAllows`). Kept in the log with its kinds and handed to the notifier. Never throws.
+   */
+  ranInBypass(sessionId: string, r: { id: string; tool: string; input: unknown; notices: readonly BypassNotice[] }): void {
+    if (r.notices.length === 0) return;
+    const info = this.d.session(sessionId);
+    const notices = [...r.notices];
+    const first = notices[0]!;
+    if (!this.#entries.has(r.id)) {
+      this.#record({
+        id: r.id, ts: this.d.now(), sessionId, tool: r.tool, summary: summarizeTool(r.tool, r.input), level: 'serious', ruleId: first.ruleId, reason: first.reason, outcome: 'allowed-bypass', notices,
+        ...(info?.projectId === undefined ? {} : { projectId: info.projectId }),
+      });
+    }
+    const input = typeof r.input === 'object' && r.input !== null ? r.input as Record<string, unknown> : {};
+    const command = typeof input.command === 'string' ? input.command : summarizeTool(r.tool, r.input);
+    try {
+      this.d.ran?.({ id: r.id, ts: this.d.now(), sessionId, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }), tool: r.tool, command, notices });
+    } catch (err) { this.d.log(`bypass notice failed: ${String(err)}`); }
+  }
+
+  /** IDX-916: the kinds a request did in Bypass without a card (for its chat line), or undefined. */
+  noticesOf(permissionId: string): BypassNotice[] | undefined {
+    return this.#entries.get(permissionId)?.notices;
   }
 
   /**
    * IDX-739 (was IDX-660: everything but a secret was allowed): the chat is in Bypass and its CLI asked (Grok, Gemini and Cursor
-   * ask IDX for every call in Bypass; Claude asks only for what its PreToolUse callback held). Everything runs except the held list
-   * (`BYPASS_HELD`, `bypassVerdict`): those wait for the person as a normal card, saying why. A held kind he told Bypass to stop
-   * asking for in this project runs. Questions, plans and forms are for the person and are never answered.
+   * ask IDX for every call in Bypass; Claude asks only for what its PreToolUse callback held). Everything runs (IDX-916: a risky kind
+   * runs and is reported, `ranInBypass`) except a kind the person set to Hold and ask: that waits as a normal card, saying why. A held
+   * kind he told Bypass to stop asking for in this project runs. Questions, plans and forms are for the person and are never answered.
    * A CLI's own deny rule never reaches IDX (Grok rejects before asking), so nothing it denies is allowed here.
    */
   bypassAllows(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined }): BypassAnswer {
     const info = this.d.session(sessionId);
-    if (!info || info.mode !== 'bypass' || permission.isQuestion === true || (APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return false;
+    if (!info || info.mode !== 'bypass' || permission.isQuestion === true) return false;
+    // IDX-916: a plan to approve (Claude ExitPlanMode, Cursor's plan) in a Bypass chat is approved at once and the chat stays in Bypass.
+    if (permission.tool === APPROVALS.planTool) {
+      this.#record({ id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: 'safe', ruleId: 'plan.bypass', reason: APPROVALS.copy.planApproved, outcome: 'allowed-bypass', ...(info.projectId === undefined ? {} : { projectId: info.projectId }) });
+      return 'noted';
+    }
+    if ((APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return false;
     const v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
     const entry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: v.level, ruleId: v.ruleId, reason: v.reason,
@@ -156,6 +197,11 @@ export class ApprovalService {
         return false;
       }
       this.#record({ ...entry, outcome: 'allowed-bypass', bypassKey: v.key, reason: BYPASS_HELD.copy.learnedReason });
+      return 'noted';
+    }
+    if (v.notices) {
+      this.#record({ ...entry, level: 'serious', outcome: 'allowed-bypass', notices: v.notices });
+      this.ranInBypass(sessionId, { id: permission.id, tool: permission.tool, input: permission.input, notices: v.notices });
       return 'noted';
     }
     this.#record({ ...entry, outcome: 'allowed-bypass' });

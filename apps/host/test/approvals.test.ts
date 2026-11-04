@@ -122,8 +122,11 @@ describe('smart approvals (ticket 179)', () => {
     expect(a.bypassAllows('s1', up)).toBe(false);
     expect(a.entries().find((e) => e.id === 'p4')).toMatchObject({ outcome: 'held', ruleId: 'secret.send', reason: 'Sends your Hugging Face token to proxy.app.daytona.io' });
     expect(a.bypassAllows('s1', { ...req('p5', 'AskUserQuestion', {}), isQuestion: true })).toBe(false);
-    settings = { approvalBypassAskSecrets: false, approvalBypassHeld: [...ALL_HELD] };
-    expect(make().bypassAllows('s1', { ...up, id: 'p6' })).toBeTruthy();
+    // IDX-916: the old secret switch is retired; the secret kind's own row decides (here: Tell me), and the notice says what was sent.
+    settings = { approvalBypassAskSecrets: true, approvalBypassHeld: ALL_HELD.filter((k) => k !== 'secret') };
+    const b = make();
+    expect(b.bypassAllows('s1', { ...up, id: 'p6' })).toBe('noted');
+    expect(b.noticesOf('p6')).toEqual([expect.objectContaining({ category: 'secret', reason: 'Sends your Hugging Face token to proxy.app.daytona.io' })]);
     mode = 'ask';
     expect(make().bypassAllows('s1', req('p7', 'Bash', safe))).toBe(false);
   });

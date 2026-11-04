@@ -1,67 +1,109 @@
-import { BYPASS_HELD, heldKeyLabel, type HeldCategory } from '@idx/protocol/config-bypass';
-import { useState } from 'react';
+import { BYPASS_HELD, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
+import type { HostSettings } from '@idx/protocol/schemas';
+import { useEffect, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, toast } from '../ui';
+import { Button, Input, Segmented, toast } from '../ui';
+import { Advanced, Card, Row } from './parts';
 
 const C = BYPASS_HELD.copy;
+type Choice = 'notify' | 'hold';
 
 /**
- * ticket 739: Settings ▸ Trust & permissions ▸ "Bypass still asks for": the held list (the same table the host and the Claude
- * callback read), what runs without asking, and the kinds he told Bypass to stop asking for, per project, each with Ask again,
- * plus one Reset. The list itself is fixed; only the per-project "stop asking" choices change.
+ * IDX-916 (was ticket 739's held list): Settings ▸ Trust & permissions ▸ Bypass. Bypass never stops to ask: each risky kind runs and
+ * the person is told (a chat line, a phone alert, an email when an address is set). Per kind: Tell me (default) or Hold and ask, with
+ * Reset per row and Reset all. Below: the email address (and, folded, the sender and the key file), what runs without a notice, and
+ * the kinds he told Bypass to stop asking for per project (only kinds set to Hold and ask can get there), each with Ask again.
  */
 export function BypassHeldList() {
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), [client]);
   const projects = useIdx((s) => s.projects);
   const [confirm, setConfirm] = useState(false);
+  const held = settings.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const learned = settings.data?.approvalBypassAllowed ?? {};
   const rows = Object.entries(learned).flatMap(([projectId, keys]) => keys.map((key) => ({ projectId, key })));
-  const save = (next: Record<string, string[]>) => {
-    void client.call('settings.set', { approvalBypassAllowed: next }).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
+  const save = (patch: Partial<HostSettings>) => {
+    void client.call('settings.set', patch).then(settings.retry, (e: unknown) => toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
+  const choose = (k: SettableHeld, c: Choice) => save({ approvalBypassHeld: c === 'hold' ? [...held.filter((x) => x !== k), k] : held.filter((x) => x !== k) });
+  const isDefault = (k: SettableHeld): boolean => held.includes(k) === BYPASS_HELD.defaultHeld.includes(k);
+  const allDefault = BYPASS_HELD.rowOrder.every(isDefault);
   const drop = (projectId: string, key: string) => {
     const next: Record<string, string[]> = {};
     for (const [p, keys] of Object.entries(learned)) { const left = p === projectId ? keys.filter((k) => k !== key) : [...keys]; if (left.length > 0) next[p] = left; }
-    save(next);
+    save({ approvalBypassAllowed: next });
   };
   return (
     <div data-bypass-held-list className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">{C.sectionHelp}</p>
-      <ul className="rounded-xl border border-border bg-card">
-        {(Object.keys(BYPASS_HELD.categories) as HeldCategory[]).map((c) => {
-          const row = BYPASS_HELD.categories[c];
+      <Card>
+        {BYPASS_HELD.rowOrder.map((k) => {
+          const row = BYPASS_HELD.categories[k];
+          const value: Choice = held.includes(k) ? 'hold' : 'notify';
           return (
-            <li key={c} data-held-category={c} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-2 last:border-b-0">
-              <span className="text-sm font-medium text-foreground">{row.label}</span>
-              <span className="min-w-0 flex-1 text-xs text-muted-foreground">{row.examples}</span>
-              {row.learnable ? null : <span className="shrink-0 text-xs text-muted-foreground">{C.neverLearned}</span>}
-            </li>
+            <div key={k} data-held-category={k} data-held-choice={value} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-2.5 last:border-b-0">
+              <div className="min-w-row-label-min flex-1">
+                <p className="text-sm font-medium text-foreground">{row.label}</p>
+                <p className="text-xs text-muted-foreground">{row.examples}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {isDefault(k) ? null : <Button size="xs" variant="ghost-muted" data-action="reset-held-row" onClick={() => choose(k, BYPASS_HELD.defaultHeld.includes(k) ? 'hold' : 'notify')}>{C.resetRow}</Button>}
+                <Segmented<Choice> label={C.choiceLabel(row.label)} value={value} onValueChange={(c) => choose(k, c)}
+                  options={[{ value: 'notify', label: C.notifyChoice }, { value: 'hold', label: C.holdChoice }]} />
+              </div>
+            </div>
           );
         })}
-      </ul>
+      </Card>
+      {allDefault ? null : <div><Button size="xs" variant="outline" data-action="reset-held-all" onClick={() => save({ approvalBypassHeld: [...BYPASS_HELD.defaultHeld] })}>{C.resetAll}</Button></div>}
+      <Card>
+        <EmailRow label={C.emailLabel} help={C.emailHelp} placeholder={C.emailPlaceholder} type="email" stored={settings.data?.bypassNoticeEmail ?? ''} onSave={(v) => save({ bypassNoticeEmail: v })} testId="bypass-email" />
+        <Advanced id="bypass-email-advanced">
+          <EmailRow label={C.emailFromLabel} help={C.emailFromHelp} placeholder={BYPASS_HELD.notice.defaultFrom} type="email" stored={settings.data?.bypassNoticeEmailFrom ?? ''} onSave={(v) => save({ bypassNoticeEmailFrom: v })} testId="bypass-email-from" />
+          <EmailRow label={C.emailKeyFileLabel} help={C.emailKeyFileHelp} placeholder="~/.config/keys.env" type="text" stored={settings.data?.bypassNoticeKeyFile ?? ''} onSave={(v) => save({ bypassNoticeKeyFile: v })} testId="bypass-key-file" />
+        </Advanced>
+      </Card>
       <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{C.allowedTitle}: </span>{BYPASS_HELD.allowedExamples}</p>
-      <div className="flex items-center gap-2">
-        <h3 className="text-sm font-medium text-foreground">{C.learnedTitle}</h3>
-        {rows.length > 0 ? (confirm
-          ? <span className="flex items-center gap-2 text-xs text-muted-foreground">{C.resetConfirm}
-              <Button size="xs" variant="outline" onClick={() => { setConfirm(false); save({}); }}>{C.reset}</Button>
-              <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(false)}>Cancel</Button></span>
-          : <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(true)}>{C.reset}</Button>) : null}
-      </div>
-      {rows.length === 0 ? <p data-bypass-learned-empty className="text-xs text-muted-foreground">{C.learnedEmpty}</p> : (
-        <ul className="rounded-xl border border-border bg-card">
-          {rows.map(({ projectId, key }) => (
-            <li key={`${projectId}|${key}`} data-bypass-learned={key} className="flex items-center gap-2 border-b border-border px-4 py-2 last:border-b-0">
-              <span className="min-w-0 flex-1 truncate text-sm" title={heldKeyLabel(key)}>{heldKeyLabel(key)}</span>
-              <span className="min-w-0 shrink truncate text-xs text-muted-foreground" title={projects[projectId]?.name ?? projectId}>{projects[projectId]?.name ?? projectId}</span>
-              <Button size="xs" variant="ghost-muted" onClick={() => drop(projectId, key)}>{C.remove}</Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {rows.length > 0 || held.length > 0 ? (
+        <>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-medium text-foreground">{C.learnedTitle}</h3>
+            {rows.length > 0 ? (confirm
+              ? <span className="flex items-center gap-2 text-xs text-muted-foreground">{C.resetConfirm}
+                  <Button size="xs" variant="outline" onClick={() => { setConfirm(false); save({ approvalBypassAllowed: {} }); }}>{C.reset}</Button>
+                  <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(false)}>Cancel</Button></span>
+              : <Button size="xs" variant="ghost-muted" onClick={() => setConfirm(true)}>{C.reset}</Button>) : null}
+          </div>
+          {rows.length === 0 ? <p data-bypass-learned-empty className="text-xs text-muted-foreground">{C.learnedEmpty}</p> : (
+            <ul className="rounded-xl border border-border bg-card">
+              {rows.map(({ projectId, key }) => (
+                <li key={`${projectId}|${key}`} data-bypass-learned={key} className="flex items-center gap-2 border-b border-border px-4 py-2 last:border-b-0">
+                  <span className="min-w-0 flex-1 truncate text-sm" title={heldKeyLabel(key)}>{heldKeyLabel(key)}</span>
+                  <span className="min-w-0 shrink truncate text-xs text-muted-foreground" title={projects[projectId]?.name ?? projectId}>{projects[projectId]?.name ?? projectId}</span>
+                  <Button size="xs" variant="ghost-muted" onClick={() => drop(projectId, key)}>{C.remove}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : null}
       <p className="text-xs text-muted-foreground">{C.terminalNote} {C.agyNote}</p>
     </div>
+  );
+}
+
+/** One text setting with an explicit Save (typing never saves half an address); Enter saves too. */
+function EmailRow({ label, help, placeholder, type, stored, onSave, testId }: { label: string; help: string; placeholder: string; type: 'email' | 'text'; stored: string; onSave: (v: string) => void; testId: string }) {
+  const [draft, setDraft] = useState(stored);
+  useEffect(() => { setDraft(stored); }, [stored]);
+  const dirty = draft.trim() !== stored;
+  return (
+    <Row label={label} description={help}>
+      <form className="flex w-full max-w-sm items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (dirty) onSave(draft.trim()); }}>
+        <Input aria-label={label} data-testid={testId} type={type} value={draft} placeholder={placeholder} spellCheck={false} autoComplete="off" onChange={(e) => setDraft(e.target.value)} />
+        <Button type="submit" size="sm" variant="outline" disabled={!dirty}>{C.emailSave}</Button>
+      </form>
+    </Row>
   );
 }
