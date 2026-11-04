@@ -1,4 +1,4 @@
-import { isValidElement, useMemo, type ReactNode } from 'react';
+import { isValidElement, useContext, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -8,13 +8,23 @@ import { CodeBlock } from './CodeBlock';
 import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
 import { linkTarget } from './links';
 import { remarkFilePaths } from './remarkFilePaths';
+import { localImageUrl, MarkdownBaseContext } from './markdownBase';
 import { ANSWER_MARKUP } from '#config';
 import { MermaidBlock } from './MermaidBlock';
 import { isShellBlock } from './shellRun';
 
 const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline text-foreground wrap-anywhere';
 
+/** ticket 917: in a markdown page a relative picture is looked up beside the file; anything not local shows its alt text. In a chat (no folder) it stays as is. */
+function Img({ src, alt, title }: { src?: string | undefined; alt?: string | undefined; title?: string | undefined }) {
+  const dir = useContext(MarkdownBaseContext);
+  if (dir === null) return <img src={src} alt={alt} title={title} />;
+  const url = localImageUrl(dir, src);
+  return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full" />;
+}
+
 const components: Components = {
+  img: (props) => <Img src={typeof props.src === 'string' ? props.src : undefined} alt={props.alt} title={props.title} />,
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
   table: ({ children }) => (

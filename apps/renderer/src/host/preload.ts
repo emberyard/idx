@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, MarkdownRead, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
@@ -15,7 +15,7 @@ import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
-export type { PermissionState, PathInfo };
+export type { PermissionState, PathInfo, MarkdownRead };
 export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
@@ -112,6 +112,8 @@ export interface IdxPreload {
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** ticket 634: per path (absolute or `~/…`), a readable file or folder or null; null overall when this main cannot check (older build, tests). */
   pathInfo(paths: string[]): Promise<(PathInfo | null)[] | null>;
+  /** ticket 917: the text of a markdown note outside every project; null when it cannot be read or this main has no reader (older build, tests). */
+  readMarkdown(absPath: string): Promise<MarkdownRead | null>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
@@ -317,6 +319,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     pathInfo: (paths) => (b.shell.pathInfo ? b.shell.pathInfo(paths).catch(() => paths.map(() => null)) : Promise.resolve(null)),
+    readMarkdown: (abs) => (b.shell.readMarkdown ? b.shell.readMarkdown(abs).catch(() => null) : Promise.resolve(null)),
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     recovery: b.recovery

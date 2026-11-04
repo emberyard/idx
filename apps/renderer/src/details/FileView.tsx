@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { useChatLinks } from '../chat/ChatLinks';
 import { locate, useFileLine } from '../files/openFile';
-import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
+import { MarkdownPage } from './MarkdownPage';
 import { fileHref, insideProject } from '../chat/links';
 import { projectRelative } from '../chat/paths';
 import type { TimelineItem } from '../chat/timeline';
@@ -48,13 +48,15 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   useEffect(() => { if (at) setMode('source'); }, [at?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Now": read again whenever an edit of this file lands (its count or result changes).
   const version = edits.map((e) => (e.output === null ? 'r' : e.isError ? 'e' : 'o')).join('');
+  // ticket 917: a markdown note outside every project is read by the desktop (markdown only) so it opens as a page, not as raw text in the Browser tab.
   const text = useAsync(
-    () => (rel !== null && isTextKind(kind) ? client.call('files.read', { root, path: rel }) : Promise.resolve(null)),
-    [root, rel, kind, version],
+    () => (rel !== null && isTextKind(kind) ? client.call('files.read', { root, path: rel })
+      : rel === null && kind === 'markdown' ? preload().readMarkdown(path) : Promise.resolve(null)),
+    [root, rel, kind, version, path],
   );
   const tabs: { value: Mode; label: string }[] = [
     { value: 'preview', label: C.preview },
-    ...(hasSourceTab(kind) ? [{ value: 'source' as const, label: C.source }] : []),
+    ...(hasSourceTab(kind) ? [{ value: 'source' as const, label: kind === 'markdown' ? C.raw : C.source }] : []),
     ...(edits.length > 0 ? [{ value: 'changes' as const, label: C.changes }] : []),
   ];
   const shownMode: Mode = tabs.some((t) => t.value === mode) ? mode : 'preview';
@@ -63,12 +65,13 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   const abs = path;
   // ticket 510: an HTML page or a file outside the project belongs in the Browser panel; here it is a fallback view, so that button leads.
   const opensInBrowser = kind === 'html' || rel === null;
+  const outsideRead = rel === null && kind === 'markdown' && text.data != null;
   const actions = (
     <div className="flex flex-wrap items-center gap-1.5">
       <Button size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code />{FILE_OPEN.copy.openInEditor(editor.label)}</Button>
       <Button size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{FILE_OPEN.copy.reveal}</Button>
       <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
-      {opensInBrowser && links ? <Button size="xs" variant={kind === 'html' || isTextKind(kind) ? 'primary' : 'ghost-muted'} onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button> : null}
+      {opensInBrowser && links ? <Button size="xs" variant={kind === 'html' || (isTextKind(kind) && !outsideRead) ? 'primary' : 'ghost-muted'} onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button> : null}
     </div>
   );
   const head = (
@@ -94,7 +97,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
     content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} />
       : kind === 'pdf' ? <iframe title={name} src={fileUrl(abs)} className="min-h-details-frame w-full flex-1 rounded-md border border-well-border" />
       : <video src={fileUrl(abs)} controls className="max-h-full max-w-full" />;
-  } else if (rel === null) content = calm(C.outside, C.outsideHint);
+  } else if (rel === null && !(kind === 'markdown' && (text.status === 'loading' || text.data != null))) content = calm(C.outside, C.outsideHint);
   else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
   else {
     content = (
@@ -118,7 +121,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
 function TextBody({ kind, mode, text, path, name, line, nonce }: { kind: FileKind; mode: Mode; text: string; path: string; name: string; line?: number; nonce?: number }) {
   if (mode === 'source' || kind === 'code') return <div className="min-w-0 overflow-auto"><CodeBlock code={text} lang={langFor(path)} lineNumbers targetLine={line} targetNonce={nonce} /></div>;
   switch (kind) {
-    case 'markdown': return <div data-testid="markdown-preview" className="min-w-0 text-sm"><Markdown text={text} /></div>;
+    case 'markdown': return <MarkdownPage text={text} path={path} />;
     case 'html': return <HtmlPreview text={text} dirUrl={fileUrl(path.slice(0, path.lastIndexOf('/')) || '/')} />;
     case 'csv': return <CsvPreview text={text} name={name} />;
     case 'json': return <JsonPreview text={text} />;

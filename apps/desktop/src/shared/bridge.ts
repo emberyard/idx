@@ -14,6 +14,8 @@ export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
 /** IDX-634: what is on disk at a path a chat mentions (`abs`: the path with `~` expanded). */
+/** IDX-917: a markdown note read from disk (text, or too big to read). */
+export type MarkdownRead = { kind: 'text'; text: string } | { kind: 'too_large'; size: number };
 export interface PathInfo { abs: string; kind: 'file' | 'dir'; size?: number }
 
 export type PreparedAttachment =
@@ -377,6 +379,8 @@ export interface IdxBridge {
     openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
     /** IDX-634: per path (absolute or `~/…`): a readable file or folder, or null. Optional: an older main has none. */
     pathInfo?(paths: string[]): Promise<(PathInfo | null)[]>;
+    /** IDX-917: the text of a markdown note outside every project. Optional: an older main has none. */
+    readMarkdown?(absPath: string): Promise<MarkdownRead | null>;
     /** Installed editors (EDITORS order), detected once per launch. */
     listEditors(): Promise<EditorId[]>;
     /** Opens Electron's Chromium + Node.js notices (ABOUT.runtimeLicencesFile) in the default app; false when this build has none. */

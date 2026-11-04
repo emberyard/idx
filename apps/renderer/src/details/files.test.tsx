@@ -47,7 +47,7 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     expect(within(v).getByTestId('item-title')).toHaveTextContent('README.md');
     expect(within(v).queryByRole('tab', { name: DETAILS.file.copy.changes })).toBeNull();
     for (const n of ['^Open in ', FILE_OPEN.copy.reveal, FILE_OPEN.copy.copyPath]) expect(within(v).getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
-    await user.click(within(v).getByRole('tab', { name: DETAILS.file.copy.source }));
+    await user.click(within(v).getByRole('tab', { name: DETAILS.file.copy.raw }));
     expect(v).toHaveAttribute('data-mode', 'source');
     await waitFor(() => expect(v.textContent).toContain('# Hello'));
   });

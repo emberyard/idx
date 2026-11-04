@@ -68,6 +68,8 @@ export const IPC = {
   openInEditor: 'idx:shell:open-in-editor',
   /** IDX-634: is each path a readable file or folder (a chat path becomes a link only then)? Stat only, never reads or runs. */
   pathInfo: 'idx:shell:path-info',
+  /** IDX-917: the text of a markdown note outside every project, so it opens as a page (read only, markdown files only). */
+  readMarkdown: 'idx:shell:read-markdown',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
   secretsReset: 'idx:secrets:reset',
