@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { rowDot, type RowDotFacts } from './rowDot';
+
+const facts = (o: Partial<RowDotFacts> = {}): RowDotFacts => ({
+  status: 'idle', attn: { state: 'quiet', reason: null }, riskGlyph: null, unread: false, startFailed: false, limitTip: undefined, failedLabel: 'Did not start', ...o,
+});
+
+describe('ticket 887: the dot of a chat row', () => {
+  it('an idle chat keeps the calm idle dot', () => {
+    expect(rowDot(facts())).toMatchObject({ kind: 'idle', blocker: false });
+  });
+  it('a working chat is the still loader, not a blocker', () => {
+    expect(rowDot(facts({ status: 'working', attn: { state: 'running', reason: null } }))).toMatchObject({ kind: 'running', blocker: false });
+  });
+  it('an approval waiting shows the approval shape, or the risk shape when known', () => {
+    const attn = { state: 'needs_you', reason: 'approve' } as const;
+    expect(rowDot(facts({ status: 'needs_you', attn }))).toMatchObject({ kind: 'approval', blocker: true });
+    expect(rowDot(facts({ status: 'needs_you', attn, riskGlyph: 'approval-serious' }))).toMatchObject({ kind: 'approval-serious', blocker: true });
+  });
+  it('a question waiting shows the question square', () => {
+    expect(rowDot(facts({ status: 'needs_you', attn: { state: 'needs_you', reason: 'answer' } }))).toMatchObject({ kind: 'answer', blocker: true });
+  });
+  it('the host says needs_you before the waiting list has it: still not grey', () => {
+    expect(rowDot(facts({ status: 'needs_you' }))).toMatchObject({ kind: 'approval', blocker: true });
+  });
+  it('an error is the cross', () => {
+    expect(rowDot(facts({ status: 'error' }))).toMatchObject({ kind: 'error', blocker: true });
+  });
+  it('a failed start is the cross, with its own words', () => {
+    expect(rowDot(facts({ startFailed: true }))).toMatchObject({ kind: 'error', label: 'Did not start', blocker: true });
+  });
+  it('an account at its limit shows the limit dot with its words', () => {
+    expect(rowDot(facts({ limitTip: 'Limit reached' }))).toMatchObject({ kind: 'limit', label: 'Limit reached', blocker: true });
+    expect(rowDot(facts({ limitTip: 'Limit reached', status: 'working', attn: { state: 'running', reason: null } }))).toMatchObject({ kind: 'running', blocker: false });
+  });
+  it('a new reply is the ink dot, never a blocker', () => {
+    expect(rowDot(facts({ unread: true, attn: { state: 'new_reply', reason: null } }))).toMatchObject({ kind: 'unread', blocker: false });
+  });
+  it('no blocker ever maps to the idle kind', () => {
+    const cases: Partial<RowDotFacts>[] = [{ status: 'needs_you' }, { status: 'error' }, { startFailed: true }, { limitTip: 'x' }, { attn: { state: 'needs_you', reason: 'stuck' } }];
+    for (const c of cases) expect(rowDot(facts(c)).kind).not.toBe('idle');
+  });
+});

@@ -58,6 +58,15 @@ describe('chat identity row (ticket 599)', () => {
     const b = rowOf(/Billing rewrite/);
     expect(b.querySelector('[data-preview]')).toHaveTextContent(`split the invoice export${CHAT_IDENTITY.joiner}now handle refunds`);
   });
+  it('ticket 885: the row line says what the chat is for first, the diff facts after it and never alone', () => {
+    const st = state();
+    st.sessions.b = { ...st.sessions.b, labels: { did: { files: 1, add: 290, del: 0 } } as never };
+    renderWithIdx(<Sidebar />, { state: st });
+    const line = rowOf(/Billing rewrite/).querySelector('[data-preview]')!;
+    expect(line).toHaveTextContent(/split the invoice export.*now handle refunds.*1 file/);
+    expect(line.textContent!.indexOf('split the invoice')).toBeLessThan(line.textContent!.indexOf('1 file'));
+    expect(line.querySelector('[data-row-facts]')).not.toBeNull();
+  });
   it('a pinned chat keeps its title on line 1', () => {
     const st = state();
     st.sessions.a = { ...st.sessions.a, pinned: true, title: 'Keep me', titleSource: 'auto-local' };

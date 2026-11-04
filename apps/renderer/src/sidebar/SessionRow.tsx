@@ -1,4 +1,4 @@
-import { ACTION_COPY, ATTENTION_STATE, CHAT_IDENTITY, CHAT_LABELS, chatDidLine, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, RESTART_RESUME, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -19,7 +19,7 @@ import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
-import { glyphFor } from './status';
+import { rowDot } from './rowDot';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
@@ -41,7 +41,7 @@ import { isBlocker } from '../store/turn';
 import { useChatAttention } from '../store/attention';
 import { lookOf } from '../ui/attentionVisual';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { aboutLine, aboutPlacement, labelsMeta, withLabelTicket } from './aboutLine';
+import { aboutLine, aboutPlacement, labelsMeta, rowLineParts, withLabelTicket } from './aboutLine';
 import { useSimpler } from '../store/labs';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
@@ -90,10 +90,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.
   const attn = useChatAttention(session.id);
   const look = lookOf(attn);
-  const base = glyphFor(session.status, unread);
-  const g = attn.state === 'needs_you' && attn.reason === 'approve' && worst ? { ...base, kind: glyphOfRisk(worst) }
-    : session.status === 'error' && attn.state !== 'needs_you' ? { kind: 'error' as const, label: base.label }
-    : { kind: look.glyph, label: attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label };
+  // ticket 887: the dot is one pure mapping (rowDot.ts): a chat that needs you never wears the grey idle dot.
+  const failedStart = useFailedStarts((s) => s.bySession[session.id]);
+  const limitTip = useLimitTip(session.profileId, session.model);
+  const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState });
   // ticket 502: whose turn it is (the same answer as the chat header).
   const turn = useTurn(session.id, now);
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
@@ -129,9 +129,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const makeOps = useChatActionOps(handoff);
   // ticket 232: a started chat whose CLI is not running reads as stopped (a quiet outline, not a filled dot).
   const live = useIdx((s) => s.live[session.id] === true);
-  // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
-  const limitTip = useLimitTip(session.profileId, session.model);
-  const glyph = limitTip && (g.kind === 'idle' || g.kind === 'done' || g.kind === 'unread') ? { kind: 'limit' as const, label: limitTip } : g;
+  // ticket 314: a chat whose account has reached a plan limit says so on its dot (limitTip, folded into rowDot).
   const branch = useBranchBadge(session.id);
   const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
   // ticket 422: cut off by a restart: the same quiet outline as a stopped chat (one shape for "not running"), its tooltip says why.
@@ -141,7 +139,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
   const about = useIdx((s) => (aboutOn && wide && !slim ? aboutLine(session, s.messages[session.id], aboutChars) : ''));
   // ticket 531: a chat whose start failed says so in its row (the failure screen has the exits); Remove is in the row menu (Archive).
-  const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const preview = useIdx((s) => (wide && !slim ? (failedStart ? `${START_FAILURE.copy.sidebarState}: ${START_FAILURE.kinds[failedStart.kind].title}` : previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)) : ''));
   const detail = useMemo(
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
@@ -175,8 +172,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const labelsText = aboutOn && wide && !slim ? labelsMeta(session, title) : '';
   const meta = [...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
   // ticket 737: the row line is the "did" line when the chat changed something, else the about line; everything else is hover text.
-  const did = simpler && session.labels ? chatDidLine(session.labels) : '';
-  const rowLine = !simpler ? '' : did ? labelsText : [labelsText, beneath].filter(Boolean).join(CHAT_LABELS.copy.sep);
+  // ticket 885: purpose first (what the chat is for), the did facts after it, smaller; the facts never replace the purpose.
+  const line = rowLineParts(simpler ? beneath : '', simpler ? labelsText : '');
+  const rowLine = [line.purpose, line.facts].filter(Boolean).join(CHAT_LABELS.copy.sep);
   const showLine = simpler ? rowLine !== '' : meta.length > 0 && showMeta;
   // ticket 617: the rail and the turn tag mark a chat blocked on you only (approval, question, error); a finished reply keeps its unread dot, working its spinner.
   const blocked = isBlocker(turn);
@@ -231,7 +229,14 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         </span>
         {showLine ? (
           <span data-preview data-row-line={simpler || undefined} className="flex min-w-0 pl-5">
-            <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && session.status === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
+            {simpler && line.purpose && line.facts ? (
+              <>
+                <Truncate text={line.purpose} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground" />
+                <span data-row-facts className="ml-1.5 hidden max-w-[45%] shrink-0 truncate text-2xs tabular-nums text-sidebar-subtle-foreground @3xs:inline">{line.facts}</span>
+              </>
+            ) : (
+              <Truncate text={simpler ? rowLine : meta.join(' · ')} className={cn('min-w-0 flex-1 text-xs', !simpler && session.status === 'needs_you' && said ? 'text-warning-foreground' : 'text-sidebar-subtle-foreground')} />
+            )}
           </span>
         ) : null}
       </button>

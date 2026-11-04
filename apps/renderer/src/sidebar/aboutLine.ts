@@ -100,3 +100,11 @@ export function withLabelTicket(session: Pick<Session, 'labels' | 'titleSource'>
   const t = session.labels?.ticket;
   return t && session.titleSource === 'auto-local' && line && !line.toUpperCase().includes(t) ? `${t}${CHAT_LABELS.titleJoiner}${line}` : line;
 }
+
+/**
+ * ticket 885: the one line under a chat title in the Simpler layout, in two parts. `purpose` is what the chat is FOR (the about line, cut from what
+ * the person asked); `facts` is what it did ("1 file · +290 −0", the ticket), shown after it, smaller. The facts never replace the purpose.
+ */
+export function rowLineParts(purpose: string, facts: string): { purpose: string; facts: string } {
+  return { purpose: purpose.trim(), facts: facts.trim() };
+}
