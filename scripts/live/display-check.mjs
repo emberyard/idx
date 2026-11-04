@@ -359,7 +359,7 @@ try {
     await click(tabRe, '[role=tab]'); await sleep(300);
   };
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
-  const cardUp = () => M.eval(`(() => { const bs = [...document.querySelectorAll('button')]; return bs.some((b) => /^Allow once/i.test(b.innerText.trim())) && bs.some((b) => /^Deny\\b/i.test(b.innerText.trim())); })()`);
+  const cardUp = () => M.eval(`(() => { const bs = [...document.querySelectorAll('button')]; /* IDX-955: a serious request leads with Deny and offers Review, not Allow once (#753) */ return bs.some((b) => /^(Allow once|Review)/i.test(b.innerText.trim())) && bs.some((b) => /^Deny\\b/i.test(b.innerText.trim())); })()`);
   const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click(re); await sleep(900); };
   const SCREENS = [
     ['projects', async () => { await clickNav('^Projects'); }],
@@ -661,7 +661,7 @@ try {
     const ans1 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: pressing 1 with focus outside a card answers no approval (IDX-384; clicks are checked below)', ans1.length === 0, ans1);
     await M.eval(`window.__ans.length = 0`);
-    await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-column="2"] section[role=group] button')].find((x) => /^Allow once/.test(x.innerText)); /* IDX-660: the card's first buttons are now Show all / Copy on the command */ b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
+    await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-column="2"] section[role=group] button')].find((x) => /^(Allow once|Deny)/.test(x.innerText)); /* IDX-955: serious requests show Deny first, Allow sits behind Review (#753); either answers that chat */ /* IDX-660: the card's first buttons are now Show all / Copy on the command */ b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
     const ans2 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: clicking a button on another column card focuses that column and answers that chat, not the focused one', ans2.length === 1 && ans2[0][0] === cB && (await colState()).cols?.focus === 2, { ans2, st: await colState() });
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);

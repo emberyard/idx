@@ -522,7 +522,8 @@ try {
     const note = msgs.flatMap((m) => m.parts).find((p) => p.type === 'notice' && p.title === 'Allowed by Bypass');
     const log1 = (await host.call('approvals.log', {})).entries.find((e) => e.sessionId === bs.id);
     check('IDX-660: Bypass + Grok asks anyway: IDX answers Allow once, no card ever waits', maxPending === 0 && events().filter((e) => e.event === 'permission_answer').at(-1)?.optionId === 'allow-once', { maxPending });
-    check('IDX-660: a quiet "Allowed by Bypass" line in the turn with the command, and the approvals log says allowed-bypass', !!note && /gpu-capacity/.test(note.detail ?? '') && log1?.outcome === 'allowed-bypass', { note, log1 });
+    // IDX-955: #756 removed the "Allowed by Bypass" row for routine commands; the approvals log still records it.
+    check('IDX-660: no "Allowed by Bypass" row in the turn for a routine command, and the approvals log says allowed-bypass with the command', !note && /gpu-capacity/.test(log1?.summary ?? '') && log1?.outcome === 'allowed-bypass', { note, log1 });
     // IDX-739: Bypass runs Grok in ask (no _meta.yoloMode), so every command reaches IDX; a readable one is answered at once, quietly.
     const sess = events().filter((e) => e.event === 'session').at(-1);
     check('IDX-739: a Grok Bypass chat starts without always-approve (IDX answers every request)', sess?.meta?.yoloMode !== true, sess?.meta);
@@ -530,6 +531,8 @@ try {
     await host.call('session.send', { id: bs.id, input: { text: '!permission ls -la' } });
     await until('readable command answered by IDX', () => events().filter((e) => e.event === 'permission_answer').length > answersBefore, 15000);
     check('IDX-739: a plain command in Bypass is allowed by IDX with no card', !events().some((e) => e.event === 'yolo_auto' && e.command === 'ls -la') && events().filter((e) => e.event === 'permission_answer').at(-1)?.allowed === true);
+    // IDX-955: IDX-916 made Bypass run publish and secret kinds by default; the held-card checks below need them set to "Hold and ask".
+    await host.call('settings.set', { approvalBypassHeld: ['publish', 'secret'] });
     await host.call('session.send', { id: bs.id, input: { text: '!permission npm publish' } });
     await until('npm publish waits on a card', async () => (await pend()) === 1, 15000);
     const pubCard = (await host.call('session.messages', { id: bs.id })).pendingPermissions[0];
