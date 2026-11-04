@@ -60,7 +60,7 @@ describe('Composer', () => {
   });
   it('ticket 63: Enter while working sends to the host at once (it queues the message into the running turn)', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.getByText(/interrupt/)).toBeInTheDocument();
+    expect(screen.getByText(/stop and send/)).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'later{Enter}');
     expect(methods(client.calls)).toEqual(['session.send']);
     expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'later', attachments: [] });

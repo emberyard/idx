@@ -958,7 +958,32 @@ export class SessionService {
     } finally {
       this.phonePrompt.delete(id);
       if (redirecting) this.holdDispatch.delete(id);
+      if (delivery === 'redirect') this.endRedirectHold(id);
     }
+  }
+
+  /** IDX-839: redirect holds (interrupt with `redirect`, waiting for the send that follows) and their grace timers. */
+  private readonly redirectHolds = new Map<string, ReturnType<typeof setTimeout>>();
+
+  private holdForRedirect(id: string): void {
+    this.endRedirectHold(id);
+    this.holdDispatch.add(id);
+    const t = setTimeout(() => {
+      this.endRedirectHold(id);
+      // No send came: the turn already ended, so what IDX held goes now, as it would have.
+      const st = this.store.getSession(id)?.status;
+      if (st !== undefined && st !== 'working' && st !== 'needs_you') void this.dispatchHeld(id);
+    }, WORKING_WATCHDOG.redirectGraceMs);
+    t.unref?.();
+    this.redirectHolds.set(id, t);
+  }
+
+  private endRedirectHold(id: string): void {
+    const t = this.redirectHolds.get(id);
+    if (t === undefined) return;
+    clearTimeout(t);
+    this.redirectHolds.delete(id);
+    this.holdDispatch.delete(id);
   }
 
   /**
@@ -1084,6 +1109,15 @@ export class SessionService {
   /** IDX-199: everything still waiting for this chat never arrived (its agent went away): give it all back. */
   private returnQueued(sessionId: string, reason: string): void {
     for (const e of this.store.outboxQueued(sessionId)) {
+      if (!this.store.outboxReturn(e.id, reason)) continue;
+      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      this.giveBack(sessionId, e.id);
+    }
+  }
+
+  /** IDX-839: only what IDX holds (an agent that cannot read a message mid-turn) goes back; the agent's own queue is the agent's. */
+  private returnHeld(sessionId: string, reason: string): void {
+    for (const e of this.store.outboxQueued(sessionId, 'host')) {
       if (!this.store.outboxReturn(e.id, reason)) continue;
       this.emit(sessionId, { type: 'message_removed', messageId: e.id });
       this.giveBack(sessionId, e.id);
@@ -1371,7 +1405,13 @@ export class SessionService {
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
     if (!redirect && session.status === 'working') this.stopRequested.add(id);
+    // IDX-839: a Stop is a real stop from every caller (the phone and a chat's tools call this directly, not `takeQueued`): what IDX itself
+    // holds for an agent that cannot read a message mid-turn goes back to the message box instead of being sent the moment the turn ends.
+    if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
     const driver = this.usableDriver(id);
+    // IDX-839: the window's Redirect is "interrupt (redirect), then send (redirect)". Between the two the turn ends, and what IDX held would go
+    // out first, only to be cut by the redirect a moment later. Hold it until the redirect's own send (or a short grace) instead.
+    if (redirect && driver && driver.midTurnInput !== true && this.store.outboxQueued(id, 'host').length > 0) this.holdForRedirect(id);
     if (!driver) {
       // IDX-561: Working with no process to cancel (it exited, was stopped, or a terminal's "working" outlived its tab): Stop ends it here.
       if (!redirect && session.status === 'working' && !session.handoff) this.endStuckWorking(id, 'Stop with no process running');
@@ -3052,6 +3092,9 @@ export class SessionService {
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') this.stopRequested.delete(sessionId);
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
+        // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
+        // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
+        if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);

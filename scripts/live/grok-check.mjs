@@ -262,9 +262,9 @@ try {
   await host.call('session.send', { id: s.id, input: { text: '!slow queue head' } });
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
   // The finished Usage bar names every account (including Gemini). The hint itself must still be the queue line and must not name another CLI.
-  check('4b: while Grok works the hint reads "↵ queue · ⌘↵ interrupt" and never names Gemini', await until('hint', async () => {
+  check('4b: while Grok works the hint reads "↵ queue in Grok · ⌘↵ stop and send" and never names Gemini', await until('hint', async () => {
     const hint = await M.eval(`document.querySelector('[data-send-hint]')?.innerText ?? ''`);
-    return hint.includes('↵ queue · ⌘↵ interrupt') && !/Gemini/.test(hint);
+    return hint.includes('↵ queue in Grok · ⌘↵ stop and send') && !/Gemini/.test(hint);
   }, 8000).then(() => true, () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
   const q3 = await host.call('session.send', { id: s.id, input: { text: 'queued third' } });

@@ -929,6 +929,8 @@ export const Activity = z.discriminatedUnion('kind', [
     kind: z.literal('retry'), attempt: z.number().int().nonnegative(), maxRetries: z.number().int().nonnegative(),
     delayMs: z.number().int().nonnegative(), error: z.string().optional(),
   }),
+  /** IDX-839: what the CLI itself said about a quiet turn ("Still waiting on Gemini. It retries quietly…"); gone with its next output. */
+  z.object({ kind: z.literal('note'), text: z.string() }),
 ]);
 export type Activity = z.infer<typeof Activity>;
 

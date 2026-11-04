@@ -538,6 +538,8 @@ export const CLAUDE_PARITY = {
  * shell command, sub-agent or MCP call to the background (it keeps running) and Claude reads the message in the same turn.
  * Gemini CLI 0.65.0 ACP: a second `session/prompt` still aborts the running one (`pendingPrompt?.abort()` in the 0.65.0 bundle), so it has no mid-turn input.
  */
+/** IDX-839: one word leads every waiting message line, whichever CLI holds it. */
+export const QUEUED_WORD = 'Queued';
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
@@ -547,9 +549,9 @@ export const SENDING = {
   },
   /** The one state line that does not depend on the agent. */
   state: {
-    waitingCard: 'Waiting for your answer on the card · the agent reads it right after',
+    waitingCard: `${QUEUED_WORD} · waiting for your answer on the card; the agent reads it right after`,
     /** IDX-689: what a message queued with Send waits for, said plainly (Claude reads it only when the running step ends). */
-    waitingStep: (step: string, time: string | null) => `Waiting for the current step: ${step}${time ? ` · ${time}` : ''}`,
+    waitingStep: (step: string, time: string | null) => `${QUEUED_WORD} · waits for the current step: ${step}${time ? ` · ${time}` : ''}`,
     waitingStepHint: 'Send now moves that step to the background (it keeps running).',
   },
   /**
@@ -610,6 +612,13 @@ export const SENDING = {
   returned: {
     exited: 'The agent stopped before it read this message. It is back in the message box.',
     restart: 'IDX closed before the agent read this message. It is back in the message box.',
+    /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
+    stopped: 'The turn was stopped before the agent read this message. It is back in the message box.',
+  },
+  /** IDX-839: Cancel on a waiting message always answers, including when it is too late. */
+  withdraw: {
+    cancelled: 'Cancelled · not sent',
+    tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
@@ -2506,17 +2515,33 @@ export interface SendingCopy {
   nowRefused: string;
   /** Can IDX take a queued message back (Edit, Cancel, reorder)? Not while the CLI's own queue holds it and offers no documented way to change it (Grok). */
   withdrawable: boolean;
-  state: { sent: string; sentNow: string; held: string; seen: string; queued: (ahead: number | undefined) => string };
+  /**
+   * IDX-839: why a message sent while this CLI works waits, and what the keys do about it: the hover text of every queued line, for every CLI.
+   * It names the CLI's real behaviour (reads between steps / keeps its own line / cannot read one at all).
+   */
+  whyQueued: string;
+  state: {
+    sent: string; sentNow: string; held: string; seen: string; queued: (ahead: number | undefined) => string;
+    /** IDX-839: a held message with the running turn's age, so the wait is never a mystery ("running 3m 10s"). */
+    heldFor: (turnAge: string) => string;
+  };
 }
 export const sendingCopy = (kind: SendingKind): SendingCopy => {
   const name = MODELS.providerLabel[kind];
   const mode = SEND_MODE[kind];
   const redirectHint = 'Use Redirect (⌘↵) to stop the turn and send';
+  const held = `${QUEUED_WORD} · sends when this turn ends`;
   return {
     name,
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the turn ends`,
-    hint: mode === 'steer' ? '↵ send · ⌘↵ interrupt' : '↵ queue · ⌘↵ interrupt',
+    // IDX-839: the hint says what each key really does with THIS CLI (4 Nov: "↵ queue · ⌘↵ interrupt" showed for every CLI; ⌘↵ is Redirect).
+    hint: mode === 'steer' ? '↵ add to this turn · ⌘↵ stop and send'
+      : mode === 'native-queue' ? `↵ queue in ${name} · ⌘↵ stop and send`
+      : '↵ send after this turn · ⌘↵ stop and send',
+    whyQueued: mode === 'steer' ? `${name} reads new messages between its steps, so this waits for the step that runs now. Send now (⌃↵) cuts in sooner; ⌘↵ stops the turn and sends.`
+      : mode === 'native-queue' ? `${name} keeps its own line of messages and runs this one when the current turn ends. ⌘↵ stops the turn and sends.`
+      : `${name} can't read a message while it works, so ${PRODUCT_NAME} holds it and sends it the moment this turn ends. ⌘↵ stops the turn and sends it now.`,
     sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
     sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
       : mode === 'native-queue' ? `${name} queues it and runs it when this turn ends. Nothing is stopped.`
@@ -2528,10 +2553,11 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     nowRefused: mode === 'native-queue' ? `${name} queues a message; it does not take one while a step runs. ${redirectHint}, or Enter to queue it.`
       : `${name} can't take a message while it works. ${redirectHint}, or Enter to send it when the turn ends.`,
     state: {
-      sent: `Sent to the running turn · ${name} will see it at its next step`,
+      sent: `${QUEUED_WORD} · ${name} reads it at its next step`,
       sentNow: `Sending now · ${name} takes it next`,
-      held: mode === 'native-queue' ? 'Held until this turn ends' : `Held until this turn ends · ${name} cannot take a message mid-turn`,
-      seen: `Seen by ${name} mid-turn`,
+      held,
+      heldFor: (turnAge) => `${held} (running ${turnAge})`,
+      seen: `Delivered · ${name} has it`,
       queued: (ahead) => (ahead === undefined ? `Queued in ${name}` : ahead <= 0 ? `Queued in ${name} · runs next` : `Queued in ${name} · ${ahead} ahead`),
     },
   };
@@ -3867,6 +3893,16 @@ export const LIVE_STATUS = {
     stop: 'Stop',
     stopTitle: 'Stop this turn',
     /**
+     * IDX-839: the calm stalled state under a running turn (no word from the CLI for `quietHintMs`). It never claims the CLI is broken:
+     * it says how long, what the CLI last said about it, and offers the three ways on.
+     */
+    stalled: (ago: string): string => `No activity for ${ago}`,
+    stalledWhy: (cli: string): string => `${cli} has reported nothing since then. It may be thinking, retrying or stuck; nothing has been stopped.`,
+    keepWaiting: 'Keep waiting',
+    keepWaitingTitle: 'Hide these choices until the CLI says something again',
+    log: 'Diagnostics',
+    logTitle: 'Open Settings > Diagnostics: the app and CLI logs',
+    /**
      * IDX-404: what the CLI has reported so far of the running turn, after the clock. Each part appears only when the CLI said it; nothing is
      * guessed, so a CLI that streams no usage (Grok, Gemini, Cursor report once, when the turn ends) shows no figure at all. Claude's figures
      * step up as each model call finishes, not word by word. No cost: no CLI streams one before the turn ends.
@@ -5187,7 +5223,7 @@ export const AGY_CHAT = {
   /** Grace after SIGTERM before SIGKILL. */
   killGraceMs: 2000,
   quietHintMs: 20_000,
-  quietHint: 'Still waiting on Antigravity. Stop ends the turn.',
+  quietHint: 'Antigravity has not reported a step for a while; it may still be thinking.',
   /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
   deniedTitle: 'Antigravity skipped an action it needs approval for',
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
@@ -5330,7 +5366,7 @@ export const GEMINI_CLI = {
    * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.
    */
   quietHintMs: 20_000,
-  quietHint: 'Still waiting on Gemini. It retries quietly when it is rate-limited; Stop ends the turn.',
+  quietHint: 'Gemini retries quietly when it is rate-limited (up to about 6 minutes) and reports nothing while it waits.',
   /** Grace after SIGTERM before SIGKILL when a session stops. */
   killGraceMs: 2000,
   /** IDX-157: a stop waits for the exit at most killGraceMs + this (the SIGKILL lands at killGraceMs). */
@@ -5384,7 +5420,7 @@ export const GROK_CLI = {
   /** session/load replays history after its response; updates are dropped until this quiet period passes. */
   replayQuietMs: 3000,
   quietHintMs: 20_000,
-  quietHint: 'Still waiting on Grok. Stop ends the turn.',
+  quietHint: 'Grok has not reported a step for a while; it may still be thinking.',
   /**
    * IDX-561: Grok announces a finished turn twice before it answers the `session/prompt` request (`turn_completed` and `prompt_complete`,
    * real capture). If the answer itself never comes, those notices end the turn this long after the first one.
@@ -5543,7 +5579,7 @@ export const CURSOR_CLI = {
   killGraceMs: 2000,
   stopWaitExtraMs: 1000,
   quietHintMs: 30_000,
-  quietHint: 'Still waiting on Cursor. Stop ends the turn.',
+  quietHint: 'Cursor has not reported a step for a while; it may still be thinking.',
   apiKeyEnv: 'CURSOR_API_KEY',
   installDocsUrl: 'https://cursor.com/docs/cli/installation',
   installHint: 'Install the Cursor CLI from cursor.com/docs/cli/installation, or set its path in Settings.',
@@ -7923,6 +7959,11 @@ export const WORKING_WATCHDOG = {
   idleGraceMs: 30_000,
   /** How often the sweep runs. */
   sweepIntervalMs: 15_000,
+  /**
+   * IDX-839: after a Redirect's stop, how long messages IDX holds wait for the Redirect's own message before they go as usual (the window sends
+   * it right after the stop; this only covers a stop whose send never came).
+   */
+  redirectGraceMs: 5000,
   /** The note in the host log. */
   logNote: 'was Working with nothing running a turn; set to idle',
 } as const;
@@ -10994,6 +11035,9 @@ export const MID_RUN = {
   /** The chip on a message that was waiting and is now with the agent. */
   deliveredChip: 'Delivered',
   deliveredTitle: 'Sent while the agent was working; the agent has now received it.',
+  /** IDX-839: the same chip once the agent has written a reply after the message: the last step of its life. */
+  answeredChip: 'Answered',
+  answeredTitle: (cli: string): string => `${cli} has replied since this message reached it.`,
   /** Longest quote of the person's message put into the ask. */
   quoteMaxChars: 240,
   /** How many of the newest messages the host looks through to find the one it just handed to an agent. */

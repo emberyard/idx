@@ -1,5 +1,6 @@
-import { SENDING, sendingCopyFor } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { MID_RUN, SENDING, sendingCopyFor } from '#config';
+import { useToasts } from '../ui/Toast';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -33,8 +34,26 @@ describe('ticket 199: a queued message says where it is', () => {
   });
   it('held by the app (Gemini cannot take one mid-turn): says so, no fake "sent"', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
-    expect(stateLine()).toBe(sendingCopyFor('gemini').state.held);
+    // ticket 839: with the running turn's age (from the prompt that began it).
+    expect(stateLine()?.startsWith(`${sendingCopyFor('gemini').state.held} (running `)).toBe(true);
     expect(screen.queryByText(sendingCopyFor('claude').state.sent)).toBeNull();
+  });
+  it('ticket 839 every waiting line explains itself on hover in that CLI\'s words (why it waits, what ⌘↵ does)', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
+    expect(document.querySelector('[data-queued-state]')).toHaveAttribute('title', sendingCopyFor('gemini').whyQueued);
+    cleanup();
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli', queuePosition: 0 })], {}, 'grok') });
+    expect(document.querySelector('[data-queued-state]')).toHaveAttribute('title', sendingCopyFor('grok').whyQueued);
+  });
+  it('ticket 839 Cancel always answers: "Cancelled · not sent", or why it is too late, never a click that does nothing', async () => {
+    useToasts.setState({ items: [] });
+    const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
+    client.handlers['session.cancelQueued'] = () => ({ cancelled: false });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(useToasts.getState().items.map((t) => t.title)).toEqual([SENDING.withdraw.tooLate('Gemini')]);
+    client.handlers['session.cancelQueued'] = () => ({ cancelled: true });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(useToasts.getState().items.map((t) => t.title)).toContain(SENDING.withdraw.cancelled);
   });
   it('IDX-505 Grok: its own queue holds it; the line says Queued in Grok with the place in line, never Gemini, and no Edit or Cancel is offered', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli', queuePosition: 2 })], {}, 'grok') });
@@ -62,6 +81,14 @@ describe('ticket 199: a queued message says where it is', () => {
     expect(chips).toHaveLength(1);
     expect(chips[0]!.textContent).toBe('Delivered');
     expect(chips[0]!.getAttribute('title')).toBe(sendingCopyFor('claude').state.seen);
+  });
+  it('ticket 839 the chip moves on to "Answered" once the agent has replied after the message', () => {
+    const reply = makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [textPart('done, tests pass')], ts: 10 });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, { ...queued(), queued: undefined, delivered: true, ts: 9 }, reply]) });
+    const chip = document.querySelector('[data-seen]')!;
+    expect(chip.textContent).toBe(MID_RUN.answeredChip);
+    expect(chip.getAttribute('data-delivered')).toBe('answered');
+    expect(chip.getAttribute('title')).toBe(MID_RUN.answeredTitle('Claude'));
   });
   it('a stored message marked delivered shows the chip after a reload, with no live signal', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, { ...queued(), queued: undefined, delivered: true, ts: 9 }]) });

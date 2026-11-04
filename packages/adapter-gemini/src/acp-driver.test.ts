@@ -101,6 +101,10 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     await t.driver.interrupt()
     await until(() => last(t.statuses) === 'idle', 'cancelled')
     expect(t.r.sent.some((m) => m.method === 'session/cancel')).toBe(true)
+    // IDX-839: a turn with no tools (here a stopped stream) still gets its Worked time: the chat clock never reads "Worked 0s" after minutes.
+    const worked = [...t.messages.values()].filter((m) => m.role === 'system').flatMap((m) => m.parts).filter((x) => x.type === 'worked')
+    expect(worked).toHaveLength(4)
+    expect(worked.at(-1)).toMatchObject({ type: 'worked', toolCount: 0 })
     await t.driver.stop()
     expect(t.r.errors).toEqual([])
     expect(t.r.remaining('A')).toEqual([])
@@ -285,8 +289,9 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       const all = shown(t)
       expect(all).toEqual(['A new question', 'Fresh answer to the new question.'])
       expect(all.join('\n')).not.toMatch(/\[(Thought|Function Call|Function Response)/)
-      // No turn of its own for the replay ("Worked · 1 step" rows), only the real one.
-      expect([...t.messages.values()].filter((m) => m.parts.some((p) => p.type === 'worked'))).toHaveLength(0)
+      // No turn of its own for the replay ("Worked · 1 step" rows), only the real one (IDX-839: which records its time, with no steps).
+      const worked = [...t.messages.values()].flatMap((m) => m.parts).filter((p) => p.type === 'worked')
+      expect(worked).toEqual([expect.objectContaining({ type: 'worked', toolCount: 0 })])
       expect(t.r.errors).toEqual([])
       await t.driver.stop()
     })

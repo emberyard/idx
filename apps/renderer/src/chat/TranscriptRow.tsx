@@ -31,6 +31,7 @@ import { RestartedRow } from './RestartedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
 import type { TimelineItem } from './timeline';
+import type { Message } from '../host/rpc';
 import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { SentCalls } from './SentFiles';
@@ -86,12 +87,14 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const queuedAt = useMemo(() => messages.find((m) => m.id === item.id)?.ts, [messages, item.id]);
   const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
-  const wait = useMemo<QueueWait | null>(() => (steering ? queueWait(items, messages) : null), [steering, items, messages]);
+  // ticket 839: a message the app holds says how long the turn it waits on has run, so a long wait is never a mystery.
+  const heldHere = item.heldBy === 'host' && !waitingCard;
+  const wait = useMemo<QueueWait | null>(() => (steering || heldHere ? queueWait(items, messages) : null), [steering, heldHere, items, messages]);
   const statusAsk = steering && isStatusQuestion(item.text);
   // A queued row is rare and short-lived; its clock ticks like the live status line's.
   const now = useNow(RENDERER.clockTickMs);
-  const waitingStep = wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
-  const state = item.heldBy === 'host' ? words.state.held
+  const waitingStep = steering && wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
+  const state = item.heldBy === 'host' ? (heldHere && wait?.turnSince != null ? words.state.heldFor(formatDuration(Math.max(0, now - wait.turnSince))) : words.state.held)
     : waitingCard ? SENDING.state.waitingCard
     : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
     : item.queuedAs === 'now' ? words.state.sentNow
@@ -172,7 +175,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <IconButton label={SENDING.queue.moveLater} size="xs" variant="ghost-muted" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
           </span>
         ) : null}
-        <span data-queued-state className="min-w-0 px-1 tabular-nums" title={waitingStep !== null ? SENDING.state.waitingStepHint : undefined}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
+        <span data-queued-state className="min-w-0 px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="xs" variant="ghost-muted" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
@@ -289,6 +293,16 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
   );
 }
 
+/** ticket 839: has the agent written any reply text after the message `id`? */
+export function repliedAfter(messages: readonly Message[], id: string): boolean {
+  let after = false;
+  for (const m of messages) {
+    if (m.id === id) { after = true; continue; }
+    if (after && m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '')) return true;
+  }
+  return false;
+}
+
 /**
  * A prompt the agent has read. ticket 149: prompts sent back to back (queued while Claude worked, answered together) sit close as
  * one group. ticket 199: one that was sent into a running turn and has since been read says "Seen" once (the CLI replayed it).
@@ -296,6 +310,8 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
 function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const seen = useIdx((s) => s.seenMidTurn[item.id] === true) || item.delivered === true;
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  // ticket 839: the last step of a mid-run message's life: the agent has written a reply since it reached it.
+  const answered = useIdx((s) => seen && repliedAfter(s.messages[sessionId] ?? EMPTY_MESSAGES, item.id));
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
@@ -311,7 +327,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
         </span>
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
-          : seen ? <span data-seen data-delivered title={sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{MID_RUN.deliveredChip}</span> : null}
+          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );

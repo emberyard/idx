@@ -5,7 +5,8 @@ import type { SessionEvent } from '../host/rpc';
  * store on purpose: it changes with every delta and only the live status line reads it, once a second, so nothing re-renders for it.
  */
 const last = new Map<string, number>();
-const counts = (ev: SessionEvent): boolean => ev.type === 'delta' || ev.type === 'message' || ev.type === 'permission' || ev.type === 'status' || ev.type === 'activity' || ev.type === 'message_removed';
+// ticket 839: a CLI's note about a quiet turn is the CLI's own timer firing, not a sign of work: it must not restart the quiet clock it reports on.
+const counts = (ev: SessionEvent): boolean => ev.type === 'delta' || ev.type === 'message' || ev.type === 'permission' || ev.type === 'status' || (ev.type === 'activity' && ev.activity.kind !== 'note') || ev.type === 'message_removed';
 
 export function noteSignals(batch: readonly SessionEvent[], at: number = Date.now()): void {
   for (const ev of batch) if (counts(ev)) last.set(ev.sessionId, at);

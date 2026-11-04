@@ -145,7 +145,7 @@ describe('IDX-199 Gemini cannot take a message mid-turn: IDX holds it, honestly'
     await env.sessions.send(s.id, { text: 'first held' });
     await env.sessions.send(s.id, { text: 'second held' });
     env.events.length = 0;
-    await env.sessions.interrupt(s.id); // the turn ends
+    env.lastDriver().setStatus({ status: 'idle' }); // the turn ends
     await new Promise((r) => setTimeout(r, 20));
     expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job', 'first held']);
     expect(sessionEvents().filter((e) => e.type === 'message_removed')).toHaveLength(1);
@@ -160,7 +160,7 @@ describe('IDX-199 Gemini cannot take a message mid-turn: IDX holds it, honestly'
     const s = await working();
     const { messageId } = await env.sessions.send(s.id, { text: 'changed my mind' });
     expect(await env.sessions.cancelQueued(s.id, messageId)).toEqual({ cancelled: true });
-    await env.sessions.interrupt(s.id);
+    env.lastDriver().setStatus({ status: 'done', attention: 'done' });
     await new Promise((r) => setTimeout(r, 20));
     expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job']);
   });
@@ -183,7 +183,7 @@ describe('IDX-199 Gemini cannot take a message mid-turn: IDX holds it, honestly'
     const real = d.send.bind(d);
     d.send = async (input) => { if (input.text === 'will be refused') throw new Error('agent is gone'); return real(input); };
     env.events.length = 0;
-    await env.sessions.interrupt(s.id);
+    d.setStatus({ status: 'done', attention: 'done' });
     await new Promise((r) => setTimeout(r, 20));
     expect(sessionEvents().filter((e) => e.type === 'message_returned')).toHaveLength(2);
     const back = env.sessions.takeReturned(s.id);
@@ -191,6 +191,62 @@ describe('IDX-199 Gemini cannot take a message mid-turn: IDX holds it, honestly'
     expect(back[0]!.messages.map((m) => m.text)).toEqual(['will be refused', 'behind it']);
     expect(back[0]!.messages[0]!.reason).toMatch(/agent is gone/);
     expect(env.sessions.takeReturned()).toEqual([]);
+  });
+});
+
+describe('IDX-839 a Stop is a real stop from every caller, and a quiet CLI says why', () => {
+  async function geminiWorking() {
+    env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(s.id, { text: '!hold long job' });
+    return s;
+  }
+
+  it('a plain interrupt (the phone, a chat tool) hands what IDX held back to the box; nothing is sent after the Stop', async () => {
+    const s = await geminiWorking();
+    await env.sessions.send(s.id, { text: 'held one' });
+    await env.sessions.send(s.id, { text: 'held two' });
+    env.events.length = 0;
+    await env.sessions.interrupt(s.id);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job']);
+    expect(queuedIn(s.id)).toHaveLength(0);
+    expect(sessionEvents().filter((e) => e.type === 'message_returned')).toHaveLength(2);
+    const back = env.sessions.takeReturned(s.id);
+    expect(back[0]!.messages.map((m) => [m.text, m.reason])).toEqual([['held one', SENDING.returned.stopped], ['held two', SENDING.returned.stopped]]);
+    // A later turn end sends nothing either: the outbox is empty, not merely paused.
+    env.lastDriver().setStatus({ status: 'done', attention: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sends()).toHaveLength(1);
+  });
+
+  it("the window's Redirect (stop with redirect, then send): a held message waits for the new turn instead of going out and being cut", async () => {
+    const s = await geminiWorking();
+    await env.sessions.send(s.id, { text: 'held one' });
+    await env.sessions.interrupt(s.id, true); // the turn ends here
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job']); // not sent into the gap
+    expect(queuedIn(s.id)).toHaveLength(1);
+    await env.sessions.send(s.id, { text: 'go this way', delivery: 'redirect' });
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job', 'go this way']);
+    env.lastDriver().setStatus({ status: 'done', attention: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold long job', 'go this way', 'held one']);
+    expect(env.sessions.takeReturned()).toEqual([]);
+  });
+
+  it("the CLI's own note about a quiet turn reaches the chat as live activity (it used to be dropped)", async () => {
+    await geminiWorking();
+    env.events.length = 0;
+    // Real drivers repeat `working` with a detail when a turn goes quiet (the fake's setStatus drops repeats, so emit as they do).
+    env.lastDriver().events.emit('status', { status: 'working', detail: 'Still waiting on Gemini. It retries quietly when it is rate-limited.' });
+    expect(sessionEvents().filter((e) => e.type === 'activity')).toEqual([
+      expect.objectContaining({ type: 'activity', activity: { kind: 'note', text: 'Still waiting on Gemini. It retries quietly when it is rate-limited.' } }),
+    ]);
+    // A detail on a turn that is not running is not a live note.
+    env.events.length = 0;
+    env.lastDriver().events.emit('status', { status: 'done', detail: 'kept its model' });
+    expect(sessionEvents().filter((e) => e.type === 'activity')).toEqual([]);
   });
 });
 

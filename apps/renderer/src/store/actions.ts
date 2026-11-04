@@ -1881,12 +1881,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail("Couldn't take the message back")(e);
         return false;
       }
-      if (!cancelled) return false; // already delivered: Claude has it, nothing to undo
+      // ticket 839: Cancel always answers. Too late (the agent already has it) is said, never a click that does nothing.
+      if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
       set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
       const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
       if (edit && text) {
         set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-      }
+      } else if (!edit) toast({ title: SENDING.withdraw.cancelled });
       return true;
     },
     async promoteQueued(sessionId, messageId) {
