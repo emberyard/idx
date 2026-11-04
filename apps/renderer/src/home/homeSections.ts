@@ -32,7 +32,7 @@ export interface HomeFacts {
   cards: Readonly<Record<string, ProjectCard>>;
   snoozed: Readonly<Record<string, unknown>>;
   parked: Readonly<Record<string, unknown>>;
-  /** Chats whose CLI the host says is running (`session.liveIds`). A stored status of idle still means Working. */
+  /** Chats whose CLI process is running (`session.liveIds`). Kept for callers; a running process is not a working turn (ticket 232), so it does not decide Working. */
   live?: Readonly<Record<string, true>>;
   now: number;
 }
@@ -56,7 +56,9 @@ export function homeSections(f: HomeFacts): HomeSections {
     needsYou.push({ session: x, projectId: x.projectId, kind: 'needsYou', at: e.since, reason: e.reason });
   }
   // Working: oldest started first (creation time), so a chat that starts working appends at the bottom.
-  const hostWorking = (x: Session) => x.status === 'working' || f.live?.[x.id] === true;
+  // ticket 755: Working is the chat's own status, the same fact as its sidebar spinner and header. A CLI process kept alive between turns
+  // (the live set, ticket 232) is idle, not working: counting it listed finished chats as Working here while their rows were calm.
+  const hostWorking = (x: Session) => x.status === 'working';
   const working = all.filter((x) => hostWorking(x) && !taken.has(x.id))
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
     .map((x): HomeChat => ({ session: x, projectId: x.projectId, kind: 'working', at: activityAt(x) }));

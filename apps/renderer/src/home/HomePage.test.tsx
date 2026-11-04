@@ -50,11 +50,10 @@ describe('homeSections (pure)', () => {
     expect(s.review.map((r) => [r.session.id, r.kind])).toEqual([['done', 'unread'], ['pr', 'prSeen']]);
     expect(s.pickUp.map((r) => r.session.id)).toEqual(['old', 'older']);
   });
-  it('a chat the host says is working (stored status, or the live set) is in Working, not Pick up', () => {
+  it('ticket 755: Working is the chat status, as on its row; a CLI process kept alive between turns (the live set) is idle, not Working', () => {
     const live = makeSession({ id: 'live', projectId: 'p1', status: 'idle', ...at(1) });
     const s = homeSections(facts({ sessions: { ...sessions, live }, live: { live: true } }));
-    expect(s.working.map((r) => r.session.id)).toEqual(['live', 'work']);
-    expect(s.pickUp.map((r) => r.session.id)).not.toContain('live');
+    expect(s.working.map((r) => r.session.id)).toEqual(['work']);
   });
   it('a PR seen counts for 7 days only; unsaved lists Quiet/Dormant folders with unsaved work only; tickets group by label', () => {
     const late = homeSections({ ...f, now: NOW + HOME_PAGE.prSeenMs + DAY });
