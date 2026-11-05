@@ -1,0 +1,601 @@
+import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute } from 'node:path'
+import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
+import type {
+  CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
+  PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
+} from '@idx/protocol/driver'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '../connection.js'
+import type {
+  AcpContentBlock, AcpInitializeResult, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpSessionUpdate, AcpToolCall,
+} from '../types.js'
+import type { AcpHarnessConfig, HarnessUsage } from './config.js'
+import {
+  aggregateChanges, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, toModelOptions, toolOutput,
+  type HarnessSetup,
+} from './map.js'
+
+export interface AcpHarnessDeps {
+  /** The CLI binary to spawn (host: the resolved path; throws a not-found error when there is none). */
+  binaryPath: () => string | Promise<string>
+  spawn?: AcpSpawn | undefined
+  baseEnv?: Record<string, string | undefined> | undefined
+  clientVersion?: string | undefined
+  newId?: (() => string) | undefined
+  now?: (() => number) | undefined
+  handshakeTimeoutMs?: number | undefined
+  quietHintMs?: number | undefined
+  /** The installed CLI's version (host: from `--version`), named in the hint on an unexplained failure. */
+  cliVersion?: (() => string | undefined) | undefined
+  readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
+}
+
+const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+const defaultReadImage = async (path: string) => ({ data: (await readFile(path)).toString('base64'), mimeType: IMAGE_MIME[extname(path).toLowerCase()] ?? 'image/png' })
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+interface Turn {
+  startedAt: number
+  open: DriverMessage | undefined
+  tools: Map<string, AcpToolCall>
+  toolCount: number
+  changes: FileChange[]
+  text: string
+  usage: HarnessUsage | undefined
+  interrupted: boolean
+  quiet: ReturnType<typeof setTimeout> | undefined
+  done: Promise<void>
+}
+interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
+
+/**
+ * IDX-968: one ACP harness driver for every CLI that speaks the Agent Client Protocol over stdio, configured by `AcpHarnessConfig`.
+ * One long-lived process per chat: streamed text and thinking, tool steps, approve/deny cards, stop (`session/cancel`), resume,
+ * model and mode switching, usage. The Grok, Cursor and Gemini drivers predate it and keep their own code (their behaviour is
+ * pinned by their tests); new ACP tools start here.
+ */
+export class AcpHarnessDriver implements SessionDriver {
+  readonly kind: SessionDriver['kind']
+  readonly sessionId: string
+  readonly events = new EventEmitter<DriverEvents>()
+  readonly acceptsContext: boolean
+  /** The CLI queues a second prompt itself (set from `capabilities.midTurn`); otherwise IDX holds it until the turn ends. */
+  readonly queuesMidTurn: boolean
+  readonly #cfg: AcpHarnessConfig
+  readonly #d: AcpHarnessDeps
+  #status: SessionStatus = 'idle'
+  #conn: AcpConnection | null = null
+  #openConn: AcpConnection | null = null
+  #acpSessionId: string | undefined
+  #providerSessionId: string | undefined
+  #cwd = ''
+  #bin = ''
+  #model: string | undefined
+  #mode: IdxPermissionMode = 'ask'
+  #setup: HarnessSetup = { models: [], currentModel: undefined, modelMethods: [], modelConfigId: undefined, modes: [], currentMode: undefined, modeConfigId: undefined }
+  #currentModel: string | undefined
+  #commands: CommandInfo[] = []
+  #version = ''
+  #loadSession = false
+  #turn: Turn | null = null
+  #permissions = new Map<string, PendingPermission>()
+  #stopping = false
+  #alwaysAllowed = new Set<string>()
+  #totalCost = 0
+  #totalTokens = 0
+
+  constructor(sessionId: string, cfg: AcpHarnessConfig, deps: AcpHarnessDeps) {
+    this.sessionId = sessionId
+    this.#cfg = cfg
+    this.#d = deps
+    this.kind = cfg.kind
+    this.acceptsContext = cfg.capabilities.acceptsContext
+    this.queuesMidTurn = cfg.capabilities.midTurn === 'queues'
+  }
+
+  get status(): SessionStatus { return this.#status }
+  get providerSessionId(): string | undefined { return this.#providerSessionId }
+  get running(): boolean { return this.#conn !== null && !this.#conn.closed }
+
+  async start(opts: StartOptions): Promise<void> { await this.#launch(opts, undefined) }
+
+  async resume(opts: ResumeOptions): Promise<void> {
+    const label = this.#cfg.label
+    if (opts.fork === true) {
+      const message = `${label} chats cannot be forked from IDX.`
+      this.events.emit('failure', { message, code: 'unsupported' })
+      throw new Error(message)
+    }
+    if (this.#cfg.capabilities.resume === 'none') {
+      const message = `${label} chats cannot be resumed from IDX.`
+      this.events.emit('failure', { message, code: 'unsupported' })
+      throw new Error(message)
+    }
+    if (opts.providerSessionId === '' || this.#cfg.isResumeId?.(opts.providerSessionId) === false) throw new Error(`Not a ${label} chat id: ${opts.providerSessionId}`)
+    await this.#launch(opts, opts.providerSessionId)
+  }
+
+  async send(input: SendInput): Promise<{ messageId: string }> {
+    const conn = this.#require()
+    if (this.#turn) {
+      if (input.redirect === true) await this.interrupt()
+      await this.#turn?.done
+    }
+    const now = this.#d.now ?? Date.now
+    const messageId = (this.#d.newId ?? randomUUID)()
+    const images = this.#cfg.capabilities.images ? input.imagePaths ?? [] : []
+    this.events.emit('message', {
+      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
+      parts: [{ type: 'text', text: input.text }, ...(input.imagePaths ?? []).map((path) => ({ type: 'image' as const, path }))],
+    })
+    const prompt = await this.#promptBlocks(input.text, images)
+    if (input.context && this.acceptsContext) prompt.unshift({ type: 'text', text: input.context })
+    let finish: () => void = () => undefined
+    const turn: Turn = {
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined,
+      done: new Promise<void>((r) => { finish = r }),
+    }
+    this.#turn = turn
+    this.#setStatus('working')
+    this.#armQuiet(turn)
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+      (result) => this.#endTurn(turn, result, undefined),
+      (err: unknown) => this.#endTurn(turn, undefined, err),
+    ).finally(finish)
+    return { messageId }
+  }
+
+  async interrupt(): Promise<void> {
+    const turn = this.#turn
+    if (!turn || !this.#conn || !this.#cfg.capabilities.interrupt) return
+    turn.interrupted = true
+    this.#cancelPending()
+    this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+  }
+
+  answerPermission(permissionId: string, answer: PermissionAnswer): void {
+    const p = this.#permissions.get(permissionId)
+    if (!p) return
+    this.#permissions.delete(permissionId)
+    if (answer.decision === 'always') this.#alwaysAllowed.add(p.key)
+    p.resolve(permissionOutcome(this.#cfg, p.options, answer))
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
+    if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
+  }
+
+  /** A pick is applied or refused out loud (a throw), so the host never records a chip value the CLI did not take. */
+  async setModel(model: string | undefined): Promise<void> {
+    this.#model = model
+    if (!this.running || model === undefined) return
+    if (!(await this.#applyModel(model))) {
+      this.#model = this.#currentModel
+      throw new Error(`${this.#cfg.label} kept ${this.#currentModel ?? 'its current model'}; it did not accept "${model}".`)
+    }
+  }
+
+  async #applyModel(model: string): Promise<boolean> {
+    const label = this.#cfg.label
+    if (model === this.#currentModel) return true
+    if (this.#setup.modelMethods.length === 0) {
+      this.events.emit('status', { status: this.#status, detail: `This ${label} CLI reported no model list, so it cannot switch models from IDX.` })
+      return false
+    }
+    if (!this.#setup.models.some((m) => m.id === model)) {
+      this.events.emit('status', { status: this.#status, detail: `${label} has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
+      return false
+    }
+    // Each way counts only when it answers without an error AND, if the answer carries the model select, that select now shows the wanted id.
+    let lastError: unknown
+    for (const method of this.#setup.modelMethods) {
+      try {
+        const params = method === 'session/set_config_option'
+          ? { sessionId: this.#acpSessionId, configId: this.#setup.modelConfigId, value: model }
+          : { sessionId: this.#acpSessionId, modelId: model }
+        const result = await this.#conn!.request<{ configOptions?: Array<{ id: string; currentValue?: string }> } | null>(method, params, this.#handshakeMs())
+        const shown = result?.configOptions?.find((o) => o.id === this.#setup.modelConfigId)?.currentValue
+        if (method === 'session/set_config_option' && shown !== undefined && shown !== model) { lastError = new Error(`it answered but still shows ${shown}`); continue }
+        this.#currentModel = model
+        return true
+      } catch (e) {
+        lastError = e
+      }
+    }
+    this.events.emit('status', { status: this.#status, detail: `${label} kept its current model: ${errMsg(lastError)}` })
+    return false
+  }
+
+  async setMode(mode: IdxPermissionMode): Promise<void> {
+    this.#mode = mode
+    const note = this.#cfg.modes.unavailable?.[mode]
+    if (note !== undefined) this.events.emit('status', { status: this.#status, detail: note })
+    if (!this.running) return
+    await this.#applyNativeMode(mode)
+  }
+
+  /** Puts the CLI's own mode in line with the IDX mode (when the CLI has a mode switch and a mapped id). A failure is said, never thrown. */
+  async #applyNativeMode(mode: IdxPermissionMode): Promise<void> {
+    const m = this.#cfg.modes
+    if (m.via === 'none') return
+    const want = nativeMode(this.#cfg, mode, this.#setup.modes) ?? m.defaultNative
+    if (want === undefined || want === this.#setup.currentMode || (this.#setup.modes.length > 0 && !this.#setup.modes.includes(want))) return
+    try {
+      if (m.via === 'config-option') await this.#conn!.request('session/set_config_option', { sessionId: this.#acpSessionId, configId: this.#setup.modeConfigId ?? m.configId, value: want }, this.#handshakeMs())
+      else await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: want }, this.#handshakeMs())
+      this.#setup = { ...this.#setup, currentMode: want }
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `${this.#cfg.label} kept its ${this.#setup.currentMode ?? 'current'} mode; IDX could not switch it. ${errMsg(e)}` })
+    }
+  }
+
+  async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#cfg, this.#setup.models) }
+  /** The CLI's own mode ids (what it reported). */
+  async supportedModes(): Promise<string[]> { return [...this.#setup.modes] }
+  async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
+
+  async stop(): Promise<void> {
+    const conn = this.#conn
+    if (!conn) return
+    const t = this.#cfg.timing
+    this.#stopping = true
+    this.#cancelPending()
+    this.#teardown()
+    conn.kill('SIGTERM')
+    const hard = setTimeout(() => conn.kill('SIGKILL'), t.killGraceMs)
+    hard.unref?.()
+    this.#setStatus('idle')
+    let bound: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([conn.exited, new Promise<void>((r) => { bound = setTimeout(r, t.killGraceMs + t.stopWaitExtraMs) })])
+    if (bound) clearTimeout(bound)
+    clearTimeout(hard)
+  }
+
+  // ---- launch ----
+
+  async #launch(opts: StartOptions, resumeId: string | undefined): Promise<void> {
+    this.#mode = opts.mode
+    if (opts.model !== undefined) this.#model = opts.model
+    if (this.running && (resumeId === undefined || resumeId === this.#providerSessionId)) {
+      this.#setStatus('idle')
+      return
+    }
+    if (this.#conn) await this.stop()
+    this.#stopping = false
+    try {
+      this.#openConn = null
+      await this.#open(opts, resumeId)
+    } catch (err) {
+      const open = this.#openConn
+      const diag = open ? diagnoseStart({ cli: this.#cfg.label, frames: open.framesSeen, junk: open.junkLines, stderr: open.stderrTail, timedOut: err instanceof AcpClosedError && err.timedOut, exited: err instanceof AcpClosedError && !err.timedOut, noOutputMs: startNoOutputMs(process.env) }) : null
+      const { text: plain, cause } = diag ? { text: diag, cause: undefined } : this.#classify(errMsg(err))
+      const text = cause || diag ? plain : `${plain} ${this.#cfg.copy.updateHint(this.#d.cliVersion?.())}`
+      this.events.emit('failure', { message: text, code: cause ?? (err instanceof AcpClosedError ? 'exited' : undefined) })
+      const conn = this.#conn
+      this.#teardown()
+      conn?.kill('SIGKILL')
+      this.#setStatus('error')
+      throw new Error(text)
+    }
+  }
+
+  #classify(message: string): { text: string; cause: string | undefined } {
+    return this.#cfg.classifyError?.(message, this.#bin) ?? { text: message, cause: undefined }
+  }
+
+  async #open(opts: StartOptions, resumeId: string | undefined): Promise<void> {
+    const cfg = this.#cfg
+    const file = await this.#d.binaryPath()
+    this.#bin = basename(file)
+    const env: Record<string, string> = {}
+    const base: Record<string, string | undefined> = { ...(this.#d.baseEnv ?? {}) }
+    for (const k of opts.envUnset ?? []) delete base[k]
+    for (const [k, v] of Object.entries({ ...base, ...cfg.env?.({ mode: this.#mode }), ...opts.profileEnv })) if (typeof v === 'string') env[k] = v
+    env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
+    const useFlag = cfg.capabilities.resume === 'flag'
+    const proc = (this.#d.spawn ?? realAcpSpawn)(file, cfg.args({ mode: this.#mode, ...(useFlag && resumeId !== undefined ? { resumeId } : {}) }), { cwd: opts.cwd, env })
+    this.#cwd = opts.cwd
+    const conn = new AcpConnection(proc, {
+      request: (m, p) => this.#onRequest(m, p),
+      notification: (m, p) => this.#onNotification(m, p),
+      exit: (x) => this.#onExit(conn, x),
+    }, `${basename(file)} ${cfg.args({ mode: this.#mode }).at(-1) ?? ''}`.trim())
+    this.#conn = conn
+    this.#openConn = conn
+    const ms = this.#handshakeMs()
+    const first = Math.min(ms, startNoOutputMs(process.env)) // silence on the first answer is a hang
+    const init = await conn.request<AcpInitializeResult>('initialize', {
+      protocolVersion: cfg.acpProtocolVersion,
+      // The CLI reads and writes files itself; advertising no fs or terminal keeps it that way.
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientInfo: { name: cfg.clientName, title: 'IDX', version: this.#d.clientVersion ?? '0' },
+    }, first)
+    this.#version = init.agentInfo?.version ?? ''
+    this.#loadSession = init.agentCapabilities?.loadSession === true
+    // IDX never sends `authenticate`: with no stored login it could open a browser sign-in. A signed-in CLI is already authenticated at start-up.
+    let sessionId: string
+    let setup: Parameters<typeof classifySetup>[1] & { sessionId?: string }
+    if (resumeId !== undefined && cfg.capabilities.resume === 'session/load') {
+      if (!this.#loadSession) throw new Error(`${this.#bin} cannot load a saved chat (it did not advertise loadSession)`)
+      this.#acpSessionId = resumeId
+      setup = (await conn.request<typeof setup | null>('session/load', { sessionId: resumeId, cwd: opts.cwd, mcpServers: [] }, ms)) ?? {}
+      sessionId = resumeId
+    } else {
+      setup = await conn.request<typeof setup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+      if (typeof setup.sessionId !== 'string') throw new Error(`${this.#bin} returned no session id`)
+      sessionId = setup.sessionId
+    }
+    this.#acpSessionId = sessionId
+    this.#providerSessionId = cfg.providerIdIsSessionId === false ? (resumeId ?? sessionId) : sessionId
+    this.#setup = classifySetup(cfg, setup)
+    this.#currentModel = this.#setup.currentModel
+    this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
+    if (this.#model !== undefined && this.#model !== this.#currentModel && !(await this.#applyModel(this.#model))) this.#model = undefined
+    await this.#applyNativeMode(this.#mode)
+    const note = cfg.modes.unavailable?.[this.#mode]
+    if (note !== undefined) this.events.emit('status', { status: this.#status, detail: note })
+    this.events.emit('init', {
+      providerSessionId: this.#providerSessionId, model: this.#currentModel ?? this.#model ?? '', permissionMode: this.#mode,
+      claudeCodeVersion: this.#version, slashCommands: this.#commands.map((c) => c.name), terminalSlashCommands: [], capabilities: [],
+    })
+    this.#setStatus('idle')
+  }
+
+  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+    const blocks: AcpContentBlock[] = [{ type: 'text', text }]
+    const read = this.#d.readImage ?? defaultReadImage
+    for (const p of images) {
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+    }
+    return blocks
+  }
+
+  // ---- agent -> client ----
+
+  async #onRequest(method: string, params: Record<string, unknown>): Promise<unknown> {
+    if (method === 'session/request_permission') return { outcome: await this.#askPermission(params as unknown as AcpRequestPermission) }
+    throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
+  }
+
+  #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
+    const turn = this.#turn
+    if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
+    // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
+    const known = this.#trackTool(turn, req.toolCall)
+    const kind = known.kind ?? req.toolCall.kind
+    const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
+    if (this.#alwaysAllowed.has(key) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
+    const id = (this.#d.newId ?? randomUUID)()
+    const { name, input } = presentTool(known)
+    const permission: DriverPermission = {
+      id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
+      title: req.toolCall.title, displayName: name,
+      allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
+    }
+    return new Promise((resolve) => {
+      this.#permissions.set(id, { options: req.options, key, resolve })
+      this.events.emit('permission', permission)
+      // Bypass may answer inside the emit above; a late needs_you would then outlive the request.
+      if (this.#permissions.has(id)) this.#setStatus('needs_you')
+    })
+  }
+
+  #onNotification(method: string, params: Record<string, unknown>): void {
+    if (method !== 'session/update') return
+    const u = params.update as AcpSessionUpdate | undefined
+    // During the handshake the session id is not known yet: the first updates (the command list) can arrive in the same read as the `session/new` answer.
+    if (!u || (this.#acpSessionId !== undefined && params.sessionId !== this.#acpSessionId)) return
+    if (u.sessionUpdate === 'available_commands_update') {
+      const list = (u as Extract<AcpSessionUpdate, { sessionUpdate: 'available_commands_update' }>).availableCommands
+      this.#commands = list.map((c) => ({ name: c.name, description: c.description ?? '', argumentHint: c.input?.hint ?? '', terminalOnly: false }))
+      this.events.emit('commands', this.#commands)
+      return
+    }
+    if (u.sessionUpdate === 'config_option_update') { this.#readOptions((u as { configOptions?: unknown }).configOptions); return }
+    if (u.sessionUpdate === 'current_mode_update') { this.#setup = { ...this.#setup, currentMode: (u as { currentModeId: string }).currentModeId }; return }
+    const turn = this.#turn
+    if (!turn) return
+    this.#armQuiet(turn)
+    switch (u.sessionUpdate) {
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk': {
+        const text = (u as { content: { text?: string } }).content.text
+        if (typeof text !== 'string' || text === '') return
+        if (u.sessionUpdate === 'agent_message_chunk') turn.text += text
+        this.#appendText(turn, u.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thinking', text)
+        return
+      }
+      case 'tool_call':
+      case 'tool_call_update':
+        this.#toolUpdate(turn, u as AcpToolCall & { sessionUpdate: string })
+        return
+      default: {
+        const read = this.#cfg.usage?.fromUpdate?.(u as AcpSessionUpdate & Record<string, unknown>)
+        if (read) turn.usage = { ...turn.usage, ...read }
+      }
+    }
+  }
+
+  /** A `config_option_update` replaces the CLI's idea of the current model and mode (the answer to a switch, or the CLI's own change). */
+  #readOptions(raw: unknown): void {
+    if (!Array.isArray(raw)) return
+    const next = classifySetup(this.#cfg, { configOptions: raw as never })
+    if (next.currentModel !== undefined) this.#currentModel = next.currentModel
+    if (next.currentMode !== undefined) this.#setup = { ...this.#setup, currentMode: next.currentMode }
+  }
+
+  #appendText(turn: Turn, kind: 'text' | 'thinking', text: string): void {
+    const now = this.#d.now ?? Date.now
+    const open = turn.open ?? { id: `${this.kind}-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
+    const parts = open.parts.slice()
+    const last = parts.at(-1)
+    if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
+    else parts.push({ type: kind, text })
+    turn.open = { ...open, parts, partial: true }
+    this.events.emit('delta', { messageId: open.id, kind, text })
+  }
+
+  #closeOpen(turn: Turn): void {
+    const open = turn.open
+    if (!open) return
+    turn.open = undefined
+    this.events.emit('message', { ...open, partial: false })
+  }
+
+  #trackTool(turn: Turn, t: AcpToolCall): AcpToolCall {
+    const prev = turn.tools.get(t.toolCallId)
+    if (prev) {
+      const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
+      turn.tools.set(t.toolCallId, merged)
+      return merged
+    }
+    turn.tools.set(t.toolCallId, t)
+    turn.toolCount += 1
+    // The CLI writes the file itself: the host snapshots the old content on this event, which must come before the write.
+    if (isEditKind(t.kind)) {
+      const diff = t.content?.find((c) => c.type === 'diff')
+      const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+      if (file !== undefined && isAbsolute(file)) this.events.emit('fileWillChange', { path: file, toolUseId: t.toolCallId })
+    }
+    const { name, input } = presentTool(t)
+    const now = this.#d.now ?? Date.now
+    const open = turn.open ?? { id: `${this.kind}-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
+    turn.open = undefined
+    this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
+    return t
+  }
+
+  #toolUpdate(turn: Turn, u: AcpToolCall): void {
+    const t = this.#trackTool(turn, u)
+    if (u.status !== 'completed' && u.status !== 'failed') return
+    const failed = u.status === 'failed'
+    const now = this.#d.now ?? Date.now
+    this.events.emit('message', {
+      id: `tool:${t.toolCallId}`, sessionId: this.sessionId, role: 'tool', ts: now(),
+      parts: [{ type: 'tool_result', id: t.toolCallId, output: toolOutput(u.content ?? t.content) || (failed ? 'Failed' : 'Done'), isError: failed }],
+    })
+    if (!failed) turn.changes.push(...fileChanges({ ...t, content: u.content ?? t.content ?? [] }, this.#cwd))
+  }
+
+  #armQuiet(turn: Turn): void {
+    if (turn.quiet) clearTimeout(turn.quiet)
+    turn.quiet = setTimeout(() => {
+      if (this.#turn === turn && this.#status === 'working') this.events.emit('status', { status: 'working', detail: this.#cfg.copy.quietHint })
+    }, this.#d.quietHintMs ?? this.#cfg.timing.quietHintMs)
+    turn.quiet.unref?.()
+  }
+
+  #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
+    if (turn.quiet) clearTimeout(turn.quiet)
+    if (this.#turn !== turn) return
+    this.#closeOpen(turn)
+    this.#turn = null
+    this.#cancelPending()
+    const now = this.#d.now ?? Date.now
+    const durationMs = Math.max(0, now() - turn.startedAt)
+    const parts: Part[] = []
+    if (turn.toolCount > 0 || err === undefined) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
+    const files = aggregateChanges(turn.changes)
+    if (files.length > 0) parts.push({ type: 'files_changed', files })
+    const usage = { ...turn.usage, ...(result ? this.#cfg.usage?.fromPrompt?.(result as AcpPromptResult & Record<string, unknown>) : undefined) }
+    parts.push(...this.#usageParts(usage, durationMs))
+    const after = this.#cfg.usage?.afterTurn
+    if (after && err === undefined && !this.#stopping && this.#providerSessionId !== undefined) {
+      const ctx = { providerSessionId: this.#providerSessionId, model: this.#currentModel, startedAt: turn.startedAt, endedAt: now() }
+      void after(ctx).then((u) => {
+        const rows = u ? this.#usageParts(u, durationMs) : []
+        if (rows.length > 0 && !this.#stopping) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts: rows, ts: (this.#d.now ?? Date.now)() })
+      }, () => undefined)
+    }
+    if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
+    if (this.#stopping) return
+    const label = this.#cfg.label
+    if (err !== undefined) {
+      if (err instanceof AcpClosedError) return // #onExit reports it
+      const { text, cause } = this.#classify(errMsg(err))
+      this.events.emit('failure', { message: text, ...(cause ? { code: cause } : {}) })
+      this.#setStatus('error', text)
+      return
+    }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
+    if (result?.stopReason === 'refusal') { this.#setStatus('error', `${label} declined to answer this prompt.`); return }
+    if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
+      this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
+      return
+    }
+    const blocked = this.#cfg.blockedReply?.(turn.text)
+    if (blocked !== undefined) {
+      const { text, cause } = this.#classify(blocked)
+      this.events.emit('failure', { message: text, code: cause ?? 'plan_blocked' })
+      this.#setStatus('error', text)
+      return
+    }
+    // A turn that ends normally with nothing at all is a silent failure on some CLIs: say so instead of showing an empty reply.
+    if (turn.text === '' && turn.toolCount === 0 && !turn.open && this.#cfg.copy.emptyTurn !== undefined) { this.#setStatus('done', this.#cfg.copy.emptyTurn); return }
+    this.#setStatus('done')
+  }
+
+  /** The usage row and the context meter for a turn, from whatever the CLI reported (nothing reported = no row). */
+  #usageParts(u: HarnessUsage, durationMs: number): Part[] {
+    const input = u.inputTokens ?? 0
+    const output = u.outputTokens ?? 0
+    if (input + output === 0 && u.contextTokens === undefined) return []
+    const model = this.#currentModel
+    const cost = u.costUsd ?? this.#cfg.usage?.estimateCostUsd?.(model, u) ?? 0
+    this.#totalCost += cost
+    this.#totalTokens += input + output
+    const out: Part[] = []
+    if (input + output > 0) {
+      out.push({
+        type: 'usage', inputTokens: input, outputTokens: output, durationMs, costUsd: cost, totalCostUsd: this.#totalCost, totalTokens: this.#totalTokens,
+        ...(u.cacheReadTokens !== undefined ? { cacheReadTokens: u.cacheReadTokens } : {}),
+        ...(u.reasoningTokens !== undefined ? { reasoningTokens: u.reasoningTokens } : {}),
+        ...(u.contextTokens !== undefined ? { lastInputTokens: u.contextTokens } : {}),
+        ...(model ? { model } : {}),
+      })
+    }
+    if (u.contextTokens !== undefined && u.contextWindow !== undefined && u.contextWindow > 0) {
+      out.push({ type: 'context', usedTokens: u.contextTokens, maxTokens: u.contextWindow, percentage: (u.contextTokens / u.contextWindow) * 100 })
+    }
+    return out
+  }
+
+  #onExit(conn: AcpConnection, x: { code: number | null; signal: string | null; stderr: string }): void {
+    if (this.#conn !== conn) return
+    const turn = this.#turn
+    if (turn) this.#endTurn(turn, undefined, new AcpClosedError('exited'))
+    this.#teardown()
+    if (this.#stopping) return
+    const tail = x.stderr.trim().split('\n').slice(-3).join(' ').slice(0, 300)
+    const { text, cause } = tail ? this.#classify(tail) : { text: '', cause: undefined }
+    const message = cause ? text : `${this.#cfg.label} CLI stopped unexpectedly${x.code !== null ? ` (exit ${x.code})` : x.signal ? ` (${x.signal})` : ''}${tail ? `: ${tail}` : ''}. ${this.#cfg.copy.updateHint(this.#d.cliVersion?.())}`
+    this.events.emit('failure', { message, code: cause ?? 'exited' })
+    this.#setStatus('error', message)
+  }
+
+  #cancelPending(): void {
+    for (const [id, p] of this.#permissions) {
+      p.resolve({ outcome: 'cancelled' })
+      this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' })
+    }
+    this.#permissions.clear()
+  }
+
+  #teardown(): void {
+    this.#conn = null
+    this.#turn = null
+  }
+
+  #require(): AcpConnection {
+    if (!this.#conn || this.#conn.closed) throw new Error(`${this.#cfg.label} session is not running`)
+    return this.#conn
+  }
+
+  #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? this.#cfg.timing.handshakeTimeoutMs }
+
+  #setStatus(s: SessionStatus, detail?: string): void {
+    this.#status = s
+    const att = s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined
+    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
+  }
+}

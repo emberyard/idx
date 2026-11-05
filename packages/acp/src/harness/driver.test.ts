@@ -1,0 +1,275 @@
+import { PassThrough } from 'node:stream'
+import { describe, expect, it } from 'vitest'
+import type { DriverMessage, DriverPermission, SessionStatus } from '@idx/protocol/driver'
+import type { AcpProcess, AcpSpawn } from '../connection.js'
+import { AcpHarnessDriver } from './driver.js'
+import type { AcpHarnessConfig } from './config.js'
+import { classifySetup, permissionOutcome } from './map.js'
+
+/** A sample config in the shape a real tool would write (this one mirrors the Kimi 0.20.1 capture: model + mode as config options). */
+export const SAMPLE: AcpHarnessConfig = {
+  kind: 'cursor', // any registered kind; the test never touches the host
+  label: 'Sample',
+  clientName: 'idx',
+  acpProtocolVersion: 1,
+  args: ({ resumeId }) => ['acp', ...(resumeId ? ['--resume', resumeId] : [])],
+  timing: { handshakeTimeoutMs: 2000, killGraceMs: 50, stopWaitExtraMs: 50, quietHintMs: 60_000 },
+  capabilities: { midTurn: 'cancels', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
+  models: { from: 'config-option', switchWith: ['session/set_config_option'] },
+  modes: {
+    via: 'config-option', configId: 'mode',
+    native: { ask: 'default', 'accept-edits': 'default', plan: 'plan', auto: 'auto', bypass: 'default' },
+    idxAnswers: { ask: 'none', 'accept-edits': 'edits', plan: 'none', auto: 'none', 'dont-ask': 'none', bypass: 'all' },
+    unavailable: { 'dont-ask': 'Sample has no deny-unless-allowed mode; it asks like Ask.' },
+  },
+  usage: {
+    fromPrompt: (r) => {
+      const u = (r as { usage?: { in?: number; out?: number } }).usage
+      return u ? { inputTokens: u.in, outputTokens: u.out, contextTokens: u.in, contextWindow: 1000 } : undefined
+    },
+    estimateCostUsd: (_m, u) => ((u.inputTokens ?? 0) + (u.outputTokens ?? 0)) / 1_000_000,
+  },
+  copy: { quietHint: 'Quiet.', signInHint: (b) => `Run \`${b} login\`.`, updateHint: (v) => `Sample ${v ?? '?'}`, emptyTurn: 'Sample sent an empty reply.' },
+  classifyError: (m, bin) => (/unauthenticated/i.test(m) ? { text: `Sign in: ${bin} login`, cause: 'not_signed_in' } : { text: m, cause: undefined }),
+}
+
+const OPTIONS = [
+  { type: 'select', id: 'model', category: 'model', currentValue: 'm1', options: [{ value: 'm1', name: 'M1' }, { value: 'm2', name: 'M2' }] },
+  { type: 'select', id: 'mode', category: 'mode', currentValue: 'default', options: [{ value: 'default' }, { value: 'plan' }, { value: 'auto' }, { value: 'yolo' }] },
+]
+
+interface Agent { request(method: string, params: Record<string, unknown>): Promise<unknown>; sent: Array<Record<string, unknown>>; spawnArgs: string[][]; spawn: AcpSpawn; reply(update: Record<string, unknown>): void; on(method: string, h: (p: Record<string, unknown>, id: number) => unknown): void }
+
+/** An in-process ACP agent: answers initialize and session/new like the Kimi capture, everything else through handlers. */
+function agent(opts: { loadSession?: boolean } = {}): Agent {
+  const stdin = new PassThrough(), stdout = new PassThrough()
+  const sent: Array<Record<string, unknown>> = []
+  const spawnArgs: string[][] = []
+  const handlers = new Map<string, (p: Record<string, unknown>, id: number) => unknown>()
+  const out = (o: Record<string, unknown>) => stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`)
+  let buf = ''
+  let next = 900
+  const waiting = new Map<number, (r: unknown) => void>()
+  stdin.on('data', (d: Buffer) => {
+    buf += String(d)
+    for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1)
+      const m = JSON.parse(line) as { id?: number; method: string; params: Record<string, unknown>; result?: unknown }
+      sent.push(m)
+      if (m.method === undefined && m.id !== undefined) { waiting.get(m.id)?.(m.result); continue }
+      if (m.id === undefined) continue
+      const h = handlers.get(m.method)
+      if (m.method === 'initialize') out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: opts.loadSession ?? true }, agentInfo: { name: 'Sample', version: '9.9' } } })
+      else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: 'sess-1', configOptions: OPTIONS } })
+      else if (m.method === 'session/load') out({ id: m.id, result: { configOptions: OPTIONS } })
+      else if (m.method === 'session/set_config_option') {
+        const p = m.params as { configId: string; value: string }
+        out({ id: m.id, result: { configOptions: OPTIONS.map((o) => (o.id === p.configId ? { ...o, currentValue: p.value } : o)) } })
+      } else if (h) { const r = h(m.params, m.id); if (r !== undefined) out({ id: m.id, result: r }) }
+      else out({ id: m.id, error: { code: -32601, message: `no handler ${m.method}` } })
+    }
+  })
+  const proc: AcpProcess = Object.assign(Object.create(null) as object, {
+    stdin, stdout, stderr: null, exitCode: null as number | null,
+    kill: () => { stdout.end(); return true },
+    on: () => undefined,
+  }) as AcpProcess
+  return {
+    sent, spawnArgs,
+    request: (method, params) => new Promise((res) => { const id = ++next; waiting.set(id, res); out({ id, method, params }) }),
+    spawn: (_f, args) => { spawnArgs.push([...args]); return proc },
+    reply: (update) => out({ method: 'session/update', params: { sessionId: 'sess-1', update } }),
+    on: (method, h) => { handlers.set(method, h) },
+  }
+}
+
+const until = async (what: string, f: () => boolean, ms = 3000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 5)) } }
+
+function make(a: Agent, cfg: AcpHarnessConfig = SAMPLE, id = 's1') {
+  const d = new AcpHarnessDriver(id, cfg, { binaryPath: () => '/bin/sample', spawn: a.spawn, quietHintMs: 60_000, handshakeTimeoutMs: 2000 })
+  const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }> }
+  d.events.on('message', (m) => ev.messages.push(m))
+  d.events.on('status', (s) => ev.statuses.push(s))
+  d.events.on('permission', (p) => ev.permissions.push(p))
+  d.events.on('failure', (f) => ev.failures.push(f))
+  return { d, ev }
+}
+const text = (ms: DriverMessage[]) => ms.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')
+
+describe('classifySetup', () => {
+  it('reads model and mode from configOptions (Kimi shape)', () => {
+    const s = classifySetup(SAMPLE, { configOptions: OPTIONS })
+    expect(s.models.map((m) => m.id)).toEqual(['m1', 'm2'])
+    expect(s.currentModel).toBe('m1')
+    expect(s.modelMethods).toEqual(['session/set_config_option'])
+    expect(s.modes).toEqual(['default', 'plan', 'auto', 'yolo'])
+    expect(s.modeConfigId).toBe('mode')
+  })
+  it('reads the models block (Cursor / Grok shape) and drops set_config_option when there is no select to name', () => {
+    const cfg: AcpHarnessConfig = { ...SAMPLE, models: { from: 'models-block', switchWith: ['session/set_config_option', 'session/set_model'] } }
+    const s = classifySetup(cfg, { models: { availableModels: [{ modelId: 'a', name: 'A' }], currentModelId: 'a' } })
+    expect(s.models).toHaveLength(1)
+    expect(s.modelMethods).toEqual(['session/set_model'])
+  })
+  it('reports no model list as no methods', () => {
+    expect(classifySetup(SAMPLE, {}).modelMethods).toEqual([])
+  })
+})
+
+describe('permissionOutcome', () => {
+  const opts = [
+    { optionId: 'approve_once', name: 'Approve once', kind: 'allow_once' as const },
+    { optionId: 'approve_always', name: 'Approve for this session', kind: 'allow_always' as const },
+    { optionId: 'reject', name: 'Reject', kind: 'reject_once' as const },
+  ]
+  it('answers once for allow and always (IDX keeps "always"), reject for deny', () => {
+    expect(permissionOutcome(SAMPLE, opts, { decision: 'allow' })).toEqual({ outcome: 'selected', optionId: 'approve_once' })
+    expect(permissionOutcome(SAMPLE, opts, { decision: 'always' })).toEqual({ outcome: 'selected', optionId: 'approve_once' })
+    expect(permissionOutcome(SAMPLE, opts, { decision: 'deny' })).toEqual({ outcome: 'selected', optionId: 'reject' })
+  })
+  it('cancels when the CLI offered no matching option', () => {
+    expect(permissionOutcome(SAMPLE, [], { decision: 'allow' })).toEqual({ outcome: 'cancelled' })
+  })
+})
+
+describe('AcpHarnessDriver', () => {
+  it('starts, streams thinking and text, reports usage, ends done', async () => {
+    const a = agent()
+    a.on('session/prompt', () => {
+      a.reply({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } })
+      a.reply({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ok' } })
+      return { stopReason: 'end_turn', usage: { in: 120, out: 30 } }
+    })
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    expect(a.spawnArgs[0]).toEqual(['acp'])
+    expect((await d.supportedModels()).map((m) => m.value)).toEqual(['m1', 'm2'])
+    await d.send({ text: 'hi' })
+    await until('done', () => d.status === 'done')
+    expect(text(ev.messages)).toBe('ok')
+    const turn = ev.messages.find((m) => m.role === 'system')!
+    const u = turn.parts.find((p) => p.type === 'usage') as { inputTokens: number; outputTokens: number; costUsd: number; model: string }
+    expect(u).toMatchObject({ inputTokens: 120, outputTokens: 30, model: 'm1' })
+    expect(u.costUsd).toBeCloseTo(0.00015)
+    expect(turn.parts.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 120, maxTokens: 1000 })
+  })
+
+  it('a turn with no text and no tool says so instead of looking like a reply', async () => {
+    const a = agent()
+    a.on('session/prompt', () => ({ stopReason: 'end_turn' }))
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    await until('done', () => d.status === 'done')
+    expect(ev.statuses.at(-1)?.detail).toBe('Sample sent an empty reply.')
+  })
+
+  it('maps the IDX mode to the CLI mode at start and on a switch, and does not repeat a no-op', async () => {
+    const a = agent()
+    const { d } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'plan', profileEnv: {} })
+    const sets = () => a.sent.filter((m) => m.method === 'session/set_config_option').map((m) => m.params)
+    expect(sets()).toEqual([{ sessionId: 'sess-1', configId: 'mode', value: 'plan' }])
+    await d.setMode('bypass') // CLI stays in default; IDX answers
+    await d.setMode('bypass')
+    expect(sets().map((p) => (p as { value: string }).value)).toEqual(['plan', 'default'])
+  })
+
+  it('a permission card: Ask asks, Accept edits answers an edit itself, Bypass answers everything', async () => {
+    const a = agent()
+    const options = [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }]
+    const ask = (kind: string, n: number) => a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: `t${n}`, title: `Tool ${n}`, kind } })
+    let release: (() => void) | undefined
+    a.on('session/prompt', () => { new Promise<void>((r) => { release = r }).then(() => a.reply({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } })); return undefined })
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'go' })
+    const first = ask('execute', 1)
+    await until('card', () => ev.permissions.length === 1)
+    expect(d.status).toBe('needs_you')
+    expect(ev.permissions[0]).toMatchObject({ tool: 'Bash', allowAlways: false })
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'deny' })
+    expect(await first).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } })
+    await d.setMode('accept-edits')
+    expect(await ask('edit', 2)).toEqual({ outcome: { outcome: 'selected', optionId: 'o1' } }) // IDX answered
+    expect(ev.permissions).toHaveLength(1)
+    const third = ask('execute', 3) // a command still asks
+    await until('second card', () => ev.permissions.length === 2)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'allow' })
+    expect(await third).toEqual({ outcome: { outcome: 'selected', optionId: 'o1' } })
+    await d.setMode('bypass')
+    expect(await ask('execute', 4)).toEqual({ outcome: { outcome: 'selected', optionId: 'o1' } })
+    expect(ev.permissions).toHaveLength(2)
+    release?.()
+  })
+
+  it('the kind of a permission request comes from the earlier tool_call (Kimi sends none on the request)', async () => {
+    const a = agent()
+    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'pending' }); return undefined })
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'accept-edits', profileEnv: {} })
+    await d.send({ text: 'go' })
+    await until('tool', () => ev.messages.some((m) => m.parts.some((p) => p.type === 'tool_use')))
+    const res = await a.request('session/request_permission', { sessionId: 'sess-1', options: [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }], toolCall: { toolCallId: 'e1', title: 'Edit' } })
+    expect(res).toEqual({ outcome: { outcome: 'selected', optionId: 'o1' } })
+    expect(ev.permissions).toHaveLength(0)
+  })
+
+  it('afterTurn usage (read from the CLI\'s own store) arrives as a second row after the turn is done', async () => {
+    const a = agent()
+    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ok' } }); return { stopReason: 'end_turn' } })
+    const seen: unknown[] = []
+    const cfg: AcpHarnessConfig = { ...SAMPLE, usage: { afterTurn: async (c) => { seen.push(c.providerSessionId); return { inputTokens: 10, outputTokens: 5, contextTokens: 10, contextWindow: 100 } } } }
+    const { d, ev } = make(a, cfg)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    await until('usage row', () => ev.messages.some((m) => m.parts.some((p) => p.type === 'usage')))
+    expect(seen).toEqual(['sess-1'])
+    expect(d.status).toBe('done')
+    expect(ev.messages.filter((m) => m.role === 'system')).toHaveLength(2)
+  })
+
+  it('resume loads the saved chat when the CLI advertises it, and refuses when it does not', async () => {
+    const a = agent()
+    const { d } = make(a)
+    await d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: 'old-1' })
+    expect(a.sent.find((m) => m.method === 'session/load')?.params).toMatchObject({ sessionId: 'old-1', cwd: '/tmp' })
+    expect(a.sent.some((m) => m.method === 'session/new')).toBe(false)
+    expect(d.providerSessionId).toBe('old-1')
+
+    const b = agent({ loadSession: false })
+    const x = make(b)
+    await expect(x.d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: 'old-1' })).rejects.toThrow(/cannot load a saved chat/)
+    expect(x.ev.failures).toHaveLength(1)
+  })
+
+  it('a resume flag config puts the id on the command line instead', async () => {
+    const a = agent()
+    const cfg: AcpHarnessConfig = { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, resume: 'flag' } }
+    const { d } = make(a, cfg)
+    await d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: 'abc' })
+    expect(a.spawnArgs[0]).toEqual(['acp', '--resume', 'abc'])
+    expect(a.sent.some((m) => m.method === 'session/load')).toBe(false)
+  })
+
+  it('a model switch counts only when the answer shows the wanted model', async () => {
+    const a = agent()
+    const { d } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.setModel('m2')
+    expect(a.sent.filter((m) => m.method === 'session/set_config_option').at(-1)?.params).toEqual({ sessionId: 'sess-1', configId: 'model', value: 'm2' })
+    await expect(d.setModel('nope')).rejects.toThrow(/kept m2/)
+  })
+
+  it('no resume support at all fails out loud', async () => {
+    const a = agent()
+    const { d, ev } = make(a, { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, resume: 'none' } })
+    await expect(d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: 'x' })).rejects.toThrow(/cannot be resumed/)
+    expect(ev.failures[0]?.code).toBe('unsupported')
+  })
+
+  it('the queue flag follows the capability', () => {
+    expect(new AcpHarnessDriver('a', SAMPLE, { binaryPath: () => '/x' }).queuesMidTurn).toBe(false)
+    expect(new AcpHarnessDriver('a', { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, midTurn: 'queues' } }, { binaryPath: () => '/x' }).queuesMidTurn).toBe(true)
+  })
+})

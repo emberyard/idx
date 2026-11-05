@@ -1,0 +1,133 @@
+import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate } from '../types.js'
+import type { IdxPermissionMode, SessionDriver } from '@idx/protocol/driver'
+
+/**
+ * IDX-968: the shape of one ACP harness. A new ACP CLI (Kimi, OpenCode, DeepSeek Harness, ...) is a value of this type plus a few
+ * fixtures; `AcpHarnessDriver` does the rest. Everything the CLIs differ on is a field here, nothing is a subclass.
+ * Walk-through with the steps: docs/adapters/README.md, "Adding an ACP harness in an hour".
+ */
+
+/** What a turn cost in tokens, as the CLI reported it. Every field is optional: a CLI reports what it reports. */
+export interface HarnessUsage {
+  inputTokens?: number | undefined
+  outputTokens?: number | undefined
+  cacheReadTokens?: number | undefined
+  reasoningTokens?: number | undefined
+  /** The prompt size of the last model call: the context meter's "used". */
+  contextTokens?: number | undefined
+  /** The model's window, when the CLI says it. */
+  contextWindow?: number | undefined
+  /** Cost the CLI itself reported (USD). */
+  costUsd?: number | undefined
+}
+
+/** How a model is switched on a running session, in the order to try. */
+export type HarnessModelMethod = 'session/set_config_option' | 'session/set_model'
+
+export interface AcpHarnessConfig {
+  /** The chat kind this driver registers as (`SessionDriver.kind`). */
+  kind: SessionDriver['kind']
+  /** The name in messages and errors ("Kimi"). Product names come from shared config; pass `X_CLI.copy.provider`. */
+  label: string
+  /** The name the client announces in `initialize.clientInfo`. */
+  clientName: string
+  acpProtocolVersion: number
+
+  /** Everything after the binary for this start. `acp` for most; root flags for a mode go before it. */
+  args(ctx: { mode: IdxPermissionMode; resumeId?: string | undefined }): string[]
+  /** Extra environment for the child on top of the host's base env and the account's profile env. Never put a secret here that the user did not set. */
+  env?(ctx: { mode: IdxPermissionMode }): Record<string, string>
+
+  timing: { handshakeTimeoutMs: number; killGraceMs: number; stopWaitExtraMs: number; quietHintMs: number }
+
+  /**
+   * The honest capability flags. Each is what the real CLI was seen to do; the host reads them to decide whether to hold a message,
+   * offer Send now, show a resume button, and so on. Defaults are the cautious value.
+   */
+  capabilities: {
+    /** `session/prompt` while a turn runs: 'cancels' = the CLI aborts the running turn (IDX holds the message), 'queues' = the CLI queues it itself. */
+    midTurn: 'cancels' | 'queues'
+    /** `session/cancel` ends the turn and keeps the chat. */
+    interrupt: boolean
+    /** How a chat comes back: `session/load` (the CLI says `loadSession`), a launch flag, or not at all. */
+    resume: 'session/load' | 'flag' | 'none'
+    /** The CLI takes image blocks. */
+    images: boolean
+    /** Takes `SendInput.context` as a text block ahead of the prompt (Working rules). */
+    acceptsContext: boolean
+    /** Fork is never offered for ACP harnesses today. */
+    fork: false
+  }
+
+  /** Where the model list comes from, and how a pick is applied. */
+  models: {
+    /** `models-block` = `session/new.models`; `config-option` = the `configOptions` entry with `category: 'model'`; `auto` tries the block, then the option. */
+    from: 'models-block' | 'config-option' | 'auto'
+    /** Methods to try, in order, when the user picks one (`configId` comes from the option that listed the models). */
+    switchWith: readonly HarnessModelMethod[]
+    /** One picker row for a listed model: the description line. Default: the CLI's own description. */
+    describe?(m: { id: string; name: string; description: string }): string
+    /** A model the picker must not offer (a router row). Default: none hidden. */
+    hidden?(id: string): boolean
+  }
+
+  /** Mode mapping: the IDX modes are IDX's; this says what each one does on this CLI. */
+  modes: {
+    /**
+     * How the CLI's own mode is set. `config-option` = `session/set_config_option {configId, value}`; `session/set_mode` = the ACP call;
+     * 'none' = the CLI has no switch and IDX does everything by answering permission requests.
+     */
+    via: 'config-option' | 'session/set_mode' | 'none'
+    configId?: string
+    /** IDX mode -> the CLI's own mode id. Absent = leave the CLI in its default and let `idxAnswers` decide. */
+    native: Partial<Record<IdxPermissionMode, string>>
+    /** The CLI's mode id sent at session start when no IDX mode maps (its default). */
+    defaultNative?: string
+    /** Who answers `session/request_permission`: 'none' = the person always; 'edits' = IDX allows edit tools; 'all' = IDX allows everything (the host's Bypass held list still applies on top). */
+    idxAnswers: Record<IdxPermissionMode, 'none' | 'edits' | 'all'>
+    /** One plain line per mode that has no equivalent; shown in the status line and the dimmed menu row. */
+    unavailable?: Partial<Record<IdxPermissionMode, string>>
+  }
+
+  /** Options in a permission request -> the one IDX picks for allow/deny. Default: ACP kinds `allow_once`, `reject_once`. */
+  approvals?: {
+    allow?(options: readonly AcpPermissionOption[]): AcpPermissionOption | undefined
+    deny?(options: readonly AcpPermissionOption[]): AcpPermissionOption | undefined
+    /** True when "always" must NOT be forwarded to the CLI (it would write the CLI's own allow list). Default true: IDX remembers it for the chat. */
+    keepAlwaysInIdx?: boolean
+  }
+
+  /**
+   * How usage is read. Absent = the CLI reports none; the turn row carries IDX's clock only and the Usage page says "Not reported".
+   * `fromPrompt` reads the `session/prompt` result; `fromUpdate` reads a `session/update` (e.g. `usage_update`) and may be called many times.
+   */
+  usage?: {
+    fromPrompt?(result: AcpPromptResult & Record<string, unknown>): HarnessUsage | undefined
+    fromUpdate?(update: AcpSessionUpdate & Record<string, unknown>): HarnessUsage | undefined
+    /**
+     * For a CLI that reports nothing over ACP but writes it to its own store (Kimi's session log): read it once the turn has ended. Runs after the
+     * turn is already `done`; its row is added as a second system message. Must never throw (return undefined); `startedAt` is the turn's start (ms).
+     */
+    afterTurn?(ctx: { providerSessionId: string; model: string | undefined; startedAt: number; endedAt: number }): Promise<HarnessUsage | undefined>
+    /** Estimated USD from tokens and the model id (a table in shared config). Absent = no estimate. The row says "estimated". */
+    estimateCostUsd?(model: string | undefined, u: HarnessUsage): number | undefined
+  }
+
+  /** Texts. All plain; no ticket numbers. */
+  copy: {
+    quietHint: string
+    signInHint(bin: string): string
+    updateHint(version: string | undefined): string
+    /** A turn that ended `end_turn` with no text and no tool: say so instead of showing an empty reply. */
+    emptyTurn?: string
+  }
+
+  /** Classify an error message into a short cause (`not_signed_in`, `network`, ...) and the text to show. Absent = show the message. */
+  classifyError?(message: string, bin: string): { text: string; cause: string | undefined }
+  /** Reply text that is really an account block (Cursor's "Please sign in to continue"). Absent = none. */
+  blockedReply?(turnText: string): string | undefined
+  /** The ACP session id is also the id used to resume. False = the CLI says another id in `session/new` (rare). Default true. */
+  providerIdIsSessionId?: boolean
+  /** Reject a resume id that cannot be this CLI's. Default: any non-empty string. */
+  isResumeId?(id: string): boolean
+}
