@@ -114,10 +114,14 @@ try {
   check('Plan: OpenCode runs its plan agent (the ask rules stay, so a later switch to Bypass still reaches IDX)', planPrompt?.mode === 'plan' && planPrompt.permissionEnv?.bash === 'ask', planPrompt);
   const b = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'opencode', permissionMode: 'bypass' });
   await statusIs(b.id, 'idle');
+  // The first message of a chat carries IDX's working rules in front of it, so the fake's "!permission" (start of the text) needs a plain first turn.
+  await host.call('session.send', { id: b.id, input: { text: 'hello' } });
+  await statusIs(b.id, 'done');
   const before = events().filter((e) => e.event === 'permission_answer').length;
   await host.call('session.send', { id: b.id, input: { text: '!permission rm -rf node_modules' } });
+  await until('Bypass answer reached OpenCode', () => events().filter((e) => e.event === 'permission_answer').length === before + 1, 15_000);
   await statusIs(b.id, 'done');
-  check('Bypass: IDX answers by itself (no card)', (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 0 && events().filter((e) => e.event === 'permission_answer').length === before + 1, {});
+  check('Bypass: IDX answers by itself (no card), the tool ran', (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 0 && events().filter((e) => e.event === 'permission_answer').length === before + 1 && /done/.test(await textOf(b.id)), { before, answers: events().filter((e) => e.event === 'permission_answer').length });
   await host.call('settings.set', { approvalBypassHeld: ['publish'] });
   await host.call('session.send', { id: b.id, input: { text: '!permission vercel deploy --prod' } });
   await until('deploy held on a card', async () => (await host.call('session.messages', { id: b.id })).pendingPermissions.length === 1, 15000);
@@ -130,6 +134,7 @@ try {
   const winId = (await host.call('window.list', {}))[0]?.id;
   const M = await rendererFor(PORTS, winId, 20_000);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20_000);
+  await M.eval(`window.__idxTest.actions.refreshProfiles()`); // the Settings switch does this after turning a CLI on; this window opened before the switch
   await openProject(M, project.id);
   const inStore = await until('window knows the OpenCode account', () => M.eval(`(() => { const p = window.__idxTest.getState().profiles.find((x) => x.id === 'opencode'); return p ? { provider: p.provider, kind: p.kind } : null; })()`), 15_000).catch(() => null);
   check('the window lists the OpenCode account (provider opencode)', inStore?.provider === 'opencode' && inStore.kind === 'opencode-default', inStore);
