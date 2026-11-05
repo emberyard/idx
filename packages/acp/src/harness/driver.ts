@@ -421,6 +421,8 @@ export class AcpHarnessDriver implements SessionDriver {
     if (!Array.isArray(raw)) return
     const next = classifySetup(this.#cfg, { configOptions: raw as never })
     if (next.currentModel !== undefined) this.#currentModel = next.currentModel
+    // A CLI may send the full model list after session/new (OpenCode 2.2.5: 8 cached rows first, then every provider the user has).
+    if (next.models.length > 0) this.#setup = { ...this.#setup, models: next.models, modelConfigId: next.modelConfigId ?? this.#setup.modelConfigId, modelMethods: next.modelMethods }
     if (next.currentMode !== undefined) this.#setup = { ...this.#setup, currentMode: next.currentMode }
   }
 

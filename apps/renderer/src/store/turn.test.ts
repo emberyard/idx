@@ -32,7 +32,7 @@ describe('whose turn it is (IDX-502)', () => {
 
   it('names the right CLI in every sentence', () => {
     for (const [agent] of AGENTS) {
-      const name = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' }[agent];
+      const name = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', opencode: 'OpenCode' }[agent];
       for (const sentence of Object.values(TURN.cli[agent])) {
         expect(sentence, `${agent}: ${sentence}`).toContain(name);
         for (const other of ['Claude', 'Gemini', 'Antigravity', 'Grok', 'Cursor']) if (other !== name) expect(sentence).not.toContain(other);

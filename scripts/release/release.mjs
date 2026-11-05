@@ -37,7 +37,7 @@ export const RELEASE = {
   bumped: [
     'package.json', 'apps/desktop/package.json', 'apps/host/package.json', 'apps/phone/package.json', 'apps/renderer/package.json',
     'packages/acp/package.json', 'packages/adapter-claude/package.json', 'packages/adapter-cursor/package.json', 'packages/adapter-gemini/package.json',
-    'packages/adapter-grok/package.json', 'packages/protocol/package.json', 'packages/tokens/package.json',
+    'packages/adapter-grok/package.json', 'packages/adapter-opencode/package.json', 'packages/protocol/package.json', 'packages/tokens/package.json',
   ],
   /**
    * The CI checks a PR must have green: `gate` (the branch-protection check; it needs check + renderer-test, or release-bump-fast on the fast lane,

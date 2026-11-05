@@ -39,7 +39,7 @@ beforeEach(() => {
   home = join(env.root, 'home');
   writeOutsideFixture(home, env.root);
   process.env.CLAUDE_CONFIG_DIR = join(home, '.claude');
-  homes = { home, grokHome: join(home, '.grok'), cursorHome: join(home, '.cursor'), geminiHome: home };
+  homes = { home, grokHome: join(home, '.grok'), cursorHome: join(home, '.cursor'), opencodeHome: join(home, '.opencode'), geminiHome: home };
   labs = new LabsService({ db: env.deps.db, log: () => undefined });
   labs.set({ id: OUTSIDE_CHATS.labId, state: 'off' });
   svc = new OutsideChatsService({ db: env.deps.db, log: () => undefined, now: env.deps.now, projects: env.projects, sessions: env.sessions, search: env.sessions.searchIndex(), labs, homes: () => homes });
@@ -87,7 +87,7 @@ describe('store readers (fixture shapes)', () => {
   });
 
   it('a missing store lists nothing (no throw)', async () => {
-    const empty = { home: join(env.root, 'nobody'), grokHome: join(env.root, 'nobody/.grok'), cursorHome: join(env.root, 'nobody/.cursor'), geminiHome: join(env.root, 'nobody') };
+    const empty = { home: join(env.root, 'nobody'), grokHome: join(env.root, 'nobody/.grok'), cursorHome: join(env.root, 'nobody/.cursor'), opencodeHome: join(env.root, 'nobody/.opencode'), geminiHome: join(env.root, 'nobody') };
     expect([await listGemini(empty, env.root), await listGrok(empty, env.root), await listCursor(empty, env.root), await listAgy(empty, env.root)]).toEqual([[], [], [], []]);
   });
 });

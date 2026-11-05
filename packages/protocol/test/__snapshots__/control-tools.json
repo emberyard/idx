@@ -549,7 +549,8 @@
             "claude",
             "gemini",
             "grok",
-            "cursor"
+            "cursor",
+            "opencode"
           ],
           "description": "Which CLI runs the chat."
         },

@@ -1,4 +1,4 @@
-import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
+import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
@@ -380,7 +380,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}), ...(cli !== 'claude' ? { cli } : {}) },
       claudeCheckNonce: s.claudeCheckNonce + 1,
     }));
-    const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
+    const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : cli === 'opencode' ? OPENCODE_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   const notSent = (kept = false): SendResult => ({

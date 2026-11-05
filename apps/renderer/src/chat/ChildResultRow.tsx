@@ -18,7 +18,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
   const actions = useActions();
   const projectId = useIdx((s) => s.sessions[sessionId]?.projectId ?? '');
   const r = part.childResult;
-  const agent = (['claude', 'gemini', 'grok', 'cursor'] as const).find((k) => k === r.cli);
+  const agent = (['claude', 'gemini', 'grok', 'cursor', 'opencode'] as const).find((k) => k === r.cli);
   return (
     <div data-child-result={r.childId} data-child-outcome={r.outcome} className="flex min-w-0 flex-col gap-1 rounded-md border border-border px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">

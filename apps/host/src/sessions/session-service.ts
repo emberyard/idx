@@ -20,7 +20,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, OPENCODE_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -34,6 +34,7 @@ import type { SnoozeService } from '../snooze/snooze-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
+import type { OpenCodeCliService } from '../opencode/opencode-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import { logDebug, type HostDeps } from '../context.js';
@@ -129,6 +130,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
+  /** IDX-970: when set, every OpenCode session first checks the OpenCode CLI exists. */
+  readonly opencodeCli?: Pick<OpenCodeCliService, 'ensure'> | undefined;
   /** ticket 476: the models one account lists (remembered), so a fresh Cursor terminal can start on an included one. Absent = none known. */
   readonly accountModels?: ((profileId: string) => Promise<ReadonlyArray<{ id: string; name: string }>>) | undefined;
   /** IDX-515: asks `cursor-agent models` (a list command) when the account has no remembered list yet, and remembers the answer. Absent = none. */
@@ -277,7 +280,7 @@ export type TerminalClaudeSignal =
 export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
   /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
-  kind?: 'claude' | 'gemini' | 'grok' | 'cursor' | undefined;
+  kind?: 'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode' | undefined;
   /** IDX-468: env the terminal CLI runs with, the same switches the chat's own process had (Grok: telemetry off, lean). */
   env?: Readonly<Record<string, string>> | undefined;
   /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
@@ -302,13 +305,14 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
 /** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
 /** IDX-468: CLIs whose terminal reports no hooks: their status is derived from the terminal's output (OutputIdle). */
-const hooklessKind = (kind: Session['kind']): boolean => kind === 'gemini' || kind === 'grok' || kind === 'cursor';
+const hooklessKind = (kind: Session['kind']): boolean => kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'opencode';
 const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
+const isOpenCodeNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.OpenCodeNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
-  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -780,7 +784,7 @@ export class SessionService {
 
   async contextMap(id: string): Promise<ContextMap> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'opencode' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
     const base = { sessionId: id, cli, takenAt: Date.now(), slices: [] };
     if (cli !== 'claude') return { ...base, level: CONTEXT_MAP.cli[cli].level };
     const driver = this.usableDriver(id);
@@ -795,7 +799,7 @@ export class SessionService {
    */
   async cliLoaded(id: string): Promise<CliLoaded> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'opencode' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
     const now = Date.now();
     const driver = this.usableDriver(id);
     if (cli === 'claude') {
@@ -1365,7 +1369,7 @@ export class SessionService {
    * returns that chat. Nothing runs until the next send (an Antigravity chat opens as its terminal on Resume).
    */
   async adoptOutside(input: {
-    projectId: string; kind: 'gemini' | 'grok' | 'cursor'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
+    projectId: string; kind: 'gemini' | 'grok' | 'cursor' | 'opencode'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
     createdAt: number | undefined; lastModified: number; messages: readonly DriverMessage[]; mark: StoreMark | undefined; permissionMode?: PermissionMode | undefined;
   }): Promise<Session> {
     const held = this.store.findByProviderSession(input.providerSessionId);
@@ -1944,7 +1948,7 @@ export class SessionService {
       return;
     }
     // IDX-515: a Cursor chat's list (and its modes) is kept on its account too, so a terminal-first chat finds it later.
-    if (driver.kind === 'cursor' && hasCatalog(driver) && profileId !== undefined) {
+    if ((driver.kind === 'cursor' || driver.kind === 'opencode') && hasCatalog(driver) && profileId !== undefined) {
       const modes = hasModes(driver) ? driver.supportedModes() : Promise.resolve(undefined);
       Promise.all([driver.supportedModels(), modes]).then(
         ([list, m]) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp', m); },
@@ -2941,6 +2945,7 @@ export class SessionService {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     if (kind === 'grok') { await this.deps.grokCli?.ensure(); return undefined; }
     if (kind === 'cursor') { await this.deps.cursorCli?.ensure(); return undefined; }
+    if (kind === 'opencode') { await this.deps.opencodeCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
   }
 
@@ -2971,7 +2976,7 @@ export class SessionService {
   private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
     if (kind !== 'claude') return kind;
     const provider = this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider;
-    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : kind;
+    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'opencode' ? 'opencode' : kind;
   }
 
   private factoryFor(kind: SessionKind): DriverFactory {
@@ -3051,7 +3056,7 @@ export class SessionService {
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
-      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : 'claude') as ChildKind };
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'opencode' ? 'opencode' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);

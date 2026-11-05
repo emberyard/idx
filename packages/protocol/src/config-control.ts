@@ -93,6 +93,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   geminiPath: { access: 'dangerous', default: '', help: 'The gemini program to run. Empty = find it automatically.' },
   grokPath: { access: 'dangerous', default: '', help: 'The grok program to run. Empty = find it automatically.' },
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
+  opencodePath: { access: 'dangerous', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
+  opencodeEnabled: { access: 'change', default: false, help: 'Offer OpenCode as a CLI in the CLI picker. Off until turned on.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
   mcpWriteSettings: { access: 'hidden', default: CONTROL_GROUPS.settings.default, help: '' },
   mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },

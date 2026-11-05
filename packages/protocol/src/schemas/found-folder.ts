@@ -6,7 +6,7 @@ import { ProjectCard } from './project-card.js';
  * touched it come from their own history stores (read-only). Worktrees of a repo are grouped under the main repo, never listed as folders.
  */
 export const FoundCliTouch = z.object({
-  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'antigravity']),
+  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'opencode', 'antigravity']),
   /** When that CLI last worked here (ms); null = it remembers the folder but gave no time. */
   lastAt: z.number().nullable(),
 });

@@ -27,7 +27,7 @@ function read(): Record<string, string> {
 }
 
 /** The CLIs whose model pick is kept apart from Claude's (`<project>#<cli>`): a model id belongs to one CLI and never crosses to another. */
-const OWN_MEMORY: ReadonlySet<string> = new Set(['gemini', 'cursor', 'grok']);
+const OWN_MEMORY: ReadonlySet<string> = new Set(['gemini', 'cursor', 'grok', 'opencode']);
 const keyFor = (projectId: string, provider?: string): string => (provider !== undefined && OWN_MEMORY.has(provider) ? `${projectId}#${provider}` : projectId);
 
 /** ticket 827: the model last used with this CLI in any project (a new chat anywhere starts on it). */
