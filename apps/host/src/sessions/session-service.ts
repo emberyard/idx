@@ -1451,7 +1451,9 @@ export class SessionService {
   private armStopGuard(id: string, seq: number | undefined): void {
     const since = this.workingSince.get(id);
     const t = setTimeout(() => {
-      if (this.get(id).status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, or a newer turn runs
+      let status: string | undefined;
+      try { status = this.store.getSession(id)?.status; } catch { return; } // the host is shutting down (store closed): nothing to guard
+      if (status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, a newer turn runs, or the chat is gone
       // IDX-665: the stopped turn did end and the agent went on to the next queued prompt (Grok): that turn is healthy and nobody stopped it.
       // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
       if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;
