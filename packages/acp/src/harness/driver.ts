@@ -317,6 +317,7 @@ export class AcpHarnessDriver implements SessionDriver {
     let setup: Parameters<typeof classifySetup>[1] & { sessionId?: string }
     if (resumeId !== undefined && cfg.capabilities.resume === 'session/load') {
       if (!this.#loadSession) throw new Error(`${this.#bin} cannot load a saved chat (it did not advertise loadSession)`)
+      this.#acpSessionId = resumeId
       setup = (await conn.request<typeof setup | null>('session/load', { sessionId: resumeId, cwd: opts.cwd, mcpServers: [] }, ms)) ?? {}
       sessionId = resumeId
     } else {
@@ -359,12 +360,13 @@ export class AcpHarnessDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
-    const kind = req.toolCall.kind
+    // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
+    const known = this.#trackTool(turn, req.toolCall)
+    const kind = known.kind ?? req.toolCall.kind
     const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
     if (this.#alwaysAllowed.has(key) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
-    const { name, input } = presentTool(this.#withKnown(req.toolCall))
+    const { name, input } = presentTool(known)
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
@@ -378,16 +380,11 @@ export class AcpHarnessDriver implements SessionDriver {
     })
   }
 
-  /** A permission request carries a thin tool call; fold in what the earlier tool_call updates already said (kind, raw input). */
-  #withKnown(t: AcpToolCall): AcpToolCall {
-    const known = this.#turn?.tools.get(t.toolCallId)
-    return known ? { ...known, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) } : t
-  }
-
   #onNotification(method: string, params: Record<string, unknown>): void {
     if (method !== 'session/update') return
     const u = params.update as AcpSessionUpdate | undefined
-    if (!u || params.sessionId !== this.#acpSessionId) return
+    // During the handshake the session id is not known yet: the first updates (the command list) can arrive in the same read as the `session/new` answer.
+    if (!u || (this.#acpSessionId !== undefined && params.sessionId !== this.#acpSessionId)) return
     if (u.sessionUpdate === 'available_commands_update') {
       const list = (u as Extract<AcpSessionUpdate, { sessionUpdate: 'available_commands_update' }>).availableCommands
       this.#commands = list.map((c) => ({ name: c.name, description: c.description ?? '', argumentHint: c.input?.hint ?? '', terminalOnly: false }))

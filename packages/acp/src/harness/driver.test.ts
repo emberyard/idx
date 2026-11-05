@@ -203,6 +203,18 @@ describe('AcpHarnessDriver', () => {
     release?.()
   })
 
+  it('the kind of a permission request comes from the earlier tool_call (Kimi sends none on the request)', async () => {
+    const a = agent()
+    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'pending' }); return undefined })
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'accept-edits', profileEnv: {} })
+    await d.send({ text: 'go' })
+    await until('tool', () => ev.messages.some((m) => m.parts.some((p) => p.type === 'tool_use')))
+    const res = await a.request('session/request_permission', { sessionId: 'sess-1', options: [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }], toolCall: { toolCallId: 'e1', title: 'Edit' } })
+    expect(res).toEqual({ outcome: { outcome: 'selected', optionId: 'o1' } })
+    expect(ev.permissions).toHaveLength(0)
+  })
+
   it('resume loads the saved chat when the CLI advertises it, and refuses when it does not', async () => {
     const a = agent()
     const { d } = make(a)
