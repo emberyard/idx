@@ -30,7 +30,7 @@ function store() {
   msg.run('m3', 'ses_a', 'assistant', 3, 1300, 1300, JSON.stringify({ content: [{ type: 'text', text: 'done' }] }));
   msg.run('m4', 'ses_a', 'idle', 4, 1400, 1400, JSON.stringify({ outcome: 'succeeded' }));
   db.close();
-  const homes: StoreHomes = { home: root, grokHome: join(root, 'g'), cursorHome: join(root, 'c'), opencodeHome: data, geminiHome: root };
+  const homes: StoreHomes = { home: root, grokHome: join(root, 'g'), cursorHome: join(root, 'c'), kimiHome: join(root, 'k'), opencodeHome: data, geminiHome: root };
   return { homes, proj };
 }
 

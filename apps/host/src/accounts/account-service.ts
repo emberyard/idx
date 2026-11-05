@@ -618,12 +618,8 @@ export class AccountService {
     });
   }
 
-  #probeOf(agent: 'grok' | 'cursor' | 'kimi'): AccountServiceDeps['grokProbe'] | AccountServiceDeps['cursorProbe'] {
-    return agent === 'grok' ? this.d.grokProbe : agent === 'kimi' ? this.d.kimiProbe : this.d.cursorProbe;
-  }
-
-  #probeOf(agent: 'grok' | 'cursor' | 'opencode'): AccountServiceDeps['grokProbe'] | AccountServiceDeps['cursorProbe'] {
-    return agent === 'grok' ? this.d.grokProbe : agent === 'opencode' ? this.d.opencodeProbe : this.d.cursorProbe;
+  #probeOf(agent: 'grok' | 'cursor' | 'kimi' | 'opencode'): AccountServiceDeps['grokProbe'] | AccountServiceDeps['cursorProbe'] {
+    return agent === 'grok' ? this.d.grokProbe : agent === 'kimi' ? this.d.kimiProbe : agent === 'opencode' ? this.d.opencodeProbe : this.d.cursorProbe;
   }
 
   /** IDX-532: a failed probe is not repeated for every menu open. */
