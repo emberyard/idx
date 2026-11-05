@@ -231,7 +231,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   it('Settings ▸ Appearance ▸ CLI marks: preview of all six, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
-    expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(6);
+    expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(7);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.mono }));
     expect(usePrefs.getState().cliMarkColour).toBe(false);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
