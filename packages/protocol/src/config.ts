@@ -1409,6 +1409,8 @@ export const PHONE_REMOTE = {
       status: 'Status',
       online: 'Online',
       offline: 'Not reachable right now',
+      /** This phone was removed on the Mac: the Mac is not "unreachable", this phone is no longer paired with it. */
+      notPaired: 'Not paired',
       connecting: 'Connecting…',
       address: 'Address',
       version: 'IDX on the Mac',
