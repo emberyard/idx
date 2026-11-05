@@ -26,7 +26,7 @@ export const RpcErrorCode = {
   /** IDX-970: no usable `opencode` CLI; `data` is the `OpenCodeCheck` that failed. */
   OpenCodeNotFound: -32025,
   /** IDX-971: no usable DeepSeek Harness (`dsh`); `data` is the `DshCheck` that failed. */
-  DshNotFound: -32024,
+  DshNotFound: -32026,
   Closed: -32011,
   /** IDX-746: the peer is too old for this feature (`data` = `{ feature, since }`). Distinct from `Forbidden`, which is policy. */
   NotSupported: -32030,

@@ -549,10 +549,10 @@
             "claude",
             "gemini",
             "grok",
-            "cursor"
+            "cursor",
             "kimi",
-            "opencode"
-            "dsh",,
+            "opencode",
+            "dsh"
           ],
           "description": "Which CLI runs the chat."
         },
