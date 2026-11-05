@@ -11155,7 +11155,7 @@ export function grokContextWindow(v: unknown): GrokContextWindow {
 }
 
 export const NEW_CHAT_CLI = {
-  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode'] as readonly StartCliId[],
+  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode'] as readonly StartCliId[],
   default: 'last' as StartCliId,
   label: 'New chats start with',
   lastLabel: 'Last used',

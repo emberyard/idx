@@ -341,11 +341,15 @@ function Permissions() {
 /** ticket 471 (D4): the CLI a new chat opens on: the one last used (default), or always one CLI. A project can pin its own from its menu. */
 function NewChatCli() {
   const prefs = usePrefs();
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  // Kimi Code and OpenCode are offered only while their Settings switch is on (IDX-969/970).
+  const offered = NEW_CHAT_CLI.ids.filter((id) => (id === 'kimi' ? settings.data?.kimiEnabled === true : id === 'opencode' ? settings.data?.opencodeEnabled === true : true) || id === prefs.newChatCli);
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
     <Row label={NEW_CHAT_CLI.label} description={NEW_CHAT_CLI.hint}>
       <DropdownMenu label={NEW_CHAT_CLI.label} align="end"
-        entries={NEW_CHAT_CLI.ids.map((id) => ({ kind: 'item', id, label: label(id), checked: id === prefs.newChatCli, onSelect: () => prefs.update({ newChatCli: id }) }))}
+        entries={offered.map((id) => ({ kind: 'item', id, label: label(id), checked: id === prefs.newChatCli, onSelect: () => prefs.update({ newChatCli: id }) }))}
         trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${NEW_CHAT_CLI.label}: ${label(prefs.newChatCli)}`}>{label(prefs.newChatCli)}<ChevronDown /></Button>} />
     </Row>
   );
