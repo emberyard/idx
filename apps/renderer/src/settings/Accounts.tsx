@@ -34,6 +34,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'gemini-default': [],
   'grok-default': [],
   'cursor-default': [],
+  'kimi-default': [],
   'antigravity-default': [],
   // ticket 275: only reminders (nothing here changes how agy runs); its own folder is made by the host.
   'antigravity-google': [{ key: 'googleEmail', label: 'Google account (a reminder)', placeholder: 'you@example.com', hint: 'Typed by you, never checked. Shown in the account list so two logins are easy to tell apart.' }],

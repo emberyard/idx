@@ -11,6 +11,7 @@ export const CONNECTION_CLIS = [
   { id: 'gemini', label: 'Gemini' },
   { id: 'grok', label: 'Grok' },
   { id: 'cursor', label: 'Cursor' },
+  { id: 'kimi', label: 'Kimi' },
   { id: 'agy', label: 'Antigravity' },
 ] as const;
 

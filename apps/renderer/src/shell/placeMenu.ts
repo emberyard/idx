@@ -167,7 +167,7 @@ function startCliEntry(p: Project): MenuEntry {
     submenu: [
       { kind: 'label', id: 'start-cli-hint', label: NEW_CHAT_CLI.projectHint },
       { kind: 'item', id: 'start-cli-follow', label: NEW_CHAT_CLI.followSettings, description: settings, checked: own === undefined, onSelect: () => setProjectStartCli(p.id, null) },
-      ...(Object.keys(AGENT_CHOICE_LABEL) as Array<keyof typeof AGENT_CHOICE_LABEL>).map((cli): MenuEntry => ({ kind: 'item', id: `start-cli-${cli}`, label: AGENT_CHOICE_LABEL[cli], checked: own === cli, onSelect: () => setProjectStartCli(p.id, cli) })),
+      ...(Object.keys(AGENT_CHOICE_LABEL) as Array<keyof typeof AGENT_CHOICE_LABEL>).filter((cli) => cli !== 'kimi' /* off until switched on; not a start CLI */).map((cli): MenuEntry => ({ kind: 'item', id: `start-cli-${cli}`, label: AGENT_CHOICE_LABEL[cli], checked: own === cli, onSelect: () => setProjectStartCli(p.id, cli) })),
     ],
   };
 }

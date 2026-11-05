@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AGENT_CHOICE_LABEL, CLI_READINESS, CURSOR_CLI, GROK_CLI, TERMINAL_START } from '#config';
+import { AGENT_CHOICE_LABEL, CLI_READINESS, CURSOR_CLI, KIMI_CLI, GROK_CLI, TERMINAL_START } from '#config';
 import { classifyStartFailure, START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { copyText } from '../lib/clipboard';
 import { ModelPicker } from '../composer/Pickers';
@@ -16,7 +16,7 @@ import { StartFailureView, type FailureExit } from './StartFailureView';
 const C = START_FAILURE.copy;
 
 /** The command to install a CLI, where the app knows one (it only ever shows it, never runs it). */
-const installCommandOf = (cli: string): string | null => (cli === 'cursor' ? CURSOR_CLI.installCommand : cli === 'grok' ? GROK_CLI.installCommand : null);
+const installCommandOf = (cli: string): string | null => (cli === 'cursor' ? CURSOR_CLI.installCommand : cli === 'grok' ? GROK_CLI.installCommand : cli === 'kimi' ? KIMI_CLI.installCommand : null);
 
 /**
  * ticket 531: the failure screen of a chat that did not start or could not be picked up again (terminal start, chat start, resume).

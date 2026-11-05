@@ -54,7 +54,7 @@ function pageEntries(): SettingEntry[] {
   const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
     appearance: 'look theme colours colors dark light display size zoom font',
     shortcuts: 'keys keyboard hotkeys keybindings',
-    profiles: 'accounts logins sign in clis claude gemini grok cursor codex',
+    profiles: 'accounts logins sign in clis claude gemini grok cursor kimi codex',
     connections: 'jira integrations mcp tools',
     usage: 'limits quota plan tokens cost',
     phone: 'mobile iphone remote',
@@ -161,6 +161,7 @@ const ROWS: SettingEntry[] = [
   { id: 'grok-claude-setup', page: 'profiles', title: 'Use my Claude Code setup in Grok chats', words: 'grok mcp' },
   { id: 'grok-model', page: 'profiles', title: 'Grok model for new chats', words: 'grok' },
   { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning' },
+  { id: 'cli-kimi', page: 'profiles', title: 'Kimi Code', words: 'kimi moonshot cli switch offer picker' },
   { id: 'grok-context', page: 'profiles', title: 'Context window', words: 'grok tokens' },
   // Connections
   { id: 'jira', page: 'connections', title: 'Jira', block: 'Jira', words: 'atlassian tickets site token' },

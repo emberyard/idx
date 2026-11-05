@@ -45,6 +45,8 @@ export interface StoreHomes {
   grokHome: string;
   /** `$CURSOR_CONFIG_DIR`, else `<home>/.cursor`. */
   cursorHome: string;
+  /** `$KIMI_CODE_HOME`, else `<home>/.kimi-code`. */
+  kimiHome: string;
   /** `$GEMINI_CLI_HOME`, else `<home>`. */
   geminiHome: string;
 }
@@ -218,6 +220,71 @@ export async function parseCursor(file: string): Promise<Parsed> {
     }
     if (parts.length > 0) messages.push({ id: `cursor-file:${i}`, sessionId: 'outside', role: r.role, ts: 0, parts });
   }
+  return { messages };
+}
+
+// ---------------------------------------------------------------- Kimi Code
+
+/**
+ * IDX-969: `<kimi home>/session_index.jsonl` (one line per session: sessionId, sessionDir, workDir) names the folder of each chat;
+ * `<sessionDir>/state.json` has createdAt / updatedAt (ISO), title and lastPrompt; the text is in `<sessionDir>/agents/main/wire.jsonl`.
+ * Shapes seen on kimi 0.20.1 (docs/adapters/kimi.md). The title and prompt can hold invisible tag characters (U+E0000..E007F): stripped.
+ */
+const TAGS = /[\u{E0000}-\u{E007F}]/gu;
+const clean = (s: unknown): string | undefined => (typeof s === 'string' ? s.replace(TAGS, '').trim() || undefined : undefined);
+export async function listKimi(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+  const out: Array<Found & { file: string }> = [];
+  const forms = new Set(await cwdForms(cwd));
+  let index: string;
+  try { index = await readFile(join(h.kimiHome, 'session_index.jsonl'), 'utf8'); } catch { return []; }
+  for (const line of index.split('\n')) {
+    if (!line.trim()) continue;
+    let r: unknown;
+    try { r = JSON.parse(line); } catch { continue; }
+    if (!isObj(r) || typeof r.sessionId !== 'string' || typeof r.sessionDir !== 'string' || typeof r.workDir !== 'string' || !forms.has(r.workDir)) continue;
+    if (out.some((o) => o.nativeId === r.sessionId)) continue;
+    const dir = r.sessionDir;
+    const file = join(dir, 'agents', 'main', 'wire.jsonl');
+    const st = await statOf(file);
+    if (!st) continue;
+    const state = await readJson(join(dir, 'state.json'));
+    const s = isObj(state) ? state : {};
+    const updated = typeof s.updatedAt === 'string' ? Date.parse(s.updatedAt) : NaN;
+    const created = typeof s.createdAt === 'string' ? Date.parse(s.createdAt) : NaN;
+    const last = Number.isFinite(updated) ? Math.max(updated, st.mtimeMs) : st.mtimeMs;
+    out.push({
+      cli: 'kimi', nativeId: r.sessionId, lastModified: last, ...(Number.isFinite(created) ? { createdAt: created } : {}),
+      title: clean(s.title), firstPrompt: clean(s.lastPrompt), countUnit: 'messages', readable: true, fingerprint: `${last}:${st.size}`, size: st.size, file,
+    });
+  }
+  return newest(out);
+}
+
+/** Wire log -> messages: the user's prompts (`context.append_message`, not the CLI's own system reminders) and the assistant's text parts. */
+export async function parseKimi(file: string): Promise<Parsed> {
+  const messages: DriverMessage[] = [];
+  const lines = (await readFile(file, 'utf8')).split('\n');
+  let open: { key: string; at: number; text: string } | undefined;
+  const flush = (): void => {
+    if (open && open.text.trim()) messages.push({ id: `kimi-file:${open.at}`, sessionId: 'outside', role: 'assistant', ts: 0, parts: [{ type: 'text', text: open.text }] });
+    open = undefined;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.startsWith('{"type":"context.append_message"') && !line.startsWith('{"type":"context.append_loop_event"')) continue;
+    let r: unknown;
+    try { r = JSON.parse(line); } catch { continue; }
+    if (!isObj(r)) continue;
+    if (r.type === 'context.append_message' && isObj(r.message) && r.message.role === 'user' && Array.isArray(r.message.content)) {
+      const text = r.message.content.flatMap((c) => (isObj(c) && c.type === 'text' && typeof c.text === 'string' ? [c.text] : [])).join('\n').trim();
+      if (text && !text.startsWith('<system-reminder>')) { flush(); messages.push({ id: `kimi-file:${i}`, sessionId: 'outside', role: 'user', ts: 0, parts: [{ type: 'text', text }] }); }
+    } else if (r.type === 'context.append_loop_event' && isObj(r.event) && r.event.type === 'content.part' && isObj(r.event.part) && r.event.part.type === 'text' && typeof r.event.part.text === 'string') {
+      const key = `${String(r.event.turnId)}`;
+      if (open && open.key !== key) flush();
+      open = open ? { ...open, text: open.text + r.event.part.text } : { key, at: i, text: r.event.part.text };
+    }
+  }
+  flush();
   return { messages };
 }
 

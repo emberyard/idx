@@ -92,6 +92,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   claudePath: { access: 'dangerous', default: '', help: 'The claude program to run. Empty = find it automatically.' },
   geminiPath: { access: 'dangerous', default: '', help: 'The gemini program to run. Empty = find it automatically.' },
   grokPath: { access: 'dangerous', default: '', help: 'The grok program to run. Empty = find it automatically.' },
+  kimiPath: { access: 'dangerous', default: '', help: 'The kimi program to run. Empty = find it automatically.' },
+  kimiEnabled: { access: 'hidden', default: false, help: '' },
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
   mcpWriteSettings: { access: 'hidden', default: CONTROL_GROUPS.settings.default, help: '' },

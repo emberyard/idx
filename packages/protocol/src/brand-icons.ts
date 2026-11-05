@@ -83,6 +83,8 @@ export const BRAND_COLOUR: Partial<Record<BrandIconId, BrandColour>> = {
   antigravity: { kind: 'art', markup: ANTIGRAVITY_ART },
   grok: { kind: 'ink' },
   cursor: { kind: 'ink' },
+  // IDX-969: Kimi's mark is a plain one-colour drawing (LobeHub mono); it takes the foreground ink like Grok and Cursor. No vendor colour is invented.
+  kimi: { kind: 'ink' },
 };
 
 const box = '0 0 24 24' as const;
@@ -105,7 +107,7 @@ export const BRAND_ICONS: Record<BrandIconId, BrandIconDef> = {
   browser: { id: 'browser', label: 'Browser', viewBox: box, mono: true, source: 'idx', paths: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 3.2V7h16v1.2H4zM6.2 6.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6zm2.4 0a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z'] },
 };
 
-const AGENTS = new Set<string>(['claude', 'gemini', 'antigravity', 'grok', 'cursor']);
+const AGENTS = new Set<string>(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi']);
 
 /** The company mark for a CLI id. Null when the id is not one of the five CLIs. */
 export function brandIconForAgent(agent: string | null | undefined): BrandIconId | null {
@@ -121,6 +123,7 @@ export function brandIconForAccountKind(kind: string | undefined): BrandIconId |
   if (kind.startsWith('gemini')) return 'gemini';
   if (kind.startsWith('grok')) return 'grok';
   if (kind.startsWith('cursor')) return 'cursor';
+  if (kind.startsWith('kimi')) return 'kimi';
   return null;
 }
 

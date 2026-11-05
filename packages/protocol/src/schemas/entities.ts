@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { SPEND_ALERTS } from '../config-spend.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -41,7 +41,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor']);
+export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -128,7 +128,7 @@ export type Profile = z.infer<typeof Profile>;
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor']),
+  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -346,7 +346,7 @@ export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check:
 export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']);
+export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
@@ -1272,6 +1272,10 @@ export const HostSettings = z.object({
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
   cursorPath: z.string().max(CURSOR_CLI.pathMaxLength).optional(),
+  /** IDX-969: an explicit `kimi` path. Empty or absent = find it automatically. */
+  kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
+  /** IDX-969: Kimi Code is offered in the CLI picker only when this is on. Absent = off. */
+  kimiEnabled: z.boolean().optional(),
   /** Ticket 795: run `agy -p /usage`. Absent = on. */
   readAgyUsage: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
@@ -1386,7 +1390,7 @@ export type HostSettings = z.infer<typeof HostSettings>;
 /** IDX-157: one live process group IDX started (Settings ▸ Diagnostics ▸ Running now). Never content. */
 export const RunningProcess = z.object({
   pid: z.number().int(),
-  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'agy', 'probe', 'pty', 'other']),
+  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'agy', 'probe', 'pty', 'other']),
   sessionId: z.string().optional(),
   title: z.string().optional(),
   projectName: z.string().optional(),
@@ -1534,6 +1538,13 @@ export const CursorCheck = z.object({
   error: z.string().optional(),
 });
 export type CursorCheck = z.infer<typeof CursorCheck>;
+
+/**
+ * IDX-969 pre-flight for Kimi Code: installed? version? signed in? Same shape as the Cursor one. `kimi` has no status command, so
+ * `signedIn` comes from whether Kimi's own config holds a provider key or a saved login (presence only; the key is never read or sent).
+ */
+export const KimiCheck = CursorCheck;
+export type KimiCheck = CursorCheck;
 
 /** IDX-547: one working rule as resolved for a scope (Settings ▸ Working rules). */
 export const WorkingRuleView = z.object({
