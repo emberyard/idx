@@ -1447,6 +1447,18 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
 }
 
 /**
+ * IDX-947: what a chat says when Claude reports an error code on a reply (Claude Agent SDK `SDKAssistantMessageError`, checked in the
+ * installed 0.3.314 types on 5 Nov 2026). Only the code that has a clear next step for the person is reworded; the rest keep the
+ * plain "Claude reported <code>" line. `claude auth login` is the sign-in command of `claude auth login --help` (14 Oct 2026).
+ */
+export const CLAUDE_REPORTED = {
+  signInExpired: 'Your Claude sign-in has expired. Sign in again (in a terminal: `claude auth login`), then send your message again.',
+  codeLine: (code: string): string => `Claude reported ${code}`,
+  /** The words for a code Claude put on a reply. */
+  words: (code: string): string => (code === 'authentication_failed' ? CLAUDE_REPORTED.signInExpired : CLAUDE_REPORTED.codeLine(code)),
+} as const;
+
+/**
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
  * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
  * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
