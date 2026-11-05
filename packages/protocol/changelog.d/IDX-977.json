@@ -1,1 +1,1 @@
-{"fixed":["Internal check fix: the automatic checks now wait for a button to stop moving before clicking it, so a click is not lost while the screen settles."]}
+{"behind":["The automatic checks now wait for a button to stop moving before clicking it, so a click is not lost while the screen settles."]}
