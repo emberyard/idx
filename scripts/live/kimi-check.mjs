@@ -96,9 +96,11 @@ try {
   await until('plan set', async () => events().some((e) => e.event === 'set_config_option' && e.configId === 'mode' && e.value === 'plan'), 8000).catch(() => null);
   check('Plan sets Kimi plan mode', events().some((e) => e.event === 'set_config_option' && e.configId === 'mode' && e.value === 'plan'), events().slice(-3));
   await host.call('session.setMode', { id: s.id, mode: 'bypass' });
+  const answeredBefore = events().filter((e) => e.event === 'permission_answer').length;
   await host.call('session.send', { id: s.id, input: { text: '!permission ls' } });
+  await until('Bypass answer reached Kimi', () => events().filter((e) => e.event === 'permission_answer').length === answeredBefore + 1, 15_000);
   await statusIs(s.id, 'done');
-  check('Bypass: Kimi stays in default and IDX answers (no card)', events().filter((e) => e.event === 'set_config_option').at(-1)?.value === 'default' && events().filter((e) => e.event === 'permission_answer').at(-1)?.optionId === 'approve_once', events().slice(-4));
+  check('Bypass: Kimi stays in default and IDX answers (no card)', (await host.call('session.messages', { id: s.id })).pendingPermissions.length === 0 && events().filter((e) => e.event === 'set_config_option').at(-1)?.value === 'default' && events().filter((e) => e.event === 'permission_answer').at(-1)?.optionId === 'approve_once', events().slice(-4));
 
   // ---- Stop
   await host.call('session.send', { id: s.id, input: { text: '!hold' } });

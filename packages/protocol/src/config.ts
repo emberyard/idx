@@ -5754,7 +5754,7 @@ export const KIMI_CLI = {
   },
   /**
    * IDX mode -> Kimi's own mode (`default`, `plan`, `auto`, `yolo`) and who answers permission requests. Bypass keeps Kimi in `default`
-   * so IDX answers every request and the held list still applies; Kimi's `yolo` would skip IDX. Don't ask has no equivalent.
+   * so every request reaches IDX's Bypass policy (session layer: notices, and the held list when set); Kimi's `yolo` would skip IDX. Don't ask has no equivalent.
    */
   modes: {
     ask: { native: 'default', approve: 'none' },
@@ -5762,7 +5762,7 @@ export const KIMI_CLI = {
     plan: { native: 'plan', approve: 'none' },
     auto: { native: 'auto', approve: 'none' },
     'dont-ask': { native: undefined, approve: 'none', detail: 'Kimi has no deny-unless-allowed mode; it asks before each change, like Ask.' },
-    bypass: { native: 'default', approve: 'all' },
+    bypass: { native: 'default', approve: 'none' },
   } as Readonly<Record<PermissionModeId, { readonly native: string | undefined; readonly approve: 'none' | 'edits' | 'all'; readonly detail?: string }>>,
   modeCopy: {
     ask: 'Asks before each change',

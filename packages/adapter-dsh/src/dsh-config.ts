@@ -37,7 +37,7 @@ export const DSH_HARNESS: AcpHarnessConfig = {
     // C: `session/new` has no modes block and no mode option. IDX answers permission requests itself.
     via: 'none',
     native: {},
-    idxAnswers: { ask: 'none', 'accept-edits': 'edits', plan: 'none', auto: 'none', 'dont-ask': 'none', bypass: 'all' },
+    idxAnswers: { ask: 'none', 'accept-edits': 'edits', plan: 'none', auto: 'none', 'dont-ask': 'none', bypass: 'none' },
     unavailable: {
       plan: DSH_CLI.modeUnavailable.plan,
       auto: DSH_CLI.modeUnavailable.auto,
