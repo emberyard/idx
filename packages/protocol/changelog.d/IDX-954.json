@@ -1,8 +1,0 @@
-{
-  "behind": [
-    "The chat header usage meter is its own item in the header, so a long title can no longer squeeze it."
-  ],
-  "fixed": [
-    "The usage meter beside a chat title keeps its place on laptop-size windows instead of spilling out of the header."
-  ]
-}

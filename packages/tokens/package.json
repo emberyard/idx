@@ -1,6 +1,6 @@
 {
   "name": "@idx/tokens",
-  "version": "0.1.75",
+  "version": "0.1.76",
   "private": true,
   "description": "IDX design tokens (OKLCH, light and dark, with contrast tests)",
   "type": "module",
