@@ -130,7 +130,9 @@ try {
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
   const panel = () => M.eval(`__idxTest.getState().rightPanel`);
   const opened = async (url) => until(`browser tab ${url}`, async () => (await tabsMain()).some((u) => u === url), 8000).then(() => true, () => false);
+  // The very first click can be lost when the machine is heavily loaded (seen at load 20-50); click once more before judging.
   await click(sel(GROK, ':not([data-code-link])'));
+  if (!(await opened(enc(GROK)))) await click(sel(GROK, ':not([data-code-link])'));
   check('(a) click: the Grok page opens in the Browser panel', (await opened(enc(GROK))) && (await panel()).tab === 'browser', { tabs: await tabsMain(), panel: await panel() });
   await M.shot(join(OUT, 'after-a.png'));
   await click(sel(GEMINI, '[data-code-link]'));
