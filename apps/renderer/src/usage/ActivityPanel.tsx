@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Download, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { USAGE_ACTIVITY } from '#config';
+import { BRAND_COLOUR } from '@idx/protocol/brand-icons';
 import type { ActivityGroupBy, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
@@ -64,9 +65,11 @@ function changeText(cur: number | null, prev: number | null, hasPrev: boolean): 
   return p === null ? undefined : C.vsPrevious(p);
 }
 
-/** The vendor accent the design tokens hold for the five known CLIs; any other CLI is a neutral grey. The legend names every CLI, so colour is never the only cue. */
+/** Claude: the brand orange its mark uses. Other known CLIs: their colour token. Any other CLI: a neutral grey. The legend names every CLI, so colour is never the only cue. */
 const swatch = (cli: string): { background: string; opacity?: number } => {
   const id = cli === 'agy' ? 'antigravity' : cli;
+  const brand = BRAND_COLOUR.claude;
+  if (id === 'claude' && brand?.kind === 'flat') return { background: brand.fill };
   return A.accentClis.includes(id) ? { background: `var(--idx-cli-${id})` } : { background: 'var(--idx-muted-foreground)', opacity: A.neutralOpacity };
 };
 
@@ -148,7 +151,7 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
             const where = [r.projectName ?? C.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
             return (
               <tr key={r.key} data-activity-chat={r.key} className="border-t border-border">
-                <td className="max-w-72 px-3 py-2">
+                <td className="max-w-52 px-3 py-2">
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>

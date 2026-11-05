@@ -9610,9 +9610,9 @@ export const USAGE_ACTIVITY = {
   storageKey: 'idx.usage.activity.v1',
   /** Display names for CLI ids in the ledger. An id not listed is shown as it is, capitalised. */
   cliNames: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', agy: 'Antigravity', antigravity: 'Antigravity', codex: 'Codex', kimi: 'Kimi', opencode: 'OpenCode', deepseek: 'DeepSeek' } as Readonly<Record<string, string>>,
-  /** CLIs whose vendor accent the design tokens hold (`--idx-cli-<id>`). */
-  accentClis: ['claude', 'gemini', 'grok', 'cursor', 'antigravity'] as readonly string[],
-  statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Done', error: 'Error' } as Readonly<Record<string, string>>,
+  /** CLIs with a colour token (`--idx-cli-<id>`). Claude uses its brand orange instead (the token is a rose to keep clear of the Needs-you band). */
+  accentClis: ['gemini', 'grok', 'cursor', 'antigravity', 'kimi'] as readonly string[],
+  statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Finished', error: 'Error' } as Readonly<Record<string, string>>,
   exportFilePrefix: 'IDX-activity',
   copy: {
     title: 'Activity',
