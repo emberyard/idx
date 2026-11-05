@@ -104,16 +104,19 @@ describe('OpenCode driver against the fake opencode', () => {
     await expect(d.setModel('opencode/nope')).rejects.toThrow()
   })
 
-  it('maps modes: Plan sets the plan agent, Bypass keeps build and IDX answers', async () => {
+  it('maps modes: Plan sets the plan agent, Bypass keeps build and the session layer answers', async () => {
     const s = setup()
     const { d, ev } = s.make()
     await start(d, 'plan')
     expect(s.log().filter((l) => l.event === 'set_config_option')).toEqual([expect.objectContaining({ configId: 'mode', value: 'plan' })])
     await d.setMode('bypass')
     expect(s.log().filter((l) => l.event === 'set_config_option').at(-1)).toMatchObject({ configId: 'mode', value: 'build' })
-    await d.send({ text: '!permission ls' })
+    const sent = d.send({ text: '!permission ls' })
+    // Bypass is answered by the session layer (Bypass policy), so the driver surfaces the request instead of answering it itself.
+    await until('request', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'allow' })
+    await sent
     await until('done', () => d.status === 'done')
-    expect(ev.permissions).toHaveLength(0)
     expect(s.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'once' })
     await d.setMode('dont-ask')
     expect(ev.statuses.some((x) => /no deny-unless-allowed/.test(x.detail ?? ''))).toBe(true)

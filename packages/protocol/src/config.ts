@@ -5839,7 +5839,7 @@ export const OPENCODE_CLI = {
   },
   /**
    * IDX mode -> OpenCode's own agent (`build`, `plan`) and who answers permission requests. Ask, Accept edits and Bypass run `build` with
-   * IDX's permission rules (above) so every shell and edit call reaches IDX; Bypass then answers all (the held list still applies).
+   * IDX's permission rules (above) so every shell and edit call reaches IDX; Bypass is answered by the session layer (Bypass policy: notices, and the held list when the user sets one), not by the driver.
    * OpenCode has no auto-review and no deny-unless-allowed mode.
    */
   modes: {
@@ -5848,7 +5848,7 @@ export const OPENCODE_CLI = {
     plan: { native: 'plan', approve: 'none' },
     auto: { native: undefined, approve: 'none', detail: 'OpenCode has no auto-review mode; it asks before each change, like Ask.' },
     'dont-ask': { native: undefined, approve: 'none', detail: 'OpenCode has no deny-unless-allowed mode; it asks before each change, like Ask.' },
-    bypass: { native: 'build', approve: 'all' },
+    bypass: { native: 'build', approve: 'none' },
   } as Readonly<Record<PermissionModeId, { readonly native: string | undefined; readonly approve: 'none' | 'edits' | 'all'; readonly detail?: string }>>,
   modeCopy: {
     ask: 'Asks before each shell command and file change',
