@@ -1,5 +1,5 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
-import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
+import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
@@ -31,7 +31,7 @@ import { latestSummary, RecapCard } from './RecapCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { FinishedAgentsRow } from './FinishedAgents';
-import { foldFinishedAgents, itemOwnsMessage, leaveMemory, markDividerScrolled } from './longChat';
+import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -75,16 +75,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const next = leaveMemory(sessionId, present, idKey === '' ? [] : idKey.split('\n'));
     setMark({ dividerId: next.dividerId, scrolled: next.scrolled });
   }, [sessionId, present, idKey]);
-  useEffect(() => {
-    if (!sessionId || !mark?.dividerId || mark.scrolled) return;
-    const row = logRef.current?.querySelector<HTMLElement>('[data-new-since]');
-    const scroller = logRef.current?.closest<HTMLElement>('[data-transcript-scroller]');
-    if (!row || !scroller) return;
-    const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    scroller.scrollTop = Math.max(0, top - RENDERER.promptJumpMarginPx);
-    markDividerScrolled(sessionId);
-    setMark((m) => (m ? { ...m, scrolled: true } : m));
-  }, [sessionId, mark?.dividerId, mark?.scrolled, shown.length]);
+  // The divider only marks the spot. Coming back never scrolls (it used to jump to the first new line, in the middle of a long chat).
   const logRef = useRef<HTMLDivElement>(null);
   // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });

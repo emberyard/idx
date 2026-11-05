@@ -1,7 +1,7 @@
 import { keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IconButton, Input, Tooltip } from '../ui';
 import { findRanges, paintMatches } from './find';
 
@@ -15,21 +15,26 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   const [at, setAt] = useState(0);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
-  const ranges = useMemo(() => (scope.current ? findRanges(scope.current, query) : []), [scope, query, version]);
+  // Searched after the DOM commit (not during render), so the count is for what is on screen now, not for the previous update.
+  const [ranges, setRanges] = useState<Range[]>([]);
+  useLayoutEffect(() => { setRanges(scope.current ? findRanges(scope.current, query) : []); }, [scope, query, version]);
   const n = ranges.length;
   const index = n === 0 ? 0 : Math.min(at, n - 1);
   const current = ranges[index];
-  useEffect(() => {
-    paintMatches(ranges, current);
-    current?.startContainer.parentElement?.scrollIntoView({ block: 'center' });
-  }, [ranges, current]);
+  // Painting follows the transcript (new text keeps its highlights); the VIEW moves only when the reader asks: a new query or Enter/next/previous
+  // (`go`). Streamed text re-runs the search under the open bar and must never carry the reader back to the current match.
+  const [go, setGo] = useState(0);
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  useEffect(() => { paintMatches(ranges, current); }, [ranges, current]);
+  useEffect(() => { if (go > 0) currentRef.current?.startContainer.parentElement?.scrollIntoView({ block: 'center' }); }, [go]);
   useEffect(() => () => paintMatches([], undefined), []);
-  const step = (d: 1 | -1) => { if (n > 0) setAt((index + d + n) % n); };
+  const step = (d: 1 | -1) => { if (n > 0) { setAt((index + d + n) % n); setGo((g) => g + 1); } };
   return (
     <div role="search" aria-label="Find in transcript" data-find-ignore
       className="absolute right-3 top-2 z-20 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-menu">
       <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} className="h-control-sm w-find-input text-sm"
-        onChange={(e) => { setQuery(e.target.value); setAt(0); }}
+        onChange={(e) => { setQuery(e.target.value); setAt(0); setGo((g) => g + 1); }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
