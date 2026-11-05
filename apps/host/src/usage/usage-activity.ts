@@ -120,7 +120,7 @@ export function csvCell(v: string | number | null | undefined): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const oneLine = (s: string): string => s.replace(/[\r\n]+/g, ' ').slice(0, 400);
+const oneLine = (s: string): string => s.replace(/[\r\n]+/g, ' ').slice(0, USAGE_ACTIVITY.filterTextMax);
 
 function exportRow(r: ActivityRow): Array<string | number | null | undefined> {
   return [r.label, r.key, r.projectName, r.cli, r.model, r.status, r.turns, r.chats, r.inTotal, r.cacheRead, r.cacheWrite, r.out, r.reasoning, r.costCliUsd, r.unpricedTurns, r.durationMs, r.errorChats, r.lastTs ? new Date(r.lastTs).toISOString() : null];
@@ -131,7 +131,7 @@ export function exportActivity(db: Db, q: ActivityQuery, format: 'csv' | 'json',
   const res = queryActivity(db, { ...q, limit: USAGE_ACTIVITY.rowsMax }, now);
   const scope = res.coverage.imported > 0 ? USAGE_ACTIVITY.copy.scopeWithImports : USAGE_ACTIVITY.copy.scope;
   mkdirSync(dir, { recursive: true });
-  const stamp = new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const stamp = new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, USAGE_ACTIVITY.stampChars);
   const path = join(dir, `${USAGE_ACTIVITY.exportFilePrefix}-${q.groupBy}-${stamp}.${format}`);
   const text = format === 'csv'
     ? [`# Filter: ${oneLine(filterText)}`, `# Covers: ${scope}`, CSV_COLUMNS.join(','), ...res.rows.map((r) => exportRow(r).map(csvCell).join(','))].join('\n') + '\n'

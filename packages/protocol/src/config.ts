@@ -9601,7 +9601,10 @@ export const USAGE_ACTIVITY = {
   ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
   defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
   /** "Long turns" means a single turn at least this long. */
+  longTurnMinutes: 5,
   longTurnMs: 5 * 60 * 1000,
+  /** Chart and stored-filter limits. */
+  neutralOpacity: 0.55, perDayLabelsMax: 14, storedListMax: 20, storedTextMax: 120, filterTextMax: 400, stampChars: 19,
   rowsShown: 12,
   rowsMax: 500,
   storageKey: 'idx.usage.activity.v1',
@@ -9609,7 +9612,7 @@ export const USAGE_ACTIVITY = {
   cliNames: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', agy: 'Antigravity', antigravity: 'Antigravity', codex: 'Codex', kimi: 'Kimi', opencode: 'OpenCode', deepseek: 'DeepSeek' } as Readonly<Record<string, string>>,
   /** CLIs whose vendor accent the design tokens hold (`--idx-cli-<id>`). */
   accentClis: ['claude', 'gemini', 'grok', 'cursor', 'antigravity'] as readonly string[],
-  statusNames: { idle: 'Idle', working: 'Working', needs_you: 'Needs you', done: 'Done', error: 'Error' } as Readonly<Record<string, string>>,
+  statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Done', error: 'Error' } as Readonly<Record<string, string>>,
   exportFilePrefix: 'IDX-activity',
   copy: {
     title: 'Activity',

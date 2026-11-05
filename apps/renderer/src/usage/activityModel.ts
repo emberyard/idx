@@ -111,7 +111,7 @@ export function describeFilters(f: ActivityFilters, now: number, projectName: (i
   if (f.errorsOnly) parts.push(C.errorsOnly);
   else if (f.status !== '') parts.push(`${C.status}: ${statusLabel(f.status)}`);
   if (f.bypassOnly) parts.push(C.bypassOnly);
-  if (f.longTurns) parts.push(`${C.longTurns} (${A.longTurnMs / 60000} min+)`);
+  if (f.longTurns) parts.push(`${C.longTurns} (${A.longTurnMinutes} min+)`);
   const cost = costNumber(f.minCost);
   if (cost !== undefined) parts.push(`${C.spendLabel} $${cost}`);
   return [...parts, ...extra].join(' · ');
@@ -167,8 +167,8 @@ export function sanitizeFilters(raw: unknown, now: number): ActivityFilters {
   if (A.ranges.some((v) => v.id === r['range'])) out.range = r['range'] as ActivityRangeId;
   if (typeof r['from'] === 'string' && Number.isFinite(parseDay(r['from']))) out.from = r['from'];
   if (typeof r['to'] === 'string' && Number.isFinite(parseDay(r['to']))) out.to = r['to'];
-  if (Array.isArray(r['cli'])) out.cli = r['cli'].filter((x): x is string => typeof x === 'string').slice(0, 20);
-  for (const k of ['project', 'model', 'status', 'minCost'] as const) if (typeof r[k] === 'string') out[k] = (r[k] as string).slice(0, 120);
+  if (Array.isArray(r['cli'])) out.cli = r['cli'].filter((x): x is string => typeof x === 'string').slice(0, A.storedListMax);
+  for (const k of ['project', 'model', 'status', 'minCost'] as const) if (typeof r[k] === 'string') out[k] = (r[k] as string).slice(0, A.storedTextMax);
   if (r['billing'] === 'plan' || r['billing'] === 'metered' || r['billing'] === '') out.billing = r['billing'];
   for (const k of ['errorsOnly', 'bypassOnly', 'longTurns'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   return out;

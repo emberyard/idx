@@ -67,7 +67,7 @@ function changeText(cur: number | null, prev: number | null, hasPrev: boolean): 
 /** The vendor accent the design tokens hold for the five known CLIs; any other CLI is a neutral grey. The legend names every CLI, so colour is never the only cue. */
 const swatch = (cli: string): { background: string; opacity?: number } => {
   const id = cli === 'agy' ? 'antigravity' : cli;
-  return A.accentClis.includes(id) ? { background: `var(--idx-cli-${id})` } : { background: 'var(--idx-muted-foreground)', opacity: 0.55 };
+  return A.accentClis.includes(id) ? { background: `var(--idx-cli-${id})` } : { background: 'var(--idx-muted-foreground)', opacity: A.neutralOpacity };
 };
 
 const dayLabel = (day: string): string => {
@@ -102,7 +102,7 @@ function DayBars({ days }: { days: ActivityResult['days'] }) {
               <div className="flex w-full max-w-10 flex-1 flex-col-reverse justify-start overflow-hidden rounded-t-sm">
                 {known ? parts.filter((x) => x.out !== null && x.out > 0).map((x) => <div key={x.cli} className="w-full" style={{ height: `${(x.out! / max) * 100}%`, ...swatch(x.cli), marginTop: 1 }} />) : <span className="text-center text-xs text-muted-foreground">-</span>}
               </div>
-              <span className="w-full truncate text-center text-xs text-muted-foreground">{list.length > 14 ? day.slice(8) : dayLabel(day)}</span>
+              <span className="w-full truncate text-center text-xs text-muted-foreground">{list.length > A.perDayLabelsMax ? day.slice(8) : dayLabel(day)}</span>
               <span className="sr-only">{total}</span>
             </li>
           );
@@ -288,7 +288,7 @@ export function ActivityPanel() {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Toggle label={C.errorsOnly} tip={C.errorsOnlyTip} checked={filters.errorsOnly} onChange={(v) => set({ errorsOnly: v })} />
           <Toggle label={C.bypassOnly} tip={C.bypassOnlyTip} checked={filters.bypassOnly} onChange={(v) => set({ bypassOnly: v })} />
-          <Toggle label={C.longTurns} tip={C.longTurnsTip(A.longTurnMs / 60000)} checked={filters.longTurns} onChange={(v) => set({ longTurns: v })} />
+          <Toggle label={C.longTurns} tip={C.longTurnsTip(A.longTurnMinutes)} checked={filters.longTurns} onChange={(v) => set({ longTurns: v })} />
           <span className="flex-1" />
           {hasFilters(filters) ? <Button size="xs" variant="ghost" onClick={reset}><X aria-hidden className="size-icon-sm" />{C.clear}</Button> : null}
         </div>
