@@ -207,7 +207,8 @@ describe('IDX-746 P2 the contract tests can fail', () => {
     const item = cur.methods['session.list']!.result.items as JsonSchema;
     const status = (item.properties as Record<string, JsonSchema>).status!;
     status.enum = [...(status.enum as string[]), 'a-status-from-the-future'];
-    expect(decoderProblems(newest(), cur).join('\n')).toContain('session.list');
+    // a copy with no known limits, so the closed list below cannot hide the method this test mutates
+    expect(decoderProblems({ ...newest(), version: 'self-test' }, cur).join('\n')).toContain('session.list');
     expect(decoderProblems(newest(), current())).toEqual([]);
   });
   it('B notices a field the host stopped sending', () => {
@@ -215,7 +216,7 @@ describe('IDX-746 P2 the contract tests can fail', () => {
     const item = cur.methods['session.list']!.result.items as JsonSchema;
     delete (item.properties as Record<string, unknown>).title;
     item.required = (item.required as string[]).filter((r) => r !== 'title');
-    expect(decoderProblems(newest(), cur).join('\n')).toContain('title');
+    expect(decoderProblems({ ...newest(), version: 'self-test' }, cur).join('\n')).toContain('title');
   });
   it('A notices a Mac whose answer the current phone cannot decode (the top-level shape is wrong)', async () => {
     const snap = JSON.parse(JSON.stringify(newest())) as ProtocolSnapshot;
