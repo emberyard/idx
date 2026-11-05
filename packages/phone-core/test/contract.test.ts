@@ -238,7 +238,7 @@ const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: stri
   phone,
   where: 'event:session.event',
   why: 'Next-step chips send a next_steps session event. A phone from this release skips that one event; the rest of the chat still decodes.',
-}})).concat(
+})).concat(
   ['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75'].flatMap((phone) => ['profile.list', 'session.list'].map((where) => ({
     phone,
     where,
