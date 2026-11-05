@@ -423,3 +423,53 @@ describe('IDX-713: Cursor start faults', () => {
     expect(d.status).toBe('idle')
   })
 })
+
+describe('IDX-949 Cursor questions', () => {
+  it('a question Cursor asks shows as a question card and the picks go back as option ids', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!question' })
+    await until('question', () => ev.permissions.length === 1)
+    const q = ev.permissions[0]!
+    expect(q).toMatchObject({ tool: 'AskUserQuestion', isQuestion: true })
+    expect(q.input).toEqual({ questions: [
+      { question: 'Which mode should I use?', header: 'Need input', multiSelect: false, options: [{ label: 'Fast', description: '' }, { label: 'Safe', description: '' }] },
+      { question: 'Which checks?', header: 'Need input', multiSelect: true, options: [{ label: 'Lint', description: '' }, { label: 'Tests', description: '' }] },
+    ] })
+    expect(d.status).toBe('needs_you')
+    d.answerPermission(q.id, { decision: 'allow', answers: { 'Which mode should I use?': 'Safe', 'Which checks?': ['Lint', 'Tests'] } })
+    await until('done', () => d.status === 'done')
+    expect(s.log().find((l) => l.event === 'question_answer')).toMatchObject({ outcome: { outcome: 'answered', answers: [{ questionId: 'q1', selectedOptionIds: ['safe'] }, { questionId: 'q2', selectedOptionIds: ['lint', 'test'] }] } })
+    expect(textOf(ev.messages)).toContain('Got your answers.')
+  })
+
+  it('typed "Other" text and a declined question go back as skipped with the reason, never as a made-up id', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!question' })
+    await until('question', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'allow', answers: { 'Which mode should I use?': 'Something else entirely' } })
+    await until('done', () => d.status === 'done')
+    const out = (s.log().find((l) => l.event === 'question_answer') as { outcome: { outcome: string; reason: string } }).outcome
+    expect(out.outcome).toBe('skipped')
+    expect(out.reason).toContain('Something else entirely')
+    await d.send({ text: '!question' })
+    await until('second question', () => ev.permissions.length === 2)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'deny' })
+    await until('done again', () => s.log().filter((l) => l.event === 'question_answer').length === 2)
+    expect(s.log().filter((l) => l.event === 'question_answer')[1]).toMatchObject({ outcome: { outcome: 'skipped' } })
+  })
+
+  it('Stop while a question waits cancels it', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!question' })
+    await until('question', () => ev.permissions.length === 1)
+    await d.interrupt()
+    await until('answered', () => s.log().some((l) => l.event === 'question_answer'))
+    expect(s.log().find((l) => l.event === 'question_answer')).toMatchObject({ outcome: { outcome: 'cancelled' } })
+  })
+})

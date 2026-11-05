@@ -31,6 +31,11 @@ export const failingTurn = (): Fixture => ({ name: 'failing-turn', sdkVersion: v
   { kind: 'awaitInput' }, emit(init()), emit(errorResult(['API overloaded'])), { kind: 'awaitInput' },
 ] });
 
+/** IDX-947: Claude's reply carries `error: 'authentication_failed'` (the sign-in expired) and the turn ends as an error. */
+export const expiredSignIn = (): Fixture => ({ name: 'expired-sign-in', sdkVersion: v, steps: [
+  { kind: 'awaitInput' }, emit(init()), emit(assistant('msg_e', { type: 'text', text: 'Failed to authenticate' }, { error: 'authentication_failed' })), emit(errorResult(['x'])), { kind: 'awaitInput' },
+] });
+
 export const crashMidTurn = (): Fixture => ({ name: 'crash-mid-turn', sdkVersion: v, steps: [
   { kind: 'awaitInput' }, emit(init()), { kind: 'crash', error: 'Claude Code process exited with code 1' },
 ] });
