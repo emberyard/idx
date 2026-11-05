@@ -1,6 +1,6 @@
 {
   "name": "@idx/adapter-gemini",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "private": true,
   "description": "IDX Gemini CLI driver (ACP chat view) and Antigravity agy stream-json driver",
   "type": "module",

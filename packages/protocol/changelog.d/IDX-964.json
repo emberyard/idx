@@ -1,9 +1,0 @@
-{
-  "headline": "Project tabs are back at the top of the window by default",
-  "new": [
-    "Project tabs are back at the top of the window by default. If you turned them off yourself, they stay off. Settings > General > Show project tabs at the top switches them, and the sidebar still lists your projects."
-  ],
-  "fixed": [
-    "The usage meter beside a chat title keeps its place on laptop-size windows instead of spilling out of the header."
-  ]
-}
