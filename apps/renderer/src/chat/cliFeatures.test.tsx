@@ -13,11 +13,12 @@ import { SessionHeader } from './SessionHeader';
  * enabled or dimmed with a reason (hover text and accessible description), and never absent.
  */
 type Cli = (typeof CLI_FEATURES.clis)[number];
-const SETUP: Record<Cli, { kind: 'claude' | 'gemini' | 'grok' | 'cursor'; profile: ReturnType<typeof makeProfile> }> = {
+const SETUP: Record<Cli, { kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi'; profile: ReturnType<typeof makeProfile> }> = {
   claude: { kind: 'claude', profile: makeProfile({ id: 'pf', label: 'Personal', kind: 'claude-default' }) },
   gemini: { kind: 'gemini', profile: makeProfile({ id: 'pf', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }) },
   grok: { kind: 'grok', profile: makeProfile({ id: 'pf', label: 'Grok', provider: 'grok', kind: 'grok-default' }) },
   cursor: { kind: 'cursor', profile: makeProfile({ id: 'pf', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' }) },
+  kimi: { kind: 'kimi', profile: makeProfile({ id: 'pf', label: 'Kimi', provider: 'kimi', kind: 'kimi-default' }) },
   antigravity: { kind: 'gemini', profile: makeProfile({ id: 'pf', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' }) },
 };
 // A model that supports effort and fast mode: Claude's controls are then fully enabled; other CLIs must still dim.

@@ -9,7 +9,7 @@ import { Button, Dialog, DropdownMenu, type MenuEntry, toast } from '../ui';
 import { Marked } from '../ui/Listbox';
 import { closePastChat, folderName, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
-const OUTSIDE_OPENABLE = new Set(['claude', 'gemini', 'grok', 'cursor', 'antigravity']);
+const OUTSIDE_OPENABLE = new Set(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'antigravity']);
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can

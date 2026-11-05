@@ -1030,7 +1030,7 @@ export const PHONE_REMOTE = {
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
-  kinds: ['claude', 'gemini', 'grok', 'cursor', 'kimi'] as const,
+  kinds: ['claude', 'gemini', 'grok', 'cursor'] as const,
   /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */
   modes: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   defaultMode: 'ask',
@@ -2328,6 +2328,7 @@ export const MODELS = {
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
+    kimi: [] as readonly EarlyModel[],
     cursor: [] as readonly EarlyModel[],
   },
   /**
@@ -2383,10 +2384,11 @@ export const MODEL_MENU = {
     claude: [] as readonly string[],
     gemini: [] as readonly string[],
     grok: [] as readonly string[],
+    kimi: [] as readonly string[],
     cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
-  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10 },
+  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10, kimi: 4 },
   copy: {
     latest: 'Latest',
     more: (n: number): string => `More models (${n})`,
@@ -4737,6 +4739,7 @@ export const TURN = {
     gemini: turnSentences('Gemini'),
     grok: turnSentences('Grok'),
     cursor: turnSentences('Cursor'),
+    kimi: turnSentences('Kimi'),
     antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
   } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
   /** A signal judged from terminal output is said to be so. */
@@ -5710,6 +5713,13 @@ export const KIMI_CLI = {
   modeConfigId: 'mode',
   /** Kimi session folders, read-only for past-chat recall: ~/.kimi-code/sessions/wd_<folder>_<hash>/<session id>/. */
   sessionsDir: '~/.kimi-code/sessions',
+  /** Settings: the switch that offers Kimi Code in the CLI picker (off until the user turns it on). */
+  settings: {
+    switchLabel: 'Kimi Code',
+    switchHint: 'Offer Kimi Code as a CLI in the CLI picker. Off until you turn it on. IDX never signs in for you: run `kimi login` in a terminal.',
+    pathLabel: 'Kimi path',
+    pathHint: (cmd: string): string => `The ${cmd} command used for Kimi chats. Leave empty to find it automatically.`,
+  },
   copy: {
     provider: 'Kimi',
     modeKept: (mode: string): string => `Kimi kept its ${mode} mode; IDX could not switch it.`,
@@ -8492,10 +8502,10 @@ export const BILLED_MODEL_CONFIRM = {
  * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
-  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki' } as Record<AgentChoice, string>,
   names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
   /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
-  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code' } as Record<AgentChoice, string>,
   copy: {
     label: (name: string): string => `Runs on ${name}`,
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
@@ -10988,6 +10998,7 @@ export const WORKING_RULES = {
     gemini: 'first-turn',
     grok: 'first-turn',
     cursor: 'first-turn',
+    kimi: 'first-turn',
     agy: 'first-turn',
   },
   rules: [
@@ -12480,7 +12491,7 @@ export function fallbackShellFor(platform: string): string {
 export const FIRST_RUN = {
   labId: 'setup.first-run',
   /** The CLIs it lists, in order (Antigravity is read from the Gemini check). */
-  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi'] as readonly CliId[],
+  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly CliId[],
   /**
    * IDX-925: the install command shown (with Copy, never run) under a CLI that is not installed. Only commands read from the vendor's own
    * page: Claude code.claude.com/docs/en/setup and Gemini github.com/google-gemini/gemini-cli (both read 4 Nov 2026); Grok and Cursor reuse

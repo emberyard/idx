@@ -12,7 +12,7 @@ import { useIdx } from '../store/context';
 export const NEW_CHAT_TITLE = GLOSSARY.newChatTitle;
 
 /** The CLIs with a New chat page pre-flight, in the order the one line names them. */
-const FOLDABLE = ['claude', 'gemini', 'grok', 'cursor'] as const satisfies readonly CliId[];
+const FOLDABLE = ['claude', 'gemini', 'grok', 'cursor', 'kimi'] as const satisfies readonly CliId[];
 type Foldable = (typeof FOLDABLE)[number];
 
 /** The CLI the composer is on: the draft's account (Antigravity runs Gemini chats); Claude when there is no draft account yet. */
