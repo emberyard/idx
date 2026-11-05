@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EMAIL, cleanDomain, emailSender } from '../src/config-email.js';
-import { costOf, renderBypassActivity, renderChatResult, renderRelease, renderRiskAlert, renderUsageLimit, splitByTier, touchedBy, undoPlan } from '../src/email/index.js';
+import { costOf, renderBypassActivity, renderChatDigest, renderChatResult, renderRelease, renderRiskAlert, renderUsageLimit, splitByTier, touchedBy, undoPlan } from '../src/email/index.js';
 import { CTX, curlSh, deleteOutside, failed, finished, forcePush, forty, hooksPath, launchd, limitHit, limitNear, longCommand, release, secretSend, spend } from './fixtures/email-samples.js';
 
 /** Every sample, by file name (EMAIL_PREVIEW_DIR=<dir> writes them out for the design matrix). */
@@ -19,6 +19,8 @@ const SAMPLES = {
   'activity-long': () => renderBypassActivity([longCommand, hooksPath], CTX),
   'chat-finished': () => renderChatResult(finished, CTX),
   'chat-failed': () => renderChatResult(failed, CTX),
+  'chat-digest': () => renderChatDigest([finished, failed, { ...finished, chat: { ...finished.chat, sessionId: 's9', chat: 'Docs refresh', url: null, said: 'README now lists every setting.' }, tookMs: 5 * 60_000 }], CTX),
+  'chat-digest-done': () => renderChatDigest([finished, { ...finished, chat: { ...finished.chat, sessionId: 's9', chat: 'Docs refresh' } }], CTX),
   'limit-near': () => renderUsageLimit(limitNear, CTX),
   'limit-hit': () => renderUsageLimit(limitHit, CTX),
   release: () => renderRelease(release, CTX),
@@ -130,5 +132,21 @@ describe('IDX-933 email system', () => {
       expect(html).not.toMatch(/gradient|<img|<script/i);
       expect(html).toContain('bgcolor=');
     }
+  });
+
+  it('IDX-957: several ended chats become one email, failures first; one result is the plain email', () => {
+    const m = renderChatDigest([finished, failed], CTX);
+    expect(m.subject).toBe('1 chat finished, 1 stopped with an error');
+    expect(m.purpose).toBe('alerts');
+    expect(m.tier).toBe('urgent');
+    expect(m.text.indexOf('STOPPED  ')).toBeLessThan(m.text.indexOf('FINISHED  '));
+    expect(m.html).toContain('Fix checkout totals');
+    expect(m.html).not.toContain('hunter2secret');
+    const calm = renderChatDigest([finished, { ...finished, chat: { ...finished.chat, sessionId: 's2', chat: 'Docs refresh' } }], CTX);
+    expect(calm.subject).toBe('2 chats finished');
+    expect(calm.purpose).toBe('activity');
+    expect(renderChatDigest([finished], CTX).subject).toBe(renderChatResult(finished, CTX).subject);
+    const many = renderChatDigest(Array.from({ length: 20 }, (_, i) => ({ ...finished, chat: { ...finished.chat, sessionId: `m${i}`, chat: `Chat ${i}` } })), CTX);
+    expect(many.text).toContain(`and ${20 - EMAIL.events.digestItems} more chats`);
   });
 });
