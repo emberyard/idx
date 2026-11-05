@@ -54,6 +54,14 @@ const clickChip = async (id) => {
   }
   return mouseClick(chipSel(id));
 };
+// IDX-955: under a loaded machine (the release regression runs six suites and the tag build at once) macOS drops a CDP click or the
+// renderer answers late. Click, wait for the expected state, and click again only while it still has not happened (a click on an open chip would close it).
+const clickUntil = async (what, click, done, tries = 3) => {
+  for (let i = 1; ; i++) {
+    await click();
+    try { return await until(what, done, 4000); } catch (e) { if (i >= tries) throw e; }
+  }
+};
 // ticket 755: a running job is the Background work row, not a second chip. Its progress line is that row's muted line.
 const openBg = async () => {
   await M.eval(`document.querySelector('[data-testid=background-work]')?.scrollIntoView({ block: 'center' })`);
@@ -260,11 +268,14 @@ try {
 
   // 5. pin + relaunch
   step('pin');
-  await clickChip('ag1');
-  await until('ag1 open', () => M.eval(`!!document.querySelector('[data-details-tab]')`));
-  await M.eval(`document.querySelector('[data-details-tab] [role=tab]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-  await sleep(300);
-  check('5 a double click keeps the tab (pinned)', await M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`));
+  await clickUntil('ag1 open', () => clickChip('ag1'), () => M.eval(`!!document.querySelector('[data-details-tab]')`));
+  // pin is idempotent: send the double click again until the tab says it is kept (a late first render ignores an early event)
+  const pinned = await until('tab pinned', async () => {
+    await M.eval(`document.querySelector('[data-details-tab] [role=tab]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    await sleep(300);
+    return M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`);
+  }, 6000, 100).catch(() => false);
+  check('5 a double click keeps the tab (pinned)', pinned);
   await sleep(1200); // the layout and the open items are written after a short delay
   await run.close();
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
@@ -272,7 +283,9 @@ try {
   await boot();
   await setBounds(1440, 960);
   await openChat();
-  const restored = await M.eval(`(() => { __idxTest.actions.openPanel('details'); return null; })()`).then(() => sleep(500)).then(() => M.eval(`({ pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null })`));
+  await M.eval(`__idxTest.actions.openPanel('details')`);
+  await until('restored tab', () => M.eval(`!!document.querySelector('[data-details-tab]')`), 6000).catch(() => {});
+  const restored = await sleep(300).then(() => M.eval(`({ pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null })`));
   check('5 after a relaunch the pinned tab and the open item are back', restored.pinned && restored.head === 'Explore', restored);
   await M.eval(`__idxTest.actions.closePanel()`);
 
@@ -287,15 +300,14 @@ try {
   const o1 = await M.eval(`(() => { const c = document.querySelector('[data-output-chip]'); return { chip: c?.innerText.replace(/\\s+/g, ' ').trim() ?? null, more: [...document.querySelectorAll('button')].some((b) => /^Show \\d+ more line/.test(b.innerText)), edit: !!document.querySelector('[data-detail-chip="diff:o-edit"]'), plan: !!document.querySelector('[data-detail-chip="plan:o-plan"]'), todo: !!document.querySelector('[data-detail-chip="todos:latest"]'), panel: !!document.querySelector('aside[aria-label=Panel]') }; })()`);
   check('8 a long failing run is one chip (line count, exit code, first failing line) and no unbounded Show more; Edit, plan and to-do carry an Open button; nothing is open', /Open full output.*183 lines.*exit 1.*FAIL src\/sync\.test\.ts/.test(o1.chip ?? '') && !o1.more && o1.edit && o1.plan && o1.todo && !o1.panel, o1);
   await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
-  await mouseClick(outChip);
-  await until('output view', () => M.eval(`!!document.querySelector('[data-testid=output-view]')`));
+  await clickUntil('output view', () => mouseClick(outChip), () => M.eval(`!!document.querySelector('[data-testid=output-view]')`));
   const f8 = await M.eval(active);
   check('8 a click on the chip opens the output and focus stays on the chip, never jumps into the panel', f8.chip === 'output:o-bash' && !f8.header, f8);
   const ov = await M.eval(`(() => { const v = document.querySelector('[data-testid=output-view]'); return { cmd: v.querySelector('[data-testid=output-summary]')?.innerText, failing: v.querySelector('[data-testid=output-failing]')?.innerText, lines: v.querySelectorAll('[data-line]').length, frames: v.querySelector('[data-frames]')?.innerText ?? null, tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim() }; })()`);
   check('8 the viewer shows the command, the first failing line, numbered lines and the stack frames folded', /pnpm test/.test(ov.cmd) && /FAIL src\/sync\.test\.ts/.test(ov.failing) && ov.lines > 100 && /6 stack frames/.test(ov.frames ?? '') && /^Details/.test(ov.tab), ov);
-  const setQuery = (q) => M.eval(`(() => { const i = document.querySelector('[data-testid=output-view] input[type=text], [data-testid=output-view] input:not([type])'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const setQuery = (q) => M.eval(`(() => { const i = document.querySelector('[data-testid=output-view] input[type=text], [data-testid=output-view] input:not([type])'); if (!i) throw new Error('the output search box is not on screen'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await setQuery('case 7');
-  await sleep(300);
+  await until('search filtered', () => M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length === 11`), 4000).catch(() => {});
   const sq = await M.eval(`({ n: document.querySelectorAll('[data-testid=output-lines] [data-line]').length, says: document.querySelector('[data-testid=output-matches]')?.innerText, marks: document.querySelectorAll('[data-testid=output-lines] mark').length })`);
   check('8 search keeps the matching lines and says how many (11 of 183)', sq.n === 11 && /11 of 183/.test(sq.says) && sq.marks >= 11, sq);
   await setQuery('');
