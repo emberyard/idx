@@ -11,7 +11,7 @@
 //   3. the reply streams into the chat, the chat is done, the model list now holds the CLI's models, the usage line is stamped;
 //   3b. (IDX-661) the sentences Grok writes between its steps are in the chat flow while it works and after; only steps and thinking fold;
 //   4. an approval: a card (needs you), Allow runs the tool, Deny does not; a stopped turn goes back to idle (Stop);
-//   4b. (IDX-505) a message sent while Grok works is queued by Grok itself ("Queued in Grok · n ahead"), Send now is refused with a Grok-only reason, Stop keeps its queue running, Redirect cancels then sends;
+//   4b. (IDX-505) a message sent while Grok works is queued by Grok itself ("Queued in Grok · n ahead"), Send now is refused with a Grok-only reason, Stop hands the queue back (IDX-948), a turn that ends by itself delivers it, Redirect cancels then sends;
 //   4c. (IDX-665) 3 queued + ONE Esc (pressed three times fast) = ONE combined prompt, no "Stopped by you"; the Stop button asks first
 //      (Esc = Keep going, Enter = Stop); Stop with a message queued hands it back to the box and nothing runs after; the chat stays idle
 //      past the 8 s Stop guard (27 Oct: the guard killed Grok's next queued turn and labelled it "Stopped by you");
@@ -276,12 +276,24 @@ try {
   check('4b: no Edit / Cancel / reorder is offered on a message Grok holds (no documented way to change its queue)', await M.eval(`!document.querySelector('[data-queued] [data-queue-handle]') && ![...document.querySelectorAll('[data-queued] button')].some((b) => /^(Edit|Cancel)$/.test(b.innerText.trim()))`));
   const now = await host.call('session.send', { id: s.id, input: { text: 'urgent', delivery: 'now' } }).then(() => null, (e) => e.message);
   check('4b: Send now is refused with a Grok-only reason', /Grok queues a message; it does not take one while a step runs/.test(now ?? '') && !/Gemini|Claude/.test(now ?? ''), now);
+  // IDX-948 (#782): a Stop from a tool or the phone takes Grok's own queue back too. Nothing runs after it; the messages go back to the box.
   await host.call('session.interrupt', { id: s.id });
-  await until('4b second delivered', async () => (await host.call('session.messages', { id: s.id })).messages.some((m) => m.id === q2.messageId && !m.queued), 15000);
-  await until('4b all done', async () => (await statusOf()) === 'done', 20000);
+  await until('4b stopped → idle', async () => (await statusOf()) === 'idle', 10000);
+  await sleep(2500); // Grok starts each queued prompt a few ms after the Stop and IDX cancels it at once (the fake logs that start; the chat never shows it)
   const m2 = (await host.call('session.messages', { id: s.id })).messages;
-  check('4b: Stop cut only the running turn; Grok went on with its queue and both queued messages were read, in order', m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text).slice(-3).join('|') === '!slow queue head|queued second|queued third' && !m2.some((m) => m.queued), m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text));
-  check('4b: the three prompts ran in order, once each (nothing sent twice)', events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text).join('|') === '!slow queue head|queued second|queued third', events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text));
+  const ranAfterStop = events().filter((e) => e.event === 'prompt').slice(promptsAt).map((e) => e.text);
+  check('4b: Stop hands the two queued messages back: none left queued or in the chat, no turn of theirs shows in the chat, the chat is idle', !m2.some((m) => m.queued || m.id === q2.messageId || m.id === q3.messageId) && m2.filter((m) => m.role === 'user').at(-1)?.parts[0]?.text === '!slow queue head' && (await statusOf()) === 'idle', { ranAfterStop, users: m2.filter((m) => m.role === 'user').map((m) => m.parts[0]?.text) });
+  // A turn that ends on its own still delivers what was queued behind it (the part of Grok's queue Stop must not break).
+  const queuedBefore = events().filter((e) => e.event === 'queued').length;
+  const promptsAt2 = events().filter((e) => e.event === 'prompt').length;
+  await host.call('session.send', { id: s.id, input: { text: '!story queue head' } });
+  await until('4b story working', async () => (await statusOf()) === 'working', 10000);
+  const q4 = await host.call('session.send', { id: s.id, input: { text: 'queued after story' } });
+  await until('4b grok queued the follow-up', () => events().filter((e) => e.event === 'queued').length > queuedBefore, 8000);
+  await until('4b follow-up delivered when the turn ends', async () => (await host.call('session.messages', { id: s.id })).messages.some((m) => m.id === q4.messageId && !m.queued), 30000);
+  await until('4b natural end done', async () => (await statusOf()) === 'done', 20000);
+  const ran2 = events().filter((e) => e.event === 'prompt').slice(promptsAt2).map((e) => e.text);
+  check('4b: a turn that ends by itself delivers the message queued behind it, once, in order, with nothing left queued', ran2.join('|') === '!story queue head|queued after story' && !(await host.call('session.messages', { id: s.id })).messages.some((m) => m.queued), ran2);
   await host.call('session.send', { id: s.id, input: { text: '!slow redirect me' } });
   await until('4b working again', async () => (await statusOf()) === 'working', 10000);
   await host.call('session.send', { id: s.id, input: { text: 'new direction', delivery: 'redirect' } });
