@@ -9,10 +9,11 @@ const EV = EMAIL.events;
 const MIN = 60_000;
 
 /** IDX-957: chat finished / failed, usage limit and release emails. A fake transport: no real email is ever sent. */
-function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?: boolean; version?: string } = {}) {
+function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?: boolean; version?: string; seen?: string } = {}) {
   let now = Date.UTC(2026, 10, 5, 6, 0, 0);
   let focused = opts.focused ?? false;
   const settings: Partial<HostSettings> = { bypassNoticeEmail: 'me@example.com', ...over };
+  let seen = opts.seen ?? '';
   const mails: NoticeEmail[] = [];
   const logs: string[] = [];
   const timers: Array<{ at: number; fn: () => void; id: number }> = [];
@@ -27,7 +28,8 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
   });
   const m = new EventMailer({
     now: () => now, log: (x) => logs.push(x), mail: notifier, focused: () => focused, version: opts.version ?? '0.1.75',
-    settings: { get: () => settings as HostSettings, set: (p) => { Object.assign(settings, p); } },
+    settings: { get: () => settings as HostSettings },
+    releaseSeen: { get: () => seen, set: (v) => { seen = v; } },
     accountOf: () => 'Claude Max',
     timers: { set: (fn, ms) => { const id = ++ids; timers.push({ at: now + ms, fn, id }); return id; }, clear: (t) => { const i = timers.findIndex((x) => x.id === t); if (i >= 0) timers.splice(i, 1); } },
   });
@@ -39,7 +41,7 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
     await Promise.resolve();
     await notifier.idle();
   };
-  return { m, mails, logs, settings, status, run, advance, setFocused: (f: boolean) => { focused = f; }, tick: (ms: number) => { now += ms; }, notifier };
+  return { m, mails, logs, settings, seen: () => seen, status, run, advance, setFocused: (f: boolean) => { focused = f; }, tick: (ms: number) => { now += ms; }, notifier };
 }
 
 describe('IDX-957 event emails', () => {
@@ -165,20 +167,20 @@ describe('IDX-957 event emails', () => {
     const first = setup({}, { version: latest });
     await first.m.checkRelease();
     expect(first.mails).toHaveLength(0);
-    expect(first.settings.emailReleaseSeen).toBe(latest);
-    const upgraded = setup({ emailReleaseSeen: '0.0.1' }, { version: latest });
+    expect(first.seen()).toBe(latest);
+    const upgraded = setup({}, { version: latest, seen: '0.0.1' });
     await upgraded.m.checkRelease();
     expect(upgraded.mails).toHaveLength(1);
     expect(upgraded.mails[0]!.from).toContain('Releases');
     expect(upgraded.mails[0]!.subject).toContain(latest);
     await upgraded.m.checkRelease();
     expect(upgraded.mails).toHaveLength(1);
-    const downgraded = setup({ emailReleaseSeen: '99.0.0' }, { version: latest });
+    const downgraded = setup({}, { version: latest, seen: '99.0.0' });
     await downgraded.m.checkRelease();
     expect(downgraded.mails).toHaveLength(0);
-    const off = setup({ emailReleaseSeen: '0.0.1', emailRelease: false }, { version: latest });
+    const off = setup({ emailRelease: false }, { version: latest, seen: '0.0.1' });
     await off.m.checkRelease();
     expect(off.mails).toHaveLength(0);
-    expect(off.settings.emailReleaseSeen).toBe(latest);
+    expect(off.seen()).toBe(latest);
   });
 });

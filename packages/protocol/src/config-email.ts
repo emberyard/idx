@@ -58,6 +58,8 @@ export const EMAIL = {
     secret: 'urgent', 'force-push': 'urgent', spend: 'urgent', 'delete-outside': 'urgent', 'remote-delete': 'urgent', publish: 'urgent',
     system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', 'always-ask': 'notable',
   } as Readonly<Record<HeldCategory, 'urgent' | 'notable'>>,
+  /** Where the host remembers which version's release email it handled last (in its data folder). */
+  releaseSeenFile: 'email-release-seen.txt',
   /** Gmail cuts a message after 102 KB ("[Message clipped]"); stay well under it. */
   maxHtmlBytes: 90_000,
   /** Characters of one command shown in full (longer: the start, and a line saying how much more the chat has). */
@@ -86,6 +88,8 @@ export const EMAIL = {
     perChatGapMs: 30 * 60_000,
     /** At most one usage-limit email per account and window in this time. */
     limitGapMs: 6 * 3_600_000,
+    /** A usage-limit reset further away than this is the weekly window; nearer is the 5-hour one. */
+    weeklyAfterMs: 24 * 3_600_000,
     /** Event emails per local day, all kinds. The rest are dropped (and logged once). */
     dailyCap: 12,
     /** Chats listed in one grouped email (the rest are counted). */

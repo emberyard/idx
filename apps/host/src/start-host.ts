@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { EMAIL } from '@idx/protocol/config-email';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
@@ -808,7 +809,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // IDX-957: chat finished / failed, usage limit and new-version emails (the same address, key and senders as the Bypass emails).
   const eventMailer = new EventMailer({
-    now, log: (m) => log(m), settings, mail: bypassNotifier, focused: () => macPresence.appFocused(), version: HOST_VERSION, home: homedir(),
+    now, log: (m) => log(m), settings, mail: bypassNotifier,
+    releaseSeen: { get: () => { try { return readFileSync(join(paths.root, EMAIL.releaseSeenFile), 'utf8').trim(); } catch { return ''; } }, set: (v) => { writeFileSync(join(paths.root, EMAIL.releaseSeenFile), `${v}\n`); } }, focused: () => macPresence.appFocused(), version: HOST_VERSION, home: homedir(),
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();

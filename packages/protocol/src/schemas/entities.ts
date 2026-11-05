@@ -1313,8 +1313,6 @@ export const HostSettings = z.object({
   emailChatFailed: z.boolean().optional(),
   emailUsageLimit: z.boolean().optional(),
   emailRelease: z.boolean().optional(),
-  /** IDX-957: the last version a release email was handled for (the host sets it; absent = nothing sent yet, the first start only records). */
-  emailReleaseSeen: z.string().max(40).optional(),
   /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */

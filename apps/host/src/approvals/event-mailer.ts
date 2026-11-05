@@ -10,7 +10,9 @@ type Mail = Pick<BypassNotifier, 'emailChat' | 'linkBase' | 'canSend' | 'deliver
 export interface EventMailerDeps {
   now(): number;
   log(message: string): void;
-  settings: { get(): HostSettings; set(patch: Partial<HostSettings>): unknown };
+  settings: { get(): HostSettings };
+  /** The last version a release email was handled for ('' = none yet). Kept outside the settings so it never shows up there. */
+  releaseSeen: { get(): string; set(version: string): void };
   /** Builds and sends through the same address, key and senders as the Bypass emails. */
   mail: Mail;
   /** The IDX window is in front right now: the person is looking, so no email. */
@@ -117,7 +119,7 @@ export class EventMailer {
     const now = this.d.now();
     const account = this.d.accountOf(sessionId) ?? 'Your account';
     // The notice does not name the window: a reset more than a day away is the weekly one.
-    const window = hit.resetsAt === undefined ? 'current' : hit.resetsAt - now > 24 * 3_600_000 ? 'weekly' : '5-hour';
+    const window = hit.resetsAt === undefined ? 'current' : hit.resetsAt - now > EV.weeklyAfterMs ? 'weekly' : '5-hour';
     const key = `${account}|${window}`;
     if (now - (this.#sent.get(key) ?? -Infinity) < EV.limitGapMs || this.#limitSeen.has(m.id)) return;
     this.#limitSeen.add(m.id);
@@ -137,9 +139,9 @@ export class EventMailer {
    */
   async checkRelease(): Promise<void> {
     const v = this.d.version;
-    const seen = this.d.settings.get().emailReleaseSeen ?? '';
+    const seen = this.d.releaseSeen.get();
     if (seen === v) return;
-    try { this.d.settings.set({ emailReleaseSeen: v }); } catch (err) { this.d.log(`release email: could not record the version: ${String(err)}`); return; }
+    try { this.d.releaseSeen.set(v); } catch (err) { this.d.log(`release email: could not record the version: ${String(err)}`); return; }
     if (seen === '' || compareVersions(v, seen) <= 0 || !this.#on('emailRelease') || !this.d.mail.canSend()) return;
     const e = changelogEntry(v);
     const headline = e?.headlines[0];

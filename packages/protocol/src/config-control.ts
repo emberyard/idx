@@ -125,7 +125,6 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   emailChatFailed: { access: 'change', default: true, help: 'Email when a chat you left running stops with an error.' },
   emailUsageLimit: { access: 'change', default: true, help: 'Email when an account reaches a usage limit.' },
   emailRelease: { access: 'change', default: true, help: 'Email what is new the first time this Mac runs a new version.' },
-  emailReleaseSeen: { access: 'hidden', default: '', help: '' },
   tidyEmptyChats: { access: 'change', default: false, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed CLI to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each turn\'s usage on this Mac.' },

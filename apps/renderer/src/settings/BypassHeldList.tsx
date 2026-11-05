@@ -11,7 +11,7 @@ const C = BYPASS_HELD.copy;
 const S = EMAIL.copy.settings;
 /** ticket 933: the senders the app itself uses (release notes are sent by the release tooling, with the same defaults). */
 const SHOWN_SENDERS: readonly EmailPurpose[] = ['alerts', 'activity'];
-/** IDX-957: one switch per kind of event email (all on by default). */
+/** One switch per kind of event email (all on by default). */
 const EVENT_SWITCHES = [['emailChatFinished', 'chatFinished'], ['emailChatFailed', 'chatFailed'], ['emailUsageLimit', 'usageLimit'], ['emailRelease', 'release']] as const;
 type Choice = 'notify' | 'hold';
 
