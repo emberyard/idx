@@ -22,7 +22,7 @@ function make(opts: { state?: 'off' | 'on' | 'limited'; projects?: string[] } = 
 describe('frecency (IDX-539)', () => {
   it('migration v43 adds the frecency table', () => {
     const { db } = make();
-    expect(migrations.length).toBe(50);
+    expect(migrations.length).toBe(51);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'frecency'").all()).toHaveLength(1);
   });
 
