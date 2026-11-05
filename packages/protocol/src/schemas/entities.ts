@@ -41,7 +41,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor']);
+export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -128,7 +128,7 @@ export type Profile = z.infer<typeof Profile>;
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor']),
+  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -346,7 +346,7 @@ export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check:
 export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']);
+export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
@@ -1381,7 +1381,7 @@ export type HostSettings = z.infer<typeof HostSettings>;
 /** IDX-157: one live process group IDX started (Settings ▸ Diagnostics ▸ Running now). Never content. */
 export const RunningProcess = z.object({
   pid: z.number().int(),
-  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'agy', 'probe', 'pty', 'other']),
+  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'agy', 'probe', 'pty', 'other']),
   sessionId: z.string().optional(),
   title: z.string().optional(),
   projectName: z.string().optional(),

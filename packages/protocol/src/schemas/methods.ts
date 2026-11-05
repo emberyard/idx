@@ -52,7 +52,7 @@ export const SessionSearchHit = z.object({
   /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
-  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'shell']).default('claude'),
+  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'shell']).default('claude'),
   /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
   outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
 });
