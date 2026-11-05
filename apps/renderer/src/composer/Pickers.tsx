@@ -335,10 +335,10 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
       for (const p of list) {
         const rest = [
           p.label !== name && list.length === 1 ? p.label : null,
-          detail(p),
+          provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
           provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
-          provider === 'dsh' ? `${DSH_CLI.previewLabel}: ${DSH_CLI.previewWarning}` : null,
+          provider === 'dsh' ? DSH_CLI.previewWarning : null,
         ].filter(Boolean).join(' · ');
         entries.push({
           kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === profileId,

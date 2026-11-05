@@ -5714,7 +5714,7 @@ export const DSH_CLI = {
   /** Settings: the switch row. Off until the person turns it on. */
   settings: {
     switchLabel: 'DeepSeek Harness',
-    switchHelp: 'Preview. Lets you start chats on DeepSeek Harness. It needs a DeepSeek API key that you add yourself; the app never asks for or stores it.',
+    switchHelp: 'Lets you start chats on DeepSeek Harness. It needs a DeepSeek API key that you add yourself; the app never asks for or stores it.',
     keyFound: 'A DeepSeek key was found.',
     keyMissing: 'No DeepSeek key found yet. Add DEEPSEEK_API_KEY or its credentials file, then turn this on.',
     notFound: 'DeepSeek Harness is not installed.',
