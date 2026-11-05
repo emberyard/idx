@@ -204,8 +204,8 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
   const lab = (v: string) => { const c = lch(v); const h = (c.h * Math.PI) / 180; return [c.l, c.c * Math.cos(h), c.c * Math.sin(h)] as const; };
   const dist = (a: string, b: string) => { const x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
   const roles = Object.keys(CLI_MARK_HUES).map((k) => `cli-${k}` as (typeof COLOR_ROLES)[number]);
-  it('one role per CLI, all five', () => {
-    expect([...roles].sort()).toEqual(['cli-antigravity', 'cli-claude', 'cli-cursor', 'cli-gemini', 'cli-grok']);
+  it('one role per CLI, the five and Kimi (IDX-972: the Activity chart)', () => {
+    expect([...roles].sort()).toEqual(['cli-antigravity', 'cli-claude', 'cli-cursor', 'cli-gemini', 'cli-grok', 'cli-kimi']);
     for (const r of roles) expect(COLOR_ROLES).toContain(r);
   });
   for (const t of ['light', 'dark'] as const) {
