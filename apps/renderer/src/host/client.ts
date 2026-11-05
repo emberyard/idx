@@ -27,8 +27,12 @@ export const isCursorNotFound = (e: unknown): boolean =>
 export const isKimiNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.KimiNotFound;
 
-export const cliNotFound = (e: unknown): 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | null =>
-  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : isGrokNotFound(e) ? 'grok' : isCursorNotFound(e) ? 'cursor' : isKimiNotFound(e) ? 'kimi' : null;
+/** The host found no usable `opencode`. `data` is an OpenCodeCheck. */
+export const isOpenCodeNotFound = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.OpenCodeNotFound;
+
+export const cliNotFound = (e: unknown): 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | null =>
+  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : isGrokNotFound(e) ? 'grok' : isCursorNotFound(e) ? 'cursor' : isKimiNotFound(e) ? 'kimi' : isOpenCodeNotFound(e) ? 'opencode' : null;
 
 /** The specific reason behind a ClaudeNotFound / GeminiNotFound (a skipped Settings path, a binary that is not Claude Code), if any. */
 export function claudeNotFoundDetail(e: unknown): string | undefined {

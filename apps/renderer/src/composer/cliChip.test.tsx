@@ -112,7 +112,7 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
 describe('ticket 472 / ticket 476: the Start card only offers CLIs that can start a terminal chat', () => {
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    expect(TERMINAL_START_CLIS).toEqual({ claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false });
+    expect(TERMINAL_START_CLIS).toEqual({ claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false });
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });

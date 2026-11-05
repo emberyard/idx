@@ -7,7 +7,7 @@ import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CURSOR_CLI, KIMI_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
@@ -69,6 +69,8 @@ export interface AccountServiceDeps {
   /** IDX-475: the Grok pre-flight (`--version` + saved-login file presence, never starts Grok) under the account's env. Absent = Grok status is unknown. */
   /** IDX-969: the Kimi pre-flight (`--version` + a presence check of Kimi's own sign-in, never a login). Absent = Kimi status is unknown. */
   kimiCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
+  /** IDX-970: the OpenCode pre-flight (`--version` only, never a login). Absent = OpenCode status is unknown. */
+  opencodeCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
   grokCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; auth: string; version?: string | undefined; error?: string | undefined }>) | undefined;
   /** IDX-275: the resolved `agy` (throws a plain reason when it is not installed). Absent = Antigravity sign-in is unavailable. */
   agyPath?: (() => Promise<string>) | undefined;
@@ -101,6 +103,8 @@ export interface AccountServiceDeps {
   cursorProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
   /** IDX-969: the same for a Kimi account (models + modes from `session/new`). Never sends `authenticate` or a prompt. */
   kimiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /** IDX-970: the same for an OpenCode account (models + modes from `session/new`). Never sends `authenticate` or a prompt. */
+  opencodeProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
   /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
   lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
@@ -255,6 +259,7 @@ export class AccountService {
     const info = ACCOUNT_KIND_INFO[kind];
     if (info.agent === 'cursor') throw new Error(CURSOR_CLI.signInHint('cursor-agent')); // IDX-459: IDX never starts a Cursor sign-in
     if (info.agent === 'kimi') throw new Error(KIMI_CLI.signInHint('kimi')); // IDX-969: IDX never starts a Kimi sign-in
+    if (info.agent === 'opencode') throw new Error(OPENCODE_CLI.signInHint('opencode')); // IDX-970: IDX never starts an OpenCode sign-in
     if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
     if (info.agent === 'antigravity') {
       if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
@@ -345,6 +350,14 @@ export class AccountService {
       if (!k.found) return { ...base, state: 'incomplete', detail: k.error ?? KIMI_CLI.notFoundMessage, problem: 'cli-missing' };
       if (k.signedIn === false) return { ...base, state: 'not-signed-in', detail: k.signInHint ?? KIMI_CLI.signInHint('kimi') };
       return { ...base, state: k.signedIn === true ? 'signed-in' : 'unknown', detail: ['Kimi', k.version].filter(Boolean).join(' ') };
+    }
+    if (info.agent === 'opencode') {
+      // IDX-970: `--version` only; a provider key is the user's, added with `opencode auth` in a terminal.
+      const k = await this.d.opencodeCheck?.(launch.env).catch(() => undefined);
+      if (!k) return { ...base, state: 'unknown', detail: 'Could not check OpenCode' };
+      if (!k.found) return { ...base, state: 'incomplete', detail: k.error ?? OPENCODE_CLI.notFoundMessage, problem: 'cli-missing' };
+      if (k.signedIn === false) return { ...base, state: 'not-signed-in', detail: k.signInHint ?? OPENCODE_CLI.signInHint('opencode') };
+      return { ...base, state: 'signed-in', detail: ['OpenCode', k.version].filter(Boolean).join(' ') }; // found and working; OpenCode's free models need no sign-in
     }
     const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);
     return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
@@ -553,7 +566,7 @@ export class AccountService {
   readonly #lastProbe = new Map<string, { at: number; error?: string | undefined; empty?: boolean | undefined }>();
 
   /** IDX-532: can this Grok / Cursor account be probed now? Found and signed in (checked with the CLI's own `--version` / status, never a login). */
-  async #cliState(id: string, agent: 'grok' | 'cursor' | 'kimi'): Promise<{ ok: boolean; version?: string | undefined; reason?: string | undefined }> {
+  async #cliState(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode'): Promise<{ ok: boolean; version?: string | undefined; reason?: string | undefined }> {
     const launch = await this.d.profiles.resolveLaunch(id);
     if (agent === 'grok') {
       const g = await this.d.grokCheck?.(launch.env).catch(() => undefined);
@@ -569,6 +582,13 @@ export class AccountService {
       if (k.signedIn === false) return { ok: false, version: k.version, reason: k.signInHint ?? KIMI_CLI.signInHint('kimi') };
       return { ok: true, version: k.version };
     }
+    if (agent === 'opencode') {
+      const k = await this.d.opencodeCheck?.(launch.env).catch(() => undefined);
+      if (!k) return { ok: true };
+      if (!k.found) return { ok: false, reason: k.error ?? OPENCODE_CLI.notFoundMessage };
+      if (k.signedIn === false) return { ok: false, version: k.version, reason: k.signInHint ?? OPENCODE_CLI.signInHint('opencode') };
+      return { ok: true, version: k.version };
+    }
     const c = await this.d.cursorCheck?.(launch.env).catch(() => undefined);
     if (!c) return { ok: true };
     if (!c.found) return { ok: false, reason: c.error ?? CURSOR_CLI.notFoundMessage };
@@ -580,7 +600,7 @@ export class AccountService {
    * IDX-532: one promptless catalog probe for a Grok / Cursor account (`initialize` + `session/new` in an empty folder, process killed).
    * Skipped (with the reason kept) when the CLI is missing or signed out. Failures are kept as words for the picker, never thrown.
    */
-  #probeAgent(id: string, agent: 'grok' | 'cursor' | 'kimi'): Promise<void> {
+  #probeAgent(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode'): Promise<void> {
     return this.#refresh(id, async () => {
       const probe = this.#probeOf(agent);
       if (!probe) return;
@@ -598,8 +618,8 @@ export class AccountService {
     });
   }
 
-  #probeOf(agent: 'grok' | 'cursor' | 'kimi'): AccountServiceDeps['grokProbe'] | AccountServiceDeps['cursorProbe'] {
-    return agent === 'grok' ? this.d.grokProbe : agent === 'kimi' ? this.d.kimiProbe : this.d.cursorProbe;
+  #probeOf(agent: 'grok' | 'cursor' | 'kimi' | 'opencode'): AccountServiceDeps['grokProbe'] | AccountServiceDeps['cursorProbe'] {
+    return agent === 'grok' ? this.d.grokProbe : agent === 'kimi' ? this.d.kimiProbe : agent === 'opencode' ? this.d.opencodeProbe : this.d.cursorProbe;
   }
 
   /** IDX-532: a failed probe is not repeated for every menu open. */
@@ -613,9 +633,9 @@ export class AccountService {
    * time-to-live or came from another CLI version, with a refresh started in the background and `refreshing` set); with nothing
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
-  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi'): Promise<AccountModels> {
+  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode'): Promise<AccountModels> {
     const probe = this.#probeOf(agent);
-    const name = agent === 'grok' ? 'Grok' : agent === 'kimi' ? 'Kimi' : 'Cursor';
+    const name = agent === 'grok' ? 'Grok' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : 'Cursor';
     const read = () => this.d.meta?.get(id).models;
     const answer = (c: NonNullable<ReturnType<typeof read>>): AccountModels => {
       const fresh = c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs && !this.#versionStale.has(id);
@@ -672,7 +692,7 @@ export class AccountService {
       const kind = this.d.profiles.kind(p.id);
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
       const cliAgent = ACCOUNT_KIND_INFO[kind].agent;
-      if (cliAgent === 'grok' || cliAgent === 'cursor' || cliAgent === 'kimi') {
+      if (cliAgent === 'grok' || cliAgent === 'cursor' || cliAgent === 'kimi' || cliAgent === 'opencode') {
         // IDX-532: a promptless probe in an empty folder (never a prompt, never a project), when the list is missing, old, or taken with another CLI version.
         if (!this.#probeOf(cliAgent)) continue;
         const have = this.d.meta?.get(p.id).models;
@@ -704,6 +724,7 @@ export class AccountService {
     if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return this.#agentModels(id, 'grok');
     if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') return this.#agentModels(id, 'cursor');
     if (ACCOUNT_KIND_INFO[kind].agent === 'kimi') return this.#agentModels(id, 'kimi');
+    if (ACCOUNT_KIND_INFO[kind].agent === 'opencode') return this.#agentModels(id, 'opencode');
     const p = this.d.profiles.get(id);
     const c = p.config ?? {};
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));
@@ -993,6 +1014,11 @@ export class AccountService {
         if (k === 'timeout') { cli.found = true; cli.timedOut = true; }
         else if (k === undefined) { cli.found = true; cli.errored = true; }
         else { cli.found = k.found; if (k.found && k.signedIn !== undefined) cli.signedIn = k.signedIn; if (k.version) out.cliVersion = k.version; outsideHint = k.signInHint ?? KIMI_CLI.signInHint('kimi'); }
+      } else if (info.agent === 'opencode') {
+        const k = await Promise.race([this.d.opencodeCheck?.(launch.env).catch(() => undefined), new Promise<'timeout'>((res) => setTimeout(() => res('timeout'), ACCOUNT_DIAGNOSE.statusTimeoutMs).unref?.())]);
+        if (k === 'timeout') { cli.found = true; cli.timedOut = true; }
+        else if (k === undefined) { cli.found = true; cli.errored = true; }
+        else { cli.found = k.found; if (k.found && k.signedIn !== undefined) cli.signedIn = k.signedIn; if (k.version) out.cliVersion = k.version; outsideHint = k.signInHint ?? OPENCODE_CLI.signInHint('opencode'); }
       } else if (info.agent === 'cursor' || info.agent === 'grok') {
         const timeout = new Promise<'timeout'>((res) => setTimeout(() => res('timeout'), ACCOUNT_DIAGNOSE.statusTimeoutMs).unref?.());
         if (info.agent === 'cursor') {

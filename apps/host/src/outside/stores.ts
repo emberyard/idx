@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { geminiRecordsToMessages, parseGeminiConversation, projectTempDirs } from '@idx/adapter-gemini';
 import { grokRecordsToMessages, parseGrokHistory } from '@idx/adapter-grok';
-import { CHAT_SYNC, OUTSIDE_CHATS } from '@idx/protocol/config';
+import { CHAT_SYNC, OPENCODE_CLI, OUTSIDE_CHATS } from '@idx/protocol/config';
 import type { DriverMessage, Part } from '@idx/protocol/driver';
 import type { OutsideCli } from '@idx/protocol/schemas';
 
@@ -47,6 +47,8 @@ export interface StoreHomes {
   cursorHome: string;
   /** `$KIMI_CODE_HOME`, else `<home>/.kimi-code`. */
   kimiHome: string;
+  /** OpenCode's XDG data home (`$XDG_DATA_HOME`, else `<home>/.local/share`); the db is at `opencode/opencode.db` inside it. */
+  opencodeHome: string;
   /** `$GEMINI_CLI_HOME`, else `<home>`. */
   geminiHome: string;
 }
@@ -285,6 +287,71 @@ export async function parseKimi(file: string): Promise<Parsed> {
     }
   }
   flush();
+  return { messages };
+}
+
+// ---------------------------------------------------------------- OpenCode
+
+/**
+ * IDX-970: OpenCode keeps every session in one SQLite file, `<data home>/opencode/opencode.db` (XDG data home; default ~/.local/share). Shapes seen on
+ * opencode 2.2.5 (docs/adapters/opencode.md): table `session_v2` (id, directory, title, parent_id, time_created, time_updated), table `session_message`
+ * (session_id, seq, type `user` | `assistant` | ..., data JSON: `user` has `text`; `assistant` has `content[]` of `text`, `reasoning`, `tool`).
+ * Opened `readonly`; nothing is written. A row's `file` is `<db path>#<session id>` so the parse cache can key on it.
+ */
+export const opencodeDbPath = (h: StoreHomes): string => join(h.opencodeHome, OPENCODE_CLI.dbRelPath);
+const withOpenCodeDb = <T>(file: string, f: (db: Database.Database) => T): T | undefined => {
+  let db: Database.Database | undefined;
+  try { db = new Database(file, { readonly: true, fileMustExist: true }); return f(db); } catch { return undefined; } finally { try { db?.close(); } catch { /* closed */ } }
+};
+export async function listOpenCode(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+  const file = opencodeDbPath(h);
+  const st = await statOf(file);
+  if (!st) return [];
+  const forms = await cwdForms(cwd);
+  const rows = withOpenCodeDb(file, (db) => {
+    const marks = forms.map(() => '?').join(',');
+    return db.prepare(`SELECT s.id, s.title, s.time_created AS created, s.time_updated AS updated,
+        (SELECT json_extract(m.data, '$.text') FROM session_message m WHERE m.session_id = s.id AND m.type = 'user' ORDER BY m.seq LIMIT 1) AS first,
+        (SELECT COUNT(*) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user','assistant')) AS n
+      FROM session_v2 s WHERE s.parent_id IS NULL AND s.time_archived IS NULL AND s.directory IN (${marks}) ORDER BY s.time_updated DESC LIMIT ?`)
+      .all(...forms, OUTSIDE_CHATS.scanLimit) as Array<{ id: string; title: string | null; created: number; updated: number; first: string | null; n: number }>;
+  });
+  const out: Array<Found & { file: string }> = [];
+  for (const r of rows ?? []) {
+    if (r.n === 0) continue; // a session OpenCode made at start and never used
+    out.push({
+      cli: 'opencode', nativeId: r.id, lastModified: r.updated, createdAt: r.created, title: r.title?.trim() || undefined, firstPrompt: r.first?.trim() || undefined,
+      storeCount: r.n, countUnit: 'messages', readable: true, fingerprint: `${r.updated}:${r.n}`, size: st.size, file: `${file}#${r.id}`,
+    });
+  }
+  return newest(out);
+}
+
+/** `session_message` rows -> messages: the user's text, and the assistant's text parts and tool calls (reasoning is not shown). */
+export async function parseOpenCode(fileAndId: string): Promise<Parsed> {
+  const at = fileAndId.lastIndexOf('#');
+  const file = fileAndId.slice(0, at), id = fileAndId.slice(at + 1);
+  const rows = withOpenCodeDb(file, (db) => db.prepare("SELECT id, type, data, time_created AS ts FROM session_message WHERE session_id = ? AND type IN ('user','assistant') ORDER BY seq").all(id) as Array<{ id: string; type: 'user' | 'assistant'; data: string; ts: number }>);
+  const messages: DriverMessage[] = [];
+  for (const r of rows ?? []) {
+    let d: unknown;
+    try { d = JSON.parse(r.data); } catch { continue; }
+    if (!isObj(d)) continue;
+    const parts: Part[] = [];
+    if (r.type === 'user') {
+      if (typeof d.text === 'string' && d.text.trim()) parts.push({ type: 'text', text: d.text.trim() });
+    } else {
+      for (const c of Array.isArray(d.content) ? d.content : []) {
+        if (!isObj(c)) continue;
+        if (c.type === 'text' && typeof c.text === 'string' && c.text.trim()) parts.push({ type: 'text', text: c.text });
+        else if (c.type === 'tool' && typeof c.name === 'string') {
+          const input = isObj(c.state) && isObj(c.state.input) ? c.state.input : {};
+          parts.push({ type: 'tool_use', id: typeof c.id === 'string' ? c.id : `opencode-tool:${r.id}`, name: c.name === 'shell' ? 'Bash' : c.name === 'write' ? 'Write' : c.name === 'edit' ? 'Edit' : c.name === 'read' ? 'Read' : c.name, input });
+        }
+      }
+    }
+    if (parts.length > 0) messages.push({ id: `opencode-db:${r.id}`, sessionId: 'outside', role: r.type, ts: r.ts, parts });
+  }
   return { messages };
 }
 

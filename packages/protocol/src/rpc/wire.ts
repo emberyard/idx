@@ -23,6 +23,8 @@ export const RpcErrorCode = {
   CursorNotFound: -32023,
   /** IDX-969: no usable `kimi` CLI; `data` is the `KimiCheck` that failed. */
   KimiNotFound: -32024,
+  /** IDX-970: no usable `opencode` CLI; `data` is the `OpenCodeCheck` that failed. */
+  OpenCodeNotFound: -32025,
   Closed: -32011,
   /** IDX-746: the peer is too old for this feature (`data` = `{ feature, since }`). Distinct from `Forbidden`, which is policy. */
   NotSupported: -32030,

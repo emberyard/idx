@@ -34,11 +34,11 @@ const CASES = [
 ] as const;
 
 describe('CLI identity mark (IDX-474)', () => {
-  it('one source: six CLIs, each with a two-letter mark and a name', () => {
-    expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'cursor', 'gemini', 'grok', 'kimi']);
+  it('one source: seven CLIs, each with a two-letter mark and a name', () => {
+    expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'cursor', 'gemini', 'grok', 'kimi', 'opencode']);
     expect(Object.keys(CLI_MARK.names).sort()).toEqual(Object.keys(CLI_MARK.marks).sort());
     for (const m of Object.values(CLI_MARK.marks)) expect(m).toHaveLength(2);
-    expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(6);
+    expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(7);
   });
 
   it('IDX-609: no mark uses a letter that reads as another in the system font (I, l, 1, O, 0)', () => {
@@ -231,7 +231,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   it('Settings ▸ Appearance ▸ CLI marks: preview of all six, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
-    expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(6);
+    expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(7);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.mono }));
     expect(usePrefs.getState().cliMarkColour).toBe(false);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));

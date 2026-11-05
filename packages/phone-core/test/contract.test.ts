@@ -244,4 +244,9 @@ const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: stri
     where,
     why: 'Kimi Code adds the kind and provider "kimi". It is off until the user turns it on in Settings, and only then does a Kimi account or chat appear in this list. A phone from this release cannot decode it: update the phone app before turning Kimi on.',
   }))),
+  ['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76'].flatMap((phone) => ['profile.list', 'session.list', 'session.create', 'session.archive', 'session.setMode', 'session.search'].map((where) => ({
+    phone,
+    where,
+    why: 'OpenCode adds the kind and provider "opencode". It is off until the user turns it on in Settings, and only then does an OpenCode account or chat appear in this list. A phone from this release cannot decode it: update the phone app before turning OpenCode on.',
+  }))),
 );

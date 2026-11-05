@@ -1,4 +1,4 @@
-import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
@@ -138,7 +138,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
-  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, kimi: draftKimi } = useChatAgent();
+  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, kimi: draftKimi, opencode: draftOpenCode } = useChatAgent();
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
@@ -183,7 +183,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
   const kimiChat = kind === 'kimi'; // a second prompt is held until the turn ends (not captured on kimi 0.20.1, so the cautious value)
-  const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat;
+  const opencodeChat = kind === 'opencode'; // a second prompt is held until the turn ends (one sent during a turn was not captured on opencode 2.2.5, so the cautious value)
+  const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat || opencodeChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
   const hint = words.hint;
@@ -614,7 +615,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
-      const allowed = draftKimi || kimiChat ? kimiPermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
+      const allowed = draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
       const next = nextMode(mode, allowed);
       if (next) {
         e.preventDefault();

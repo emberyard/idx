@@ -10,7 +10,7 @@ import { notFound, conflict } from '../errors.js';
 import type { LabsService } from '../labs/labs-service.js';
 import type { ChatSearchIndex } from '../search/chat-search-index.js';
 import type { SessionService } from '../sessions/session-service.js';
-import { listAgy, listCursor, listGemini, listGrok, listKimi, parseCursor, parseGemini, parseGrok, parseKimi, textOf, type Found, type Parsed, type StoreHomes } from './stores.js';
+import { listAgy, listCursor, listGemini, listGrok, listKimi, listOpenCode, parseCursor, parseGemini, parseGrok, parseKimi, parseOpenCode, textOf, type Found, type Parsed, type StoreHomes } from './stores.js';
 
 /**
  * IDX-716 Chats started elsewhere: the host's read-only view of each CLI's own chat store for an IDX project's folder.
@@ -40,8 +40,8 @@ export interface OutsideDeps {
   homes?: (() => StoreHomes) | undefined;
 }
 
-const CLI_NAMES: Record<OutsideCli, string> = { claude: 'Claude Code', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', antigravity: 'Antigravity' };
-const ALL: readonly OutsideCli[] = ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'antigravity'];
+const CLI_NAMES: Record<OutsideCli, string> = { claude: 'Claude Code', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', antigravity: 'Antigravity' };
+const ALL: readonly OutsideCli[] = ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity'];
 
 /** The provider ids an IDX chat may hold this conversation under (the drivers' own forms). */
 export function providerIds(cli: OutsideCli, id: string): string[] {
@@ -65,6 +65,7 @@ export function defaultHomes(): StoreHomes {
     grokHome: process.env[GROK_CLI.homeEnv] || join(home, GROK_CLI.homeDir),
     cursorHome: process.env[TERMINAL_START.cursorHomeEnv] || join(home, TERMINAL_START.cursorHomeDir),
     kimiHome: process.env.KIMI_CODE_HOME || join(home, '.kimi-code'),
+    opencodeHome: process.env.XDG_DATA_HOME || join(home, '.local', 'share'),
     geminiHome: process.env[GEMINI_CLI.homeEnv] || home,
   };
 }
@@ -172,6 +173,7 @@ export class OutsideChatsService {
           case 'grok': return await listGrok(h, project.path);
           case 'cursor': return await listCursor(h, project.path);
           case 'kimi': return await listKimi(h, project.path);
+          case 'opencode': return await listOpenCode(h, project.path);
           case 'antigravity': return await listAgy(h, project.path);
         }
       } catch (err) {
@@ -196,6 +198,7 @@ export class OutsideChatsService {
       case 'grok': return e.file ? parseGrok(e.file) : undefined;
       case 'cursor': return e.file ? parseCursor(e.file) : undefined;
       case 'kimi': return e.file ? parseKimi(e.file) : undefined;
+      case 'opencode': return e.file ? parseOpenCode(e.file) : undefined;
       default: return undefined;
     }
   }
@@ -302,6 +305,8 @@ export class OutsideChatsService {
         out = await s.adoptOutside({ ...common, kind: 'cursor', profileId: ACCOUNTS.defaultIds.cursor, providerSessionId: entry.nativeId, mark: undefined });
       } else if (entry.cli === 'kimi') {
         out = await s.adoptOutside({ ...common, kind: 'kimi', profileId: ACCOUNTS.defaultIds.kimi, providerSessionId: entry.nativeId, mark: undefined });
+      } else if (entry.cli === 'opencode') {
+        out = await s.adoptOutside({ ...common, kind: 'opencode', profileId: ACCOUNTS.defaultIds.opencode, providerSessionId: entry.nativeId, mark: undefined });
       } else {
         // Antigravity is terminal-only: the chat holds the conversation id; Resume opens `agy --conversation <id>` in the folder.
         const mark = await agyConversationMark(this.homes().home, entry.nativeId);

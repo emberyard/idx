@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { SPEND_ALERTS } from '../config-spend.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -41,7 +41,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi']);
+export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -128,7 +128,7 @@ export type Profile = z.infer<typeof Profile>;
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi']),
+  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -346,7 +346,7 @@ export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check:
 export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'shell']);
+export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
@@ -1276,6 +1276,10 @@ export const HostSettings = z.object({
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
   /** IDX-969: Kimi Code is offered in the CLI picker only when this is on. Absent = off. */
   kimiEnabled: z.boolean().optional(),
+  /** IDX-970: an explicit `opencode` path. Empty or absent = find it automatically. */
+  opencodePath: z.string().max(OPENCODE_CLI.pathMaxLength).optional(),
+  /** IDX-970: OpenCode is offered in the CLI picker only when this is on. Absent = off. */
+  opencodeEnabled: z.boolean().optional(),
   /** Ticket 795: run `agy -p /usage`. Absent = on. */
   readAgyUsage: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
@@ -1390,7 +1394,7 @@ export type HostSettings = z.infer<typeof HostSettings>;
 /** IDX-157: one live process group IDX started (Settings ▸ Diagnostics ▸ Running now). Never content. */
 export const RunningProcess = z.object({
   pid: z.number().int(),
-  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'agy', 'probe', 'pty', 'other']),
+  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'agy', 'probe', 'pty', 'other']),
   sessionId: z.string().optional(),
   title: z.string().optional(),
   projectName: z.string().optional(),
@@ -1545,6 +1549,13 @@ export type CursorCheck = z.infer<typeof CursorCheck>;
  */
 export const KimiCheck = CursorCheck;
 export type KimiCheck = CursorCheck;
+
+/**
+ * IDX-970 pre-flight for OpenCode: installed? version? Same shape as the Cursor one. `opencode` has no status command and its free models need no
+ * sign-in, so `signedIn` is never set; a missing provider key shows up as an error on send.
+ */
+export const OpenCodeCheck = CursorCheck;
+export type OpenCodeCheck = CursorCheck;
 
 /** IDX-547: one working rule as resolved for a scope (Settings ▸ Working rules). */
 export const WorkingRuleView = z.object({

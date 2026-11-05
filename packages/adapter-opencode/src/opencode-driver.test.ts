@@ -1,0 +1,244 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+import { OPENCODE_CLI } from '@idx/protocol/config'
+import type { DriverMessage, DriverPermission, IdxPermissionMode, SessionStatus } from '@idx/protocol/driver'
+import type { AcpHarnessDriver } from '@idx/acp'
+import { createOpenCodeDriver } from './opencode-driver.js'
+import { OPENCODE_HARNESS, classifyOpenCodeError, openCodeFailureText, parseOpenCodeVersion } from './opencode-config.js'
+import { probeOpenCodeCatalog } from './opencode-probe.js'
+
+// The fake speaks the bytes captured from the real opencode 2.2.5 (fixtures/README.txt).
+const FAKE = fileURLToPath(new URL('../../../scripts/live/fake-opencode.mjs', import.meta.url))
+const FIX = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8').trim().split('\n').filter((l) => !l.startsWith('#'))
+const dirs: string[] = []
+const drivers: AcpHarnessDriver[] = []
+afterEach(async () => {
+  for (const d of drivers.splice(0)) await d.stop().catch(() => undefined)
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+function setup(env: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'idx-opencode-test-'))
+  dirs.push(dir)
+  const logFile = join(dir, 'log.jsonl')
+  writeFileSync(logFile, '')
+  const baseEnv = { ...process.env, FAKE_OPENCODE_LOG: logFile, ...env }
+  const make = () => {
+    const d = createOpenCodeDriver('s1', { opencodePath: () => FAKE, baseEnv, quietHintMs: 60_000 })
+    drivers.push(d)
+    const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }> }
+    d.events.on('message', (m) => ev.messages.push(m))
+    d.events.on('status', (s) => ev.statuses.push(s))
+    d.events.on('permission', (p) => ev.permissions.push(p))
+    d.events.on('failure', (f) => ev.failures.push(f))
+    return { d, ev }
+  }
+  const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
+  return { dir, make, log }
+}
+const start = (d: AcpHarnessDriver, mode: IdxPermissionMode = 'ask', model?: string) => d.start({ cwd: tmpdir(), mode, profileEnv: {}, ...(model ? { model } : {}) })
+const until = async (what: string, f: () => boolean, ms = 8000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)) } }
+const textOf = (ms: DriverMessage[]) => ms.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')
+
+const rpc = (input: string) => spawnSync(FAKE, ['acp'], { input, encoding: 'utf8', timeout: 5000 }).stdout.trim().split('\n').map((l) => JSON.parse(l) as { id?: number; result?: Record<string, unknown>; error?: { code: number; message: string } })
+const INIT = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}\n'
+
+describe('fake vs real', () => {
+  it('the fake answers initialize byte-for-byte like the real opencode 2.2.5 did', () => {
+    const real = FIX('opencode-2.2.5-handshake.jsonl')[1]!.replace(/^< /, '')
+    const out = spawnSync(FAKE, ['acp'], { input: INIT, encoding: 'utf8', timeout: 5000 }).stdout.trim().split('\n')
+    expect(out[0]).toBe(real)
+  })
+  it('session/new answers the captured configOptions (model, mode)', () => {
+    const real = JSON.parse(FIX('opencode-2.2.5-handshake.jsonl')[3]!.replace(/^< /, '')) as { result: { configOptions: unknown } }
+    const got = rpc(`${INIT}{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/tmp","mcpServers":[]}}\n`).find((l) => l.id === 2)!.result!.configOptions
+    expect(got).toEqual(real.result.configOptions)
+  })
+  it('--version prints what the real one printed', () => {
+    expect(spawnSync(FAKE, ['--version'], { encoding: 'utf8' }).stdout).toBe('opencode v2.2.5\n')
+  })
+  it('rejects wrong shapes the way the schema would', () => {
+    expect(rpc('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n')[0]!.error?.code).toBe(-32602)
+    expect(rpc('{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"rel","mcpServers":[]}}\n')[0]!.error?.code).toBe(-32602)
+    expect(rpc('{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/tmp"}}\n')[0]!.error?.code).toBe(-32602)
+    expect(rpc('{"jsonrpc":"2.0","id":1,"method":"session/authenticate","params":{}}\n')[0]!.error?.code).toBe(-32601)
+  })
+})
+
+describe('OpenCode driver against the fake opencode', () => {
+  it('starts, lists the full model list that arrives after session/new, streams a reply with usage', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    expect(ev.statuses.at(-1)?.status).toBe('idle')
+    await new Promise((r) => setTimeout(r, 400)) // the config_option_update follows session/new by ~150 ms
+    const models = await d.supportedModels()
+    expect(models.map((m) => m.value)).toContain('opencode/crouton-alpha-free') // only in the late list
+    expect((await d.supportedModes()).sort()).toEqual(['build', 'plan'])
+    expect((await d.supportedCommands()).map((c) => c.name)).toContain('compact')
+    await d.send({ text: 'hello' })
+    await until('done', () => d.status === 'done')
+    expect(textOf(ev.messages)).toContain('Hello from fake OpenCode')
+    const usage = ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage') as { inputTokens: number; outputTokens: number } | undefined
+    expect(usage).toMatchObject({ inputTokens: 7420, outputTokens: 42 })
+  })
+
+  it('starts OpenCode with the ask rules in every mode, Plan included (the mode can change later)', async () => {
+    for (const mode of ['ask', 'plan'] as const) {
+      const a = setup(); const x = a.make(); await start(x.d, mode); await x.d.send({ text: 'hi' }); await until('done', () => x.d.status === 'done')
+      expect(a.log().find((l) => l.event === 'prompt')).toMatchObject({ permissionEnv: { bash: 'ask', edit: 'ask' } })
+    }
+  })
+
+  it('a model pick is sent as set_config_option and refused when OpenCode lists no such model', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    await new Promise((r) => setTimeout(r, 400))
+    await d.setModel('opencode/glm-5.3-flash-free')
+    expect(s.log().some((l) => l.event === 'set_config_option' && l.configId === 'model' && l.value === 'opencode/glm-5.3-flash-free')).toBe(true)
+    await expect(d.setModel('opencode/nope')).rejects.toThrow()
+  })
+
+  it('maps modes: Plan sets the plan agent, Bypass keeps build and IDX answers', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d, 'plan')
+    expect(s.log().filter((l) => l.event === 'set_config_option')).toEqual([expect.objectContaining({ configId: 'mode', value: 'plan' })])
+    await d.setMode('bypass')
+    expect(s.log().filter((l) => l.event === 'set_config_option').at(-1)).toMatchObject({ configId: 'mode', value: 'build' })
+    await d.send({ text: '!permission ls' })
+    await until('done', () => d.status === 'done')
+    expect(ev.permissions).toHaveLength(0)
+    expect(s.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'once' })
+    await d.setMode('dont-ask')
+    expect(ev.statuses.some((x) => /no deny-unless-allowed/.test(x.detail ?? ''))).toBe(true)
+  })
+
+  it('Ask shows a card; deny sends reject and the reply says so; Always is kept by IDX and answered once', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d, 'ask')
+    await d.send({ text: '!permission rm -rf x' })
+    await until('card', () => ev.permissions.length === 1)
+    expect(d.status).toBe('needs_you')
+    expect(ev.permissions[0]).toMatchObject({ tool: 'Bash', allowAlways: true })
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'deny' })
+    await until('done', () => d.status === 'done')
+    expect(s.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'reject' })
+    expect(textOf(ev.messages)).toContain('rejected')
+    await d.send({ text: '!permission ls' })
+    await until('card 2', () => ev.permissions.length === 2)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'always' })
+    await until('done 2', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'permission_answer').at(-1)).toMatchObject({ optionId: 'once' })
+  })
+
+  it('Accept edits answers an edit itself, shows the file change, and still asks for a command', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d, 'accept-edits')
+    await d.send({ text: `!edit ${join(s.dir, 'a.txt')}` })
+    await until('done', () => d.status === 'done')
+    expect(ev.permissions).toHaveLength(0)
+    expect(s.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'once' }) // OpenCode's completed update carries no diff (only the request does): no files card
+    await d.send({ text: '!permission ls' })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'allow' })
+    await until('done 2', () => d.status === 'done')
+  })
+
+  it('Stop cancels a running turn and the chat answers again', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.interrupt()
+    await until('idle', () => d.status === 'idle')
+    await d.send({ text: 'again' })
+    await until('done', () => d.status === 'done')
+    expect(textOf(ev.messages)).toContain('Hello from fake OpenCode')
+  })
+
+  it('an empty turn says so instead of looking like a reply', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!empty' })
+    await until('done', () => d.status === 'done')
+    expect(ev.statuses.at(-1)?.detail).toBe(OPENCODE_CLI.emptyTurn)
+  })
+
+  it('resumes with session/load on the same id', async () => {
+    const s = setup()
+    const a = s.make()
+    await start(a.d)
+    const id = a.d.providerSessionId!
+    expect(id).toMatch(/^ses_/)
+    await a.d.stop()
+    const b = s.make()
+    await b.d.resume({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, providerSessionId: id })
+    expect(b.d.providerSessionId).toBe(id)
+    expect(s.log().some((l) => l.event === 'session_load' && l.sessionId === id)).toBe(true)
+  })
+
+  it('free models still answer when the CLI has no provider key (no login attempted)', async () => {
+    const s = setup({ FAKE_OPENCODE_STATE: 'no_key' })
+    const { d, ev } = s.make()
+    await start(d)
+    await new Promise((r) => setTimeout(r, 400))
+    await d.setModel('opencode/glm-5.3-flash-free') // a free model still works: no failure
+    await d.send({ text: 'hi' })
+    await until('done', () => d.status === 'done')
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('a crash mid-turn ends in an error with the update hint', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!crash' })
+    await until('error', () => d.status === 'error')
+    expect(ev.failures.at(-1)!.message).toContain('OpenCode CLI stopped unexpectedly')
+  })
+})
+
+describe('probe', () => {
+  it('lists the full model list (waits for the late update) and modes with no prompt', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-opencode-probe-'))
+    dirs.push(dir)
+    const logFile = join(dir, 'log.jsonl')
+    writeFileSync(logFile, '')
+    const r = await probeOpenCodeCatalog({ opencodePath: () => FAKE, cwd: dir, baseEnv: { ...process.env, FAKE_OPENCODE_LOG: logFile } })
+    expect(r.models.map((m) => m.value)).toContain('opencode/crouton-alpha-free')
+    expect(r.modes).toEqual(['build', 'plan'])
+    const log = readFileSync(logFile, 'utf8')
+    expect(log).toContain('session_new')
+    expect(log).not.toContain('"prompt"')
+  })
+})
+
+describe('opencode-config', () => {
+  it('reads the version line', () => {
+    expect(parseOpenCodeVersion('opencode v2.2.5\n')).toBe('2.2.5')
+    expect(parseOpenCodeVersion('opencode: command not found')).toBeUndefined()
+  })
+  it('classifies errors', () => {
+    expect(classifyOpenCodeError('No API key found for provider anthropic')).toBe('not_signed_in')
+    expect(classifyOpenCodeError('429 too many requests')).toBe('rate_limit')
+    expect(classifyOpenCodeError('getaddrinfo ENOTFOUND opencode.ai')).toBe('network')
+    expect(classifyOpenCodeError('boom')).toBeUndefined()
+    expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'boom', cause: undefined })
+  })
+  it('reads usage from the captured prompt result and usage_update', () => {
+    const res = JSON.parse(FIX('opencode-2.2.5-prompt-and-permission.jsonl').find((l) => l.includes('"stopReason":"end_turn"'))!.replace(/^< /, '')) as { result: Record<string, unknown> }
+    expect(OPENCODE_HARNESS.usage!.fromPrompt!(res.result as never)).toMatchObject({ inputTokens: 7420, outputTokens: 42, cacheReadTokens: 3456 })
+    const upd = JSON.parse(FIX('opencode-2.2.5-prompt-and-permission.jsonl').find((l) => l.includes('"usage_update"'))!.replace(/^< /, '')) as { params: { update: Record<string, unknown> } }
+    expect(OPENCODE_HARNESS.usage!.fromUpdate!(upd.params.update as never)).toEqual({ contextTokens: 5478, contextWindow: 200000, costUsd: 0 })
+  })
+})

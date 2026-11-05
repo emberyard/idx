@@ -550,7 +550,8 @@
             "gemini",
             "grok",
             "cursor",
-            "kimi"
+            "kimi",
+            "opencode"
           ],
           "description": "Which CLI runs the chat."
         },

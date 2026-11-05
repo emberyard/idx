@@ -1,4 +1,4 @@
-import { CHAT_TERMINAL, CURSOR_CLI, KIMI_CLI, GEMINI_CLI, GROK_CLI, RENDERER } from '#config';
+import { CHAT_TERMINAL, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GEMINI_CLI, GROK_CLI, RENDERER } from '#config';
 import type { Session } from '../host/rpc';
 
 /**
@@ -16,6 +16,7 @@ export function resumeCommand(session: Pick<Session, 'kind' | 'providerSessionId
   // ticket 468: the provider id is the CLI's own session / chat id.
   if (session.kind === 'grok') return `${CHAT_TERMINAL.cli.grok} ${GROK_CLI.resumeFlag} ${id}`;
   if (session.kind === 'kimi') return `${KIMI_CLI.binaryNames[0]} --session ${id}`;
+  if (session.kind === 'opencode') return `${OPENCODE_CLI.binaryNames[0]} --session ${id}`;
   if (session.kind === 'cursor') return `${CHAT_TERMINAL.cli.cursor} ${CURSOR_CLI.resumeFlag} ${id}`;
   if (session.kind !== 'gemini') return null;
   for (const r of [GEMINI_RESUME, AGY_RESUME]) {

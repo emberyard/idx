@@ -91,7 +91,7 @@ export const ROWS = [
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
   { id: 'renderer-core', suites: 'full', globs: ['apps/renderer/index.html', 'apps/renderer/vite.config.ts', 'apps/renderer/src/main.tsx', 'apps/renderer/src/host/**'] },
-  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'windows', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'kimi', 'details', 'fileopen', 'closemany'],
+  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'windows', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'kimi', 'opencode', 'details', 'fileopen', 'closemany'],
     note: 'renderer state and actions: the chat, project and CLI flows', globs: ['apps/renderer/src/store/**'] },
   { id: 'r-lib', suites: ['transcript', 'links', 'fileopen', 'sidebar', 'shortcuts', 'consistency', 'menus', 'folderdrop', 'attach'], note: 'renderer helpers: formatting, urls, drop, editor', globs: ['apps/renderer/src/lib/**'] },
 
@@ -122,6 +122,7 @@ export const ROWS = [
   { id: 'host-claude', suites: ['gaps', 'limits', 'accounts', 'draft', 'startover'], globs: ['apps/host/src/claude/**'] },
   { id: 'host-composer', suites: ['draft', 'newchat', 'chatkeys'], globs: ['apps/host/src/composer/**'] },
   { id: 'host-cursor', suites: ['cursor', 'switchcarry', 'termstart'], globs: ['apps/host/src/cursor/**'] },
+  { id: 'host-opencode', suites: ['opencode', 'switchcarry'], globs: ['apps/host/src/opencode/**'] },
   { id: 'host-gemini', suites: ['switchcarry', 'draft', 'lifecycle'], globs: ['apps/host/src/gemini/**'] },
   { id: 'host-grok', suites: ['grok', 'switchcarry', 'termstart'], globs: ['apps/host/src/grok/**'] },
   { id: 'host-env', suites: ['shell', 'termstart', 'lifecycle'], globs: ['apps/host/src/env/**'] },
@@ -142,8 +143,9 @@ export const ROWS = [
   { id: 'adapter-gemini', suites: ['startfault', 'switchcarry', 'draft', 'lifecycle', 'approvalcard'], globs: ['packages/adapter-gemini/**'] },
   { id: 'adapter-kimi', suites: ['kimi'], globs: ['packages/adapter-kimi/**', 'apps/host/src/kimi/**', 'scripts/live/fake-kimi.mjs', 'scripts/live/kimi-check.mjs'] },
   { id: 'adapter-cursor', suites: ['startfault', 'cursor', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-cursor/**'] },
+  { id: 'adapter-opencode', suites: ['startfault', 'opencode', 'approvalcard'], globs: ['packages/adapter-opencode/**', 'scripts/live/fake-opencode.mjs', 'scripts/live/opencode-check.mjs'] },
   { id: 'adapter-grok', suites: ['startfault', 'grok', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-grok/**'] },
-  { id: 'acp', suites: ['startfault', 'grok', 'cursor', 'kimi'], globs: ['packages/acp/**'] },
+  { id: 'acp', suites: ['startfault', 'grok', 'cursor', 'kimi', 'opencode'], globs: ['packages/acp/**'] },
   { id: 'tokens', suites: VISUAL_D, globs: ['packages/tokens/**'] },
   { id: 'salvage-pty', suites: TERMINAL, globs: ['packages/salvage/**'] },
 

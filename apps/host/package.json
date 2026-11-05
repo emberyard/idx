@@ -41,6 +41,7 @@
     "@idx/adapter-gemini": "workspace:*",
     "@idx/adapter-kimi": "workspace:*",
     "@idx/adapter-grok": "workspace:*",
+    "@idx/adapter-opencode": "workspace:*",
     "@idx/mcp": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/salvage-pty": "workspace:*",

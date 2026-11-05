@@ -32,7 +32,7 @@ function fixture() {
     line({ type: 'context.append_loop_event', event: { type: 'content.part', turnId: '0', step: 2, part: { type: 'text', text: 'All green.' } }, time: 5 }),
     line({ type: 'usage.record', usage: {}, time: 6 }),
   ].join('\n') + '\n');
-  const homes: StoreHomes = { home: root, grokHome: join(root, '.grok'), cursorHome: join(root, '.cursor'), kimiHome, geminiHome: root };
+  const homes: StoreHomes = { home: root, grokHome: join(root, '.grok'), cursorHome: join(root, '.cursor'), kimiHome, opencodeHome: join(root, '.opencode-data'), geminiHome: root };
   return { homes, project, wire: join(sessionDir, 'agents', 'main', 'wire.jsonl') };
 }
 

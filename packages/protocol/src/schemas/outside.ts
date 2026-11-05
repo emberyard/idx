@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Id, ProjectId, Timestamp } from './entities.js';
 
 /** IDX-716: the CLIs whose own chat stores the host can list (the five IDX runs; Codex has no IDX driver). */
-export const OutsideCli = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'antigravity']);
+export const OutsideCli = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
 export type OutsideCli = z.infer<typeof OutsideCli>;
 
 /** IDX-716: one chat a CLI saved for a project's folder, started outside IDX (not held by any IDX chat). */

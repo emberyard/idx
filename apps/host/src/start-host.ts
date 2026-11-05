@@ -121,6 +121,8 @@ import { GrokDriver } from '@idx/adapter-grok';
 import { CursorCliService } from './cursor/cursor-cli-service.js';
 import { KimiCliService } from './kimi/kimi-cli-service.js';
 import { createKimiDriver } from '@idx/adapter-kimi';
+import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
+import { createOpenCodeDriver } from '@idx/adapter-opencode';
 import { CursorAcpDriver, toModelOptions } from '@idx/adapter-cursor';
 import { toModelInfo } from './sessions/model-cache.js';
 import type { ShellEnvService } from './env/shell-env.js';
@@ -173,6 +175,8 @@ export interface StartHostOptions {
   cursorProbe?: ((ctx: { cursorCli: CursorCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['cursorProbe']>) | undefined;
   /** IDX-969: the same for a Kimi account. */
   kimiProbe?: ((ctx: { kimiCli: KimiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['kimiProbe']>) | undefined;
+  /** IDX-970: the same for an OpenCode account. */
+  opencodeProbe?: ((ctx: { opencodeCli: OpenCodeCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['opencodeProbe']>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -183,6 +187,8 @@ export interface StartHostOptions {
   cursorCli?: CursorCliService | undefined;
   /** IDX-969: injectable Kimi CLI finder (tests). */
   kimiCli?: KimiCliService | undefined;
+  /** IDX-970: injectable OpenCode CLI finder (tests). */
+  opencodeCli?: OpenCodeCliService | undefined;
   /** The login-shell env main.ts merged into process.env (Settings ▸ Refresh re-runs it). Absent = not managed. */
   shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
@@ -374,6 +380,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
   profiles.syncKimi(settings.get().kimiEnabled === true); // IDX-969: Kimi Code is listed only while its Settings switch is on
+  profiles.syncOpenCode(settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its Settings switch is on
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
   const snoozeStore = new SessionStore(db);
   const snooze = new SnoozeService({
@@ -425,6 +432,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
+  const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log });
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
@@ -433,6 +441,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
+    opencodeCheck: (profileEnv) => opencodeCli.check({ profileEnv }),
     grokCheck: (profileEnv) => grokCli.check({ profileEnv }),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
@@ -444,6 +453,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),
     ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.kimiProbe ? { kimiProbe: options.kimiProbe({ kimiCli, paths }) } : {}),
+    ...(options.opencodeProbe ? { opencodeProbe: options.opencodeProbe({ opencodeCli, paths }) } : {}),
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
@@ -548,7 +558,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, opencodeCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -753,7 +763,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, opencodeCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -841,6 +851,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (id === 'grok') { const r = await grokCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'cursor') { const path = await cursorCli.usablePath(); return path ? { found: true, path, version: cursorCli.version() } : { found: false }; }
         if (id === 'kimi') { const path = await kimiCli.usablePath(); return path ? { found: true, path, version: kimiCli.version() } : { found: false }; }
+        if (id === 'opencode') { const path = await opencodeCli.usablePath(); return path ? { found: true, path, version: opencodeCli.version() } : { found: false }; }
         const found = await geminiCli.agyFound();
         if (!found) return { found: false };
         try { return { found: true, path: await geminiCli.agyPath() }; } catch { return { found: false }; }
@@ -924,6 +935,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-969: Kimi Code chats over `kimi acp` on the shared ACP harness base (offered only while Settings > Kimi Code is on).
   if (options.claudePreflight && drivers.kimi === undefined) {
     drivers.kimi = (sessionId) => createKimiDriver(sessionId, { kimiPath: () => kimiCli.path(), cliVersion: () => kimiCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
+  }
+  // IDX-970: OpenCode chats over `opencode acp` on the shared ACP harness base (offered only while Settings > OpenCode is on).
+  if (options.claudePreflight && drivers.opencode === undefined) {
+    drivers.opencode = (sessionId) => createOpenCodeDriver(sessionId, { opencodePath: () => opencodeCli.path(), cliVersion: () => opencodeCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
   if (options.claudePreflight && drivers.cursor === undefined) {
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });

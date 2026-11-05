@@ -10,6 +10,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
 | Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > CLIs > Kimi Code is on | [kimi.md](kimi.md) |
+| OpenCode | `packages/adapter-opencode`: `opencode acp` on the shared ACP harness base | [opencode.md](opencode.md) |
 | Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)
@@ -47,7 +48,7 @@ Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config
 
 ## Adding an ACP harness in an hour (IDX-968)
 
-For a CLI that speaks the Agent Client Protocol over stdio (`<cli> acp`). The base is `AcpHarnessDriver` in `packages/acp/src/harness/`; a tool is **a config value, a fake, a capture and a table row**. Grok, Cursor and Gemini keep their own drivers (their tests pin them); new tools start on the base. The first tool on it is Kimi (`packages/adapter-kimi`, [kimi.md](kimi.md)): copy it.
+For a CLI that speaks the Agent Client Protocol over stdio (`<cli> acp`). The base is `AcpHarnessDriver` in `packages/acp/src/harness/`; a tool is **a config value, a fake, a capture and a table row**. Grok, Cursor and Gemini keep their own drivers (their tests pin them); new tools start on the base. The first tool on it is Kimi (`packages/adapter-kimi`, [kimi.md](kimi.md)): copy it. OpenCode ([opencode.md](opencode.md)) shows the other shapes: models that arrive in a later `config_option_update`, permission rules handed in by environment (`env`) because the CLI asks nothing by default, and usage read from `usage_update`.
 
 **1. Capture first (10 min, no model call, no sign-in).** Run `<cli> --version`, then a scripted `initialize` + `session/new` in an empty folder (`node scripts/live/acp-capture.mjs <binary> acp` prints the raw lines) and keep the raw lines in `packages/adapter-<cli>/src/fixtures/<cli>-<version>-*.jsonl`. Never send `authenticate` and never start a login. Read three things from it: where the models are (`models` block or a `configOptions` entry with `category: model`), where the modes are, and whether `initialize` says `loadSession: true`. If you may spend a few cents, add one prompt that makes a tool call, and keep the permission request and the `session/update` kinds you saw.
 
