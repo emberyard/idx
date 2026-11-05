@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "The details live check waits for the app instead of fixed pauses and sends a dropped click again, so it no longer fails when the machine is busy."
-  ]
-}

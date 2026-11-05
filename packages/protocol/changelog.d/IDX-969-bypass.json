@@ -1,8 +1,0 @@
-{
-  "behind": [
-    "In Bypass, Kimi and DeepSeek Harness chats now use the same Bypass rules as Claude, Cursor and OpenCode: risky steps are noted in the chat, and any kinds you hold in Settings stop for your answer."
-  ],
-  "fixed": [
-    "Bypass now records notices and honours hold switches for Kimi and DeepSeek too"
-  ]
-}

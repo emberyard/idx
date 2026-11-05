@@ -1,6 +1,0 @@
-{
-  "headline": "Kimi Code, OpenCode and DeepSeek Harness (preview) are now supported CLIs",
-  "new": [
-    "Kimi Code is now a supported CLI. Turn it on in Settings > CLIs > Kimi Code, then pick Kimi in the CLI menu. Chats stream thinking and replies, ask before changes, can be stopped and resumed, and show tokens and context after each reply. Kimi reports no cost and no plan limit to apps, so those stay blank. Sign in with `kimi login` in a terminal; IDX never signs in for you. Past Kimi chats in a project can be found and read under Past chats."
-  ]
-}
