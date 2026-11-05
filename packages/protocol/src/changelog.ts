@@ -216,6 +216,22 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.76', date: '2026-11-05',
+    headlines: [
+      'Project tabs are back at the top of the window by default',
+    ],
+    fixed: [
+      'The usage meter beside a chat title keeps its place on laptop-size windows instead of spilling out of the header.',
+    ],
+    behind: [
+      'The release promote step now finds a draft that GitHub lists as untagged, matches it by name, and sets the tag when it publishes.',
+      'The chat header usage meter is its own item in the header, so a long title can no longer squeeze it.',
+      'The automatic live checks now test the new behaviour of this release.',
+      'Project tabs are back at the top of the window by default. If you turned them off yourself, they stay off. Settings > General > Show project tabs at the top switches them, and the sidebar still lists your projects.',
+      'Two tests that failed on main are fixed: a timing race in a settings test, and the remote test box now has jq.',
+    ],
+  },
+  {
     version: '0.1.75', date: '2026-11-04',
     headlines: [
       'A chat says Needs you only when there is something to approve, answer or retry, and says it the same way everywhere.',

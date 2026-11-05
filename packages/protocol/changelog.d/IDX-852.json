@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "The release promote step now finds a draft that GitHub lists as untagged, matches it by name, and sets the tag when it publishes."
-  ]
-}
