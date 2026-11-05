@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-fileopen-'));
 mkdirSync(OUT, { recursive: true });
@@ -24,7 +24,7 @@ const { list, check } = results();
 let run; let M; let first;
 const setBounds = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}}); __idxWindows.focus(${JSON.stringify(first.id)})`); await sleep(900); };
 const MODS = { none: 0, meta: 4 };
-const pointOf = (sel, i = 0) => M.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})][${i}]; if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+const pointOf = async (sel, i = 0) => { await settleTarget(M, sel, i); return M.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})][${i}]; if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`) };
 async function click(sel, { i = 0, modifiers = 0, button = 'left', count = 1 } = {}) {
   const p = await pointOf(sel, i);
   if (!p) return false;
