@@ -1,1 +1,5 @@
-{"headline":"Usage shows where the time and tokens went, by project, CLI and chat, with filters and export","behind":["Usage has a new Activity section: pick Today, This week, By project, By CLI or By chat, filter by CLI, project, model, chat state, errors, long turns or spend, click a number to see the chats behind it, and export what you see as CSV or JSON. It counts chats run in the app only, and anything a CLI did not report says Not reported."]}
+{
+  "new": [
+    "Usage shows where the time and tokens went, by project, CLI and chat, with filters and export. Usage has a new Activity section: pick Today, This week, By project, By CLI or By chat, filter by CLI, project, model, chat state, errors, long turns or spend, click a number to see the chats behind it, and export what you see as CSV or JSON. It counts chats run in the app only, and anything a CLI did not report says Not reported."
+  ]
+}

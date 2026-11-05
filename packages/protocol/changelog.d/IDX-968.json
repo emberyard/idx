@@ -1,1 +1,5 @@
-{"headline":"New coding tools can now be added to IDX much faster","behind":["Behind the scenes: one shared base now drives chat tools that speak the Agent Client Protocol, so adding the next tool takes about an hour instead of a day. Nothing changes for Grok, Cursor or Gemini."]}
+{
+  "behind": [
+    "Behind the scenes: one shared base now drives chat tools that speak the Agent Client Protocol, so adding the next tool takes about an hour instead of a day. Nothing changes for Grok, Cursor or Gemini."
+  ]
+}

@@ -1,1 +1,5 @@
-{"headline":"The phone app now shows the same version number as the release it came with","behind":["The phone app now carries the version of the release it was built for, so the number in the app and the number on your Mac match. The TestFlight build number still counts up by time."]}
+{
+  "behind": [
+    "The phone app now carries the version of the release it was built for, so the number in the app and the number on your Mac match. The TestFlight build number still counts up by time."
+  ]
+}
