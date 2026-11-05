@@ -239,7 +239,7 @@ const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: stri
   where: 'event:session.event',
   why: 'Next-step chips send a next_steps session event. A phone from this release skips that one event; the rest of the chat still decodes.',
 })).concat(
-  ['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75'].flatMap((phone) => ['profile.list', 'session.list'].map((where) => ({
+  ['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76'].flatMap((phone) => ['profile.list', 'session.list'].map((where) => ({
     phone,
     where,
     why: 'Kimi Code adds the kind and provider "kimi". It is off until the user turns it on in Settings, and only then does a Kimi account or chat appear in this list. A phone from this release cannot decode it: update the phone app before turning Kimi on.',
