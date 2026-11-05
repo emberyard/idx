@@ -343,7 +343,7 @@ function NewChatCli() {
   const prefs = usePrefs();
   const client = useClient();
   const settings = useAsync(() => client.call('settings.get', {}), []);
-  // Kimi Code and OpenCode are offered only while their Settings switch is on (IDX-969/970).
+  // Kimi Code and OpenCode are offered only while their Settings switch is on.
   const offered = NEW_CHAT_CLI.ids.filter((id) => (id === 'kimi' ? settings.data?.kimiEnabled === true : id === 'opencode' ? settings.data?.opencodeEnabled === true : true) || id === prefs.newChatCli);
   const label = (id: typeof NEW_CHAT_CLI.ids[number]) => (id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id]);
   return (
