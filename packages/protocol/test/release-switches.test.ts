@@ -1,12 +1,14 @@
-// IDX-864 IDX-865 IDX-866: the release switches. Pure decisions plus a dry run. Nothing here tags, pushes, signs or uploads.
+// IDX-864 IDX-865 IDX-866 IDX-960 IDX-961: the release switches. Pure decisions plus a dry run. Nothing here tags, pushes, signs or uploads.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const policy = (await import(new URL('../../../scripts/release/parallel-policy.mjs', import.meta.url).href)) as any;
 const phone = (await import(new URL('../../../scripts/release/phone-policy.mjs', import.meta.url).href)) as any;
+const version = (await import(new URL('../../../scripts/release/phone-version.mjs', import.meta.url).href)) as any;
 const workflow = readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf8');
 
 describe('IDX-864: signing does not wait for the gate', () => {
@@ -96,3 +98,66 @@ function dry2(extra: string[]) {
   const r = spawnSync('node', ['scripts/release/release.mjs', `${a}.${b}.${(c ?? 0) + 1}`, '--ticket', 'IDX-866', '--dry-run', ...extra], { cwd: ROOT, encoding: 'utf8' });
   return `${r.stdout}\n${r.stderr}`;
 }
+
+describe('IDX-960: the phone version is the release version', () => {
+  it('stamps app.json and appInfo.ts and leaves everything else alone', () => {
+    const aj = JSON.parse(version.stampAppJson(readFileSync(join(ROOT, 'apps/mobile/app.json'), 'utf8'), '9.8.7'));
+    expect(aj.expo.version).toBe('9.8.7');
+    expect(aj.expo.ios.bundleIdentifier).toBe(JSON.parse(readFileSync(join(ROOT, 'apps/mobile/app.json'), 'utf8')).expo.ios.bundleIdentifier);
+    const ai = version.stampAppInfo(readFileSync(join(ROOT, 'apps/mobile/src/appInfo.ts'), 'utf8'), '9.8.7');
+    expect(ai).toContain("export const APP_VERSION = '9.8.7';");
+    expect(ai).toContain('APP_IDENTITY');
+  });
+  it('refuses a version that is not X.Y.Z or a file without the constant', () => {
+    expect(() => version.stampAppJson('{"expo":{}}', 'v1.2')).toThrow();
+    expect(() => version.stampAppInfo("export const OTHER = '1.0.0';", '1.2.3')).toThrow();
+  });
+  it('stampCheckout takes the release version from apps/desktop/package.json', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-version-'));
+    for (const d of ['apps/desktop', 'apps/mobile/src']) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, 'apps/desktop/package.json'), JSON.stringify({ version: '4.5.6' }));
+    writeFileSync(join(dir, 'apps/mobile/app.json'), JSON.stringify({ expo: { version: '0.0.1' } }));
+    writeFileSync(join(dir, 'apps/mobile/src/appInfo.ts'), "export const APP_VERSION = '0.0.1';\n");
+    expect(version.stampCheckout(dir)).toBe('4.5.6');
+    expect(JSON.parse(readFileSync(join(dir, 'apps/mobile/app.json'), 'utf8')).expo.version).toBe('4.5.6');
+    expect(readFileSync(join(dir, 'apps/mobile/src/appInfo.ts'), 'utf8')).toContain("'4.5.6'");
+  });
+  it('testflight.sh parses, uses the release version for the marketing version and keeps the timestamp build number', () => {
+    const f = join(ROOT, 'apps/mobile/scripts/testflight.sh');
+    expect(spawnSync('bash', ['-n', f]).status).toBe(0);
+    const sh = readFileSync(f, 'utf8');
+    expect(sh).toContain('MARKETING_VERSION="$MV"');
+    expect(sh).toContain('CFBundleShortVersionString');
+    expect(sh).toContain('BUILD="$(date +%y%m%d%H%M)"');
+    expect(sh).toContain('phone-version.mjs');
+  });
+});
+
+describe('IDX-961: the regression starts by itself after the tag', () => {
+  it('starts in the parallel order, not in the serial order, and the switch wins', () => {
+    expect(policy.regressionStartDecision({}).start).toBe(true);
+    expect(policy.regressionStartDecision({ parallel: false }).start).toBe(false);
+    const off = policy.regressionStartDecision({ enabled: false });
+    expect(off.start).toBe(false);
+    expect(off.reason).toContain('by hand');
+  });
+  it('the start script parses, refuses bad input and starts nothing on --dry-run', () => {
+    const f = 'scripts/release/regression-start.sh';
+    expect(spawnSync('bash', ['-n', join(ROOT, f)]).status).toBe(0);
+    expect(spawnSync('bash', [f, 'nope'], { cwd: ROOT }).status).toBe(2);
+    const r = spawnSync('bash', [f, '1.2.3', 'a'.repeat(40), '--dry-run'], { cwd: ROOT, encoding: 'utf8' });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('would run in');
+    expect(r.stdout).toContain('never --waive');
+    expect(readFileSync(join(ROOT, f), 'utf8')).not.toMatch(/regression\.sh"?\s+"\$VERSION"\s+--waive/);
+  });
+  it('release.mjs wires the step after the tag and offers --no-regression', () => {
+    const src = readFileSync(join(ROOT, 'scripts/release/release.mjs'), 'utf8');
+    expect(src).toContain("'--no-regression'");
+    expect(src).toContain('IDX_RELEASE_REGRESSION');
+    expect(src.indexOf("step('8b'")).toBeGreaterThan(src.indexOf('step(8, '));
+    expect(src.indexOf("step('8b'")).toBeLessThan(src.indexOf("step(9, 'watch')"));
+    expect(src).not.toMatch(/regression-start\.sh[^\n]*--waive/);
+    expect(dry2(['--no-regression'])).not.toContain('unknown option');
+  });
+});
