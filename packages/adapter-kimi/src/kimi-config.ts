@@ -1,6 +1,7 @@
 import { KIMI_CLI } from '@idx/protocol/config'
 import { PERMISSION_MODE_IDS } from '@idx/protocol/config'
 import type { AcpHarnessConfig } from '@idx/acp'
+import { kimiContextWindow, readKimiTurnUsage } from './kimi-usage.js'
 
 const VERSION = new RegExp(KIMI_CLI.versionPattern, 'm')
 /** `kimi --version` -> "0.20.1", or undefined when the output is not a version line. */
@@ -52,6 +53,10 @@ export const KIMI_HARNESS: AcpHarnessConfig = {
     defaultNative: 'default',
     idxAnswers: Object.fromEntries(PERMISSION_MODE_IDS.map((id) => [id, KIMI_CLI.modes[id].approve])) as AcpHarnessConfig['modes']['idxAnswers'],
     unavailable: Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => { const d = KIMI_CLI.modes[id].detail; return d !== undefined ? [[id, d]] : [] })),
+  },
+  // ACP carries no usage on 0.20.1; the session's own log does (kimi-usage.ts). No cost: Kimi reports none and IDX keeps no price table for it.
+  usage: {
+    afterTurn: (c) => readKimiTurnUsage({ sessionId: c.providerSessionId, startedAt: c.startedAt, model: c.model, contextWindow: (m) => kimiContextWindow(m) }).catch(() => undefined),
   },
   copy: {
     quietHint: KIMI_CLI.quietHint,

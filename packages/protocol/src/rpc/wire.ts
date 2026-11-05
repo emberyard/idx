@@ -21,6 +21,8 @@ export const RpcErrorCode = {
   GrokNotFound: -32022,
   /** IDX-459: no usable Cursor CLI (`cursor-agent`); `data` is the `CursorCheck` that failed. */
   CursorNotFound: -32023,
+  /** IDX-969: no usable `kimi` CLI; `data` is the `KimiCheck` that failed. */
+  KimiNotFound: -32024,
   Closed: -32011,
   /** IDX-746: the peer is too old for this feature (`data` = `{ feature, since }`). Distinct from `Forbidden`, which is policy. */
   NotSupported: -32030,

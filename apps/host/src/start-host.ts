@@ -117,6 +117,8 @@ import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
 import { CursorCliService } from './cursor/cursor-cli-service.js';
+import { KimiCliService } from './kimi/kimi-cli-service.js';
+import { createKimiDriver } from '@idx/adapter-kimi';
 import { CursorAcpDriver, toModelOptions } from '@idx/adapter-cursor';
 import { toModelInfo } from './sessions/model-cache.js';
 import type { ShellEnvService } from './env/shell-env.js';
@@ -167,6 +169,8 @@ export interface StartHostOptions {
   grokProbe?: ((ctx: { grokCli: GrokCliService; settings: SettingsService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['grokProbe']>) | undefined;
   /** IDX-532: the same for a Cursor account. */
   cursorProbe?: ((ctx: { cursorCli: CursorCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['cursorProbe']>) | undefined;
+  /** IDX-969: the same for a Kimi account. */
+  kimiProbe?: ((ctx: { kimiCli: KimiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['kimiProbe']>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -175,6 +179,8 @@ export interface StartHostOptions {
   grokCli?: GrokCliService | undefined;
   /** IDX-459: injectable Cursor CLI finder (tests). */
   cursorCli?: CursorCliService | undefined;
+  /** IDX-969: injectable Kimi CLI finder (tests). */
+  kimiCli?: KimiCliService | undefined;
   /** The login-shell env main.ts merged into process.env (Settings ▸ Refresh re-runs it). Absent = not managed. */
   shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
@@ -415,6 +421,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
+  const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
@@ -422,6 +429,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
+    kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
     grokCheck: (profileEnv) => grokCli.check({ profileEnv }),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
@@ -432,6 +440,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
     ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),
     ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
+    ...(options.kimiProbe ? { kimiProbe: options.kimiProbe({ kimiCli, paths }) } : {}),
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
@@ -536,7 +545,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -741,7 +750,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -821,6 +830,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (id === 'gemini') { const r = await geminiCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'grok') { const r = await grokCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'cursor') { const path = await cursorCli.usablePath(); return path ? { found: true, path, version: cursorCli.version() } : { found: false }; }
+        if (id === 'kimi') { const path = await kimiCli.usablePath(); return path ? { found: true, path, version: kimiCli.version() } : { found: false }; }
         const found = await geminiCli.agyFound();
         if (!found) return { found: false };
         try { return { found: true, path: await geminiCli.agyPath() }; } catch { return { found: false }; }
@@ -901,6 +911,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
   // IDX-459: Cursor chats over `cursor-agent acp`. Real CLIs only: the fake-driver/test host registers none unless a test passes one.
+  // IDX-969: Kimi Code chats over `kimi acp` on the shared ACP harness base (offered only while Settings > Kimi Code is on).
+  if (options.claudePreflight && drivers.kimi === undefined) {
+    drivers.kimi = (sessionId) => createKimiDriver(sessionId, { kimiPath: () => kimiCli.path(), cliVersion: () => kimiCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
+  }
   if (options.claudePreflight && drivers.cursor === undefined) {
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }

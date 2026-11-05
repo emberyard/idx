@@ -227,6 +227,9 @@ importers:
       '@idx/adapter-grok':
         specifier: workspace:*
         version: link:../../packages/adapter-grok
+      '@idx/adapter-kimi':
+        specifier: workspace:*
+        version: link:../../packages/adapter-kimi
       '@idx/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
