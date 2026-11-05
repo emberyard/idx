@@ -11,8 +11,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function dockerfile(cfg) {
   return [
     `FROM ${cfg.image}`,
-    // git for patches and tree checks; the run user owns /work so tests run as a normal user.
-    'RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates openssh-client >/dev/null && rm -rf /var/lib/apt/lists/*',
+    // git for patches and tree checks; jq because the release-script tests drive promote.sh through a fake gh that runs real jq (GitHub's runner has it); the run user owns /work so tests run as a normal user.
+    'RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git ca-certificates openssh-client jq >/dev/null && rm -rf /var/lib/apt/lists/*',
     // Debian's /etc/profile resets PATH for every login shell; GitHub's Ubuntu runner does not, and the host's shell tests rely on the
     // inherited PATH (apps/host/test/shell-runs.test.ts). Drop that block so login shells keep PATH, as on the CI runner.
     `RUN sed -i '/^if \\[ "\\$(id -u)" -eq 0 \\]; then$/,/^export PATH$/d' /etc/profile && ! grep -q '^export PATH$' /etc/profile`,
