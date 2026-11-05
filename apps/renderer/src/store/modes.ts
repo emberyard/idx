@@ -32,16 +32,16 @@ export function setProjectTrust(projectId: string, level: TrustLevelId | null): 
 }
 
 /** ticket 330 / ticket 471: a mode is remembered per CLI: each has its own list of modes, so one never overwrites another's. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode';
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
 /**
  * ticket 471: Cursor has its own bucket (it used to share Gemini's, so a Cursor pick became the next Gemini chat's mode). Nothing is copied
  * across: Gemini keeps what it had, Cursor starts from the Settings default until a mode is picked there.
  */
-export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'opencode' ? 'opencode' : 'claude');
+export const agentOf = (provider: string | null | undefined): ModeAgent => (provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : 'claude');
 /** The `modeByProject` key: the project id for Claude, `<id>#<cli>` for the others (same scheme as the per-project model). */
 export const modeKey = (projectId: string, agent: ModeAgent): string => (agent === 'claude' ? projectId : `${projectId}#${agent}`);
 /** The prefs field holding the mode last used by a CLI in any project. */
-const LAST_MODE_KEY = { claude: 'lastMode', gemini: 'lastGeminiMode', grok: 'lastGrokMode', cursor: 'lastCursorMode', kimi: 'lastKimiMode', opencode: 'lastOpenCodeMode' } as const;
+const LAST_MODE_KEY = { claude: 'lastMode', gemini: 'lastGeminiMode', grok: 'lastGrokMode', cursor: 'lastCursorMode', kimi: 'lastKimiMode', opencode: 'lastOpenCodeMode', dsh: 'lastDshMode' } as const;
 
 /** ticket 330: where a new chat's mode came from (the composer says so, so an inherited Bypass is never a surprise). */
 export type ModeSource = 'trust' | 'always-bypass' | 'project' | 'claude-settings' | 'last' | 'default';

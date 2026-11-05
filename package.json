@@ -56,6 +56,7 @@
     "live:cursor": "node --no-warnings scripts/live/cursor-check.mjs",
     "live:kimi": "node --no-warnings scripts/live/kimi-check.mjs",
     "live:opencode": "node --no-warnings scripts/live/opencode-check.mjs",
+    "live:dsh": "node --no-warnings scripts/live/dsh-check.mjs",
     "live:termstart": "node --no-warnings scripts/live/termstart-check.mjs",
     "live:startfail": "node --no-warnings scripts/live/startfail-check.mjs",
     "live:startfault": "node --no-warnings scripts/live/startfault-check.mjs",

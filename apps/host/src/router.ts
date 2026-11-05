@@ -2,7 +2,7 @@ import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -14,6 +14,7 @@ import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { CursorCliService } from './cursor/cursor-cli-service.js';
 import type { KimiCliService } from './kimi/kimi-cli-service.js';
 import type { OpenCodeCliService } from './opencode/opencode-cli-service.js';
+import type { DshCliService } from './dsh/dsh-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import { loginEnvReady } from './env/login-shell.js';
 import type { ProfileService } from './profiles/profile-service.js';
@@ -86,6 +87,8 @@ export interface HostServices {
   kimiCli?: KimiCliService | undefined;
   /** IDX-970 (optional so older test wiring keeps compiling; startHost always passes it). */
   opencodeCli?: OpenCodeCliService | undefined;
+  /** IDX-971 (optional like the others). */
+  dshCli?: DshCliService | undefined;
   /** IDX-67 (optional so older test wiring keeps compiling; startHost always passes it). */
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -655,6 +658,8 @@ export function registerCoreHandlers(
     if (has('kimiEnabled')) s.profiles.syncKimi(s.settings.get().kimiEnabled === true); // IDX-969: Kimi is listed only while its switch is on
     if (has('opencodePath')) s.opencodeCli?.invalidate();
     if (has('opencodeEnabled')) s.profiles.syncOpenCode(s.settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its switch is on
+    if (has('dshPath')) s.dshCli?.invalidate();
+    if (has('dshEnabled') && s.settings.get().dshEnabled === true) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
   };
   server.handle('settings.set', (p) => {
@@ -701,6 +706,11 @@ export function registerCoreHandlers(
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.cursorCli) return { found: false, tried: [], error: CURSOR_CLI.notFoundMessage };
     return s.cursorCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  server.handle('dsh.check', async (p) => {
+    // IDX-971: `--version` only; a DeepSeek key is looked for (env / credentials file exists), never read.
+    if (!s.dshCli) return { found: false, tried: [], keyFound: false, enabled: false, error: DSH_CLI.notFoundMessage };
+    return s.dshCli.check({ ignoreSetting: p.ignoreSetting });
   });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
   server.handle('shellEnv.status', async () => {

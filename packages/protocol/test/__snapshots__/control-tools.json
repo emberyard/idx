@@ -551,7 +551,8 @@
             "grok",
             "cursor",
             "kimi",
-            "opencode"
+            "opencode",
+            "dsh"
           ],
           "description": "Which CLI runs the chat."
         },

@@ -86,6 +86,7 @@ export interface Prefs {
   lastKimiMode: PermissionMode | null;
   /** The mode last used in an OpenCode chat. */
   lastOpenCodeMode: PermissionMode | null;
+  lastDshMode: PermissionMode | null;
   /** ticket 471 (D4): Settings ▸ General ▸ New chats start with: a CLI, or `last` (the one last used; the default). */
   newChatCli: StartCliId;
   /** ticket 471 (D4): a project's own pick (absent = follow Settings). */
@@ -240,7 +241,7 @@ function parseGrokPin(v: unknown): GrokPin | null {
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: true, showLongAnswersInFull: true, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
+  lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
@@ -331,6 +332,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastCursorMode: isMode(r.lastCursorMode) ? r.lastCursorMode : null,
     lastKimiMode: isMode(r.lastKimiMode) ? r.lastKimiMode : null,
     lastOpenCodeMode: isMode(r.lastOpenCodeMode) ? r.lastOpenCodeMode : null,
+    lastDshMode: isMode(r.lastDshMode) ? r.lastDshMode : null,
     newChatCli: isStartCli(r.newChatCli) ? r.newChatCli : NEW_CHAT_CLI.default,
     newChatCliByProject: isRecord(r.newChatCliByProject) ? Object.fromEntries(Object.entries(r.newChatCliByProject).filter((e): e is [string, AgentChoice] => isStartCli(e[1]) && e[1] !== 'last')) : {},
     grokStart: parseGrokStart(r.grokStart),

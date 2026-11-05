@@ -97,6 +97,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
   opencodePath: { access: 'dangerous', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
   opencodeEnabled: { access: 'change', default: false, help: 'Offer OpenCode as a CLI in the CLI picker. Off until turned on.' },
+  dshPath: { access: 'dangerous', default: '', help: 'The dsh program (DeepSeek Harness, preview) to run. Empty = find it automatically.' },
+  dshEnabled: { access: 'change', default: false, help: 'Offer DeepSeek Harness (preview) as a CLI for new chats. Needs a DeepSeek API key that you add yourself.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
   mcpWriteSettings: { access: 'hidden', default: CONTROL_GROUPS.settings.default, help: '' },
   mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },

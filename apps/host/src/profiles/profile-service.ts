@@ -59,7 +59,7 @@ const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } =
   ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
 });
 const kindOf = (r: ProfileRow): AccountKindId =>
-  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
+  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'dsh' ? 'dsh-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
 
 export interface ProfileServiceOptions {
   /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
@@ -138,6 +138,12 @@ export class ProfileService {
     }
   }
 
+  /** IDX-971: the built-in "DeepSeek Harness" account. Made when the Settings switch is first turned on (idempotent); no env, no secret, no folder. */
+  ensureDshDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.defaultIds.dsh, 'DeepSeek Harness', 'dsh', '{}', 'dsh-default', '{}');
+  }
+
   /** Every account with every secret masked. Raw values never leave the host. */
   list(): Profile[] {
     return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).filter((r) => this.#kimiOn || r.provider !== 'kimi').filter((r) => this.#opencodeOn || r.provider !== 'opencode').map((r) => this.toPublic(r));
@@ -145,8 +151,15 @@ export class ProfileService {
 
   /** What `profile.list` sends to windows (same as `list`: there is no unmasked profile shape any more). */
   listPublic(): Profile[] {
-    return this.list();
+    const all = this.list();
+    // DeepSeek Harness (preview) is listed only while its Settings switch is on, or while a chat already runs on it.
+    if (this.dshEnabled?.() === true) return all;
+    const used = (this.deps.db.prepare("SELECT 1 FROM sessions WHERE kind = 'dsh' LIMIT 1").get() as unknown) !== undefined;
+    return used ? all : all.filter((p) => p.provider !== 'dsh');
   }
+
+  /** The Settings switch for DeepSeek Harness (read on every list). Set once by the host. */
+  dshEnabled: (() => boolean) | undefined;
 
   get(id: string): Profile {
     return this.toPublic(this.row(id));

@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events';
 import { CHAT_PROCESSES } from './config.js';
 
 /** What a tracked process group is for. `pty` = a terminal tab's shell (node-pty setsid's it; IDX does not spawn it). */
-export type ChildKind = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'agy' | 'probe' | 'pty' | 'other';
+export type ChildKind = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'agy' | 'probe' | 'pty' | 'other';
 
 export interface TrackedChild {
   /** Leader pid; the group id is the same (setsid). */

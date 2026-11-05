@@ -31,6 +31,7 @@ type Field = { key: keyof AccountConfig; label: string; placeholder?: string; se
 /** What each account type asks for (ticket 68; env names in ACCOUNTS / account-env.ts). Model ids are typed by the user. */
 const FIELDS: Record<AccountKindId, Field[]> = {
   'claude-default': [],
+  'dsh-default': [],
   'gemini-default': [],
   'grok-default': [],
   'cursor-default': [],

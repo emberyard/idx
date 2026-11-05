@@ -948,4 +948,48 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v52 (IDX-971 DeepSeek Harness): a profile's provider and a chat's kind may now be 'dsh' (after Cursor's v24). Same rebuild as v24 (foreign keys are off
+  // while `migrate` runs this); every value keeps its meaning and every column added since v24 is carried over.
+  `
+  CREATE TABLE profiles_v52 (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    provider TEXT NOT NULL CHECK (provider IN ('claude','gemini','grok','cursor','kimi','opencode','dsh')),
+    env TEXT NOT NULL DEFAULT '{}',
+    model TEXT, kind TEXT NOT NULL DEFAULT 'claude-default', config TEXT NOT NULL DEFAULT '{}', folder TEXT, folder_origin TEXT,
+    folder_created_at INTEGER, last_checked_at INTEGER, sharing_mode TEXT, sharing_items TEXT, note TEXT
+  );
+  INSERT INTO profiles_v52 (id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note)
+  SELECT id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note FROM profiles;
+  DROP TABLE profiles;
+  ALTER TABLE profiles_v52 RENAME TO profiles;
+
+  CREATE TABLE sessions_v52 (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    profile_id TEXT NOT NULL REFERENCES profiles(id),
+    kind TEXT NOT NULL CHECK (kind IN ('claude','gemini','grok','cursor','kimi','opencode','dsh','shell')),
+    title TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('idle','working','needs_you','done','error')),
+    provider_session_id TEXT,
+    model TEXT,
+    permission_mode TEXT CHECK (permission_mode IS NULL OR permission_mode IN ('ask','accept-edits','plan','auto','dont-ask','bypass')),
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_event_at INTEGER NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0,
+    phone_access INTEGER, transcript_mark TEXT, preview TEXT, handoff TEXT, archived_at INTEGER, archived_reason TEXT,
+    title_source TEXT, title_full TEXT, chat_options TEXT, restart_interrupt TEXT, origin_project_name TEXT, last_activity_at INTEGER, labels TEXT
+  );
+  INSERT INTO sessions_v52 (id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
+    last_event_at, pinned, archived, phone_access, transcript_mark, preview, handoff, archived_at, archived_reason, title_source, title_full, chat_options, restart_interrupt, origin_project_name, last_activity_at, labels)
+  SELECT id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
+    last_event_at, pinned, archived, phone_access, transcript_mark, preview, handoff, archived_at, archived_reason, title_source, title_full, chat_options, restart_interrupt, origin_project_name, last_activity_at, labels FROM sessions;
+  DROP TABLE sessions;
+  ALTER TABLE sessions_v52 RENAME TO sessions;
+  CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
+  CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
+  `,
 ];

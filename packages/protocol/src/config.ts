@@ -2282,7 +2282,7 @@ export const MODELS = {
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
   /** Section label above the list: the provider of the chat's agent. */
-  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' },
+  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek Harness' },
   /**
    * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
    * (a `notice` kind `info`). Never on chat start.
@@ -2345,6 +2345,7 @@ export const MODELS = {
     kimi: [] as readonly EarlyModel[],
     opencode: [] as readonly EarlyModel[],
     cursor: [] as readonly EarlyModel[],
+    dsh: [] as readonly EarlyModel[],
   },
   /**
    * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
@@ -2402,9 +2403,10 @@ export const MODEL_MENU = {
     kimi: [] as readonly string[],
     opencode: [] as readonly string[],
     cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
+    dsh: [] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
-  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10, kimi: 4, opencode: 4 },
+  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10, kimi: 4, opencode: 4, dsh: 6 },
   copy: {
     latest: 'Latest',
     more: (n: number): string => `More models (${n})`,
@@ -2510,7 +2512,7 @@ export const TURN_ACTUALS = {
   },
 } as const;
 
-export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
+export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
@@ -4749,6 +4751,7 @@ export const TURN = {
     cursor: { chat: 'exact', terminal: 'output' },
     kimi: { chat: 'exact', terminal: 'output' },
     opencode: { chat: 'exact', terminal: 'output' },
+    dsh: { chat: 'exact', terminal: 'output' },
     antigravity: { chat: 'output', terminal: 'output' },
   } as Readonly<Record<AgentChoice, { chat: TurnSignal; terminal: TurnSignal }>>,
   /** One sentence per CLI and cause. A CLI that needs different words overrides only that cause. */
@@ -4759,6 +4762,7 @@ export const TURN = {
     cursor: turnSentences('Cursor'),
     kimi: turnSentences('Kimi'),
     opencode: turnSentences('OpenCode'),
+    dsh: turnSentences('DeepSeek Harness'),
     antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
   } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
   /** A signal judged from terminal output is said to be so. */
@@ -5854,8 +5858,77 @@ export const OPENCODE_CLI = {
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
+/**
+ * IDX-971: DeepSeek Harness (`dsh`), a PREVIEW CLI. Official (github.com/deepseek-ai/deepseek-harness, MIT, npm `@deepseek-ai/dsh`).
+ * Facts: C = captured 5 Nov 2026 from dsh 0.2.2-rc.1 (`dsh --version`, `dsh acp`: `initialize` + `session/new`, no model call, no key);
+ * D = the repo's docs (docs/cli-help.md, packages/acp/acp/README.md); U = unverified (needs a DeepSeek key, and IDX never enters one).
+ * Every published build so far is a pre-release and the README warns of compatibility-breaking changes, so the picker says Preview.
+ */
+export const DSH_CLI = {
+  /** C: `dsh --version` prints the bare version, `0.2.2-rc.1`. */
+  binaryNames: ['dsh'] as readonly string[],
+  candidateDirs: ['~/.local/bin', '~/.npm-global/bin', '/opt/homebrew/bin', '/usr/local/bin'] as readonly string[],
+  envPath: 'IDX_DSH_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 15_000,
+  versionPattern: '^\\s*(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.]+)?)\\s*$',
+  /** D: `dsh acp` is `dsh --profile acp`, "serve ACP until the client disconnects". C: it answers `initialize` in about a second. */
+  acpArgs: ['acp'] as readonly string[],
+  acpProtocolVersion: 1,
+  /** The first start boots a profile under $DSH_HOME (C: about 5 s on a cold folder), so the handshake gets longer than the others. */
+  handshakeTimeoutMs: 60_000,
+  killGraceMs: 2000,
+  stopWaitExtraMs: 1000,
+  quietHintMs: 45_000,
+  quietHint: 'DeepSeek Harness has not reported a step for a while; it may still be thinking.',
+  /** D: the key is read from this variable, or from `.credentials.yaml` under the harness home. IDX never reads or stores it. */
+  apiKeyEnv: 'DEEPSEEK_API_KEY',
+  homeEnv: 'DSH_HOME',
+  /** Default harness home (D: `~/.dsh`); only the existence of its credentials file is checked, never its content. */
+  homeDir: '~/.dsh',
+  credentialsFile: '.credentials.yaml',
+  /** Node >= 24.9 (C: the npm package's `engines`). */
+  nodeRequirement: '24.9',
+  pathMaxLength: 4096,
+  installDocsUrl: 'https://github.com/deepseek-ai/deepseek-harness',
+  installHint: 'Install DeepSeek Harness (npm install -g @deepseek-ai/dsh, needs Node 24.9 or newer), or set its path in Settings.',
+  /** Shown as text with Copy, never run. */
+  installCommand: 'npm install -g @deepseek-ai/dsh',
+  updateCommand: 'npm install -g @deepseek-ai/dsh@latest',
+  notFoundMessage: 'DeepSeek Harness not found. Install it (npm install -g @deepseek-ai/dsh) or set its path in Settings.',
+  /** Shown instead of any login: dsh has no login, it needs a DeepSeek API key that the person provides. */
+  signInHint: (_bin: string): string => 'DeepSeek Harness needs a DeepSeek API key. Add it as DEEPSEEK_API_KEY or in its credentials file, then send again.',
+  updateHint: (version: string | undefined): string => `DeepSeek Harness ${version ?? '(version unknown)'}. It is a preview and changes often; if this keeps failing, update it yourself in a terminal: \`npm install -g @deepseek-ai/dsh@latest\`.`,
+  signedOutLead: 'DeepSeek Harness needs a DeepSeek API key.',
+  updateMarker: 'update it yourself in a terminal',
+  /** The preview mark: a word in the picker and Settings, and one plain line wherever the CLI is chosen. */
+  previewLabel: 'Preview',
+  previewWarning: 'DeepSeek Harness is a preview. It may change or break between versions.',
+  /** Settings: the switch row. Off until the person turns it on. */
+  settings: {
+    switchLabel: 'DeepSeek Harness',
+    switchHelp: 'Lets you start chats on DeepSeek Harness. It needs a DeepSeek API key that you add yourself; the app never asks for or stores it.',
+    keyFound: 'A DeepSeek key was found.',
+    keyMissing: 'No DeepSeek key found yet. Add DEEPSEEK_API_KEY or its credentials file, then turn this on.',
+    notFound: 'DeepSeek Harness is not installed.',
+  },
+  /** The modes the app offers: all three are done by the app answering permission requests (C: no mode list in `session/new`). */
+  modes: ['ask', 'accept-edits', 'bypass'] as readonly string[],
+  modeUnavailable: { plan: 'DeepSeek Harness has no read-only mode over this connection.', auto: 'DeepSeek Harness has no automatic mode over this connection.', 'dont-ask': 'DeepSeek Harness has no deny-unless-allowed mode over this connection.' } as Readonly<Record<'plan' | 'auto' | 'dont-ask', string>>,
+  /** C: `session/new` lists one model select (value is a JSON pair, name the model) and a `reasoning_effort` select (off, low, high, max). */
+  effortConfigId: 'reasoning_effort',
+  copy: {
+    provider: 'DeepSeek Harness',
+    /** Short word beside a model or chip. */
+    short: 'DeepSeek',
+    modeNote: 'DeepSeek Harness has no permission modes over this connection; the app answers its permission requests.',
+    emptyTurn: 'DeepSeek Harness ended the turn without a reply.',
+    noResume: 'DeepSeek Harness chats cannot be resumed from the app yet (it resumes with a call this app does not use).',
+  },
+} as const;
+
 /** IDX-470: the chat agents whose mode lines can differ. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity';
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity';
 
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -5929,11 +6002,11 @@ export function cursorVersionFromHint(text: string): string | undefined {
  * IDX-475: one readiness model for all five CLIs (New chat page, composer notices, Settings > Accounts).
  * States: ok, missing (not installed), signed-out, old-build (Cursor only). One calm line each, same pattern, hidden when ok.
  */
-export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode'] as const;
+export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode', 'dsh'] as const;
 export type CliId = (typeof CLI_IDS)[number];
 export type CliReadinessState = 'ok' | 'missing' | 'signed-out' | 'old-build';
 export const CLI_READINESS = {
-  names: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI', grok: 'Grok', cursor: 'Cursor CLI', opencode: 'OpenCode' } as Readonly<Record<CliId, string>>,
+  names: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI', grok: 'Grok', cursor: 'Cursor CLI', opencode: 'OpenCode', dsh: 'DeepSeek Harness' } as Readonly<Record<CliId, string>>,
   /** Same wording pattern for every CLI. */
   line: {
     missing: (name: string): string => `${name} is not installed.`,
@@ -7294,11 +7367,11 @@ export const CHAT_OPTIONS = {
  * docs/adapters/grok.md (Grok reports `reasoningEfforts`; setting one mid-chat is not wired, see `effort.grok`).
  */
 export const CLI_FEATURES = {
-  clis: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity'] as const,
-  names: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity', string>>,
+  clis: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'antigravity'] as const,
+  names: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider, antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', string>>,
   controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
   claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
-  contextFrom: ['claude', 'grok', 'opencode'] as const,
+  contextFrom: ['claude', 'grok', 'opencode', 'dsh'] as const,
   /** Why a CLI has no effort control. Claude's own reasons (model without levels, list not loaded) are below. */
   effort: {
     gemini: 'Gemini has no thinking-effort setting.',
@@ -7306,6 +7379,7 @@ export const CLI_FEATURES = {
     cursor: 'Cursor has no separate effort setting.',
     kimi: 'Kimi has a Thinking on/off switch, not effort levels.',
     opencode: 'OpenCode lists effort levels, but IDX cannot set them in a chat yet; set it in the OpenCode terminal.',
+    dsh: 'DeepSeek Harness lists effort levels (Off, Low, High, Max); setting one from the app is not wired yet.',
     antigravity: 'Antigravity runs in its own terminal; set the effort there.',
   } as Readonly<Record<string, string>>,
   /** The dimmed chip's visible word and the tail of its accessible name ("Thinking effort: Not available"). */
@@ -7620,8 +7694,9 @@ export const CONTEXT_MAP = {
     cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
     kimi: { level: 'none', note: 'Kimi does not tell the app what fills its context.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
+    dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
     antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
-  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
   breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
   /** Claude, but the chat's process is not running (the SDK answers only a live session). */
   waiting: 'The breakdown is read from the running chat. Send a message to start it, then open this again.',
@@ -7775,8 +7850,9 @@ export const CLI_LOADED = {
     cursor: { level: 'commands', note: 'Cursor lists its slash commands. It does not tell the app which rules, skills or hooks it loaded.' },
     kimi: { level: 'commands', note: 'Kimi lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
     opencode: { level: 'commands', note: 'OpenCode lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
+    dsh: { level: 'none', note: 'DeepSeek Harness does not tell the app what it loaded (its connection sends no command list).' },
     antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at what it loaded there.' },
-  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
 } as const;
 
 /**
@@ -8529,12 +8605,14 @@ export const ACCOUNT_KINDS = [
   'grok-default',
   'kimi-default',
   'opencode-default',
+  // IDX-971: DeepSeek Harness (preview), the user's own `dsh` and DeepSeek key (one built-in account).
+  'dsh-default',
 ] as const;
 export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
   /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
-  readonly provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode';
+  readonly provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
   /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
   readonly agent: AgentChoice;
   readonly label: string;
@@ -8547,9 +8625,9 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
-export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode';
+export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
 /** The one name of each CLI (ticket 472: the CLI chip, its menu, the Start card and Settings all say these). */
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' };
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider };
 
 /**
  * ticket 472: the CLI chip (first in the toolbar: CLI, Model, Effort, Mode). It is named by the CLI; the account shows after
@@ -8574,7 +8652,7 @@ export const CLI_CHIP = {
  * its TUI in a terminal chat; Antigravity is always a terminal (its own Start card). The rest are chat view only until their
  * launch plans exist: flip a flag here and the card offers the CLI.
  */
-export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false };
+export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false };
 
 /**
  * ticket 476: why Gemini is the one CLI the Start card lists as chat view only. Gemini CLI names its session file itself and prints no
@@ -8614,10 +8692,10 @@ export const BILLED_MODEL_CONFIRM = {
  * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
-  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe' } as Record<AgentChoice, string>,
-  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe', dsh: 'Ds' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek' } as Record<AgentChoice, string>,
   /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
-  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode', dsh: 'DeepSeek Harness (preview)' } as Record<AgentChoice, string>,
   copy: {
     label: (name: string): string => `Runs on ${name}`,
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
@@ -8718,6 +8796,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'cursor-default': { provider: 'cursor', agent: 'cursor', label: 'Cursor (your setup)', description: 'Whatever plain `cursor-agent` is signed in with on this Mac. Grok and Composer are included in your plan; other models bill per token. Sign in with `cursor-agent login` in a terminal.', metered: false, signIn: false, addable: false },
   'kimi-default': { provider: 'kimi', agent: 'kimi', label: 'Kimi (your setup)', description: 'Whatever plain `kimi` is signed in with on this Mac. Sign in with `kimi login` in a terminal.', metered: false, signIn: false, addable: false },
   'opencode-default': { provider: 'opencode', agent: 'opencode', label: 'OpenCode (your setup)', description: 'Whatever plain `opencode` is signed in with on this Mac. Sign in with `opencode login` in a terminal.', metered: false, signIn: false, addable: false },
+  'dsh-default': { provider: 'dsh', agent: 'dsh', label: 'DeepSeek Harness (preview)', description: 'Whatever plain `dsh` is set up with on this Mac. Preview: it may change or break between versions. It runs on a DeepSeek API key that you add yourself (DEEPSEEK_API_KEY or its credentials file) and is billed to that key.', metered: false, signIn: false, addable: false },
   'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
   'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
@@ -8832,6 +8911,8 @@ export const ACCOUNT_CAPABILITIES = {
   'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'kimi-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   'opencode-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  // IDX-971: a DeepSeek API key, billed per token by DeepSeek; the harness reports context only over ACP.
+  'dsh-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
   'antigravity-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
   'antigravity-google': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
   // Ticket 795: the plan window comes from the saved sign-in. Token totals for one turn stay in the chat.
@@ -8967,7 +9048,7 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
-  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode' } as const,
+  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
   antigravityDefaultId: 'antigravity',
   /** Where IDX keeps per-account CLI folders, under the IDX data root. */
@@ -9202,7 +9283,7 @@ export const ACCOUNTS = {
     configured: 'Configured',
     incomplete: 'Needs details',
     unknown: 'Not checked',
-    newAccountName: (provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'kimi' ? 'Kimi' : provider === 'opencode' ? 'OpenCode' : 'Claude'} account ${n}`,
+    newAccountName: (provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'kimi' ? 'Kimi' : provider === 'opencode' ? 'OpenCode' : provider === 'dsh' ? 'DeepSeek Harness' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
@@ -9321,12 +9402,12 @@ export const ACCOUNTS = {
           cursor: 'Your own Cursor sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     kimi: 'Your own Kimi sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     opencode: 'Your own OpenCode setup and providers, used by hand. IDX never signs in for you and never switches accounts.',
-    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode', string>,
-    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode', string>,
+    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
+    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
     signInMethod: {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
-      'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup',
+      'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
     } as Record<AccountKindId, string>,
     rows: {
       agent: 'Agent', label: 'Name', signIn: GLOSSARY.signIn, plan: GLOSSARY.plan, identity: 'Account', status: 'Status', billing: 'Billing', usage: GLOSSARY.usage,
@@ -11101,6 +11182,7 @@ export const CLI_SWITCH = {
     cursor: cursorPermissionModes(undefined),
     kimi: kimiPermissionModes(),
     opencode: opencodePermissionModes(),
+    dsh: DSH_CLI.modes as readonly PermissionModeId[],
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
   /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
   note: {
@@ -11155,7 +11237,7 @@ export function grokContextWindow(v: unknown): GrokContextWindow {
 }
 
 export const NEW_CHAT_CLI = {
-  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode'] as readonly StartCliId[],
+  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly StartCliId[],
   default: 'last' as StartCliId,
   label: 'New chats start with',
   lastLabel: 'Last used',
@@ -12948,7 +13030,7 @@ export const ACCOUNT_DIAGNOSE = {
   classOf: {
     'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
-    'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'antigravity-default': 'none',
+    'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'dsh-default': 'none', 'antigravity-default': 'none',
     'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'opencode-default': 'none',
   } as Record<AccountKindId, 'subscription' | 'api-key' | 'cloud' | 'none'>,
   /** Names of the variables that hold a key for a key account (a name is checked for being set; its value is never read out). Cloud accounts can use SSO / ADC, so a missing one proves nothing and is not listed. */
