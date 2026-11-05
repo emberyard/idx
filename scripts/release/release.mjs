@@ -384,7 +384,7 @@ export async function main(argv) {
     step('8b', 'release regression in the background (draft-then-publish)');
     const reg = regressionStartDecision({ enabled: o.regression, parallel: o.parallel });
     const regLog = `${process.env.IDX_REGRESSION_LOG_DIR || '/tmp'}/idx-regression-${o.version}.log`;
-    say(o.dry ? `would start scripts/release/regression-start.sh ${o.version} ${sha} --background: ${reg.reason}` : `regression: ${reg.start ? 'starting' : 'not starting'} (${reg.reason})`);
+    say(o.dry ? `would ${reg.start ? '' : 'NOT '}start scripts/release/regression-start.sh ${o.version} ${sha} --background: ${reg.reason}` : `regression: ${reg.start ? 'starting' : 'not starting'} (${reg.reason})`);
     if (!o.dry && reg.start) {
       try {
         const rg = spawnSync('bash', ['scripts/release/regression-start.sh', o.version, sha, '--background'], { cwd: root, encoding: 'utf8' });

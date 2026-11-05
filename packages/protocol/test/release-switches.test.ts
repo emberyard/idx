@@ -159,5 +159,6 @@ describe('IDX-961: the regression starts by itself after the tag', () => {
     expect(src.indexOf("step('8b'")).toBeLessThan(src.indexOf("step(9, 'watch')"));
     expect(src).not.toMatch(/regression-start\.sh[^\n]*--waive/);
     expect(dry2(['--no-regression'])).not.toContain('unknown option');
+    expect(src).toContain("would ${reg.start ? '' : 'NOT '}start");
   });
 });
