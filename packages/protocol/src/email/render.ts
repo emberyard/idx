@@ -410,6 +410,47 @@ export function renderChatResult(r: ChatResult, ctx: EmailContext): RenderedEmai
   return { purpose: failed ? 'alerts' : 'activity', tier, subject, preheader, text: plain.toString(), html: (doc({ title: subject, preheader, tier, body: body.join(''), footer: footer(ctx, why) })) };
 }
 
+/**
+ * IDX-957: several chats ended close together: one email, one line each (newest first), failures first. One result is a plain `renderChatResult`.
+ * The kicker is the loudest outcome: any failure makes it an alert.
+ */
+export function renderChatDigest(results: readonly ChatResult[], ctx: EmailContext): RenderedEmail {
+  if (results.length === 1) return renderChatResult(results[0]!, ctx);
+  const list = [...results].sort((a, b) => Number(b.outcome === 'failed') - Number(a.outcome === 'failed') || b.ts - a.ts);
+  const failed = list.filter((r) => r.outcome === 'failed').length;
+  const done = list.length - failed;
+  const tier: EmailTier = failed > 0 ? 'urgent' : 'good';
+  const head = failed > 0 && done > 0 ? `${plural(done, 'chat')} finished, ${failed} stopped with an error` : failed > 0 ? `${plural(failed, 'chat')} stopped with an error` : `${plural(done, 'chat')} finished`;
+  const subject = head.charAt(0).toUpperCase() + head.slice(1);
+  const shown = list.slice(0, EMAIL.events.digestItems);
+  const rest = list.length - shown.length;
+  const preheader = shown.slice(0, 3).map((r) => r.chat.chat).join(', ').slice(0, 120);
+  const plain = new Plain();
+  plain.line(`${PRODUCT_NAME} · CHATS ENDED · ${clock(ctx.now, ctx.timeZone)}`).blank().line(head.toUpperCase());
+  const body: string[] = [
+    row(kicker(`${PRODUCT_NAME} · Chats ended`, clock(ctx.now, ctx.timeZone), tier), 26, 0),
+    row(title(head), 0, 0),
+  ];
+  const lines = shown.map((r) => {
+    const bad = r.outcome === 'failed';
+    const stats = [r.chat.project, r.chat.cli, r.tookMs !== undefined ? `ran ${took(r.tookMs)}` : ''].filter(Boolean).join(' · ');
+    const said = bad ? '' : (lastWords(r.chat.said, ctx.home).split('\n').pop() ?? '').slice(0, 140);
+    plain.blank().line(`${bad ? 'STOPPED' : 'FINISHED'}  ${r.chat.chat}`).line(`  ${stats}`);
+    if (said) plain.line(`  ${said}`);
+    if (r.chat.url) plain.line(`  ${E.open}: ${r.chat.url}`);
+    return `<div class="e-rule" style="padding:10px 0;border-top:1px solid ${C.rule};">`
+      + `<div>${chip(bad ? 'Stopped' : 'Finished', bad ? 'urgent' : 'good')} <span class="e-strong" style="${ty('strong', 'strong')}">${r.chat.url ? link(r.chat.url, r.chat.chat) : esc(r.chat.chat)}</span></div>`
+      + `<div class="e-muted" style="${ty('small', 'muted', 'margin-top:4px;')}">${esc(stats)}</div>`
+      + (said ? `<div class="e-ink" style="${ty('body', 'ink', 'margin-top:4px;')}">${esc(said)}</div>` : '') + '</div>';
+  });
+  body.push(row(lines.join(''), 18, 0));
+  if (rest > 0) { body.push(row(note(esc(`and ${plural(rest, 'more chat')}`), 0), 8, 0)); plain.blank().line(`and ${plural(rest, 'more chat')}`); }
+  const why = 'chats you left running ended';
+  plain.rule().line(E.footerWhy(why)).line(E.footerChange(E.settingsBypass));
+  if (ctx.sample) plain.line(E.sample);
+  return { purpose: failed > 0 ? 'alerts' : 'activity', tier, subject, preheader, text: plain.toString(), html: doc({ title: subject, preheader, tier, body: body.join(''), footer: footer(ctx, why) }) };
+}
+
 // ---- Usage limit ------------------------------------------------------------------------------------------------------------------
 
 export interface UsageLimit {

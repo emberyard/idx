@@ -1,5 +1,6 @@
 import type { SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, FileChange, Part, StatusEvent } from '@idx/protocol/driver';
+import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import type { LiveUsage } from '@idx/protocol/schemas';
 import { aggregate, changeFor, isFileTool } from './files-changed.js';
 import type { MapperEvent } from './mapper.js';
@@ -14,6 +15,8 @@ export function classify(
   s: { interrupted: boolean; assistantError: string | undefined },
 ): StatusEvent {
   if (s.interrupted) return { status: 'idle' };
+  // IDX-947: an expired sign-in has a clear next step; it wins over whatever else the failed turn said.
+  if (s.assistantError === 'authentication_failed') return { status: 'error', attention: 'error', detail: CLAUDE_REPORTED.signInExpired };
   if (result.subtype !== 'success') return { status: 'error', attention: 'error', detail: result.errors.join('\n') || result.subtype };
   if (result.is_error || s.assistantError !== undefined) {
     return { status: 'error', attention: 'error', detail: s.assistantError ?? result.result };

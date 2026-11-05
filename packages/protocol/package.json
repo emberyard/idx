@@ -65,6 +65,7 @@
     "./layered-defaults": { "@idx/source": "./src/layered-defaults.ts", "types": "./dist/layered-defaults.d.ts", "default": "./dist/layered-defaults.js" },
     "./config-correct-course": { "@idx/source": "./src/config-correct-course.ts", "types": "./dist/config-correct-course.d.ts", "default": "./dist/config-correct-course.js" },
     "./config-away": { "@idx/source": "./src/config-away.ts", "types": "./dist/config-away.d.ts", "default": "./dist/config-away.js" },
+    "./replay-repair": { "@idx/source": "./src/replay-repair.ts", "types": "./dist/replay-repair.d.ts", "default": "./dist/replay-repair.js" },
     "./bypass-policy": { "@idx/source": "./src/bypass-policy.ts", "types": "./dist/bypass-policy.d.ts", "default": "./dist/bypass-policy.js" },
     "./config-approval-card": { "@idx/source": "./src/config-approval-card.ts", "types": "./dist/config-approval-card.d.ts", "default": "./dist/config-approval-card.js" },
     "./command-steps": { "@idx/source": "./src/command-steps.ts", "types": "./dist/command-steps.d.ts", "default": "./dist/command-steps.js" },

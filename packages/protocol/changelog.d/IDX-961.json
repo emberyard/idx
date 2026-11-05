@@ -1,0 +1,1 @@
+{"headline":"Releases start their safety tests on their own","behind":["A release now starts its regression tests in the background as soon as it is tagged, so nobody has to remember to run them. A switch (--no-regression) turns this off, and nothing is ever waived automatically."]}

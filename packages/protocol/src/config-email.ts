@@ -58,6 +58,8 @@ export const EMAIL = {
     secret: 'urgent', 'force-push': 'urgent', spend: 'urgent', 'delete-outside': 'urgent', 'remote-delete': 'urgent', publish: 'urgent',
     system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', 'always-ask': 'notable',
   } as Readonly<Record<HeldCategory, 'urgent' | 'notable'>>,
+  /** Where the host remembers which version's release email it handled last (in its data folder). */
+  releaseSeenFile: 'email-release-seen.txt',
   /** Gmail cuts a message after 102 KB ("[Message clipped]"); stay well under it. */
   maxHtmlBytes: 90_000,
   /** Characters of one command shown in full (longer: the start, and a line saying how much more the chat has). */
@@ -73,6 +75,26 @@ export const EMAIL = {
   scanMessages: 40,
   /** Paths and hosts listed under What it touched. */
   maxTargets: 6,
+  /**
+   * IDX-957: when the non-Bypass emails (chat finished or failed, usage limit, new version) go out. Meant to never spam: quiet while the app is in front,
+   * short runs are not news, results that land together become one email, one per chat per kind for a while, and a cap per day.
+   */
+  events: {
+    /** Results that land within this window leave as one email. */
+    batchMs: 90_000,
+    /** A chat that ran shorter than this is not "left running": no email. */
+    minRunMs: 120_000,
+    /** At most one email per chat per kind (finished / failed) in this time. */
+    perChatGapMs: 30 * 60_000,
+    /** At most one usage-limit email per account and window in this time. */
+    limitGapMs: 6 * 3_600_000,
+    /** A usage-limit reset further away than this is the weekly window; nearer is the 5-hour one. */
+    weeklyAfterMs: 24 * 3_600_000,
+    /** Event emails per local day, all kinds. The rest are dropped (and logged once). */
+    dailyCap: 12,
+    /** Chats listed in one grouped email (the rest are counted). */
+    digestItems: 12,
+  },
   copy: {
     footerWhy: (what: string) => `You get this because ${what}.`,
     settingsBypass: 'Settings ▸ Trust & permissions ▸ Bypass',
@@ -99,6 +121,13 @@ export const EMAIL = {
       senderLabel: { alerts: 'Alerts come from', activity: 'Activity comes from', releases: 'Releases come from' } as Readonly<Record<EmailPurpose, string>>,
       senderHelp: { alerts: 'Risky actions that cannot be taken back, failed chats, a usage limit reached.', activity: 'What Bypass ran, at most one email every 10 minutes.', releases: 'New versions.' } as Readonly<Record<EmailPurpose, string>>,
       reset: 'Reset',
+      eventsTitle: 'Which emails to send',
+      switches: {
+        chatFinished: { label: 'A chat finished', help: 'After a chat you left running finishes. Not while IDX is in front, not for short chats, grouped when several finish together.' },
+        chatFailed: { label: 'A chat stopped with an error', help: 'The same limits apply: one email per chat, grouped, never more than a daily cap.' },
+        usageLimit: { label: 'A usage limit is reached', help: 'At most one email per account and window every few hours.' },
+        release: { label: 'A new version is installed', help: 'One email with what is new, the first time this Mac runs it.' },
+      },
       saidLabel: 'Quote what the agent said',
       saidHelp: 'Emails show the agent’s last few lines under Why. Off = only its reason for the command.',
     },
