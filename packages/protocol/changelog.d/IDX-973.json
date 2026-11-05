@@ -1,1 +1,5 @@
-{"headline":"The chat no longer jumps to the middle while an agent works","behind":["The chat no longer jumps to the middle while an agent works. With Find open, new text no longer pulls you back to the match; the match changes only when you press Enter, Next, Previous or change the search. Coming back to a chat after being away no longer scrolls you to where the new messages start; the line \"New since you left\" stays where it is."]}
+{
+  "fixed": [
+    "The chat no longer jumps to the middle while an agent works. With Find open, new text no longer pulls you back to the match; the match changes only when you press Enter, Next, Previous or change the search. Coming back to a chat after being away no longer scrolls you to where the new messages start; the line \"New since you left\" stays where it is."
+  ]
+}
