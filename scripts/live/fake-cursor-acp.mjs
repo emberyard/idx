@@ -162,6 +162,15 @@ const sessions = new Map(); // sessionId -> { chatId, model }
 const asked = new Map();
 let askId = 9000;
 const held = new Map();
+// IDX-949: `!question` makes the fake ask Cursor's multiple-choice question (shape from cursor.com/docs/cli/acp, 5 Nov 2026) and logs the answer.
+const askedQuestion = new Map();
+const askQuestion = (sessionId) => new Promise((resolve) => {
+  const id = ++askId;
+  askedQuestion.set(id, resolve);
+  send({ id, method: 'cursor/ask_question', params: { sessionId, toolCallId: `call_q${id}`, title: 'Need input', questions: [
+    { id: 'q1', prompt: 'Which mode should I use?', options: [{ id: 'fast', label: 'Fast' }, { id: 'safe', label: 'Safe' }] },
+    { id: 'q2', prompt: 'Which checks?', allowMultiple: true, options: [{ id: 'lint', label: 'Lint' }, { id: 'test', label: 'Tests' }] }] } });
+});
 const ask = (sessionId, toolCall) => new Promise((resolve) => {
   const id = ++askId;
   asked.set(id, resolve);
@@ -176,6 +185,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m;
   try { m = JSON.parse(line); } catch { return; }
+  if (m.id !== undefined && !m.method && askedQuestion.has(m.id)) { askedQuestion.get(m.id)(m.result); askedQuestion.delete(m.id); return; }
   if (m.id !== undefined && !m.method) {
     // IDX-660: only an option this request offered (Cursor: never allow-always), or cancelled; anything else is a wrong shape.
     const o = m.result?.outcome; const ok = !!o && (o.outcome === 'cancelled' || (o.outcome === 'selected' && ['allow-once','reject-once'].includes(o.optionId)));
@@ -271,6 +281,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         log({ event: 'permission_answer', outcome: r?.outcome ?? null });
         upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: ok ? 'completed' : 'failed', content: ok ? [diff] : [] });
         chunk(p.sessionId, ok ? 'Edited.' : 'Skipped the edit.');
+      } else if (text.startsWith('!question')) {
+        const r = await askQuestion(p.sessionId);
+        log({ event: 'question_answer', outcome: r?.outcome ?? null });
+        chunk(p.sessionId, r?.outcome?.outcome === 'answered' ? 'Got your answers.' : 'No answers.');
       } else if (text.startsWith('!blocked')) {
         chunk(p.sessionId, '\n\nPlease sign in to continue');
       } else {

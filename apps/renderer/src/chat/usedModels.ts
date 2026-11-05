@@ -12,7 +12,7 @@ import { latestUsage, modelsUsed, useMetered } from './usage';
  * with the model it runs now. It lives at the end of the composer's Model menu: the model is shown and changed in ONE place
  * (the composer), never also as a chip in the chat header. Each reply's footer names the model that really answered.
  */
-export function usedModelEntries(a: { requested: string | null | undefined; kind: 'claude' | 'gemini' | 'grok' | 'cursor'; models: readonly ModelInfo[]; messages: Parameters<typeof modelsUsed>[0] | undefined; metered: boolean }): MenuEntry[] {
+export function usedModelEntries(a: { requested: string | null | undefined; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode'; models: readonly ModelInfo[]; messages: Parameters<typeof modelsUsed>[0] | undefined; metered: boolean }): MenuEntry[] {
   const { models, messages, metered } = a;
   const last = messages ? latestUsage(messages) : null;
   const used = messages ? modelsUsed(messages) : [];
@@ -37,5 +37,5 @@ export function useUsedModelEntries(sessionId: string | null): MenuEntry[] {
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] : undefined));
   const metered = useMetered(sessionId);
   if (!sessionId || !kind) return [];
-  return usedModelEntries({ requested: model, kind: kind === 'gemini' || kind === 'grok' || kind === 'cursor' ? kind : 'claude', models, messages, metered });
+  return usedModelEntries({ requested: model, kind: kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode' ? kind : 'claude', models, messages, metered });
 }

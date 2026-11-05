@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { loadChat, loadResult, loadSafety, useConn } from '../app';
 import { prependChat, upsertSession, usePhone } from '../store';
@@ -94,7 +95,7 @@ export function ChatScreen({ id }: { id: string }) {
     return () => document.removeEventListener('visibilitychange', mark);
   }, [conn, id, online, unread]);
 
-  const messages = chat?.messages ?? [];
+  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
   const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
   const repeats = resultRepeats(result?.spokenSummary, replyText);

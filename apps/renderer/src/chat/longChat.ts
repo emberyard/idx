@@ -76,11 +76,6 @@ export function leaveMemory(sessionId: string, present: boolean, ids: readonly s
   return next;
 }
 
-export function markDividerScrolled(sessionId: string): void {
-  const s = memory.get(sessionId);
-  if (s) memory.set(sessionId, { ...s, scrolled: true });
-}
-
 /** Tests reset the window memory. */
 export function resetLeaveMemory(): void {
   memory.clear();

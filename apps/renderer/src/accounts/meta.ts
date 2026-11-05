@@ -61,7 +61,7 @@ export const shortEmail = (e: string): string => {
 
 /** The auto label from what the CLI reports: "Claude · Max · rah…@x.com" / "Gemini · Google work sign-in · my-proj". */
 export function autoLabel(account: Pick<Profile, 'provider' | 'kind'>, d: AccountDetails | undefined): string {
-  const provider = account.provider === 'gemini' ? 'Gemini' : account.provider === 'cursor' ? 'Cursor' : 'Claude';
+  const provider = account.provider === 'gemini' ? 'Gemini' : account.provider === 'cursor' ? 'Cursor' : account.provider === 'kimi' ? 'Kimi' : account.provider === 'opencode' ? 'OpenCode' : 'Claude';
   if (!d) return kindInfo(account).label;
   const who = d.email ? shortEmail(d.email) : d.endpoint ?? d.project ?? d.organization;
   return [provider, d.plan, who, d.endpoint && d.project ? d.project : undefined].filter(Boolean).join(' · ');

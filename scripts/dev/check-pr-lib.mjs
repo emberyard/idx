@@ -3,7 +3,7 @@
 /** Workspace package dirs that have their own tests/typecheck. */
 export const PACKAGE_DIRS = [
   'apps/desktop', 'apps/host', 'apps/mobile', 'apps/phone', 'apps/renderer',
-  'packages/acp', 'packages/adapter-claude', 'packages/adapter-cursor', 'packages/adapter-gemini', 'packages/adapter-grok',
+  'packages/acp', 'packages/adapter-claude', 'packages/adapter-cursor', 'packages/adapter-gemini', 'packages/adapter-grok', 'packages/adapter-opencode',
   'packages/mcp', 'packages/phone-core', 'packages/protocol', 'packages/tokens',
 ];
 
@@ -11,7 +11,7 @@ export const PACKAGE_DIRS = [
 export const DEPENDENTS = {
   'packages/protocol': PACKAGE_DIRS.filter((p) => p !== 'packages/protocol'),
   'packages/tokens': ['apps/renderer', 'apps/desktop', 'apps/phone'],
-  'packages/acp': ['apps/host', 'apps/desktop', 'packages/adapter-claude', 'packages/adapter-cursor', 'packages/adapter-gemini', 'packages/adapter-grok'],
+  'packages/acp': ['apps/host', 'apps/desktop', 'packages/adapter-claude', 'packages/adapter-cursor', 'packages/adapter-gemini', 'packages/adapter-grok', 'packages/adapter-opencode'],
 };
 
 export function ticketFromBranch(branch) {

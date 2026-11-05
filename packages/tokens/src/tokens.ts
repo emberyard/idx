@@ -39,7 +39,7 @@ export const COLOR_ROLES = [
   'syntax-parameter', 'syntax-punctuation',
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
-  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor',
+  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -100,7 +100,7 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
  * accents: no purple (270–320), nothing in the red / amber band of error, warning and Needs you (Claude's own brand orange would sit
  * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
  */
-export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150 } as const;
+export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {

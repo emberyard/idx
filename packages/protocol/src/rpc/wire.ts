@@ -21,6 +21,10 @@ export const RpcErrorCode = {
   GrokNotFound: -32022,
   /** IDX-459: no usable Cursor CLI (`cursor-agent`); `data` is the `CursorCheck` that failed. */
   CursorNotFound: -32023,
+  /** IDX-969: no usable `kimi` CLI; `data` is the `KimiCheck` that failed. */
+  KimiNotFound: -32024,
+  /** IDX-970: no usable `opencode` CLI; `data` is the `OpenCodeCheck` that failed. */
+  OpenCodeNotFound: -32025,
   /** IDX-971: no usable DeepSeek Harness (`dsh`); `data` is the `DshCheck` that failed. */
   DshNotFound: -32024,
   Closed: -32011,

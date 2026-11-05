@@ -3,7 +3,7 @@ import { BRAND_COLOUR, brandColourMarkup, BRAND_ICON_IDS, BRAND_ICON_SIZES, BRAN
 
 describe('brand icons (ticket 813)', () => {
   it('names every CLI with its own mark, and Claude is not Cursor', () => {
-    for (const id of ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as const) {
+    for (const id of ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode'] as const) {
       expect(brandIconForAgent(id)).toBe(id);
       expect(BRAND_ICONS[id].paths[0]!.length).toBeGreaterThan(20);
     }
@@ -34,10 +34,11 @@ describe('brand icons (ticket 813)', () => {
   });
 
   it('ticket 837: each CLI has vendor colours, unaltered; art ids are unique per copy and nothing is fetched', () => {
-    expect(Object.keys(BRAND_COLOUR).sort()).toEqual(['antigravity', 'claude', 'cursor', 'gemini', 'grok']);
+    expect(Object.keys(BRAND_COLOUR).sort()).toEqual(['antigravity', 'claude', 'cursor', 'gemini', 'grok', 'kimi', 'opencode']);
     expect(BRAND_COLOUR.claude).toEqual({ kind: 'flat', fill: '#D97757' });
     expect(BRAND_COLOUR.grok?.kind).toBe('ink');
     expect(BRAND_COLOUR.cursor?.kind).toBe('ink');
+    expect(BRAND_COLOUR.kimi?.kind).toBe('ink');
     for (const id of ['gemini', 'antigravity'] as const) {
       const c = BRAND_COLOUR[id];
       if (c?.kind !== 'art') throw new Error('art expected');

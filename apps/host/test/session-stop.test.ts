@@ -36,14 +36,34 @@ describe('IDX-221: a turn the user stopped says so, once', () => {
     env.lastDriver().events.emit('status', { status: 'done', attention: 'done' });
     expect(stoppedRows(s.id)).toHaveLength(0);
   });
-  it('queued messages run next after a stop (like the CLI); a withdrawn one never runs', async () => {
+  it('IDX-948: queued messages do not run after a stop; they go back to the message box', async () => {
     env = makeSessionEnv({ holdPrefix: '!hold' });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     await env.sessions.send(s.id, { text: '!hold one' });
     await env.sessions.send(s.id, { text: 'then this' });
     await env.sessions.interrupt(s.id);
     const users = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user' && !m.queued);
-    expect(users).toHaveLength(2);
+    expect(users).toHaveLength(1);
+    expect(env.sessions.takeReturned(s.id)[0]!.messages.map((m) => m.text)).toEqual(['then this']);
+  });
+});
+
+describe('IDX-946: a Stop that Claude never answers', () => {
+  it('cannot leave the chat Working: after the grace its process is stopped and the chat is idle', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      env = makeSessionEnv({ holdPrefix: '!hold' });
+      const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+      await env.sessions.send(s.id, { text: '!hold one' });
+      const driver = env.lastDriver();
+      driver.interrupt = async () => undefined; // a wedged CLI: the cancel changes nothing
+      await env.sessions.interrupt(s.id);
+      expect(env.sessions.get(s.id).status).toBe('working');
+      vi.advanceTimersByTime(WORKING_WATCHDOG.stopGraceMs + 100);
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(env.sessions.get(s.id).status).toBe('idle');
+      expect(driver.calls.map((c) => c.method)).toContain('stop');
+    } finally { vi.useRealTimers(); }
   });
 });
 
@@ -58,6 +78,10 @@ describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one messa
     await env.sessions.send(s.id, { text: '!hold one' });
     await env.sessions.send(s.id, { text: 'queued two' });
     const driver = env.lastDriver();
+    // IDX-948: a Stop now takes Grok's queue back first. Here Grok keeps one the host cannot withdraw, so the 27 Oct sequence (it runs the next
+    // prompt anyway) is still covered.
+    driver.takeQueued = () => [];
+    (driver as unknown as { cancelQueued: () => Promise<boolean> }).cancelQueued = async () => false;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await env.sessions.interrupt(s.id); // the 27 Oct sequence: cancel, then Grok runs "queued two" at once, never leaving Working
     expect(env.sessions.get(s.id).status).toBe('working');

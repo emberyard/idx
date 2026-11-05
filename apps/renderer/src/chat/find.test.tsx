@@ -65,4 +65,27 @@ describe('FindBar (⌘F, audit Next)', () => {
     act(() => { fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' }); });
     expect(onClose).toHaveBeenCalled();
   });
+  it('new streamed text under an open bar updates the count but never scrolls or resets the active match', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const user = userEvent.setup();
+    function Live({ extra }: { extra: number }) {
+      const ref = useRef<HTMLDivElement>(null);
+      return (
+        <>
+          <div ref={ref} role="log"><p>alpha beta</p><p>beta gamma beta</p>{Array.from({ length: extra }, (_, i) => <p key={i}>more beta {i}</p>)}</div>
+          <FindBar scope={ref} version={extra} onClose={() => {}} />
+        </>
+      );
+    }
+    const { rerender } = render(<Live extra={0} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Find in transcript' }), 'beta');
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 3');
+    scroll.mockClear();
+    for (let k = 1; k <= 5; k++) rerender(<Live extra={k} />);
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 8');
+    expect(scroll).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
 });

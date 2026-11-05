@@ -169,7 +169,7 @@ describe('release.mjs pure parts (IDX-544)', () => {
   it('works on the real files: every bumped package.json is at the root version, README and config rewrite', () => {
     const read = (f: string) => readFileSync(`${ROOT}${f}`, 'utf8');
     const v = JSON.parse(read('package.json')).version;
-    expect(lib.RELEASE.bumped).toHaveLength(12);
+    expect(lib.RELEASE.bumped).toHaveLength(13);
     for (const f of lib.RELEASE.bumped) expect(lib.bumpPackageJson(read(f), v, '9.9.9')).toContain('"version": "9.9.9"');
     expect(lib.bumpReadme(read('README.md'), v, '9.9.9')).toContain('v9.9.9');
     expect(lib.addKnownSchema(read('packages/protocol/src/config.ts'), '9.9.8', 1)).toContain("'9.9.8': 1,");

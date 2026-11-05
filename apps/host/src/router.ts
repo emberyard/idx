@@ -1,7 +1,8 @@
 import type { IntelService } from './intel/intel-service.js';
+import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, CURSOR_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -11,6 +12,8 @@ import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { CursorCliService } from './cursor/cursor-cli-service.js';
+import type { KimiCliService } from './kimi/kimi-cli-service.js';
+import type { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import type { DshCliService } from './dsh/dsh-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
 import { loginEnvReady } from './env/login-shell.js';
@@ -80,6 +83,10 @@ export interface HostServices {
   grokCli: GrokCliService;
   /** IDX-459 (optional so older test wiring keeps compiling; startHost always passes it). */
   cursorCli?: CursorCliService | undefined;
+  /** IDX-969 (optional so older test wiring keeps compiling; startHost always passes it). */
+  kimiCli?: KimiCliService | undefined;
+  /** IDX-970 (optional so older test wiring keeps compiling; startHost always passes it). */
+  opencodeCli?: OpenCodeCliService | undefined;
   /** IDX-971 (optional like the others). */
   dshCli?: DshCliService | undefined;
   /** IDX-67 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -254,6 +261,11 @@ export function registerCoreHandlers(
   server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
+  server.handle('usage.activity', (p) => s.usage?.activity(p) ?? emptyActivity());
+  server.handle('usage.activityExport', (p) => {
+    if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
+    return s.usage.exportActivity(p);
+  });
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
@@ -642,6 +654,10 @@ export function registerCoreHandlers(
     if (has('geminiPath')) s.geminiCli.invalidate();
     if (has('grokPath')) s.grokCli.invalidate();
     if (has('cursorPath')) s.cursorCli?.invalidate();
+    if (has('kimiPath')) s.kimiCli?.invalidate();
+    if (has('kimiEnabled')) s.profiles.syncKimi(s.settings.get().kimiEnabled === true); // IDX-969: Kimi is listed only while its switch is on
+    if (has('opencodePath')) s.opencodeCli?.invalidate();
+    if (has('opencodeEnabled')) s.profiles.syncOpenCode(s.settings.get().opencodeEnabled === true); // IDX-970: OpenCode is listed only while its switch is on
     if (has('dshPath')) s.dshCli?.invalidate();
     if (has('dshEnabled') && s.settings.get().dshEnabled === true) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
@@ -669,6 +685,20 @@ export function registerCoreHandlers(
     // IDX-458: the built-in Grok account; only the presence of a saved login or XAI_API_KEY is looked at, never its content.
     const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
     return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  server.handle('kimi.check', async (p) => {
+    // IDX-969: the built-in Kimi account unless asked. `--version` and a presence check only: never a login.
+    const id = p.profileId ?? ACCOUNTS.defaultIds.kimi;
+    const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
+    if (!s.kimiCli) return { found: false, tried: [], error: KIMI_CLI.notFoundMessage };
+    return s.kimiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  server.handle('opencode.check', async (p) => {
+    // IDX-970: the built-in OpenCode account unless asked. `--version` and a presence check only: never a login.
+    const id = p.profileId ?? ACCOUNTS.defaultIds.opencode;
+    const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
+    if (!s.opencodeCli) return { found: false, tried: [], error: OPENCODE_CLI.notFoundMessage };
+    return s.opencodeCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
   server.handle('cursor.check', async (p) => {
     // IDX-459: the built-in Cursor account unless asked. status/--version only: never a login.

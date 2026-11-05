@@ -16,7 +16,7 @@ describe('IDX-739 delivered chip: the host marks a mid-run message once the agen
     const { messageId } = await env.sessions.send(s.id, { text: 'also check the tests' });
     expect(users(s.id).find((m) => m.id === messageId)).toMatchObject({ queued: true });
     expect(users(s.id).find((m) => m.id === messageId)?.delivered).toBeUndefined();
-    await env.sessions.interrupt(s.id); // the fake CLI reads what was queued
+    await env.sessions.interrupt(s.id, true); // a redirect (not a stop): the fake CLI reads what was queued
     const mid = users(s.id).find((m) => m.id === messageId)!;
     expect(mid.queued).toBeUndefined();
     expect(mid.delivered).toBe(true);

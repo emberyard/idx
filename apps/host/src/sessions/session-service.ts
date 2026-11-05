@@ -20,7 +20,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -34,6 +34,8 @@ import type { SnoozeService } from '../snooze/snooze-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
+import type { KimiCliService } from '../kimi/kimi-cli-service.js';
+import type { OpenCodeCliService } from '../opencode/opencode-cli-service.js';
 import type { DshCliService } from '../dsh/dsh-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
@@ -130,6 +132,10 @@ export interface SessionServiceDeps extends HostDeps {
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
+  /** IDX-969: when set, every Kimi session first checks the Kimi CLI exists. */
+  readonly kimiCli?: Pick<KimiCliService, 'ensure'> | undefined;
+  /** IDX-970: when set, every OpenCode session first checks the OpenCode CLI exists. */
+  readonly opencodeCli?: Pick<OpenCodeCliService, 'ensure'> | undefined;
   /** IDX-971: when set, every DeepSeek Harness launch first checks a `dsh` exists. */
   readonly dshCli?: Pick<DshCliService, 'ensure'> | undefined;
   /** ticket 476: the models one account lists (remembered), so a fresh Cursor terminal can start on an included one. Absent = none known. */
@@ -280,7 +286,7 @@ export type TerminalClaudeSignal =
 export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
   /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
-  kind?: 'claude' | 'gemini' | 'grok' | 'cursor' | undefined;
+  kind?: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | undefined;
   /** IDX-468: env the terminal CLI runs with, the same switches the chat's own process had (Grok: telemetry off, lean). */
   env?: Readonly<Record<string, string>> | undefined;
   /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
@@ -305,14 +311,16 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
 /** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
 /** IDX-468: CLIs whose terminal reports no hooks: their status is derived from the terminal's output (OutputIdle). */
-const hooklessKind = (kind: Session['kind']): boolean => kind === 'gemini' || kind === 'grok' || kind === 'cursor';
+const hooklessKind = (kind: Session['kind']): boolean => kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode';
 const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
+const isKimiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.KimiNotFound;
+const isOpenCodeNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.OpenCodeNotFound;
 const isDshNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.DshNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
-  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -784,7 +792,7 @@ export class SessionService {
 
   async contextMap(id: string): Promise<ContextMap> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'dsh' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'dsh' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
     const base = { sessionId: id, cli, takenAt: Date.now(), slices: [] };
     if (cli !== 'claude') return { ...base, level: CONTEXT_MAP.cli[cli].level };
     const driver = this.usableDriver(id);
@@ -799,7 +807,7 @@ export class SessionService {
    */
   async cliLoaded(id: string): Promise<CliLoaded> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
     const now = Date.now();
     const driver = this.usableDriver(id);
     if (cli === 'claude') {
@@ -1128,6 +1136,25 @@ export class SessionService {
     }
   }
 
+  /**
+   * IDX-948: what the agent holds in its own queue (Claude's next-step queue, Grok's queue) goes back to the message box too, so a Stop from any
+   * caller leaves nothing to run afterwards. A message the agent read meanwhile stays with it.
+   */
+  private async returnAgentQueued(sessionId: string, driver: SessionDriver, reason: string): Promise<void> {
+    const own = driver.takeQueued ? new Set(driver.takeQueued()) : undefined;
+    for (const e of this.store.outboxQueued(sessionId)) {
+      if (e.heldBy === 'host') continue;
+      let gone = own?.has(e.id) === true;
+      if (!gone && canQueue(driver)) {
+        this.withdrawn.add(e.id);
+        try { gone = await driver.cancelQueued(e.id); } finally { this.withdrawn.delete(e.id); }
+      }
+      if (!gone || !this.store.outboxReturn(e.id, reason)) continue;
+      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      this.giveBack(sessionId, e.id);
+    }
+  }
+
   /** IDX-199: messages that never reached an agent (crash, quit, refused), handed back once. */
   takeReturned(id?: string): Array<{ sessionId: string; messages: ReturnedMessage[] }> {
     if (id !== undefined) this.get(id);
@@ -1369,7 +1396,7 @@ export class SessionService {
    * returns that chat. Nothing runs until the next send (an Antigravity chat opens as its terminal on Resume).
    */
   async adoptOutside(input: {
-    projectId: string; kind: 'gemini' | 'grok' | 'cursor'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
+    projectId: string; kind: 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
     createdAt: number | undefined; lastModified: number; messages: readonly DriverMessage[]; mark: StoreMark | undefined; permissionMode?: PermissionMode | undefined;
   }): Promise<Session> {
     const held = this.store.findByProviderSession(input.providerSessionId);
@@ -1413,6 +1440,8 @@ export class SessionService {
     // holds for an agent that cannot read a message mid-turn goes back to the message box instead of being sent the moment the turn ends.
     if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
     const driver = this.usableDriver(id);
+    // IDX-948: the same for what the agent itself queued (Claude, Grok): without this they ran right after a Stop from the phone or a chat tool.
+    if (!redirect && driver) await this.returnAgentQueued(id, driver, SENDING.returned.stopped);
     // IDX-839: the window's Redirect is "interrupt (redirect), then send (redirect)". Between the two the turn ends, and what IDX held would go
     // out first, only to be cut by the redirect a moment later. Hold it until the redirect's own send (or a short grace) instead.
     if (redirect && driver && driver.midTurnInput !== true && this.store.outboxQueued(id, 'host').length > 0) this.holdForRedirect(id);
@@ -1423,7 +1452,8 @@ export class SessionService {
     }
     const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
     await driver.interrupt();
-    if (!redirect && session.status === 'working' && session.kind !== 'claude' && session.kind !== 'shell') this.armStopGuard(id, seq);
+    // IDX-946: Claude too (it was left out because the guard began with Grok): a Stop its CLI never answers cannot leave the chat Working.
+    if (!redirect && session.status === 'working' && session.kind !== 'shell') this.armStopGuard(id, seq);
   }
 
   /**
@@ -1433,7 +1463,9 @@ export class SessionService {
   private armStopGuard(id: string, seq: number | undefined): void {
     const since = this.workingSince.get(id);
     const t = setTimeout(() => {
-      if (this.get(id).status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, or a newer turn runs
+      let status: string | undefined;
+      try { status = this.store.getSession(id)?.status; } catch { return; } // the host is shutting down (store closed): nothing to guard
+      if (status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, a newer turn runs, or the chat is gone
       // IDX-665: the stopped turn did end and the agent went on to the next queued prompt (Grok): that turn is healthy and nobody stopped it.
       // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
       if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;
@@ -1948,7 +1980,7 @@ export class SessionService {
       return;
     }
     // IDX-515: a Cursor chat's list (and its modes) is kept on its account too, so a terminal-first chat finds it later.
-    if (driver.kind === 'cursor' && hasCatalog(driver) && profileId !== undefined) {
+    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode') && hasCatalog(driver) && profileId !== undefined) {
       const modes = hasModes(driver) ? driver.supportedModes() : Promise.resolve(undefined);
       Promise.all([driver.supportedModels(), modes]).then(
         ([list, m]) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp', m); },
@@ -2945,6 +2977,8 @@ export class SessionService {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     if (kind === 'grok') { await this.deps.grokCli?.ensure(); return undefined; }
     if (kind === 'cursor') { await this.deps.cursorCli?.ensure(); return undefined; }
+    if (kind === 'kimi') { await this.deps.kimiCli?.ensure(); return undefined; }
+    if (kind === 'opencode') { await this.deps.opencodeCli?.ensure(); return undefined; }
     if (kind === 'dsh') { await this.deps.dshCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
   }
@@ -2976,7 +3010,7 @@ export class SessionService {
   private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
     if (kind !== 'claude') return kind;
     const provider = this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider;
-    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'dsh' ? 'dsh' : kind;
+    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : kind;
   }
 
   private factoryFor(kind: SessionKind): DriverFactory {
@@ -3056,7 +3090,7 @@ export class SessionService {
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
-      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
