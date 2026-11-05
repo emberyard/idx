@@ -5839,7 +5839,7 @@ export const OPENCODE_CLI = {
   },
   /**
    * IDX mode -> OpenCode's own agent (`build`, `plan`) and who answers permission requests. Ask, Accept edits and Bypass run `build` with
-   * IDX's permission rules (above) so every shell and edit call reaches IDX; Bypass is answered by the session layer (Bypass policy: notices, and the held list when the user sets one).
+   * IDX's permission rules (above) so every shell and edit call reaches IDX; Bypass is answered by the session layer (Bypass policy: notices, and the held list when the user sets one), not by the driver.
    * OpenCode has no auto-review and no deny-unless-allowed mode.
    */
   modes: {
