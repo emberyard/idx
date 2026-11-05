@@ -1,5 +1,0 @@
-{
-  "new": [
-    "Emails for a chat that finished or stopped with an error, an account that hit a usage limit, and what is new in a version. They use the address you already set for Bypass emails and stay quiet while IDX is in front of you, skip short chats, group chats that end together, send at most one per chat and kind in half an hour, and stop at 12 a day. Each kind has its own switch in Settings > Trust and permissions > Bypass > Advanced."
-  ]
-}

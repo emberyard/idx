@@ -1,5 +1,0 @@
-{
-  "new": [
-    "OpenCode now runs as a chat tool next to Claude, Gemini, Grok and Cursor. It is off until you turn it on in Settings. Its free models work without any key; to use your own provider, add it with `opencode auth` in a terminal. Shell commands and file edits ask first, Plan is read-only, and past OpenCode chats show up in a folder's history."
-  ]
-}
