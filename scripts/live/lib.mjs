@@ -399,3 +399,17 @@ export async function openProject(c, id) {
   await until(`project ${id} loaded`, () => c.eval(`!!window.__idxTest && !!window.__idxTest.getState().projects[${JSON.stringify(id)}]`), 30000);
   await c.eval(`(() => { const s = window.__idxTest; const st = s.getState(); s.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ${JSON.stringify(id)}])] }); })()`);
 }
+
+/**
+ * IDX-977: wait until the target stops moving (same box for ~150 ms, at most ~2 s) before a real mouse press, so a late layout shift under load
+ * cannot make the press miss it. Scrolls it into view first; resolves either way, the caller's own checks decide what a miss means.
+ */
+export const settleTarget = (c, sel, i = 0, { stillMs = 150, capMs = 2000 } = {}) => c.eval(`new Promise((done) => {
+  const find = () => [...document.querySelectorAll(${JSON.stringify(sel)})][${i}];
+  const e0 = find(); if (!e0) return done(false);
+  e0.scrollIntoView({ block: 'center' });
+  const box = () => { const e = find(); if (!e) return ''; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n)).join(','); };
+  const t0 = performance.now(); let last = box(), since = t0;
+  const tick = () => { const now = performance.now(), b = box(); if (b !== last) { last = b; since = now; } if (now - since >= ${stillMs} || now - t0 >= ${capMs}) return done(now - t0 < ${capMs}); setTimeout(tick, 30); };
+  tick();
+})`);
