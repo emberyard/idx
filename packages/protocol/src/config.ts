@@ -1409,6 +1409,8 @@ export const PHONE_REMOTE = {
       status: 'Status',
       online: 'Online',
       offline: 'Not reachable right now',
+      /** This phone was removed on the Mac: the Mac is not "unreachable", this phone is no longer paired with it. */
+      notPaired: 'Not paired',
       connecting: 'Connecting…',
       address: 'Address',
       version: 'IDX on the Mac',
@@ -1445,6 +1447,18 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
   const override = env[ENV_CLAUDE_PATH];
   return override ? override : joinPath(home, CLAUDE_EXECUTABLE_HOME_RELATIVE);
 }
+
+/**
+ * IDX-947: what a chat says when Claude reports an error code on a reply (Claude Agent SDK `SDKAssistantMessageError`, checked in the
+ * installed 0.3.314 types on 5 Nov 2026). Only the code that has a clear next step for the person is reworded; the rest keep the
+ * plain "Claude reported <code>" line. `claude auth login` is the sign-in command of `claude auth login --help` (14 Oct 2026).
+ */
+export const CLAUDE_REPORTED = {
+  signInExpired: 'Your Claude sign-in has expired. Sign in again (in a terminal: `claude auth login`), then send your message again.',
+  codeLine: (code: string): string => `Claude reported ${code}`,
+  /** The words for a code Claude put on a reply. */
+  words: (code: string): string => (code === 'authentication_failed' ? CLAUDE_REPORTED.signInExpired : CLAUDE_REPORTED.codeLine(code)),
+} as const;
 
 /**
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
@@ -9677,6 +9691,104 @@ export const USAGE_PAGE = {
   },
 } as const;
 export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
+
+/**
+ * IDX-972: the Activity panel on the Usage page. Reads only the usage ledger (turns run in IDX chats). A CLI that is new to the ledger
+ * shows up by itself: the chips come from the values it holds; only the display name below is optional.
+ */
+export const USAGE_ACTIVITY = {
+  views: [
+    { id: 'today', label: 'Today', group: 'chat', range: 'today' },
+    { id: 'week', label: 'This week', group: 'day', range: 'week' },
+    { id: 'project', label: 'By project', group: 'project', range: null },
+    { id: 'cli', label: 'By CLI', group: 'cli', range: null },
+    { id: 'chat', label: 'By chat', group: 'chat', range: null },
+  ] as const,
+  defaultView: 'week' as 'today' | 'week' | 'project' | 'cli' | 'chat',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
+  /** "Long turns" means a single turn at least this long. */
+  longTurnMinutes: 5,
+  longTurnMs: 5 * 60 * 1000,
+  /** Chart and stored-filter limits. */
+  neutralOpacity: 0.55, perDayLabelsMax: 14, storedListMax: 20, storedTextMax: 120, filterTextMax: 400, stampChars: 19,
+  rowsShown: 12,
+  rowsMax: 500,
+  storageKey: 'idx.usage.activity.v1',
+  /** Display names for CLI ids in the ledger. An id not listed is shown as it is, capitalised. */
+  cliNames: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', agy: 'Antigravity', antigravity: 'Antigravity', codex: 'Codex', kimi: 'Kimi', opencode: 'OpenCode', deepseek: 'DeepSeek' } as Readonly<Record<string, string>>,
+  /** CLIs with a colour token (`--idx-cli-<id>`). Claude uses its brand orange instead (the token is a rose to keep clear of the Needs-you band). */
+  accentClis: ['gemini', 'grok', 'cursor', 'antigravity', 'kimi'] as readonly string[],
+  statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Finished', error: 'Error' } as Readonly<Record<string, string>>,
+  exportFilePrefix: 'IDX-activity',
+  copy: {
+    title: 'Activity',
+    lead: 'Where the time and tokens went, from the chats you ran in the app. Work done in a terminal or another app is not counted here.',
+    scope: 'App chats only',
+    scopeWithImports: 'App chats and imported sessions',
+    scopeTip: 'Counts only turns recorded by IDX chats. Use of the same CLIs outside IDX is not in these numbers.',
+    viewsLabel: 'View',
+    rangeLabel: 'Period',
+    from: 'From', to: 'To',
+    filters: 'Filters',
+    cli: 'CLI', project: 'Project', model: 'Model', status: 'Chat state', billing: 'Billing',
+    all: 'All',
+    billingPlan: 'Plan', billingMetered: 'Pay per token',
+    errorsOnly: 'Errors only',
+    errorsOnlyTip: 'Chats that ended in an error.',
+    bypassOnly: 'Chats in Bypass mode',
+    bypassOnlyTip: 'Chats that are in Bypass mode now. The list does not know which turns ran something in Bypass.',
+    longTurns: 'Long turns',
+    longTurnsTip: (min: number) => `Only turns that took ${min} minutes or more.`,
+    spendLabel: 'Chats costing at least',
+    spendTip: 'Counts only cost the CLI reported. Chats with no reported cost are left out.',
+    spendUnit: '$',
+    clear: 'Clear filters',
+    tileOut: 'Output tokens', tileIn: 'Input tokens', tileCost: 'Cost reported by the CLI', tileTurns: 'Turns', tileChats: 'Chats', tileTime: 'Time working',
+    seeChats: 'See the chats',
+    chatsWithErrors: (n: number) => (n === 1 ? '1 ended in an error' : `${n} ended in an error`),
+    costFoot: 'Some turns reported no cost and are not counted.',
+    notReported: 'Not reported',
+    tileInSub: 'Counted differently by each CLI',
+    refresh: 'Refresh',
+    costNote: (n: number) => (n === 1 ? '1 turn reported no cost and is not counted.' : `${n} turns reported no cost and are not counted.`),
+    costNoneAny: 'No turn in this period reported a cost.',
+    vsPrevious: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`,
+    noPrevious: 'Nothing recorded in the period before',
+    daysTitle: 'Output tokens per day',
+    daysEmpty: 'No days to show.',
+    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat' },
+    colTurns: 'Turns', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last turn', colCli: 'CLI', colProject: 'Project', colState: 'State',
+    unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat' },
+    loading: 'Loading…',
+    failed: (why: string) => `Could not load activity: ${why}`,
+    retry: 'Try again',
+    ledgerOffTitle: 'Usage recording is off',
+    ledgerOff: 'Turn on usage recording in Settings > Diagnostics to see activity here.',
+    emptyTitle: 'Nothing recorded yet',
+    empty: 'Run a chat in the app and its tokens and time will appear here.',
+    emptyFiltered: 'No turns match these filters.',
+    showMore: (n: number) => `Show ${n} more`,
+    showFewer: 'Show fewer',
+    behind: (what: string) => `Chats behind ${what}`,
+    behindClose: 'Close',
+    behindEmpty: 'No chats found.',
+    open: 'Open',
+    openLabel: (title: string) => `Open chat ${title}`,
+    filterUsed: 'Filter used',
+    exportCsv: 'Export CSV',
+    exportJson: 'Export JSON',
+    exported: (path: string) => `Saved ${path}`,
+    exportFailed: 'Could not export',
+    more: (n: number) => `${n} more rows are not shown. Export has all of them.`,
+    tipMixedCli: 'This chat used more than one CLI.',
+    truncated: 'Long list',
+    sortBy: (col: string) => `Sort by ${col}`,
+    stateNow: 'State now',
+    noCostPlan: 'not reported',
+  },
+} as const;
+export type ActivityViewId = (typeof USAGE_ACTIVITY.views)[number]['id'];
 
 /**
  * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health

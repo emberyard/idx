@@ -11,6 +11,8 @@ const C = BYPASS_HELD.copy;
 const S = EMAIL.copy.settings;
 /** ticket 933: the senders the app itself uses (release notes are sent by the release tooling, with the same defaults). */
 const SHOWN_SENDERS: readonly EmailPurpose[] = ['alerts', 'activity'];
+/** One switch per kind of event email (all on by default). */
+const EVENT_SWITCHES = [['emailChatFinished', 'chatFinished'], ['emailChatFailed', 'chatFailed'], ['emailUsageLimit', 'usageLimit'], ['emailRelease', 'release']] as const;
 type Choice = 'notify' | 'hold';
 
 /**
@@ -64,6 +66,11 @@ export function BypassHeldList() {
       <Card>
         <EmailRow label={C.emailLabel} help={C.emailHelp} placeholder={C.emailPlaceholder} type="email" stored={settings.data?.bypassNoticeEmail ?? ''} onSave={(v) => save({ bypassNoticeEmail: v })} testId="bypass-email" />
         <Advanced id="bypass-email-advanced">
+          {EVENT_SWITCHES.map(([key, id]) => (
+            <Row key={key} label={S.switches[id].label} description={S.switches[id].help}>
+              <Switch data-testid={`email-${id}`} checked={settings.data?.[key] ?? true} onChange={(e) => save({ [key]: e.target.checked })} aria-label={S.switches[id].label} />
+            </Row>
+          ))}
           <EmailRow label={S.domainLabel} help={S.domainHelp} placeholder={S.domainPlaceholder} type="text" stored={settings.data?.emailDomain ?? ''} onSave={(v) => save({ emailDomain: v })} testId="email-domain" />
           {SHOWN_SENDERS.map((p) => (
             <SenderRow key={p} purpose={p} settings={settings.data ?? undefined} onSave={(v) => save({ emailSenders: { ...settings.data?.emailSenders, [p]: v === '' ? undefined : v } })} />

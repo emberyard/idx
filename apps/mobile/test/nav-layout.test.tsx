@@ -113,6 +113,12 @@ describe('settings', () => {
     setThemeChoice('system');
     expect(view.getByTestId('unpair')).toHaveTextContent(PHONE_REMOTE.v2.settings.removeMac);
   });
+
+  it('a phone removed on the Mac says "Not paired", not "Not reachable right now"', async () => {
+    useApp.setState({ conn: 'unpaired' });
+    const view = await render(wrap(<SettingsScreen conn={conn} origin="https://mac.example" />, 0));
+    expect(await view.findByTestId('mac-status')).toHaveTextContent(new RegExp(PHONE_REMOTE.v2.settings.notPaired));
+  });
 });
 
 describe('pairing camera', () => {

@@ -1,4 +1,5 @@
 import type { IntelService } from './intel/intel-service.js';
+import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, CURSOR_CLI, KIMI_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
@@ -254,6 +255,11 @@ export function registerCoreHandlers(
   server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
+  server.handle('usage.activity', (p) => s.usage?.activity(p) ?? emptyActivity());
+  server.handle('usage.activityExport', (p) => {
+    if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
+    return s.usage.exportActivity(p);
+  });
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).

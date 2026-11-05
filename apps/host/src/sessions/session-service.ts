@@ -1128,6 +1128,25 @@ export class SessionService {
     }
   }
 
+  /**
+   * IDX-948: what the agent holds in its own queue (Claude's next-step queue, Grok's queue) goes back to the message box too, so a Stop from any
+   * caller leaves nothing to run afterwards. A message the agent read meanwhile stays with it.
+   */
+  private async returnAgentQueued(sessionId: string, driver: SessionDriver, reason: string): Promise<void> {
+    const own = driver.takeQueued ? new Set(driver.takeQueued()) : undefined;
+    for (const e of this.store.outboxQueued(sessionId)) {
+      if (e.heldBy === 'host') continue;
+      let gone = own?.has(e.id) === true;
+      if (!gone && canQueue(driver)) {
+        this.withdrawn.add(e.id);
+        try { gone = await driver.cancelQueued(e.id); } finally { this.withdrawn.delete(e.id); }
+      }
+      if (!gone || !this.store.outboxReturn(e.id, reason)) continue;
+      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      this.giveBack(sessionId, e.id);
+    }
+  }
+
   /** IDX-199: messages that never reached an agent (crash, quit, refused), handed back once. */
   takeReturned(id?: string): Array<{ sessionId: string; messages: ReturnedMessage[] }> {
     if (id !== undefined) this.get(id);
@@ -1413,6 +1432,8 @@ export class SessionService {
     // holds for an agent that cannot read a message mid-turn goes back to the message box instead of being sent the moment the turn ends.
     if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
     const driver = this.usableDriver(id);
+    // IDX-948: the same for what the agent itself queued (Claude, Grok): without this they ran right after a Stop from the phone or a chat tool.
+    if (!redirect && driver) await this.returnAgentQueued(id, driver, SENDING.returned.stopped);
     // IDX-839: the window's Redirect is "interrupt (redirect), then send (redirect)". Between the two the turn ends, and what IDX held would go
     // out first, only to be cut by the redirect a moment later. Hold it until the redirect's own send (or a short grace) instead.
     if (redirect && driver && driver.midTurnInput !== true && this.store.outboxQueued(id, 'host').length > 0) this.holdForRedirect(id);
@@ -1423,7 +1444,8 @@ export class SessionService {
     }
     const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
     await driver.interrupt();
-    if (!redirect && session.status === 'working' && session.kind !== 'claude' && session.kind !== 'shell') this.armStopGuard(id, seq);
+    // IDX-946: Claude too (it was left out because the guard began with Grok): a Stop its CLI never answers cannot leave the chat Working.
+    if (!redirect && session.status === 'working' && session.kind !== 'shell') this.armStopGuard(id, seq);
   }
 
   /**
@@ -1433,7 +1455,9 @@ export class SessionService {
   private armStopGuard(id: string, seq: number | undefined): void {
     const since = this.workingSince.get(id);
     const t = setTimeout(() => {
-      if (this.get(id).status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, or a newer turn runs
+      let status: string | undefined;
+      try { status = this.store.getSession(id)?.status; } catch { return; } // the host is shutting down (store closed): nothing to guard
+      if (status !== 'working' || this.workingSince.get(id) !== since) return; // it ended, a newer turn runs, or the chat is gone
       // IDX-665: the stopped turn did end and the agent went on to the next queued prompt (Grok): that turn is healthy and nobody stopped it.
       // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
       if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;

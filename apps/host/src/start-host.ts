@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { EMAIL } from '@idx/protocol/config-email';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
@@ -38,6 +39,7 @@ import { registerTrust } from './trust/index.js';
 import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
 import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
+import { EventMailer } from './approvals/event-mailer.js';
 import { realpathSync } from 'node:fs';
 import { SessionService, type AnswerExtra } from './sessions/session-service.js';
 import { LastUsedStore } from './sessions/last-used.js';
@@ -815,7 +817,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
   });
-  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); };
+  // IDX-957: chat finished / failed, usage limit and new-version emails (the same address, key and senders as the Bypass emails).
+  const eventMailer = new EventMailer({
+    now, log: (m) => log(m), settings, mail: bypassNotifier,
+    releaseSeen: { get: () => { try { return readFileSync(join(paths.root, EMAIL.releaseSeenFile), 'utf8').trim(); } catch { return ''; } }, set: (v) => { writeFileSync(join(paths.root, EMAIL.releaseSeenFile), `${v}\n`); } }, focused: () => macPresence.appFocused(), version: HOST_VERSION, home: homedir(),
+    accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
+  });
+  void eventMailer.checkRelease();
+  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
   phonePushRef = phone.push;
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).

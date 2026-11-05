@@ -39,6 +39,7 @@
     "live:scatter": "node scripts/live/terminal-scatter-test.mjs",
     "live:termrecovery": "node --no-warnings scripts/live/terminal-recovery-test.mjs",
     "live:transcript": "node --no-warnings scripts/live/transcript-check.mjs",
+    "live:transcriptscroll": "node --no-warnings scripts/live/transcript-scroll-check.mjs",
     "live:attach": "node --no-warnings scripts/live/attach-check.mjs",
     "live:status": "node --no-warnings scripts/live/status-check.mjs",
     "live:layout": "node --no-warnings scripts/live/layout-check.mjs",

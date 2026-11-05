@@ -36,6 +36,17 @@ export function resolveParallel({ serial = false, env = {} } = {}) {
   return !['1', 'true', 'yes'].includes(String(env.IDX_RELEASE_SERIAL ?? '').toLowerCase());
 }
 
+/**
+ * IDX-961: does release.mjs start scripts/release/regression.sh itself right after the tag push. Only in the parallel (draft-then-publish) order: the
+ * serial order already waited for the post-merge gate, and the regression is what lets promote.sh publish the draft. `enabled` is the switch
+ * (--no-regression / IDX_RELEASE_REGRESSION=off). It never waives; a waiver stays a person's call (regression.sh --waive).
+ */
+export function regressionStartDecision({ enabled = true, parallel = true } = {}) {
+  if (!enabled) return { start: false, reason: 'switched off (--no-regression or IDX_RELEASE_REGRESSION=off): run scripts/release/regression.sh <version> by hand, the draft is not published without it' };
+  if (!parallel) return { start: false, reason: 'serial order: the gate was waited for before the tag' };
+  return { start: true, reason: 'draft-then-publish order: the regression runs while the draft builds' };
+}
+
 export function watchArguments(version, { parallel = false } = {}) {
   return ['scripts/release/release-watch.sh', version, ...(parallel ? ['--parallel'] : [])];
 }
