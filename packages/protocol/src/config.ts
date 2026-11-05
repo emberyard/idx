@@ -5822,11 +5822,11 @@ export function cursorVersionFromHint(text: string): string | undefined {
  * IDX-475: one readiness model for all five CLIs (New chat page, composer notices, Settings > Accounts).
  * States: ok, missing (not installed), signed-out, old-build (Cursor only). One calm line each, same pattern, hidden when ok.
  */
-export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi'] as const;
+export const CLI_IDS = ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as const;
 export type CliId = (typeof CLI_IDS)[number];
 export type CliReadinessState = 'ok' | 'missing' | 'signed-out' | 'old-build';
 export const CLI_READINESS = {
-  names: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI', grok: 'Grok', cursor: 'Cursor CLI', kimi: 'Kimi Code' } as Readonly<Record<CliId, string>>,
+  names: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI', grok: 'Grok', cursor: 'Cursor CLI' } as Readonly<Record<CliId, string>>,
   /** Same wording pattern for every CLI. */
   line: {
     missing: (name: string): string => `${name} is not installed.`,
@@ -5834,7 +5834,7 @@ export const CLI_READINESS = {
     oldBuild: (name: string, version: string): string => `${name} ${version} is an old build.`,
   },
   /** What to do, one place. Nothing here is ever run by IDX. */
-  signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.', kimi: 'Run `kimi login` in a terminal.' } as Readonly<Record<'grok' | 'cursor' | 'kimi', string>>,
+  signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.' } as Readonly<Record<'grok' | 'cursor', string>>,
   oldBuildStep: 'Update it yourself in a terminal:',
   installStep: 'Run this in a terminal, then try again:',
   neverAuto: `${PRODUCT_NAME} never installs, updates or signs in for you.`,
@@ -10942,7 +10942,7 @@ export function grokContextWindow(v: unknown): GrokContextWindow {
 }
 
 export const NEW_CHAT_CLI = {
-  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi'] as readonly StartCliId[],
+  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor'] as readonly StartCliId[],
   default: 'last' as StartCliId,
   label: 'New chats start with',
   lastLabel: 'Last used',

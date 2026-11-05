@@ -182,7 +182,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // ticket 458: Gemini, Grok and Cursor all take no message while a turn runs: the message is held and sent when the turn ends.
   const grokChat = kind === 'grok';
   const cursorChat = kind === 'cursor';
-  const kimiChat = kind === 'kimi'; // IDX-969: a second prompt is held by IDX until the turn ends (not captured on kimi 0.20.1, so the cautious value)
+  const kimiChat = kind === 'kimi'; // a second prompt is held until the turn ends (not captured on kimi 0.20.1, so the cautious value)
   const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);

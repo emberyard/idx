@@ -19,7 +19,7 @@ export function kimiStatusLine(c: CursorCheck): string {
 }
 
 /**
- * IDX-969: Settings > CLIs > Kimi Code. The switch is off until the user turns it on; only then is Kimi offered in the CLI picker. The path
+ * Settings > CLIs > Kimi Code. The switch is off until the user turns it on; only then is Kimi offered in the CLI picker. The path
  * row appears with it. The check runs `kimi --version` and looks for a saved sign-in (presence only); it never logs in.
  */
 export function KimiSettingsRows() {

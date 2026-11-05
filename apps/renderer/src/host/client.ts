@@ -23,7 +23,7 @@ export const isGrokNotFound = (e: unknown): boolean =>
 export const isCursorNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.CursorNotFound;
 
-/** IDX-969: the host found no usable `kimi`. `data` is a KimiCheck. */
+/** The host found no usable `kimi`. `data` is a KimiCheck. */
 export const isKimiNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.KimiNotFound;
 

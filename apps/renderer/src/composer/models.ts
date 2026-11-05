@@ -346,7 +346,7 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const grok = useIdx((s) => (id ? s.sessions[id]?.kind === 'grok' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'grok'));
   // Cursor is its own agent too (its own model list; the same four modes as Gemini).
   const cursor = useIdx((s) => (id ? s.sessions[id]?.kind === 'cursor' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'cursor'));
-  // IDX-969: Kimi Code is its own agent (its own model list from `configOptions`, its own modes).
+  // Kimi Code is its own agent (its own model list from `configOptions`, its own modes).
   const kimi = useIdx((s) => (id ? s.sessions[id]?.kind === 'kimi' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'kimi'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
   const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravity(s.profiles.find((p) => p.id === pid)); });
