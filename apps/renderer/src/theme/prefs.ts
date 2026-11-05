@@ -152,9 +152,9 @@ export interface Prefs {
   /** ticket 294: the sites the user chose a side for ("Always open <site> in…"), by host. Listed and removable in Settings ▸ General. */
   linkSites: Record<string, OpenLinkWay>;
   /** ticket 383: Settings ▸ General ▸ Project tabs: the open projects as tabs at the top (on), or the sidebar alone (off).
-   * ticket 879: off by default, the sidebar is the one project list (⌘1…⌘9 and ⌘K still switch). */
+   * ticket 964: on by default again (879 had made it off); the sidebar switch stays too. */
   showProjectTabs: boolean;
-  /** ticket 879: the person set Project tabs themselves; until then an older build's stored On is only its old default and becomes Off. */
+  /** ticket 879/964: the person set Project tabs themselves. Until then the tabs are On (the default), whatever 0.1.75 stored. */
   projectTabsChosen: boolean;
   /** ticket 502: what the person marked per chat: "Come back to this" (with an optional reminder) and "Mark as handled". Local only. */
   turnMarks: Record<string, TurnMark>;
@@ -238,7 +238,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: true, showLongAnswersInFull: true, latestModelsFirst: true, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: false, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -361,8 +361,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
     fileOpen: (FILE_OPEN.modes as readonly unknown[]).includes(r.fileOpen) ? (r.fileOpen as FileOpenMode) : FILE_OPEN.default,
     openPins: openPins(r.openPins),
     linkSites: linkSites(r.linkSites),
-    showProjectTabs: r.projectTabsChosen === true && r.showProjectTabs !== false,
-    projectTabsChosen: r.projectTabsChosen === true,
+    showProjectTabs: projectTabsOn(r),
+    projectTabsChosen: r.projectTabsChosen === true || oldTabsOff(r),
     turnMarks: turnMarks(r.turnMarks),
     observerOff: parseObserverOff(r.observerOff),
     observerOn: parseObserverOff(r.observerOn),
@@ -436,6 +436,13 @@ const turnMarks = (v: unknown): Record<string, TurnMark> => pruneMarks(isRecord(
 const stringList = (v: unknown, allowed?: readonly string[]): string[] =>
   (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.trim() !== '' && x.length <= RUN_SHELL.maxWordLength && (!allowed || allowed.includes(x))).map((x) => x.trim()))].slice(0, RUN_SHELL.maxWords) : []);
 
+/** ticket 964: Project tabs default On. A person's own choice (projectTabsChosen) wins either way. 0.1.75 wrote `projectTabsChosen: false`
+ * with `showProjectTabs: false` for people who never touched the switch: that is not a choice, so it reads as On. Data from before 0.1.75
+ * has no projectTabsChosen key at all: an explicit `showProjectTabs: false` there was the person's own Off and stays Off. */
+const oldTabsOff = (r: Record<string, unknown>): boolean => r.projectTabsChosen === undefined && r.showProjectTabs === false;
+function projectTabsOn(r: Record<string, unknown>): boolean {
+  return r.projectTabsChosen === true ? r.showProjectTabs !== false : !oldTabsOff(r);
+}
 const trueMap = (v: unknown): Record<string, true> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === true).map(([k]) => [k, true as const])) : {});
 
 /**

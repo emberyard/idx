@@ -152,7 +152,7 @@ const ROWS: SettingEntry[] = [
   { id: 'background-replies', page: 'appearance', title: 'Open replies from background work', words: 'background agents', value: (c) => onOff(c.prefs.openBackgroundReplies) },
   { id: 'long-answers', page: 'appearance', title: LONG_REPLY.setting.label, words: 'expand collapse fold rest of reply show all tables answer', value: (c) => onOff(c.prefs.showLongAnswersInFull) },
   { id: 'chat-columns', page: 'appearance', title: 'Chat columns', words: 'split side by side', value: (c) => onOff(c.prefs.chatColumns) },
-  { id: 'project-tabs', page: 'appearance', title: 'Project tabs', words: 'tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
+  { id: 'project-tabs', page: 'appearance', title: 'Show project tabs at the top', words: 'project tabs tab bar top', value: (c) => onOff(c.prefs.showProjectTabs) },
   { id: 'cli-mark-colour', page: 'appearance', title: 'CLI marks: colour', row: 'Colour', words: 'logos icons monochrome color', value: (c) => (c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour') },
   // Accounts & CLIs
   { id: 'cli-claude', page: 'profiles', title: 'Claude Code', words: 'cli path binary install' },

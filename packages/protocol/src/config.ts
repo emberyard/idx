@@ -3478,8 +3478,8 @@ export const SIDEBAR_NAV = {
     otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Go to project\u2026.',
     sortRecent: 'Sort: Opening order',
     sortManual: 'Sort: Manual (your order)',
-    showTabs: 'Project tabs',
-    showTabsHint: 'Also show your open projects as tabs at the top of the window. Off (the default): the sidebar is the one list of projects; \u23181\u2026\u23189 and \u2318K still switch.',
+    showTabs: 'Show project tabs at the top',
+    showTabsHint: 'On (the default): your open projects sit as tabs at the top of the window. Off: the sidebar alone lists them. \u23181\u2026\u23189 and \u2318K switch either way.',
   },
   /**
    * IDX-383 project order: ONE order per window, shared by the tab strip and the sidebar. `manual` = the order you set (drag in either
@@ -11613,7 +11613,7 @@ export const SETTINGS_RESET = {
       { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
       { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: resetOnOff('showProjectTabs') },
+      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
       { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
       { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
       { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },

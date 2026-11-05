@@ -184,7 +184,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
   const lockActions = useActions();
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
-  // ticket 383: Settings ▸ General ▸ Project tabs (off: the sidebar alone lists the projects).
+  // ticket 383: Settings ▸ General ▸ Project tabs (on by default, ticket 964; off: the sidebar alone lists the projects).
   const showTabs = usePrefs((p) => p.showProjectTabs);
   useBrowserPrefsSync(); // ticket 527
 
