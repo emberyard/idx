@@ -62,7 +62,7 @@ For a CLI that speaks the Agent Client Protocol over stdio (`<cli> acp`). The ba
 | `models` | `from` (`models-block` \| `config-option` \| `auto`), `switchWith` (`session/set_config_option`, `session/set_model`), `describe?`, `hidden?` |
 | `modes` | `via` (`config-option` \| `session/set_mode` \| `none`), `native` (IDX mode to the CLI's mode id), `idxAnswers` (per IDX mode: `none` / `edits` / `all`, who answers permission requests), `unavailable` (modes with no equivalent: one plain line each; they are dimmed with it) |
 | `approvals?` | only when the option kinds are not the ACP ones |
-| `usage?` | `fromPrompt` / `fromUpdate` read tokens and context from what the CLI sends; `estimateCostUsd` from a table in shared config. Absent = "Not reported" |
+| `usage?` | `fromPrompt` / `fromUpdate` read tokens and context from what the CLI sends; `afterTurn` reads them from the CLI's own store when ACP carries none (Kimi); `estimateCostUsd` from a table in shared config. Absent = "Not reported" |
 | `copy` | quiet hint, sign-in hint, update hint, `emptyTurn` |
 | `classifyError?`, `blockedReply?` | map messages to causes (`not_signed_in`, `network`, `rate_limit`) |
 
