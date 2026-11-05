@@ -93,10 +93,12 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
       { cli: 'cursor', status: 'missing' as const, version: null, ms: 0, detail: 'Not installed', harness: 'unknown' as const },
     ] }];
     const h = host();
-    h.handlers['smoke.last'] = () => ({ enabled, runs });
+    // Slow answer on purpose: the switch renders (disabled) before the answer lands, so the test must wait for the data, not just the switch.
+    h.handlers['smoke.last'] = async () => { await new Promise((r) => setTimeout(r, 50)); return { enabled, runs }; };
     h.handlers['settings.set'] = (p) => { enabled = p.dailyRealCliCheck ?? false; return { sandboxCleanupDays: 0 }; };
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
     const sw = await screen.findByRole('switch', { name: 'Daily real-CLI check' });
+    await waitFor(() => { expect(sw).toBeEnabled(); });
     expect(sw).not.toBeChecked();
     expect(within(screen.getByTestId('smoke-claude')).getByText('Answered')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the harness')).toBeInTheDocument();
@@ -105,7 +107,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByText('2 of 3 answered')).toBeInTheDocument();
     await user.click(sw);
     expect(h.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ dailyRealCliCheck: true });
-    expect(await screen.findByRole('switch', { name: 'Daily real-CLI check' })).toBeChecked();
+    await waitFor(() => { expect(screen.getByRole('switch', { name: 'Daily real-CLI check' })).toBeChecked(); });
   });
 
   it('IDX-107: a Gemini CLI newer than the verified range gets a calm note; a verified one does not', async () => {
