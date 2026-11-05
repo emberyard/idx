@@ -117,6 +117,8 @@ import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
 import { CursorCliService } from './cursor/cursor-cli-service.js';
+import { DshCliService } from './dsh/dsh-cli-service.js';
+import { createDshDriver } from '@idx/adapter-dsh';
 import { CursorAcpDriver, toModelOptions } from '@idx/adapter-cursor';
 import { toModelInfo } from './sessions/model-cache.js';
 import type { ShellEnvService } from './env/shell-env.js';
@@ -175,6 +177,8 @@ export interface StartHostOptions {
   grokCli?: GrokCliService | undefined;
   /** IDX-459: injectable Cursor CLI finder (tests). */
   cursorCli?: CursorCliService | undefined;
+  /** IDX-971: injectable DeepSeek Harness finder (tests). */
+  dshCli?: DshCliService | undefined;
   /** The login-shell env main.ts merged into process.env (Settings ▸ Refresh re-runs it). Absent = not managed. */
   shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
@@ -415,6 +419,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
+  const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => settings.get().dshEnabled === true, log });
+  profiles.dshEnabled = () => settings.get().dshEnabled === true;
+  if (settings.get().dshEnabled === true) profiles.ensureDshDefault();
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
@@ -536,7 +543,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -741,7 +748,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -903,6 +910,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-459: Cursor chats over `cursor-agent acp`. Real CLIs only: the fake-driver/test host registers none unless a test passes one.
   if (options.claudePreflight && drivers.cursor === undefined) {
     drivers.cursor = (sessionId) => new CursorAcpDriver(sessionId, { cursorPath: () => cursorCli.path(), cursorVersion: () => cursorCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
+  }
+  // IDX-971: DeepSeek Harness (preview) on the shared ACP base. Real CLIs only, like Cursor above.
+  if (options.claudePreflight && drivers.dsh === undefined) {
+    drivers.dsh = (sessionId) => createDshDriver(sessionId, { binaryPath: () => dshCli.path(), cliVersion: () => dshCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
 
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };

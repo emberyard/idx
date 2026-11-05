@@ -91,7 +91,7 @@ export const ROWS = [
   { id: 'host-core', suites: 'full', globs: ['apps/host/src/*.ts', 'apps/host/src/db/**', 'apps/host/src/util/**', 'apps/host/src/settings/**'] },
   { id: 'desktop-core', suites: 'full', note: 'desktop main entry, ipc, preload, shared, build config; only the leaf folders below are narrower', globs: ['apps/desktop/electron*', 'apps/desktop/build/**', 'apps/desktop/scripts/**', 'apps/desktop/src/preload/**', 'apps/desktop/src/shared/**'] },
   { id: 'renderer-core', suites: 'full', globs: ['apps/renderer/index.html', 'apps/renderer/vite.config.ts', 'apps/renderer/src/main.tsx', 'apps/renderer/src/host/**'] },
-  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'windows', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'details', 'fileopen', 'closemany'],
+  { id: 'r-store', suites: ['history', 'switch', 'switchcarry', 'newchat', 'draft', 'latency', 'sidebar', 'openprojects', 'archive', 'titles', 'transcript', 'status', 'sendnow', 'stopchat', 'stopped', 'termstart', 'windows', 'newbyfocus', 'consistency', 'menus', 'accounts', 'grok', 'cursor', 'dsh', 'details', 'fileopen', 'closemany'],
     note: 'renderer state and actions: the chat, project and CLI flows', globs: ['apps/renderer/src/store/**'] },
   { id: 'r-lib', suites: ['transcript', 'links', 'fileopen', 'sidebar', 'shortcuts', 'consistency', 'menus', 'folderdrop', 'attach'], note: 'renderer helpers: formatting, urls, drop, editor', globs: ['apps/renderer/src/lib/**'] },
 
@@ -140,6 +140,7 @@ export const ROWS = [
   // ---- adapters ----
   { id: 'adapter-claude', suites: ['startfault', 'transcript', 'sendnow', 'gaps', 'stopchat', 'stopped', 'startover', 'rewind', 'status', 'draft', 'titles', 'lifecycle', ...PERMS], globs: ['packages/adapter-claude/**'] },
   { id: 'adapter-gemini', suites: ['startfault', 'switchcarry', 'draft', 'lifecycle', 'approvalcard'], globs: ['packages/adapter-gemini/**'] },
+  { id: 'adapter-dsh', suites: ['dsh', 'startfault', 'switchcarry'], globs: ['packages/adapter-dsh/**', 'apps/host/src/dsh/**', 'scripts/live/fake-dsh.mjs', 'scripts/live/dsh-check.mjs'] },
   { id: 'adapter-cursor', suites: ['startfault', 'cursor', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-cursor/**'] },
   { id: 'adapter-grok', suites: ['startfault', 'grok', 'switchcarry', 'termstart', 'approvalcard'], globs: ['packages/adapter-grok/**'] },
   { id: 'acp', suites: ['startfault', 'grok', 'cursor'], globs: ['packages/acp/**'] },

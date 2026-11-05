@@ -549,7 +549,8 @@
             "claude",
             "gemini",
             "grok",
-            "cursor"
+            "cursor",
+            "dsh"
           ],
           "description": "Which CLI runs the chat."
         },

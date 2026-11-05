@@ -159,6 +159,8 @@ const ROWS: SettingEntry[] = [
   { id: 'cli-gemini', page: 'profiles', title: 'Gemini CLI', words: 'cli path binary google' },
   { id: 'cli-grok', page: 'profiles', title: 'Grok', words: 'cli path binary xai' },
   { id: 'grok-claude-setup', page: 'profiles', title: 'Use my Claude Code setup in Grok chats', words: 'grok mcp' },
+  { id: 'cli-dsh', page: 'profiles', title: 'DeepSeek Harness (Preview)', words: 'deepseek dsh preview switch key' },
+  { id: 'cli-dsh-path', page: 'profiles', title: 'DeepSeek Harness path', words: 'deepseek dsh binary cli path' },
   { id: 'grok-model', page: 'profiles', title: 'Grok model for new chats', words: 'grok' },
   { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning' },
   { id: 'grok-context', page: 'profiles', title: 'Context window', words: 'grok tokens' },

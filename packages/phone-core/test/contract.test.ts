@@ -166,7 +166,9 @@ function decoderProblems(snap: ProtocolSnapshot, cur: ProtocolSnapshot): string[
     if (!now || allowed.has(`event:${e}`)) continue;
     for (const v of samples(now)) for (const p of validate(snap.events[e]!, v)) bad.push(`event:${e}: ${p}`);
   }
-  return bad;
+  // A value named in a KNOWN_STRICT_PHONE_ENUM_LIMITS row for this phone is a documented limit, not a failure; any other new value still fails.
+  const accepted = KNOWN_STRICT_PHONE_ENUM_LIMITS.filter((k) => k.phone === snap.version);
+  return bad.filter((p) => !accepted.some((k) => p.includes(`"${k.value}" is not one of`)));
 }
 
 describe('IDX-746 P2 B. the last releases\' phones against the current host', () => {
@@ -238,3 +240,16 @@ const KNOWN_STRICT_PHONE_LIMITS: Array<{ phone: string; where: string; why: stri
   where: 'event:session.event',
   why: 'Next-step chips send a next_steps session event. A phone from this release skips that one event; the rest of the chat still decodes.',
 }));
+
+/**
+ * A new enum value (a new CLI's chat kind, provider and account kind) that a strict phone cannot read. Same rule as above: the phone fix is "update
+ * the app". The value only reaches a phone after the person turns the CLI on in Settings (the account list hides it until then); a phone that
+ * cannot read it fails to load that list until it is updated. Each row names the phone release, the value and why.
+ */
+const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why: string }> = [
+  '0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75',
+].flatMap((phone) => ['dsh', 'dsh-default'].map((value) => ({
+  phone,
+  value,
+  why: 'DeepSeek Harness (preview) is off until the person turns it on in Settings; only then does a "dsh" chat or account reach a phone, and a phone from this release needs the app update to read it.',
+})));

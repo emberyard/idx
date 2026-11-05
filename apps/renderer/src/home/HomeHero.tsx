@@ -16,11 +16,11 @@ const FOLDABLE = ['claude', 'gemini', 'grok', 'cursor'] as const satisfies reado
 type Foldable = (typeof FOLDABLE)[number];
 
 /** The CLI the composer is on: the draft's account (Antigravity runs Gemini chats); Claude when there is no draft account yet. */
-function useSelectedCli(): Foldable {
+function useSelectedCli(): Foldable | undefined {
   return useIdx((s) => {
     const p = s.profiles.find((x) => x.id === s.draft.profileId);
     const agent = p ? ACCOUNT_KIND_INFO[accountKind(p)].agent : 'claude';
-    return agent === 'antigravity' ? 'gemini' : agent;
+    return agent === 'antigravity' ? 'gemini' : agent === 'dsh' ? undefined : agent;
   });
 }
 

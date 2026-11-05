@@ -1,4 +1,4 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Cpu, Plus, UserRound } from 'lucide-react';
@@ -207,9 +207,9 @@ export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 
 /** ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known); ticket 504: the Chat settings popover lists the same modes. */
 export function useAllowedModes(): readonly string[] {
-  const { gemini, grok, cursor, antigravity } = useChatAgent();
+  const { gemini, grok, cursor, dsh, antigravity } = useChatAgent();
   const agentModes = useIdx((s) => s.agentModes);
-  return useMemo(() => (antigravity ? agyPermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, antigravity, agentModes]);
+  return useMemo(() => (dsh ? DSH_CLI.modes : antigravity ? agyPermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, dsh, antigravity, agentModes]);
 }
 
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
@@ -323,8 +323,9 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
       entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
     }
   } else {
-    for (const provider of ['claude', 'gemini', 'antigravity', 'grok', 'cursor'] as const) {
+    for (const provider of ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'dsh'] as const) {
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
+      // DeepSeek Harness (preview) is in the profile list only while its Settings switch is on, so no check is needed here.
       if (list.length === 0) continue;
       if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
       const name = AGENT_CHOICE_LABEL[provider];
@@ -337,9 +338,11 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           detail(p),
           defaultHere === p.id ? 'Default here' : null,
           provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
+          provider === 'dsh' ? `${DSH_CLI.previewLabel}: ${DSH_CLI.previewWarning}` : null,
         ].filter(Boolean).join(' · ');
         entries.push({
           kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === profileId,
+          ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : {}),
           ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
         });

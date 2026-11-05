@@ -45,8 +45,8 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
-export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, YantraProject };
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -176,6 +176,7 @@ export interface RpcMap {
   'grok.check': { params: { ignoreSetting?: boolean }; result: GrokCheck };
   /** ticket 475: Cursor pre-flight (`--version` + `status`, never a login). */
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
+  'dsh.check': { params: { ignoreSetting?: boolean }; result: DshCheck };
   /** The PATH (and its source) every child of the host gets; null before the host resolved it. */
   'shellEnv.status': { params: Empty; result: ShellEnvStatus | null };
   /** Re-runs the login shell (Settings ▸ Claude Code ▸ Refresh). */
@@ -185,7 +186,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {

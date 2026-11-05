@@ -93,6 +93,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   geminiPath: { access: 'dangerous', default: '', help: 'The gemini program to run. Empty = find it automatically.' },
   grokPath: { access: 'dangerous', default: '', help: 'The grok program to run. Empty = find it automatically.' },
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
+  dshPath: { access: 'dangerous', default: '', help: 'The dsh program (DeepSeek Harness, preview) to run. Empty = find it automatically.' },
+  dshEnabled: { access: 'change', default: false, help: 'Offer DeepSeek Harness (preview) as a CLI for new chats. Needs a DeepSeek API key that you add yourself.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
   mcpWriteSettings: { access: 'hidden', default: CONTROL_GROUPS.settings.default, help: '' },
   mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },

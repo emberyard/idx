@@ -16,7 +16,12 @@ export interface HarnessSetup {
   modeConfigId: string | undefined
 }
 
-interface RawOption { id: string; category?: string; currentValue?: string; options?: Array<{ value: string; name?: string; description?: string }> }
+interface RawChoice { value?: string; name?: string; description?: string; options?: RawChoice[] }
+interface RawOption { id: string; category?: string; currentValue?: string; options?: RawChoice[] }
+
+/** A select's choices, with grouped ones (`{ group, name, options: [...] }`, dsh 0.2.2-rc.1) flattened to the choices inside. */
+const flatChoices = (o: RawChoice[] | undefined): Array<{ value: string; name?: string; description?: string }> =>
+  (o ?? []).flatMap((c) => (c.options ? flatChoices(c.options) : c.value === undefined ? [] : [{ value: c.value, ...(c.name !== undefined ? { name: c.name } : {}), ...(c.description !== undefined ? { description: c.description } : {}) }]))
 export interface RawSetup {
   modes?: { availableModes?: Array<{ id: string; name?: string }>; currentModeId?: string } | null
   models?: { availableModels?: Array<{ modelId: string; name: string; description?: string | null }>; currentModelId?: string } | null
@@ -38,14 +43,14 @@ export function classifySetup(cfg: AcpHarnessConfig, raw: RawSetup): HarnessSetu
     out.models = block.map((x) => ({ id: x.modelId, name: x.name, description: x.description ?? '' }))
     out.currentModel = raw.models?.currentModelId
     if (modelOpt) out.modelConfigId = modelOpt.id
-  } else if ((from === 'config-option' || from === 'auto') && modelOpt && (modelOpt.options?.length ?? 0) > 0) {
-    out.models = modelOpt.options!.map((o) => ({ id: o.value, name: o.name ?? o.value, description: o.description ?? '' }))
+  } else if ((from === 'config-option' || from === 'auto') && modelOpt && flatChoices(modelOpt.options).length > 0) {
+    out.models = flatChoices(modelOpt.options).map((o) => ({ id: o.value, name: o.name ?? o.value, description: o.description ?? '' }))
     out.currentModel = modelOpt.currentValue
     out.modelConfigId = modelOpt.id
   }
   out.modelMethods = out.models.length === 0 ? [] : cfg.models.switchWith.filter((m) => m !== 'session/set_config_option' || out.modelConfigId !== undefined)
-  if (modeOpt && (modeOpt.options?.length ?? 0) > 0) {
-    out.modes = modeOpt.options!.map((o) => o.value)
+  if (modeOpt && flatChoices(modeOpt.options).length > 0) {
+    out.modes = flatChoices(modeOpt.options).map((o) => o.value)
     out.currentMode = modeOpt.currentValue
     out.modeConfigId = modeOpt.id
   } else if ((raw.modes?.availableModes?.length ?? 0) > 0) {

@@ -38,6 +38,7 @@
   "dependencies": {
     "@idx/adapter-claude": "workspace:*",
     "@idx/adapter-cursor": "workspace:*",
+    "@idx/adapter-dsh": "workspace:*",
     "@idx/adapter-gemini": "workspace:*",
     "@idx/adapter-grok": "workspace:*",
     "@idx/mcp": "workspace:*",

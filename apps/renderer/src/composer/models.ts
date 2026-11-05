@@ -337,7 +337,7 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
   account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
-export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' } {
+export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; dsh: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'dsh' } {
   const id = useChatSessionId();
   const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
@@ -346,9 +346,11 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const grok = useIdx((s) => (id ? s.sessions[id]?.kind === 'grok' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'grok'));
   // Cursor is its own agent too (its own model list; the same four modes as Gemini).
   const cursor = useIdx((s) => (id ? s.sessions[id]?.kind === 'cursor' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'cursor'));
+  // DeepSeek Harness (preview) is its own agent: its own model list, and only the modes the app can do for it.
+  const dsh = useIdx((s) => (id ? s.sessions[id]?.kind === 'dsh' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'dsh'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
   const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravity(s.profiles.find((p) => p.id === pid)); });
-  return { accountId, gemini, grok, cursor, antigravity, agent: cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
+  return { accountId, gemini, grok, cursor, dsh, antigravity, agent: dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
 /** ticket 532: what the host said about a remembered Grok / Cursor list: when it was taken, whether it is old, a refresh running, why a probe failed. */

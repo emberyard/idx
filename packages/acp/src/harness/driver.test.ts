@@ -105,6 +105,12 @@ describe('classifySetup', () => {
     expect(s.modes).toEqual(['default', 'plan', 'auto', 'yolo'])
     expect(s.modeConfigId).toBe('mode')
   })
+  it('flattens a grouped select (dsh 0.2.2-rc.1: { group, name, options: [...] })', () => {
+    const grouped = [{ type: 'select', id: 'model', category: 'model', currentValue: 'g1', options: [{ group: 'g', name: 'G', options: [{ value: 'g1', name: 'Model one' }, { value: 'g2', name: 'Model two' }] }] }]
+    const s = classifySetup(SAMPLE, { configOptions: grouped })
+    expect(s.models.map((m) => [m.id, m.name])).toEqual([['g1', 'Model one'], ['g2', 'Model two']])
+    expect(s.currentModel).toBe('g1')
+  })
   it('reads the models block (Cursor / Grok shape) and drops set_config_option when there is no select to name', () => {
     const cfg: AcpHarnessConfig = { ...SAMPLE, models: { from: 'models-block', switchWith: ['session/set_config_option', 'session/set_model'] } }
     const s = classifySetup(cfg, { models: { availableModels: [{ modelId: 'a', name: 'A' }], currentModelId: 'a' } })

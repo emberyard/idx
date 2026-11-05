@@ -41,8 +41,8 @@ const settle = async (client: { calls: { method: string }[] }, methods: string[]
   waitFor(() => { for (const m of methods) expect(client.calls.some((c) => c.method === m)).toBe(true); });
 
 describe('IDX-475: config model', () => {
-  it('names all five CLIs and one wording pattern', () => {
-    expect([...CLI_IDS]).toEqual(['claude', 'gemini', 'antigravity', 'grok', 'cursor']);
+  it('names all six CLIs and one wording pattern', () => {
+    expect([...CLI_IDS]).toEqual(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'dsh']);
     for (const id of CLI_IDS as readonly CliId[]) expect((CLI_READINESS.names as Record<CliId, string>)[id]).toBeTruthy();
     expect(CLI_READINESS.line.missing('X')).toBe('X is not installed.');
     expect(CLI_READINESS.line.signedOut('X')).toBe('X is not signed in.');
