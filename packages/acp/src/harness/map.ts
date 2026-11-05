@@ -1,0 +1,162 @@
+import type { FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
+import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
+import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
+
+/** What `session/new` told us, normalised: the model list, the mode list, and which calls change them. */
+export interface HarnessSetup {
+  models: Array<{ id: string; name: string; description: string }>
+  currentModel: string | undefined
+  modelMethods: HarnessModelMethod[]
+  /** The `configOptions` id of the model select. */
+  modelConfigId: string | undefined
+  /** The CLI's own mode ids and the current one. */
+  modes: string[]
+  currentMode: string | undefined
+  /** The `configOptions` id of the mode select. */
+  modeConfigId: string | undefined
+}
+
+interface RawOption { id: string; category?: string; currentValue?: string; options?: Array<{ value: string; name?: string; description?: string }> }
+export interface RawSetup {
+  modes?: { availableModes?: Array<{ id: string; name?: string }>; currentModeId?: string } | null
+  models?: { availableModels?: Array<{ modelId: string; name: string; description?: string | null }>; currentModelId?: string } | null
+  configOptions?: RawOption[] | null
+}
+
+/**
+ * `session/new` -> setup. Both ACP shapes: the `models` / `modes` blocks, and `configOptions` selects (category `model`, `mode`).
+ * Kimi 0.20.1 sends only `configOptions` (real capture); Cursor 2026.10.22 and Grok send both.
+ */
+export function classifySetup(cfg: AcpHarnessConfig, raw: RawSetup): HarnessSetup {
+  const out: HarnessSetup = { models: [], currentModel: undefined, modelMethods: [], modelConfigId: undefined, modes: [], currentMode: undefined, modeConfigId: undefined }
+  const opts = raw.configOptions ?? []
+  const modelOpt = opts.find((o) => o.category === 'model')
+  const modeOpt = opts.find((o) => o.category === 'mode')
+  const block = raw.models?.availableModels ?? []
+  const from = cfg.models.from
+  if ((from === 'models-block' || from === 'auto') && block.length > 0) {
+    out.models = block.map((x) => ({ id: x.modelId, name: x.name, description: x.description ?? '' }))
+    out.currentModel = raw.models?.currentModelId
+    if (modelOpt) out.modelConfigId = modelOpt.id
+  } else if ((from === 'config-option' || from === 'auto') && modelOpt && (modelOpt.options?.length ?? 0) > 0) {
+    out.models = modelOpt.options!.map((o) => ({ id: o.value, name: o.name ?? o.value, description: o.description ?? '' }))
+    out.currentModel = modelOpt.currentValue
+    out.modelConfigId = modelOpt.id
+  }
+  out.modelMethods = out.models.length === 0 ? [] : cfg.models.switchWith.filter((m) => m !== 'session/set_config_option' || out.modelConfigId !== undefined)
+  if (modeOpt && (modeOpt.options?.length ?? 0) > 0) {
+    out.modes = modeOpt.options!.map((o) => o.value)
+    out.currentMode = modeOpt.currentValue
+    out.modeConfigId = modeOpt.id
+  } else if ((raw.modes?.availableModes?.length ?? 0) > 0) {
+    out.modes = raw.modes!.availableModes!.map((x) => x.id)
+    out.currentMode = raw.modes?.currentModeId
+  }
+  return out
+}
+
+export function toModelOptions(cfg: AcpHarnessConfig, models: HarnessSetup['models']): ModelOption[] {
+  return models.filter((m) => cfg.models.hidden?.(m.id) !== true).map((m) => ({
+    value: m.id,
+    displayName: m.name,
+    description: cfg.models.describe ? cfg.models.describe(m) : m.description,
+    supportsAutoMode: false,
+  }))
+}
+
+/** The IDX mode -> the CLI's own mode id to set, or undefined to leave it. */
+export const nativeMode = (cfg: AcpHarnessConfig, mode: IdxPermissionMode, offered: readonly string[]): string | undefined => {
+  const want = cfg.modes.native[mode]
+  return want !== undefined && (offered.length === 0 || offered.includes(want)) ? want : undefined
+}
+
+const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extract<AcpToolCallContent, { type: 'diff' }> => x.type === 'diff')
+
+/** `{ name, input }` for a tool_use part: the ACP `kind` picks the Claude-style name the chat renders (Bash, Read, Edit, ...). */
+export function presentTool(t: AcpToolCall): { name: string; input: Record<string, unknown> } {
+  const diff = diffOf(t.content)
+  const path = diff?.path ?? t.locations?.[0]?.path
+  const title = t.title ?? 'Tool'
+  const raw = t.rawInput !== null && typeof t.rawInput === 'object' ? t.rawInput as Record<string, unknown> : undefined
+  const input: Record<string, unknown> = { title }
+  let name: string
+  switch (t.kind) {
+    case 'execute': name = 'Bash'; input.command = typeof raw?.command === 'string' ? raw.command : title.replace(/^`|`$/g, '').replace(/^Running:\s*/, ''); break
+    case 'read': name = 'Read'; break
+    case 'edit': name = diff && diff.oldText == null ? 'Write' : 'Edit'; break
+    case 'delete': case 'move': name = 'Edit'; break
+    case 'search': name = 'Grep'; input.pattern = title; break
+    case 'fetch': name = 'WebFetch'; input.url = title; break
+    case 'think': name = 'Think'; break
+    default: name = title.split(/\s+/)[0] ?? 'Tool'
+  }
+  if (path !== undefined) input.file_path = path
+  if (name === 'Write' && diff) input.content = diff.newText
+  if (name === 'Edit' && diff) { input.old_string = diff.oldText ?? ''; input.new_string = diff.newText }
+  if (t.kind !== undefined) input.kind = t.kind
+  if (t.rawInput !== undefined) input.raw = t.rawInput
+  return { name, input }
+}
+
+const lines = (s: string): string[] => (s === '' ? [] : s.replace(/\n$/, '').split('\n'))
+export function lineDelta(oldText: string, newText: string): { add: number; del: number } {
+  const counts = new Map<string, number>()
+  for (const l of lines(oldText)) counts.set(l, (counts.get(l) ?? 0) + 1)
+  let add = 0
+  for (const l of lines(newText)) {
+    const c = counts.get(l) ?? 0
+    if (c > 0) counts.set(l, c - 1)
+    else add++
+  }
+  let del = 0
+  for (const c of counts.values()) del += c
+  return { add, del }
+}
+
+export function toolOutput(content: AcpToolCallContent[] | undefined): string {
+  const out: string[] = []
+  for (const c of content ?? []) {
+    if (c.type === 'content' && typeof c.content.text === 'string') out.push(c.content.text)
+    if (c.type === 'diff') { const n = lineDelta(c.oldText ?? '', c.newText); out.push(`${c.path}: +${n.add} −${n.del}`) }
+  }
+  return out.join('\n')
+}
+
+export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
+  const out: FileChange[] = []
+  for (const c of t.content ?? []) {
+    if (c.type !== 'diff') continue
+    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...lineDelta(c.oldText ?? '', c.newText) })
+  }
+  return out
+}
+
+export function aggregateChanges(list: FileChange[]): FileChange[] {
+  const by = new Map<string, FileChange>()
+  for (const c of list) {
+    const prev = by.get(c.path)
+    by.set(c.path, prev ? { path: c.path, add: prev.add + c.add, del: prev.del + c.del } : { ...c })
+  }
+  return [...by.values()]
+}
+
+export const isEditKind = (k: string | undefined): boolean => k === 'edit' || k === 'delete' || k === 'move'
+
+/** Whether IDX answers a permission request itself under `mode`. */
+export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kind: string | undefined): boolean {
+  const a = cfg.modes.idxAnswers[mode]
+  return a === 'all' || (a === 'edits' && isEditKind(kind))
+}
+
+/** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
+export function permissionOutcome(cfg: AcpHarnessConfig, options: readonly AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
+  const byKind = (...kinds: AcpPermissionOption['kind'][]): AcpPermissionOption | undefined => {
+    for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
+    return undefined
+  }
+  const keep = cfg.approvals?.keepAlwaysInIdx !== false
+  const chosen = answer.decision === 'deny'
+    ? (cfg.approvals?.deny?.(options) ?? byKind('reject_once', 'reject_always'))
+    : (cfg.approvals?.allow?.(options) ?? (answer.decision === 'always' && !keep ? byKind('allow_always', 'allow_once') : byKind('allow_once')))
+  return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
+}

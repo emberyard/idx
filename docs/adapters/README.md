@@ -44,6 +44,38 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 
 Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config.ts (one sentence per CLI and cause) and `store/turn.ts`; the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
 
+## Adding an ACP harness in an hour (IDX-968)
+
+For a CLI that speaks the Agent Client Protocol over stdio (`<cli> acp`). The base is `AcpHarnessDriver` in `packages/acp/src/harness/`; a tool is **a config value, a fake, a capture and a table row**. Grok, Cursor and Gemini keep their own drivers (their tests pin them); new tools start on the base. The first tool on it is Kimi (`packages/adapter-kimi`, [kimi.md](kimi.md)): copy it.
+
+**1. Capture first (10 min, no model call, no sign-in).** Run `<cli> --version`, then a scripted `initialize` + `session/new` in an empty folder (`node scripts/live/acp-capture.mjs <binary> acp` prints the raw lines) and keep the raw lines in `packages/adapter-<cli>/src/fixtures/<cli>-<version>-*.jsonl`. Never send `authenticate` and never start a login. Read three things from it: where the models are (`models` block or a `configOptions` entry with `category: model`), where the modes are, and whether `initialize` says `loadSession: true`. If you may spend a few cents, add one prompt that makes a tool call, and keep the permission request and the `session/update` kinds you saw.
+
+**2. Write the config (20 min).** One file, `packages/adapter-<cli>/src/<cli>-config.ts`, exporting an `AcpHarnessConfig`:
+
+| Field | Say |
+|---|---|
+| `kind`, `label`, `clientName` | the chat kind, the name in messages (from `<CLI>_CLI.copy.provider`), the name announced in `initialize` |
+| `args({ mode, resumeId })` | everything after the binary (`['acp']`; root flags for a mode go before it) |
+| `env?` | extra environment (never a secret the user did not set) |
+| `timing` | handshake, kill grace, quiet hint (copy Kimi's) |
+| `capabilities` | `midTurn` (`cancels` = IDX holds a second message; `queues` = the CLI does), `interrupt`, `resume` (`session/load` \| `flag` \| `none`), `images`, `acceptsContext`. Set each to what the capture showed |
+| `models` | `from` (`models-block` \| `config-option` \| `auto`), `switchWith` (`session/set_config_option`, `session/set_model`), `describe?`, `hidden?` |
+| `modes` | `via` (`config-option` \| `session/set_mode` \| `none`), `native` (IDX mode to the CLI's mode id), `idxAnswers` (per IDX mode: `none` / `edits` / `all`, who answers permission requests), `unavailable` (modes with no equivalent: one plain line each; they are dimmed with it) |
+| `approvals?` | only when the option kinds are not the ACP ones |
+| `usage?` | `fromPrompt` / `fromUpdate` read tokens and context from what the CLI sends; `estimateCostUsd` from a table in shared config. Absent = "Not reported" |
+| `copy` | quiet hint, sign-in hint, update hint, `emptyTurn` |
+| `classifyError?`, `blockedReply?` | map messages to causes (`not_signed_in`, `network`, `rate_limit`) |
+
+Rule: a flag is `true` only if the capture or the CLI's own docs say so; otherwise write the cautious value and a comment naming what is unverified.
+
+**3. Register the kind (20 min).** `packages/protocol`: add the kind to `SessionDriver['kind']` (driver.ts), the `Provider` / `SessionKind` / `OutsideCli` enums (schemas), a `<CLI>_CLI` block and the `CLI_FEATURES` row in `config.ts`; `apps/host`: a DB migration widening the two `CHECK` lists (copy v24), a `<cli>-cli-service.ts` (find the binary, `--version`; copy the Cursor one), the driver factory in `start-host.ts`, the model-probe in `drivers.ts`. `apps/renderer`: the mark in `ui/CliMark.tsx` and the brand file, the picker row and the Settings switch. Run `tsc`; it lists every `Record<Kind, …>` you missed.
+
+**4. Fake + live check (10 min).** `scripts/live/fake-<cli>.mjs` answers the captured bytes and **rejects wrong shapes** (a `session/new` without `cwd` and `mcpServers` is an error, an unknown method is `-32601`); the driver test compares its `initialize` answer to the fixture byte for byte. Register `live:<cli>` in `scripts/live/suite-map.mjs`.
+
+**5. Docs and fragment (10 min).** `docs/adapters/<cli>.md` (facts with tags: C captured, D docs, U unverified), a row in the table above, a changelog fragment with a headline.
+
+Not yet in the base (add when a tool needs it): `session/list`, terminal methods, tool diffs written by IDX (`fs/*`), elicitation, plan cards.
+
 ## Bypass held list (IDX-739)
 
 One classifier (`packages/protocol/src/bypass-policy.ts`, table `BYPASS_HELD` in `config-bypass.ts`) decides for every chat CLI. Held = a normal card that says "Held in Bypass: <reason>"; everything else runs with no card (a quiet "Allowed by Bypass" row for non-trivial ones). Learning: after `BYPASS_HELD.learnAfter` (3) Allows of one learnable kind in a project, one offer row; Yes stores the key in host settings `approvalBypassAllowed` (Settings ▸ Trust & permissions lists it with Ask again and Reset). Never learned: spend, secrets, deletes outside the project, "Always ask" kinds.
