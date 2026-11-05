@@ -1,6 +1,6 @@
-# Adapters: one table for five CLIs
+# Adapters: one table for six CLIs
 
-IDX drives five agent CLIs. This page is the index and the CLI by feature table. Facts come from `packages/protocol/src/config.ts` (`CLI_FEATURES`, `PERMISSION_MODES`, `GEMINI_CLI`, `GROK_CLI`, `CURSOR_CLI`, `TERMINAL_START`), the adapter notes below and the changelog. Tags: V = read in code or the adapter notes, U = unverified. Last checked against `main` after v0.1.39 plus the two v0.1.40 changes already merged (IDX-473, IDX-476).
+IDX drives six agent CLIs (the big feature table below covers the first five; Kimi's column is in [kimi.md](kimi.md)). This page is the index and the CLI by feature table. Facts come from `packages/protocol/src/config.ts` (`CLI_FEATURES`, `PERMISSION_MODES`, `GEMINI_CLI`, `GROK_CLI`, `CURSOR_CLI`, `TERMINAL_START`), the adapter notes below and the changelog. Tags: V = read in code or the adapter notes, U = unverified. Last checked against `main` after v0.1.39 plus the two v0.1.40 changes already merged (IDX-473, IDX-476).
 
 | CLI | Driver | Design note |
 |---|---|---|
@@ -9,6 +9,7 @@ IDX drives five agent CLIs. This page is the index and the CLI by feature table.
 | Antigravity (`agy`) | `packages/adapter-gemini`: terminal host only on consumer plans | none here; `docs/DEVELOPING.md` (Google's FAQ forbids wrapping it) |
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
+| Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > CLIs > Kimi Code is on | [kimi.md](kimi.md) |
 | Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)

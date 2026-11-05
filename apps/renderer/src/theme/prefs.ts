@@ -82,7 +82,7 @@ export interface Prefs {
   lastGrokMode: PermissionMode | null;
   /** ticket 471: the mode last used in a Cursor chat (Cursor used to share Gemini's `lastGeminiMode`; it now has its own, empty to start). */
   lastCursorMode: PermissionMode | null;
-  /** IDX-969: the mode last used in a Kimi chat. */
+  /** The mode last used in a Kimi chat (its own memory, like Cursor).*/
   lastKimiMode: PermissionMode | null;
   /** ticket 471 (D4): Settings ▸ General ▸ New chats start with: a CLI, or `last` (the one last used; the default). */
   newChatCli: StartCliId;

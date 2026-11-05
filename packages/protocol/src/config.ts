@@ -4731,6 +4731,7 @@ export const TURN = {
     gemini: { chat: 'exact', terminal: 'output' },
     grok: { chat: 'exact', terminal: 'output' },
     cursor: { chat: 'exact', terminal: 'output' },
+    kimi: { chat: 'exact', terminal: 'output' },
     antigravity: { chat: 'output', terminal: 'output' },
   } as Readonly<Record<AgentChoice, { chat: TurnSignal; terminal: TurnSignal }>>,
   /** One sentence per CLI and cause. A CLI that needs different words overrides only that cause. */
@@ -8503,7 +8504,7 @@ export const BILLED_MODEL_CONFIRM = {
  */
 export const CLI_MARK = {
   marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki' } as Record<AgentChoice, string>,
-  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi' } as Record<AgentChoice, string>,
   /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
   products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code' } as Record<AgentChoice, string>,
   copy: {
@@ -8553,8 +8554,8 @@ export const SUBAGENT_BOARD = {
   /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
   recentMs: 600_000,
   /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
-  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false } as Record<AgentChoice, boolean>,
-  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI' } as Record<AgentChoice, string>,
+  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false, kimi: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code' } as Record<AgentChoice, string>,
   /** Rows a chat's tree shows before "and n more" (the board has them all). */
   treeMaxRows: 6,
   lastLineMaxChars: 120,
@@ -12734,7 +12735,7 @@ export const ACCOUNT_DIAGNOSE = {
     'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'antigravity-default': 'none',
-    'antigravity-google': 'none', 'grok-default': 'none',
+    'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none',
   } as Record<AccountKindId, 'subscription' | 'api-key' | 'cloud' | 'none'>,
   /** Names of the variables that hold a key for a key account (a name is checked for being set; its value is never read out). Cloud accounts can use SSO / ADC, so a missing one proves nothing and is not listed. */
   credentialEnv: {
