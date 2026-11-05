@@ -13,6 +13,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { checkedText } from '../usage/barModel';
+import { ActivityPanel } from '../usage/ActivityPanel';
 import { Bar } from '../usage/UsageStrip';
 import { runOutOf, sinceOf, spendOf, topEaters } from '../usage/usagePageModel';
 import { cliNameOf, stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -224,6 +225,8 @@ export function UsagePage() {
           })}
         </div>
       )}
+
+      <ActivityPanel />
 
       <section className="flex flex-col gap-3" data-usage-eaters>
         <div className="flex flex-wrap items-center gap-2">
