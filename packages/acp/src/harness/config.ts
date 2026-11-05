@@ -104,6 +104,11 @@ export interface AcpHarnessConfig {
   usage?: {
     fromPrompt?(result: AcpPromptResult & Record<string, unknown>): HarnessUsage | undefined
     fromUpdate?(update: AcpSessionUpdate & Record<string, unknown>): HarnessUsage | undefined
+    /**
+     * For a CLI that reports nothing over ACP but writes it to its own store (Kimi's session log): read it once the turn has ended. Runs after the
+     * turn is already `done`; its row is added as a second system message. Must never throw (return undefined); `startedAt` is the turn's start (ms).
+     */
+    afterTurn?(ctx: { providerSessionId: string; model: string | undefined; startedAt: number; endedAt: number }): Promise<HarnessUsage | undefined>
     /** Estimated USD from tokens and the model id (a table in shared config). Absent = no estimate. The row says "estimated". */
     estimateCostUsd?(model: string | undefined, u: HarnessUsage): number | undefined
   }

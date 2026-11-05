@@ -215,6 +215,20 @@ describe('AcpHarnessDriver', () => {
     expect(ev.permissions).toHaveLength(0)
   })
 
+  it('afterTurn usage (read from the CLI\'s own store) arrives as a second row after the turn is done', async () => {
+    const a = agent()
+    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ok' } }); return { stopReason: 'end_turn' } })
+    const seen: unknown[] = []
+    const cfg: AcpHarnessConfig = { ...SAMPLE, usage: { afterTurn: async (c) => { seen.push(c.providerSessionId); return { inputTokens: 10, outputTokens: 5, contextTokens: 10, contextWindow: 100 } } } }
+    const { d, ev } = make(a, cfg)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    await until('usage row', () => ev.messages.some((m) => m.parts.some((p) => p.type === 'usage')))
+    expect(seen).toEqual(['sess-1'])
+    expect(d.status).toBe('done')
+    expect(ev.messages.filter((m) => m.role === 'system')).toHaveLength(2)
+  })
+
   it('resume loads the saved chat when the CLI advertises it, and refuses when it does not', async () => {
     const a = agent()
     const { d } = make(a)

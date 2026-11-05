@@ -499,6 +499,14 @@ export class AcpHarnessDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     const usage = { ...turn.usage, ...(result ? this.#cfg.usage?.fromPrompt?.(result as AcpPromptResult & Record<string, unknown>) : undefined) }
     parts.push(...this.#usageParts(usage, durationMs))
+    const after = this.#cfg.usage?.afterTurn
+    if (after && err === undefined && !this.#stopping && this.#providerSessionId !== undefined) {
+      const ctx = { providerSessionId: this.#providerSessionId, model: this.#currentModel, startedAt: turn.startedAt, endedAt: now() }
+      void after(ctx).then((u) => {
+        const rows = u ? this.#usageParts(u, durationMs) : []
+        if (rows.length > 0 && !this.#stopping) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts: rows, ts: (this.#d.now ?? Date.now)() })
+      }, () => undefined)
+    }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     const label = this.#cfg.label
