@@ -32,7 +32,7 @@ export function kimiFailureText(message: string, bin: string): { text: string; c
 /**
  * IDX-969: Kimi Code on the shared ACP harness base. Every flag below is what kimi 0.20.1 was seen to do (docs/adapters/kimi.md):
  * - models and the Thinking switch are `configOptions` selects (`model`, `thinking`), set with `session/set_config_option`;
- * - modes are a `mode` select (default, plan, auto, yolo); Bypass keeps Kimi in `default` so IDX's held list still applies;
+ * - modes are a `mode` select (default, plan, auto, yolo); Bypass keeps Kimi in `default` so IDX's Bypass policy (notices, held list) still applies;
  * - `initialize` says `loadSession: true`, so a chat comes back with `session/load`;
  * - a second prompt during a turn was NOT captured, so IDX holds it (the cautious value);
  * - the prompt result and notifications carry a stopReason only: no tokens, cost or context, so no `usage` reader.

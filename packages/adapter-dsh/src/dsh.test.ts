@@ -98,7 +98,7 @@ describe('DeepSeek Harness driver on the fake', () => {
       expect(turn.parts.find((p) => p.type === 'context')).toMatchObject({ usedTokens: 1234, maxTokens: 1_000_000 })
     } finally { await d.stop?.() }
   })
-  it('Ask shows a card, Bypass answers by itself', async () => {
+  it('Ask shows a card, Bypass reaches the session layer', async () => {
     const { d, ev } = make()
     try {
       await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
@@ -108,9 +108,12 @@ describe('DeepSeek Harness driver on the fake', () => {
       await until('done', () => d.status === 'done')
       expect(reply(ev.messages)).toContain('Edited notes.txt.')
       await d.setMode('bypass')
-      await d.send({ text: 'edit again' })
+      const sent = d.send({ text: 'edit again' })
+      // Bypass is answered by the session layer (Bypass policy), so the driver surfaces the request instead of answering it itself.
+      await until('second card', () => ev.permissions.length === 2)
+      d.answerPermission(ev.permissions[1]!.id, { decision: 'allow' })
+      await sent
       await until('done again', () => ev.messages.filter((m) => m.role === 'system').length >= 2)
-      expect(ev.permissions).toHaveLength(1)
     } finally { await d.stop?.() }
   })
   it('refuses to resume and says why', async () => {
