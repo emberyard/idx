@@ -148,7 +148,7 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs
   // check (IDX_LIVE_WHATS_NEW=1) wants the card. Seeded only while unset, so a relaunch keeps its own.
   const seenKey = 'idx.whatsnew.seen'; const appVersion = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
   const seedWhatsNew = whatsNew ? '' : `<script>try{if(localStorage.getItem('${seenKey}')===null)localStorage.setItem('${seenKey}','${appVersion}');}catch(e){}</script>`;
-  // IDX-955: project tabs are off by default (IDX-879); the checks that drive the top strip ask for it with IDX_LIVE_PROJECT_TABS=1 (the same two prefs the Settings switch sets).
+  // IDX-955: project tabs are on by default again (IDX-964) and this seed sets the choice explicitly; the checks that drive the top strip ask for it with IDX_LIVE_PROJECT_TABS=1 (the same two prefs the Settings switch sets).
   const seedTabs = projectTabs ? `<script>try{var k='idx.prefs',p=JSON.parse(localStorage.getItem(k)||'{}');if(p.projectTabsChosen===undefined){p.projectTabsChosen=true;p.showProjectTabs=true;}localStorage.setItem(k,JSON.stringify(p));}catch(e){}</script>` : '';
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
   const server = createServer((req, res) => {

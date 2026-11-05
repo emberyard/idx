@@ -159,11 +159,18 @@ describe('cross-window prefs (IDX-386, audit S6)', () => {
   });
 });
 
-describe('ticket 879: project tabs are off by default', () => {
-  it('a fresh start and an older build\'s stored On (never chosen) are Off; a choice the person made is kept', () => {
-    expect(sanitizePrefs({}).showProjectTabs).toBe(false);
-    expect(sanitizePrefs({ showProjectTabs: true }).showProjectTabs).toBe(false);
+describe('ticket 964: project tabs are on by default', () => {
+  it('a fresh start, 0.1.75 data that was never chosen, and an older stored On are all On', () => {
+    expect(sanitizePrefs({}).showProjectTabs).toBe(true);
+    expect(sanitizePrefs({ showProjectTabs: true }).showProjectTabs).toBe(true);
+    // 0.1.75 forced Off without the person choosing it: that is not a choice
+    expect(sanitizePrefs({ showProjectTabs: false, projectTabsChosen: false })).toMatchObject({ showProjectTabs: true, projectTabsChosen: false });
+  });
+  it('a choice the person made is kept either way, and an older build\'s own Off stays Off', () => {
     expect(sanitizePrefs({ showProjectTabs: true, projectTabsChosen: true })).toMatchObject({ showProjectTabs: true, projectTabsChosen: true });
     expect(sanitizePrefs({ showProjectTabs: false, projectTabsChosen: true }).showProjectTabs).toBe(false);
+    const old = sanitizePrefs({ showProjectTabs: false });
+    expect(old).toMatchObject({ showProjectTabs: false, projectTabsChosen: true });
+    expect(sanitizePrefs(old).showProjectTabs).toBe(false); // survives a save and reload
   });
 });
