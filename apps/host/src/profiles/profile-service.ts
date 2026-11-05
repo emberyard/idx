@@ -59,13 +59,15 @@ const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } =
   ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
 });
 const kindOf = (r: ProfileRow): AccountKindId =>
-  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
+  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
 
 export interface ProfileServiceOptions {
   /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
+  /** IDX-969: whether the Kimi Code switch (Settings) is on. Off (the default) = no Kimi account is listed or offered. */
+  kimiEnabled?: (() => boolean) | undefined;
   /** IDX-970: whether the OpenCode switch (Settings) is on. Off (the default) = no OpenCode account is listed or offered. */
   opencodeEnabled?: (() => boolean) | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
@@ -81,6 +83,7 @@ export class ProfileService {
     this.ensureAntigravityDefault();
     this.ensureGrokDefault();
     this.ensureCursorDefault();
+    this.syncKimi(opts.kimiEnabled?.() === true);
     this.syncOpenCode(opts.opencodeEnabled?.() === true);
     this.recordFolders();
   }
@@ -109,6 +112,19 @@ export class ProfileService {
       .run(ACCOUNTS.defaultIds.cursor, 'Cursor', 'cursor', '{}', 'cursor-default', '{}');
   }
 
+  #kimiOn = false;
+  /**
+   * IDX-969: Kimi Code is off until the user switches it on in Settings. On: the built-in "Kimi (your setup)" account is made (idempotent;
+   * no env, no secret, no folder). Off: the account is hidden from `list`, not deleted, so chats started on it keep resolving.
+   */
+  syncKimi(enabled: boolean): void {
+    this.#kimiOn = enabled;
+    if (enabled) {
+      this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(ACCOUNTS.defaultIds.kimi, 'Kimi', 'kimi', '{}', 'kimi-default', '{}');
+    }
+  }
+
   #opencodeOn = false;
   /**
    * IDX-970: OpenCode is off until the user switches it on in Settings. On: the built-in "OpenCode (your setup)" account is made (idempotent;
@@ -124,7 +140,7 @@ export class ProfileService {
 
   /** Every account with every secret masked. Raw values never leave the host. */
   list(): Profile[] {
-    return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).filter((r) => this.#opencodeOn || r.provider !== 'opencode').map((r) => this.toPublic(r));
+    return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).filter((r) => this.#kimiOn || r.provider !== 'kimi').filter((r) => this.#opencodeOn || r.provider !== 'opencode').map((r) => this.toPublic(r));
   }
 
   /** What `profile.list` sends to windows (same as `list`: there is no unmasked profile shape any more). */
@@ -555,6 +571,7 @@ export class ProfileService {
     const V = ACCOUNTS.validate.copy;
     // IDX-459: a Cursor account has no folder IDX manages; its sign-in is the CLI's own.
     if (provider === 'cursor') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Cursor accounts do not use a folder.' }] };
+    if (provider === 'kimi') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Kimi accounts do not use a folder.' }] };
     if (provider === 'opencode') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'OpenCode accounts do not use a folder.' }] };
     const home = this.opts.home ?? homedir();
     const env = this.opts.env ?? process.env;

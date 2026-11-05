@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isReachabilityError, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { isReachabilityError, repairReplays, modelLabel, queueSend, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
@@ -66,7 +66,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     return () => { live = false; };
   }, [conn, online, session?.profileId]);
 
-  const messages = chat?.messages ?? [];
+  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.

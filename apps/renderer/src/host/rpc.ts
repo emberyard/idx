@@ -3,7 +3,7 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
@@ -176,6 +176,7 @@ export interface RpcMap {
   'grok.check': { params: { ignoreSetting?: boolean }; result: GrokCheck };
   /** ticket 475: Cursor pre-flight (`--version` + `status`, never a login). */
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
+  'kimi.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'opencode.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   /** The PATH (and its source) every child of the host gets; null before the host resolved it. */
   'shellEnv.status': { params: Empty; result: ShellEnvStatus | null };
@@ -186,7 +187,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {
@@ -345,6 +346,8 @@ export interface RpcMap {
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };
+  'usage.activity': { params: ActivityQuery; result: ActivityResult };
+  'usage.activityExport': { params: ActivityExportParams; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
   'time.summary': { params: { from: number; to: number }; result: TimeSummary };

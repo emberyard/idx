@@ -106,6 +106,26 @@ describe('GrokDriver over the fake CLI', () => {
     }
   })
 
+  it('IDX-952: a tool call id used again in a later turn is a step of that turn: two steps, two results, none merged in the driver', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const msgs: DriverMessage[] = []
+    t.d.events.on('message', (m) => msgs.push(m))
+    t.d.events.on('permission', (p) => t.d.answerPermission(p.id, { decision: 'allow' } as never))
+    for (let turn = 0; turn < 2; turn++) {
+      const done = t.settle('done')
+      await t.d.send({ text: '!permission echo hi' }) // the fake names the step `call_p` in every turn
+      await done
+    }
+    const uses = msgs.flatMap((m) => m.parts).filter((p) => p.type === 'tool_use').map((p) => (p as { id: string }).id)
+    const results = msgs.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result').map((p) => (p as { id: string }).id)
+    // Real Grok has not been seen to do this (0 repeats in 32,877 tool calls of 437 recorded sessions); the repeated id then marks a replay,
+    // which the chat's repaired view hides. The driver itself never joins steps of different turns.
+    expect(uses).toEqual(['call_p', 'call_p'])
+    expect(results).toEqual(['call_p', 'call_p'])
+    expect(msgs.filter((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'tool_use'))).toHaveLength(2)
+  })
+
   it('IDX-660: "Always allow" remembers the command\'s patterns, not every shell command', async () => {
     const t = make()
     await t.d.start(t.opts())

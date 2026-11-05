@@ -322,7 +322,7 @@ export function turnModelText(usage: { model?: string | undefined; requestedMode
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {
   const models = useIdxOr((s) => s.models, NO_MODELS);
   const provider = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider, undefined);
-  return turnModelText(usage, models, provider === 'gemini' || provider === 'grok' || provider === 'cursor' || provider === 'opencode' ? provider : 'claude');
+  return turnModelText(usage, models, provider === 'gemini' || provider === 'grok' || provider === 'cursor' || provider === 'kimi' || provider === 'opencode' ? provider : 'claude');
 }
 
 /**
@@ -337,7 +337,7 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
   account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
-export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; opencode: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode' } {
+export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; kimi: boolean; opencode: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' } {
   const id = useChatSessionId();
   const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
@@ -346,11 +346,13 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const grok = useIdx((s) => (id ? s.sessions[id]?.kind === 'grok' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'grok'));
   // Cursor is its own agent too (its own model list; the same four modes as Gemini).
   const cursor = useIdx((s) => (id ? s.sessions[id]?.kind === 'cursor' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'cursor'));
+  // Kimi Code is its own agent (its own model list from `configOptions`, its own modes).
+  const kimi = useIdx((s) => (id ? s.sessions[id]?.kind === 'kimi' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'kimi'));
   // OpenCode is its own agent (its own model list from `configOptions`, its own modes).
   const opencode = useIdx((s) => (id ? s.sessions[id]?.kind === 'opencode' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'opencode'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
   const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravity(s.profiles.find((p) => p.id === pid)); });
-  return { accountId, gemini, grok, cursor, opencode, antigravity, agent: opencode ? 'opencode' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
+  return { accountId, gemini, grok, cursor, kimi, opencode, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
 /** ticket 532: what the host said about a remembered Grok / Cursor list: when it was taken, whether it is old, a refresh running, why a probe failed. */

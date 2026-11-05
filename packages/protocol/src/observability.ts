@@ -339,3 +339,96 @@ export type SmokeRun = z.infer<typeof SmokeRun>;
 /** `smoke.last`: whether the daily check is on and the recent runs, newest first. */
 export const SmokeStatus = z.object({ enabled: z.boolean(), runs: z.array(SmokeRun) });
 export type SmokeStatus = z.infer<typeof SmokeStatus>;
+
+// ---- IDX-972 Usage page: Activity panel (`usage.activity`, `usage.activityExport`) ----
+
+export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat'] as const;
+export const ActivityGroupBy = z.enum(ACTIVITY_GROUPS);
+export type ActivityGroupBy = z.infer<typeof ActivityGroupBy>;
+
+/** What to count. Every list is an "any of"; leave a field out for no limit. Read-only: the query never changes a row. */
+export const ActivityQuery = z.object({
+  sinceMs: z.number().int().nonnegative(),
+  /** Exclusive end; absent = now. */
+  untilMs: z.number().int().nonnegative().optional(),
+  groupBy: ActivityGroupBy,
+  cli: z.array(z.string().max(60)).max(40).optional(),
+  projectId: z.array(z.string().max(80)).max(40).optional(),
+  model: z.array(z.string().max(120)).max(40).optional(),
+  accountId: z.array(z.string().max(80)).max(40).optional(),
+  /** Plan accounts or pay-per-token accounts. */
+  billing: z.enum(['plan', 'metered']).optional(),
+  /** The chat's status right now (the ledger keeps no status per turn). */
+  status: z.array(z.enum(['idle', 'working', 'needs_you', 'done', 'error'])).max(5).optional(),
+  /** Only turns that took at least this long. */
+  minDurationMs: z.number().int().nonnegative().optional(),
+  /** Only chats whose CLI-reported cost in the period (with the other filters) is at least this. */
+  minCostUsd: z.number().nonnegative().optional(),
+  ticket: z.string().max(40).optional(),
+  /** Only chats that are in Bypass mode now. */
+  bypassOnly: z.boolean().optional(),
+  sessionId: z.string().max(80).optional(),
+  /** Rows returned (totals always cover every row). */
+  limit: z.number().int().min(1).max(1000).optional(),
+});
+export type ActivityQuery = z.infer<typeof ActivityQuery>;
+
+/** Sums over a set of turns. Null = no turn reported it (never 0). */
+export const ActivityTotals = z.object({
+  turns: z.number().int().nonnegative(),
+  chats: z.number().int().nonnegative(),
+  inTotal: z.number().nullable(),
+  cacheRead: z.number().nullable(),
+  cacheWrite: z.number().nullable(),
+  out: z.number().nullable(),
+  reasoning: z.number().nullable(),
+  /** Dollars the CLIs reported. Null = none reported. */
+  costCliUsd: z.number().nullable(),
+  /** Turns with no CLI-reported cost. */
+  unpricedTurns: z.number().int().nonnegative(),
+  durationMs: z.number().nullable(),
+  errorChats: z.number().int().nonnegative(),
+});
+export type ActivityTotals = z.infer<typeof ActivityTotals>;
+
+export const ActivityRow = ActivityTotals.extend({
+  /** The group's value ('' = unknown). */
+  key: z.string(),
+  label: z.string().nullable(),
+  lastTs: z.number(),
+  /** Chat rows (and project rows) only. */
+  projectId: z.string().nullable().optional(),
+  projectName: z.string().nullable().optional(),
+  cli: z.string().nullable().optional(),
+  status: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+});
+export type ActivityRow = z.infer<typeof ActivityRow>;
+
+export const ActivityResult = z.object({
+  rows: z.array(ActivityRow),
+  /** Groups before the row limit. */
+  rowCount: z.number().int().nonnegative(),
+  totals: ActivityTotals,
+  /** The same filters over the equal period just before; null when nothing was recorded then. */
+  previous: ActivityTotals.nullable(),
+  /** Output tokens per day and CLI, oldest first (the bars). */
+  days: z.array(z.object({ day: z.string(), cli: z.string(), out: z.number().nullable(), turns: z.number().int() })),
+  /** Everything the ledger has seen, for the filter menus (new CLIs appear here by themselves). */
+  options: z.object({
+    cli: z.array(z.string()),
+    project: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+    model: z.array(z.string()),
+  }),
+  /** What the numbers cover: only chats run in the app, unless some rows were imported. */
+  coverage: z.object({ rows: z.number().int().nonnegative(), since: z.string().nullable(), imported: z.number().int().nonnegative() }),
+});
+export type ActivityResult = z.infer<typeof ActivityResult>;
+
+export const ActivityExportParams = z.object({
+  query: ActivityQuery,
+  format: z.enum(['csv', 'json']),
+  /** The filter in words, written as the first line of the file. */
+  filterText: z.string().max(400),
+});
+export type ActivityExportParams = z.infer<typeof ActivityExportParams>;

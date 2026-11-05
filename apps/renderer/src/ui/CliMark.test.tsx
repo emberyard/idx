@@ -34,11 +34,11 @@ const CASES = [
 ] as const;
 
 describe('CLI identity mark (IDX-474)', () => {
-  it('one source: six CLIs, each with a two-letter mark and a name', () => {
-    expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'cursor', 'gemini', 'grok', 'opencode']);
+  it('one source: seven CLIs, each with a two-letter mark and a name', () => {
+    expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'cursor', 'gemini', 'grok', 'kimi', 'opencode']);
     expect(Object.keys(CLI_MARK.names).sort()).toEqual(Object.keys(CLI_MARK.marks).sort());
     for (const m of Object.values(CLI_MARK.marks)) expect(m).toHaveLength(2);
-    expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(6);
+    expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(7);
   });
 
   it('IDX-609: no mark uses a letter that reads as another in the system font (I, l, 1, O, 0)', () => {

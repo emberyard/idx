@@ -1409,6 +1409,8 @@ export const PHONE_REMOTE = {
       status: 'Status',
       online: 'Online',
       offline: 'Not reachable right now',
+      /** This phone was removed on the Mac: the Mac is not "unreachable", this phone is no longer paired with it. */
+      notPaired: 'Not paired',
       connecting: 'Connecting…',
       address: 'Address',
       version: 'IDX on the Mac',
@@ -1445,6 +1447,18 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
   const override = env[ENV_CLAUDE_PATH];
   return override ? override : joinPath(home, CLAUDE_EXECUTABLE_HOME_RELATIVE);
 }
+
+/**
+ * IDX-947: what a chat says when Claude reports an error code on a reply (Claude Agent SDK `SDKAssistantMessageError`, checked in the
+ * installed 0.3.314 types on 5 Nov 2026). Only the code that has a clear next step for the person is reworded; the rest keep the
+ * plain "Claude reported <code>" line. `claude auth login` is the sign-in command of `claude auth login --help` (14 Oct 2026).
+ */
+export const CLAUDE_REPORTED = {
+  signInExpired: 'Your Claude sign-in has expired. Sign in again (in a terminal: `claude auth login`), then send your message again.',
+  codeLine: (code: string): string => `Claude reported ${code}`,
+  /** The words for a code Claude put on a reply. */
+  words: (code: string): string => (code === 'authentication_failed' ? CLAUDE_REPORTED.signInExpired : CLAUDE_REPORTED.codeLine(code)),
+} as const;
 
 /**
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
@@ -2268,7 +2282,7 @@ export const MODELS = {
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
   /** Section label above the list: the provider of the chat's agent. */
-  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', opencode: 'OpenCode' },
+  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' },
   /**
    * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
    * (a `notice` kind `info`). Never on chat start.
@@ -2328,6 +2342,7 @@ export const MODELS = {
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
+    kimi: [] as readonly EarlyModel[],
     opencode: [] as readonly EarlyModel[],
     cursor: [] as readonly EarlyModel[],
   },
@@ -2384,11 +2399,12 @@ export const MODEL_MENU = {
     claude: [] as readonly string[],
     gemini: [] as readonly string[],
     grok: [] as readonly string[],
+    kimi: [] as readonly string[],
     opencode: [] as readonly string[],
     cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
-  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10, opencode: 4 },
+  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10, kimi: 4, opencode: 4 },
   copy: {
     latest: 'Latest',
     more: (n: number): string => `More models (${n})`,
@@ -2494,7 +2510,7 @@ export const TURN_ACTUALS = {
   },
 } as const;
 
-export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', opencode: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
+export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
@@ -4731,6 +4747,7 @@ export const TURN = {
     gemini: { chat: 'exact', terminal: 'output' },
     grok: { chat: 'exact', terminal: 'output' },
     cursor: { chat: 'exact', terminal: 'output' },
+    kimi: { chat: 'exact', terminal: 'output' },
     opencode: { chat: 'exact', terminal: 'output' },
     antigravity: { chat: 'output', terminal: 'output' },
   } as Readonly<Record<AgentChoice, { chat: TurnSignal; terminal: TurnSignal }>>,
@@ -4740,6 +4757,7 @@ export const TURN = {
     gemini: turnSentences('Gemini'),
     grok: turnSentences('Grok'),
     cursor: turnSentences('Cursor'),
+    kimi: turnSentences('Kimi'),
     opencode: turnSentences('OpenCode'),
     antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
   } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
@@ -5533,6 +5551,10 @@ export function grokPermissionModes(): PermissionModeId[] {
  * IDX-711: Auto is Cursor's Smart Auto (`--auto-review`, launch flag). Don't ask has no Cursor equivalent: `cursorUnavailableModes()`
  * lists it for a dimmed row with the reason.
  */
+/** IDX-969: the modes a Kimi chat offers: every mode with a Kimi equivalent (Don't ask has none; it is listed dimmed with `KIMI_CLI.modes['dont-ask'].detail`). */
+export function kimiPermissionModes(): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => KIMI_CLI.modes[id].detail === undefined);
+}
 /** IDX-970: the modes an OpenCode chat offers: every mode with an OpenCode equivalent (Don't ask has none; it is listed dimmed with `OPENCODE_CLI.modes['dont-ask'].detail`). */
 export function opencodePermissionModes(): PermissionModeId[] {
   return PERMISSION_MODE_IDS.filter((id) => OPENCODE_CLI.modes[id].detail === undefined);
@@ -5670,6 +5692,84 @@ export const CURSOR_CLI = {
 } as const;
 
 /**
+ * IDX-969: Kimi Code (Moonshot, `kimi acp`). Every fact below was seen on kimi 0.20.1 (real `initialize`, `session/new`, `session/prompt`,
+ * `session/request_permission` captures of 5 Nov 2026, fixtures in packages/adapter-kimi/src/fixtures) or in `kimi --help`; see docs/adapters/kimi.md.
+ */
+export const KIMI_CLI = {
+  /** The empty folder the promptless model-list probe runs in (`initialize` + `session/new`, then killed), under the data root. */
+  probeDirName: 'kimi-probe',
+  binaryNames: ['kimi'] as readonly string[],
+  /** Searched after the setting, the env override and the login shell. The installer puts it in ~/.kimi-code/bin (seen on this Mac). */
+  candidateDirs: ['~/.kimi-code/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin'] as readonly string[],
+  envPath: 'IDX_KIMI_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  /** `kimi --version` prints the bare version ("0.20.1"). */
+  versionPattern: '^\\s*(\\d+\\.\\d+\\.\\d+(?:[-+][\\w.]+)?)\\s*$',
+  acpArgs: ['acp'] as readonly string[],
+  acpProtocolVersion: 1,
+  handshakeTimeoutMs: 30_000,
+  killGraceMs: 2000,
+  stopWaitExtraMs: 1000,
+  quietHintMs: 30_000,
+  quietHint: 'Kimi has not reported a step for a while; it may still be thinking.',
+  pathMaxLength: 4096,
+  installDocsUrl: 'https://github.com/MoonshotAI/kimi-code',
+  installHint: 'Install Kimi Code from github.com/MoonshotAI/kimi-code, or set its path in Settings.',
+  /** Shown as text with Copy, never run (github.com/MoonshotAI/kimi-code README, read 5 Nov 2026). */
+  installCommand: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
+  /** Shown, never run (`kimi --help` 0.20.1: "upgrade|update"). */
+  updateCommand: 'kimi upgrade',
+  notFoundMessage: 'Kimi Code not found. Install it (github.com/MoonshotAI/kimi-code) or set its path in Settings.',
+  /** IDX never starts a Kimi sign-in (`kimi login` is a device-code flow). */
+  signInHint: (bin: string): string => `Kimi isn't signed in. Open a terminal and run \`${bin} login\`, then send again.`,
+  signedOutLead: "Kimi isn't signed in.",
+  updateHint: (version: string | undefined): string => `Kimi Code ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal: \`kimi upgrade\`.`,
+  updateMarker: 'update it yourself in a terminal',
+  /** A prompt that ends `end_turn` with no text and no tool (seen once on 0.20.1 right after `thinking` was set to off). */
+  emptyTurn: 'Kimi sent an empty reply. Send again; if it repeats, switch Thinking on or start a new chat.',
+  /** `kimi doctor` checks the config files only (no network, no login). */
+  doctorArgs: ['doctor'] as readonly string[],
+  /** Models and thinking come from the chat's `configOptions`; the id is `provider/model` ("moonshot-ai/kimi-k2.7-code"). */
+  modelConfigId: 'model',
+  thinkingConfigId: 'thinking',
+  modeConfigId: 'mode',
+  /** Kimi session folders, read-only for past-chat recall: ~/.kimi-code/sessions/wd_<folder>_<hash>/<session id>/. */
+  sessionsDir: '~/.kimi-code/sessions',
+  /** Settings: the switch that offers Kimi Code in the CLI picker (off until the user turns it on). */
+  settings: {
+    switchLabel: 'Kimi Code',
+    switchHint: 'Offer Kimi Code as a CLI in the CLI picker. Off until you turn it on. IDX never signs in for you: run `kimi login` in a terminal.',
+    pathLabel: 'Kimi path',
+    pathHint: (cmd: string): string => `The ${cmd} command used for Kimi chats. Leave empty to find it automatically.`,
+  },
+  copy: {
+    provider: 'Kimi',
+    modeKept: (mode: string): string => `Kimi kept its ${mode} mode; IDX could not switch it.`,
+    noUsage: 'No plan limit from this CLI',
+  },
+  /**
+   * IDX mode -> Kimi's own mode (`default`, `plan`, `auto`, `yolo`) and who answers permission requests. Bypass keeps Kimi in `default`
+   * so IDX answers every request and the held list still applies; Kimi's `yolo` would skip IDX. Don't ask has no equivalent.
+   */
+  modes: {
+    ask: { native: 'default', approve: 'none' },
+    'accept-edits': { native: 'default', approve: 'edits' },
+    plan: { native: 'plan', approve: 'none' },
+    auto: { native: 'auto', approve: 'none' },
+    'dont-ask': { native: undefined, approve: 'none', detail: 'Kimi has no deny-unless-allowed mode; it asks before each change, like Ask.' },
+    bypass: { native: 'default', approve: 'all' },
+  } as Readonly<Record<PermissionModeId, { readonly native: string | undefined; readonly approve: 'none' | 'edits' | 'all'; readonly detail?: string }>>,
+  modeCopy: {
+    ask: 'Asks before each change',
+    'accept-edits': `Done by ${PRODUCT_NAME}: approves Kimi's file edit requests; asks for the rest`,
+    plan: "Kimi's plan mode: read-only, no tools run",
+    auto: "Kimi's Auto: it approves safe operations and asks for the rest",
+    bypass: `Done by ${PRODUCT_NAME}: approves every Kimi request except publishing, spending, force-push to main and deletes outside the project`,
+  } as Readonly<Partial<Record<PermissionModeId, string>>>,
+} as const;
+
+/**
  * IDX-970: OpenCode (`opencode acp`). Every fact below was seen on opencode 2.2.5 (real `initialize`, `session/new`, `session/prompt`,
  * `session/request_permission` captures of 5 Nov 2026, fixtures in packages/adapter-opencode/src/fixtures) or in `opencode --help`; see docs/adapters/opencode.md.
  */
@@ -5755,7 +5855,7 @@ export const OPENCODE_CLI = {
 } as const;
 
 /** IDX-470: the chat agents whose mode lines can differ. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode' | 'antigravity';
+export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity';
 
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -5798,7 +5898,7 @@ export const AGY_MODES = {
 
 /** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
 export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
-  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'opencode' ? OPENCODE_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'kimi' ? KIMI_CLI.modeCopy[id] : agent === 'opencode' ? OPENCODE_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
 }
 
@@ -5809,7 +5909,7 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
   return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
@@ -7194,8 +7294,8 @@ export const CHAT_OPTIONS = {
  * docs/adapters/grok.md (Grok reports `reasoningEfforts`; setting one mid-chat is not wired, see `effort.grok`).
  */
 export const CLI_FEATURES = {
-  clis: ['claude', 'gemini', 'grok', 'cursor', 'opencode', 'antigravity'] as const,
-  names: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode' | 'antigravity', string>>,
+  clis: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity'] as const,
+  names: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity', string>>,
   controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
   claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
   contextFrom: ['claude', 'grok', 'opencode'] as const,
@@ -7204,6 +7304,7 @@ export const CLI_FEATURES = {
     gemini: 'Gemini has no thinking-effort setting.',
     grok: 'Grok did not list effort levels for this model.',
     cursor: 'Cursor has no separate effort setting.',
+    kimi: 'Kimi has a Thinking on/off switch, not effort levels.',
     opencode: 'OpenCode lists effort levels, but IDX cannot set them in a chat yet; set it in the OpenCode terminal.',
     antigravity: 'Antigravity runs in its own terminal; set the effort there.',
   } as Readonly<Record<string, string>>,
@@ -7517,9 +7618,10 @@ export const CONTEXT_MAP = {
     grok: { level: 'total', note: `Grok has a /context command, but ${PRODUCT_NAME} has not captured what it prints, so it shows only the total Grok reports after each reply.` },
     gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
     cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
+    kimi: { level: 'none', note: 'Kimi does not tell the app what fills its context.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
-  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
   breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
   /** Claude, but the chat's process is not running (the SDK answers only a live session). */
   waiting: 'The breakdown is read from the running chat. Send a message to start it, then open this again.',
@@ -7671,9 +7773,10 @@ export const CLI_LOADED = {
     gemini: { level: 'commands', note: 'Gemini lists its slash commands. Memory files (GEMINI.md), extensions and hooks are shown by /memory, /extensions and /hooks in its terminal; the app has not captured what they print.' },
     grok: { level: 'commands', note: 'Grok lists its slash commands. It does not tell the app which rules files, skills or hooks it loaded.' },
     cursor: { level: 'commands', note: 'Cursor lists its slash commands. It does not tell the app which rules, skills or hooks it loaded.' },
+    kimi: { level: 'commands', note: 'Kimi lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
     opencode: { level: 'commands', note: 'OpenCode lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
     antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at what it loaded there.' },
-  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
+  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
 } as const;
 
 /**
@@ -8424,13 +8527,14 @@ export const ACCOUNT_KINDS = [
   'antigravity-default', 'antigravity-google',
   // IDX-458: Grok Build, the user's own `grok` sign-in (one built-in account; IDX never signs in for it).
   'grok-default',
+  'kimi-default',
   'opencode-default',
 ] as const;
 export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
   /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
-  readonly provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode';
+  readonly provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode';
   /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
   readonly agent: AgentChoice;
   readonly label: string;
@@ -8443,9 +8547,9 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
-export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'opencode';
+export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode';
 /** The one name of each CLI (ticket 472: the CLI chip, its menu, the Start card and Settings all say these). */
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', opencode: 'OpenCode' };
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' };
 
 /**
  * ticket 472: the CLI chip (first in the toolbar: CLI, Model, Effort, Mode). It is named by the CLI; the account shows after
@@ -8470,7 +8574,7 @@ export const CLI_CHIP = {
  * its TUI in a terminal chat; Antigravity is always a terminal (its own Start card). The rest are chat view only until their
  * launch plans exist: flip a flag here and the card offers the CLI.
  */
-export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: true, cursor: true, opencode: false };
+export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false };
 
 /**
  * ticket 476: why Gemini is the one CLI the Start card lists as chat view only. Gemini CLI names its session file itself and prints no
@@ -8510,10 +8614,10 @@ export const BILLED_MODEL_CONFIRM = {
  * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
-  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', opencode: 'Pe' } as Record<AgentChoice, string>,
-  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<AgentChoice, string>,
   /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
-  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode' } as Record<AgentChoice, string>,
   copy: {
     label: (name: string): string => `Runs on ${name}`,
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
@@ -8561,8 +8665,8 @@ export const SUBAGENT_BOARD = {
   /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
   recentMs: 600_000,
   /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
-  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false } as Record<AgentChoice, boolean>,
-  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false, kimi: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode' } as Record<AgentChoice, string>,
   /** Rows a chat's tree shows before "and n more" (the board has them all). */
   treeMaxRows: 6,
   lastLineMaxChars: 120,
@@ -8612,6 +8716,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'gemini-google': { provider: 'gemini', agent: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account with a Code Assist Standard or Enterprise licence, kept in its own Gemini folder. Free, Google AI Pro and Google AI Ultra accounts use Antigravity instead.', metered: false, signIn: true, addable: true },
   'gemini-vertex': { provider: 'gemini', agent: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
   'cursor-default': { provider: 'cursor', agent: 'cursor', label: 'Cursor (your setup)', description: 'Whatever plain `cursor-agent` is signed in with on this Mac. Grok and Composer are included in your plan; other models bill per token. Sign in with `cursor-agent login` in a terminal.', metered: false, signIn: false, addable: false },
+  'kimi-default': { provider: 'kimi', agent: 'kimi', label: 'Kimi (your setup)', description: 'Whatever plain `kimi` is signed in with on this Mac. Sign in with `kimi login` in a terminal.', metered: false, signIn: false, addable: false },
   'opencode-default': { provider: 'opencode', agent: 'opencode', label: 'OpenCode (your setup)', description: 'Whatever plain `opencode` is signed in with on this Mac. Sign in with `opencode login` in a terminal.', metered: false, signIn: false, addable: false },
   'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
@@ -8725,6 +8830,7 @@ export const ACCOUNT_CAPABILITIES = {
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
   'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'kimi-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   'opencode-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   'antigravity-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
   'antigravity-google': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
@@ -8861,7 +8967,7 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
-  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok', cursor: 'cursor', opencode: 'opencode' } as const,
+  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
   antigravityDefaultId: 'antigravity',
   /** Where IDX keeps per-account CLI folders, under the IDX data root. */
@@ -9096,7 +9202,7 @@ export const ACCOUNTS = {
     configured: 'Configured',
     incomplete: 'Needs details',
     unknown: 'Not checked',
-    newAccountName: (provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'opencode', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'opencode' ? 'OpenCode' : 'Claude'} account ${n}`,
+    newAccountName: (provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'kimi' ? 'Kimi' : provider === 'opencode' ? 'OpenCode' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
@@ -9213,9 +9319,10 @@ export const ACCOUNTS = {
       antigravity: 'Terminal only for personal plans. No automation, no switching on limits.',
       grok: 'Your own `grok` sign-in, used by hand. Nothing switches accounts for you.',
           cursor: 'Your own Cursor sign-in, used by hand. IDX never signs in for you and never switches accounts.',
+    kimi: 'Your own Kimi sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     opencode: 'Your own OpenCode setup and providers, used by hand. IDX never signs in for you and never switches accounts.',
-    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'opencode', string>,
-    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', opencode: 'OpenCode' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'opencode', string>,
+    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode', string>,
+    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode', string>,
     signInMethod: {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
@@ -9684,6 +9791,104 @@ export const USAGE_PAGE = {
   },
 } as const;
 export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
+
+/**
+ * IDX-972: the Activity panel on the Usage page. Reads only the usage ledger (turns run in IDX chats). A CLI that is new to the ledger
+ * shows up by itself: the chips come from the values it holds; only the display name below is optional.
+ */
+export const USAGE_ACTIVITY = {
+  views: [
+    { id: 'today', label: 'Today', group: 'chat', range: 'today' },
+    { id: 'week', label: 'This week', group: 'day', range: 'week' },
+    { id: 'project', label: 'By project', group: 'project', range: null },
+    { id: 'cli', label: 'By CLI', group: 'cli', range: null },
+    { id: 'chat', label: 'By chat', group: 'chat', range: null },
+  ] as const,
+  defaultView: 'week' as 'today' | 'week' | 'project' | 'cli' | 'chat',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
+  /** "Long turns" means a single turn at least this long. */
+  longTurnMinutes: 5,
+  longTurnMs: 5 * 60 * 1000,
+  /** Chart and stored-filter limits. */
+  neutralOpacity: 0.55, perDayLabelsMax: 14, storedListMax: 20, storedTextMax: 120, filterTextMax: 400, stampChars: 19,
+  rowsShown: 12,
+  rowsMax: 500,
+  storageKey: 'idx.usage.activity.v1',
+  /** Display names for CLI ids in the ledger. An id not listed is shown as it is, capitalised. */
+  cliNames: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', agy: 'Antigravity', antigravity: 'Antigravity', codex: 'Codex', kimi: 'Kimi', opencode: 'OpenCode', deepseek: 'DeepSeek' } as Readonly<Record<string, string>>,
+  /** CLIs with a colour token (`--idx-cli-<id>`). Claude uses its brand orange instead (the token is a rose to keep clear of the Needs-you band). */
+  accentClis: ['gemini', 'grok', 'cursor', 'antigravity', 'kimi'] as readonly string[],
+  statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Finished', error: 'Error' } as Readonly<Record<string, string>>,
+  exportFilePrefix: 'IDX-activity',
+  copy: {
+    title: 'Activity',
+    lead: 'Where the time and tokens went, from the chats you ran in the app. Work done in a terminal or another app is not counted here.',
+    scope: 'App chats only',
+    scopeWithImports: 'App chats and imported sessions',
+    scopeTip: 'Counts only turns recorded by IDX chats. Use of the same CLIs outside IDX is not in these numbers.',
+    viewsLabel: 'View',
+    rangeLabel: 'Period',
+    from: 'From', to: 'To',
+    filters: 'Filters',
+    cli: 'CLI', project: 'Project', model: 'Model', status: 'Chat state', billing: 'Billing',
+    all: 'All',
+    billingPlan: 'Plan', billingMetered: 'Pay per token',
+    errorsOnly: 'Errors only',
+    errorsOnlyTip: 'Chats that ended in an error.',
+    bypassOnly: 'Chats in Bypass mode',
+    bypassOnlyTip: 'Chats that are in Bypass mode now. The list does not know which turns ran something in Bypass.',
+    longTurns: 'Long turns',
+    longTurnsTip: (min: number) => `Only turns that took ${min} minutes or more.`,
+    spendLabel: 'Chats costing at least',
+    spendTip: 'Counts only cost the CLI reported. Chats with no reported cost are left out.',
+    spendUnit: '$',
+    clear: 'Clear filters',
+    tileOut: 'Output tokens', tileIn: 'Input tokens', tileCost: 'Cost reported by the CLI', tileTurns: 'Turns', tileChats: 'Chats', tileTime: 'Time working',
+    seeChats: 'See the chats',
+    chatsWithErrors: (n: number) => (n === 1 ? '1 ended in an error' : `${n} ended in an error`),
+    costFoot: 'Some turns reported no cost and are not counted.',
+    notReported: 'Not reported',
+    tileInSub: 'Counted differently by each CLI',
+    refresh: 'Refresh',
+    costNote: (n: number) => (n === 1 ? '1 turn reported no cost and is not counted.' : `${n} turns reported no cost and are not counted.`),
+    costNoneAny: 'No turn in this period reported a cost.',
+    vsPrevious: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`,
+    noPrevious: 'Nothing recorded in the period before',
+    daysTitle: 'Output tokens per day',
+    daysEmpty: 'No days to show.',
+    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat' },
+    colTurns: 'Turns', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last turn', colCli: 'CLI', colProject: 'Project', colState: 'State',
+    unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat' },
+    loading: 'Loading…',
+    failed: (why: string) => `Could not load activity: ${why}`,
+    retry: 'Try again',
+    ledgerOffTitle: 'Usage recording is off',
+    ledgerOff: 'Turn on usage recording in Settings > Diagnostics to see activity here.',
+    emptyTitle: 'Nothing recorded yet',
+    empty: 'Run a chat in the app and its tokens and time will appear here.',
+    emptyFiltered: 'No turns match these filters.',
+    showMore: (n: number) => `Show ${n} more`,
+    showFewer: 'Show fewer',
+    behind: (what: string) => `Chats behind ${what}`,
+    behindClose: 'Close',
+    behindEmpty: 'No chats found.',
+    open: 'Open',
+    openLabel: (title: string) => `Open chat ${title}`,
+    filterUsed: 'Filter used',
+    exportCsv: 'Export CSV',
+    exportJson: 'Export JSON',
+    exported: (path: string) => `Saved ${path}`,
+    exportFailed: 'Could not export',
+    more: (n: number) => `${n} more rows are not shown. Export has all of them.`,
+    tipMixedCli: 'This chat used more than one CLI.',
+    truncated: 'Long list',
+    sortBy: (col: string) => `Sort by ${col}`,
+    stateNow: 'State now',
+    noCostPlan: 'not reported',
+  },
+} as const;
+export type ActivityViewId = (typeof USAGE_ACTIVITY.views)[number]['id'];
 
 /**
  * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health
@@ -10894,6 +11099,7 @@ export const CLI_SWITCH = {
     grok: grokPermissionModes(),
     // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); Smart Auto (IDX-711) only once the build reports its modes; Don't ask is not real.
     cursor: cursorPermissionModes(undefined),
+    kimi: kimiPermissionModes(),
     opencode: opencodePermissionModes(),
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
   /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
@@ -11006,6 +11212,7 @@ export const WORKING_RULES = {
     gemini: 'first-turn',
     grok: 'first-turn',
     cursor: 'first-turn',
+    kimi: 'first-turn',
     opencode: 'first-turn',
     agy: 'first-turn',
   },
@@ -12742,7 +12949,7 @@ export const ACCOUNT_DIAGNOSE = {
     'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'antigravity-default': 'none',
-    'antigravity-google': 'none', 'grok-default': 'none', 'opencode-default': 'none',
+    'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'opencode-default': 'none',
   } as Record<AccountKindId, 'subscription' | 'api-key' | 'cloud' | 'none'>,
   /** Names of the variables that hold a key for a key account (a name is checked for being set; its value is never read out). Cloud accounts can use SSO / ADC, so a missing one proves nothing and is not listed. */
   credentialEnv: {

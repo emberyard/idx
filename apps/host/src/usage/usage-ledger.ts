@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNT_KIND_INFO, DATA_PERMISSIONS, USAGE_LEDGER, USAGE_PAGE, type AccountKindId } from '@idx/protocol/config';
-import { attributeShares, localDay, type UsageCostBar, type UsageDailyRow, type UsageEaters, type UsageStatus } from '@idx/protocol/observability';
+import { attributeShares, localDay, type ActivityExportParams, type ActivityQuery, type ActivityResult, type UsageCostBar, type UsageDailyRow, type UsageEaters, type UsageStatus } from '@idx/protocol/observability';
 import type { HostSettings, Part } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { exportActivity, queryActivity } from './usage-activity.js';
 import type { UsageSamples } from './usage-samples.js';
 
 type UsagePart = Extract<Part, { type: 'usage' }>;
@@ -130,6 +131,12 @@ export class UsageLedger {
       reasoning: num(r['reasoning']), costCliUsd: num(r['cost_cli']), costEstimatedUsd: num(r['cost_estimated']), unpricedTurns: Number(r['unpriced_turns'] ?? 0),
     }));
   }
+
+  /** IDX-972: the Activity panel's rows (grouped and filtered turns, the period before, the filter menus). Read only. */
+  activity(q: ActivityQuery): ActivityResult { return queryActivity(this.d.db, q, this.d.now()); }
+
+  /** IDX-972: the same rows as CSV or JSON in the Downloads folder. */
+  exportActivity(p: ActivityExportParams): { path: string; rows: number } { return exportActivity(this.d.db, p.query, p.format, p.filterText, this.d.exportDir(), this.d.now()); }
 
   /** Deletes every row (recording stays as the switch has it). */
   reset(): number { return this.d.db.prepare('DELETE FROM usage_events').run().changes; }

@@ -207,6 +207,13 @@ describe('Settings', () => {
     expect(screen.getByTestId('mac-version').textContent).toBe(V.settings.unknownValue);
     expect(screen.getByTestId('mac-status').textContent).toContain(V.settings.offline);
   });
+
+  it('a phone removed on the Mac says "Not paired" here, not "Not reachable right now"', () => {
+    seed({ conn: 'unpaired' });
+    withConn(() => ({}), <SettingsScreen />);
+    expect(screen.getByTestId('mac-status').textContent).toContain(V.settings.notPaired);
+    expect(screen.getByTestId('mac-status').textContent).not.toContain(V.settings.offline);
+  });
 });
 
 // loadHome reads the switch with the rest of Home, and one failing call never blanks it.

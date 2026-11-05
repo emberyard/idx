@@ -34,6 +34,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'gemini-default': [],
   'grok-default': [],
   'cursor-default': [],
+  'kimi-default': [],
   'opencode-default': [],
   'antigravity-default': [],
   // ticket 275: only reminders (nothing here changes how agy runs); its own folder is made by the host.

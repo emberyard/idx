@@ -54,7 +54,7 @@ function pageEntries(): SettingEntry[] {
   const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
     appearance: 'look theme colours colors dark light display size zoom font',
     shortcuts: 'keys keyboard hotkeys keybindings',
-    profiles: 'accounts logins sign in clis claude gemini grok cursor codex',
+    profiles: 'accounts logins sign in clis claude gemini grok cursor kimi codex',
     connections: 'jira integrations mcp tools',
     usage: 'limits quota plan tokens cost',
     phone: 'mobile iphone remote',
@@ -162,6 +162,7 @@ const ROWS: SettingEntry[] = [
   { id: 'grok-claude-setup', page: 'profiles', title: 'Use my Claude Code setup in Grok chats', words: 'grok mcp' },
   { id: 'grok-model', page: 'profiles', title: 'Grok model for new chats', words: 'grok' },
   { id: 'grok-effort', page: 'profiles', title: 'Grok effort for new chats', words: 'grok reasoning' },
+  { id: 'cli-kimi', page: 'profiles', title: 'Kimi Code', words: 'kimi moonshot cli switch offer picker' },
   { id: 'grok-context', page: 'profiles', title: 'Context window', words: 'grok tokens' },
   // Connections
   { id: 'jira', page: 'connections', title: 'Jira', block: 'Jira', words: 'atlassian tickets site token' },
@@ -181,6 +182,10 @@ const ROWS: SettingEntry[] = [
   { id: 'trust-answer-for-me', page: 'permissions', title: 'Answer for me', words: 'auto approve approvals' },
   { id: 'trust-cautious', page: 'permissions', title: 'Allow cautious requests when I’m away', words: 'auto approve approvals away' },
   { id: 'bypass-email', page: 'permissions', title: 'Email me what Bypass ran', words: 'report digest' },
+  { id: 'email-chat-finished', page: 'permissions', fold: 'bypass-email-advanced', title: `Email: ${EMAIL.copy.settings.switches.chatFinished.label.toLowerCase()}`, row: EMAIL.copy.settings.switches.chatFinished.label, words: 'mail notify done complete', value: host('emailChatFinished', true, onOff) },
+  { id: 'email-chat-failed', page: 'permissions', fold: 'bypass-email-advanced', title: `Email: ${EMAIL.copy.settings.switches.chatFailed.label.toLowerCase()}`, row: EMAIL.copy.settings.switches.chatFailed.label, words: 'mail notify error crash', value: host('emailChatFailed', true, onOff) },
+  { id: 'email-usage-limit', page: 'permissions', fold: 'bypass-email-advanced', title: `Email: ${EMAIL.copy.settings.switches.usageLimit.label.toLowerCase()}`, row: EMAIL.copy.settings.switches.usageLimit.label, words: 'mail notify limit quota', value: host('emailUsageLimit', true, onOff) },
+  { id: 'email-release', page: 'permissions', fold: 'bypass-email-advanced', title: `Email: ${EMAIL.copy.settings.switches.release.label.toLowerCase()}`, row: EMAIL.copy.settings.switches.release.label, words: 'mail notify update version', value: host('emailRelease', true, onOff) },
   { id: 'email-domain', page: 'permissions', fold: 'bypass-email-advanced', title: 'Email: sending domain', row: EMAIL.copy.settings.domainLabel, words: 'mail smtp resend from address' },
   { id: 'email-alerts-from', page: 'permissions', fold: 'bypass-email-advanced', title: `Email: ${EMAIL.copy.settings.senderLabel.alerts.toLowerCase()}`, row: EMAIL.copy.settings.senderLabel.alerts, words: 'mail sender from address' },
   { id: 'email-activity-from', page: 'permissions', fold: 'bypass-email-advanced', title: `Email: ${EMAIL.copy.settings.senderLabel.activity.toLowerCase()}`, row: EMAIL.copy.settings.senderLabel.activity, words: 'mail sender from address' },

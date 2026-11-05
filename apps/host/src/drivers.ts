@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { probeGeminiCatalog } from '@idx/adapter-gemini';
 import { probeGrokCatalog } from '@idx/adapter-grok';
 import { probeCursorCatalog } from '@idx/adapter-cursor';
+import { probeKimiCatalog } from '@idx/adapter-kimi';
 import { probeOpenCodeCatalog } from '@idx/adapter-opencode';
 import { toModelInfo } from './sessions/model-cache.js';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -137,6 +138,23 @@ export function defaultCursorProbe(
     await mkdir(cwd, { recursive: true });
     const r = await asProbe(() => probeCursorCatalog({
       cursorPath: ctx.cursorPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+      timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
+    }));
+    return { models: r.models.map(toModelInfo), modes: r.modes };
+  };
+}
+
+/** IDX-969: the same for one Kimi account: `kimi acp`, `initialize` + `session/new` in an empty folder, killed; no `authenticate`, no prompt. */
+export function defaultKimiProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { kimiPath: () => Promise<string>; dataRoot: string; clientVersion?: string | undefined },
+): NonNullable<AccountServiceDeps['kimiProbe']> {
+  return async (launch: LaunchEnv) => {
+    await loginEnvReady();
+    const cwd = join(ctx.dataRoot, KIMI_CLI.probeDirName);
+    await mkdir(cwd, { recursive: true });
+    const r = await asProbe(() => probeKimiCatalog({
+      kimiPath: ctx.kimiPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
       timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
     }));
     return { models: r.models.map(toModelInfo), modes: r.modes };

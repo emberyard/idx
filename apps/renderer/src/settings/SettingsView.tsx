@@ -10,6 +10,7 @@ import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
 import { GeminiCliPath } from './GeminiCliPath';
 import { GrokCliPath, GrokClaudeSetupRow, GrokStartRows } from './GrokCliPath';
+import { KimiSettingsRows } from './KimiSettings';
 import { OpenCodeSettingsRows } from './OpenCodeSettings';
 
 import { Connections } from './Connections';
@@ -430,6 +431,7 @@ function General() {
       <GrokCliPath />
       <GrokClaudeSetupRow />
       <GrokStartRows />
+      <KimiSettingsRows />
       <OpenCodeSettingsRows />
       <PhoneAccessDefaultRow />
       <DefaultEditor />
@@ -602,6 +604,7 @@ function SimplerAccounts() {
           <GrokCliPath />
           <GrokClaudeSetupRow />
           <GrokStartRows />
+          <KimiSettingsRows />
           <OpenCodeSettingsRows />
             </Card>
       </section>

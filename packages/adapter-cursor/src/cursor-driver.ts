@@ -51,6 +51,8 @@ interface Turn {
 }
 interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
 interface PendingPlan { resolve(accepted: boolean | 'cancelled'): void }
+/** IDX-949: a `cursor/ask_question` waiting for the person. `options` maps each question's labels back to the ids Cursor wants in the answer. */
+interface PendingQuestion { questions: Array<{ id: string; prompt: string; options: Array<{ id: string; label: string }> }>; resolve(outcome: unknown): void }
 
 /**
  * IDX-459: Cursor CLI over the Agent Client Protocol (`cursor-agent acp`). One long-lived process per chat, like the Gemini
@@ -81,6 +83,7 @@ export class CursorAcpDriver implements SessionDriver {
   #turn: Turn | null = null
   #permissions = new Map<string, PendingPermission>()
   #plans = new Map<string, PendingPlan>()
+  #questions = new Map<string, PendingQuestion>()
   #stopping = false
   /** A model Cursor runs that is not in the included set and could not be switched: sends are refused (never billed silently). */
   #blocked: string | undefined
@@ -147,12 +150,20 @@ export class CursorAcpDriver implements SessionDriver {
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
+    const question = this.#questions.get(permissionId)
+    if (question) {
+      this.#questions.delete(permissionId)
+      question.resolve(this.#questionOutcome(question, answer))
+      this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'allow' ? 'allow' : 'deny' })
+      if (this.#turn && this.#permissions.size === 0 && this.#plans.size === 0 && this.#questions.size === 0) this.#setStatus('working')
+      return
+    }
     const plan = this.#plans.get(permissionId)
     if (plan) {
       this.#plans.delete(permissionId)
       plan.resolve(answer.decision === 'deny' ? false : true)
       this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
-      if (this.#turn && this.#permissions.size === 0 && this.#plans.size === 0) this.#setStatus('working')
+      if (this.#turn && this.#permissions.size === 0 && this.#plans.size === 0 && this.#questions.size === 0) this.#setStatus('working')
       return
     }
     const p = this.#permissions.get(permissionId)
@@ -161,7 +172,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (answer.decision === 'always') this.#alwaysAllowed.add(p.key)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
-    if (this.#turn && this.#permissions.size === 0 && this.#plans.size === 0) this.#setStatus('working')
+    if (this.#turn && this.#permissions.size === 0 && this.#plans.size === 0 && this.#questions.size === 0) this.#setStatus('working')
   }
 
   /**
@@ -377,10 +388,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (method === 'session/request_permission') return { outcome: await this.#askPermission(params as unknown as AcpRequestPermission) }
     // Cursor extension methods (cursor.com/docs/cli/acp). Newer builds only; response shapes are from the docs, not seen live.
     if (method === 'cursor/create_plan') return this.#askPlan(params)
-    if (method === 'cursor/ask_question') {
-      this.events.emit('status', { status: this.#status, detail: 'Cursor asked a question IDX cannot show yet; it was skipped.' })
-      return { outcome: 'skipped' }
-    }
+    if (method === 'cursor/ask_question') return this.#askQuestion(params)
     if (method === 'cursor/generate_image') return { outcome: 'rejected' }
     throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
   }
@@ -405,6 +413,53 @@ export class CursorAcpDriver implements SessionDriver {
       // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
       if (this.#permissions.has(id)) this.#setStatus('needs_you')
     })
+  }
+
+  /** IDX-949: Cursor's multiple-choice question shows as the same question card as Claude's; the picks go back as option ids. */
+  #askQuestion(params: Record<string, unknown>): Promise<unknown> {
+    const turn = this.#turn
+    if (!turn || turn.interrupted) return Promise.resolve({ outcome: { outcome: 'cancelled' } })
+    const raw = Array.isArray(params.questions) ? params.questions as Array<Record<string, unknown>> : []
+    const questions = raw.map((q, i) => ({
+      id: String(q.id ?? i),
+      prompt: String(q.prompt ?? ''),
+      multi: q.allowMultiple === true,
+      options: (Array.isArray(q.options) ? q.options as Array<Record<string, unknown>> : []).map((o) => ({ id: String(o.id ?? ''), label: String(o.label ?? o.id ?? '') })),
+    }))
+    if (questions.length === 0) return Promise.resolve({ outcome: { outcome: 'skipped', reason: 'The question had no choices.' } })
+    const id = (this.#d.newId ?? randomUUID)()
+    const title = typeof params.title === 'string' && params.title.trim() !== '' ? params.title : undefined
+    const permission: DriverPermission = {
+      id, sessionId: this.sessionId, tool: 'AskUserQuestion',
+      input: { questions: questions.map((q) => ({ question: q.prompt, header: title ?? 'Question', multiSelect: q.multi, options: q.options.map((o) => ({ label: o.label, description: '' })) })) },
+      suggestions: [], toolUseId: String(params.toolCallId ?? id), displayName: 'Question', allowAlways: false, defaultToNo: false, isQuestion: true,
+    }
+    return new Promise((resolve) => {
+      this.#questions.set(id, { questions, resolve })
+      this.events.emit('permission', permission)
+      if (this.#questions.has(id)) { this.#status = 'needs_you'; this.events.emit('status', { status: 'needs_you', attention: 'question' }) }
+    })
+  }
+
+  /** The answers are keyed by question text (as for Claude); Cursor wants option ids, in the `{ outcome: { outcome } }` shape of its docs (5 Nov 2026). Typed "Other" text has no id: it goes in the reason. */
+  #questionOutcome(q: PendingQuestion, answer: PermissionAnswer): unknown {
+    if (answer.decision !== 'allow') return { outcome: { outcome: 'skipped', reason: 'The person chose not to answer.' } }
+    const given = answer.answers ?? {}
+    const answers: Array<{ questionId: string; selectedOptionIds: string[] }> = []
+    const typed: string[] = []
+    for (const question of q.questions) {
+      const v = given[question.prompt]
+      const labels = v === undefined ? [] : Array.isArray(v) ? v : [v]
+      const ids: string[] = []
+      for (const label of labels) {
+        const hit = question.options.find((o) => o.label === label)
+        if (hit) ids.push(hit.id)
+        else typed.push(`${question.prompt}: ${label}`)
+      }
+      if (ids.length > 0) answers.push({ questionId: question.id, selectedOptionIds: ids })
+    }
+    if (answers.length === 0) return { outcome: { outcome: 'skipped', reason: typed.length > 0 ? `The person answered in their own words. ${typed.join('; ')}` : 'No choice was made.' } }
+    return { outcome: { outcome: 'answered', answers } }
   }
 
   #askPlan(params: Record<string, unknown>): Promise<unknown> {
@@ -594,6 +649,11 @@ export class CursorAcpDriver implements SessionDriver {
       this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' })
     }
     this.#plans.clear()
+    for (const [id, p] of this.#questions) {
+      p.resolve({ outcome: { outcome: 'cancelled' } })
+      this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' })
+    }
+    this.#questions.clear()
   }
 
   #teardown(): void {

@@ -43,6 +43,13 @@ export class MacPresence {
     return !l.sample.locked && !l.sample.asleep && l.sample.idleMs + age < Q.idleMs;
   }
 
+  /** IDX-957: the IDX window is in front right now (a fresh sample says so). Emails about chats stay quiet then. */
+  appFocused(): boolean {
+    const l = this.last;
+    if (!l || this.now() - l.at > Q.staleMs) return false;
+    return l.sample.appFocused === true && !l.sample.locked && !l.sample.asleep;
+  }
+
   onChange(l: (atMac: boolean) => void): () => void {
     this.listeners.add(l);
     return () => { this.listeners.delete(l); };

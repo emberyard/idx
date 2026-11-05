@@ -2,8 +2,8 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { migrate, migrations } from '../src/db/database.js';
 
-/** IDX-970 v50: 'opencode' joins the provider and chat-kind CHECKs; every existing row (and the columns added since v24) survives the table rebuilds. */
-describe('migration v50 (opencode)', () => {
+/** IDX-970 v51: 'opencode' joins the provider and chat-kind CHECKs; every existing row (and the columns added since v24) survives the table rebuilds. */
+describe('migration v51 (opencode)', () => {
   it('keeps existing accounts and chats with all their columns, then accepts an OpenCode account and chat', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = OFF');
