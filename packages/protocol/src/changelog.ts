@@ -215,8 +215,9 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 }
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // NEXT (not yet released)
   {
-    version: '0.1.77', date: '2026-11-05',
+    version: '0.1.78', date: '2026-11-05',
     headlines: [
       'Project tabs are back at the top of the window by default',
       'Kimi Code, OpenCode and DeepSeek Harness (preview) are now supported CLIs',
@@ -254,6 +255,15 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Behind the scenes: one shared base now drives chat tools that speak the Agent Client Protocol, so adding the next tool takes about an hour instead of a day. Nothing changes for Grok, Cursor or Gemini.',
       'In Bypass, Kimi and DeepSeek Harness chats now use the same Bypass rules as Claude, Cursor and OpenCode: risky steps are noted in the chat, and any kinds you hold in Settings stop for your answer.',
       'In Bypass, OpenCode chats now go through the same Bypass rules as Claude, Cursor and Grok: risky steps are noted in the chat, and any kinds you hold in Settings stop for your answer.',
+    ],
+  },
+  {
+    version: '0.1.77', date: '2026-11-05',
+    headlines: [
+      'Version 0.1.77 was never released; everything in it ships in 0.1.78.',
+    ],
+    behind: [
+      'The 0.1.77 build was held back and replaced by 0.1.78, so its changes are listed under 0.1.78.',
     ],
   },
   {
