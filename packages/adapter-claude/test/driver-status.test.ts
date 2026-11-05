@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import { FakeTransport, until } from './fake-transport.js';
-import { askingQuestion, crashMidTurn, editWithPermission, failingTurn, helloTurn } from './fixtures/scenarios.js';
+import { askingQuestion, crashMidTurn, editWithPermission, expiredSignIn, failingTurn, helloTurn } from './fixtures/scenarios.js';
 import { makeDriver, startOpts } from './driver-harness.js';
 
 describe('ClaudeDriver status', () => {
@@ -48,6 +49,17 @@ describe('ClaudeDriver status', () => {
     await driver.send({ text: 'x' });
     await until(() => driver.status === 'error', 'error');
     expect(seen.statuses.at(-1)).toEqual({ status: 'error', attention: 'error', detail: 'API overloaded' });
+    await driver.stop();
+  });
+  it('IDX-947: an expired sign-in says so in plain words with the next step, not "authentication_failed"', async () => {
+    const { driver, seen } = makeDriver(new FakeTransport(expiredSignIn()));
+    await driver.start(startOpts);
+    await driver.send({ text: 'x' });
+    await until(() => driver.status === 'error', 'error');
+    expect(seen.failures).toEqual([CLAUDE_REPORTED.signInExpired]);
+    expect(seen.statuses.at(-1)).toMatchObject({ status: 'error', detail: CLAUDE_REPORTED.signInExpired });
+    expect(CLAUDE_REPORTED.signInExpired).not.toMatch(/authentication_failed/);
+    expect(CLAUDE_REPORTED.words('billing_error')).toBe('Claude reported billing_error');
     await driver.stop();
   });
   it('process crash → failure event + error status; further sends rejected', async () => {

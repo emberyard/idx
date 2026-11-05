@@ -4,7 +4,7 @@ import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashComm
 import { AsyncQueue } from './async-queue.js';
 import type { CliLoaded, ContextMap } from '@idx/protocol/schemas';
 import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
-import { CLAUDE_PARITY, MID_RUN } from '@idx/protocol/config';
+import { CLAUDE_PARITY, CLAUDE_REPORTED, MID_RUN } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
@@ -585,7 +585,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'compacted': break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
-        case 'assistantError': this.events.emit('failure', { message: `Claude reported ${ev.code}`, code: ev.code }); break;
+        case 'assistantError': this.events.emit('failure', { message: CLAUDE_REPORTED.words(ev.code), code: ev.code }); break;
         case 'result': this.#onResult(ev.result); break;
         case 'replay': this.#onReplay(ev.uuid); break;
         case 'suggestion': this.events.emit('suggestions', [ev.text]); break;

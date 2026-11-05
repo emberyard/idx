@@ -23,10 +23,10 @@ describe('IDX-199 Send / Send now / Redirect on a Claude chat', () => {
     expect(q[0]).toMatchObject({ id: messageId, queued: true, queuedAs: 'next', heldBy: 'cli' });
     // Survives a reload of the window: it is still reported as waiting.
     expect(env.sessions.messages(s.id).messages.at(-1)?.id).toBe(messageId);
-    await env.sessions.interrupt(s.id); // the fake CLI reads what was queued after a stop
+    await env.sessions.interrupt(s.id); // IDX-948: a Stop takes the CLI's own queue back; it does not run after the stop
     expect(queuedIn(s.id)).toHaveLength(0);
-    expect(env.sessions.messages(s.id).messages.filter((m) => m.role === 'user').map(text)).toEqual(['!hold build it', 'also check the tests']);
-    expect(env.sessions.takeReturned()).toEqual([]);
+    expect(env.sessions.messages(s.id).messages.filter((m) => m.role === 'user').map(text)).toEqual(['!hold build it']);
+    expect(env.sessions.takeReturned(s.id)[0]!.messages.map((m) => m.text)).toEqual(['also check the tests']);
   });
 
   it('Send now maps to the contract `now` flag; the turn is cut and the message is read next, with nothing left waiting', async () => {
@@ -391,6 +391,43 @@ describe('IDX-505 Grok queues a message itself: IDX sends it at once and never s
     expect(env.sessions.settleOrphans()).toBeDefined();
     const back = env.sessions.takeReturned(s.id);
     expect(back).toEqual([{ sessionId: s.id, messages: [expect.objectContaining({ id: messageId, text: 'queued in grok' })] }]);
+    expect(env.sessions.takeReturned(s.id)).toEqual([]);
+  });
+});
+
+describe('IDX-948 a plain Stop (the phone, a chat tool) also takes back what Claude and Grok queued themselves', () => {
+  it('Claude: its next-step queue goes back to the box with the Stop reason; nothing is left to run', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    const a = (await env.sessions.send(s.id, { text: 'queued A' })).messageId;
+    await env.sessions.send(s.id, { text: 'queued B' });
+    await env.sessions.interrupt(s.id);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(queuedIn(s.id)).toHaveLength(0);
+    const back = env.sessions.takeReturned(s.id);
+    expect(back[0]!.messages.map((m) => [m.text, m.reason])).toEqual([['queued A', SENDING.returned.stopped], ['queued B', SENDING.returned.stopped]]);
+    expect(back[0]!.messages[0]!.id).toBe(a);
+  });
+
+  it('Grok: its own queue goes back too', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold', grok: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    await env.sessions.send(s.id, { text: '!hold long job' });
+    await env.sessions.send(s.id, { text: 'queued in grok' });
+    await env.sessions.interrupt(s.id);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(queuedIn(s.id)).toHaveLength(0);
+    const back = env.sessions.takeReturned(s.id);
+    expect(back[0]!.messages.map((m) => [m.text, m.reason])).toEqual([['queued in grok', SENDING.returned.stopped]]);
+  });
+
+  it("a redirect is not a stop: Claude's queue is left alone", async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    await env.sessions.send(s.id, { text: 'queued A' });
+    await env.sessions.interrupt(s.id, true);
     expect(env.sessions.takeReturned(s.id)).toEqual([]);
   });
 });

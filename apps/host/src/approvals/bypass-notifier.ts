@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
 import { emailSender, type EmailPurpose } from '@idx/protocol/config-email';
-import { renderBypassActivity, renderRiskAlert, splitByTier, type BypassAction, type RenderedEmail } from '@idx/protocol/email';
+import { renderBypassActivity, renderRiskAlert, splitByTier, type BypassAction, type EmailChat, type RenderedEmail } from '@idx/protocol/email';
 import type { BypassNoticeLogEntry, HostSettings } from '@idx/protocol/schemas';
 import type { BypassRan } from './approval-service.js';
 import { accepted } from '../phone/web-push.js';
@@ -158,22 +158,51 @@ export class BypassNotifier {
     void run.finally(() => this.#inflight.delete(run));
   }
 
+  /** IDX-957: a chat as the email system reads it (names, CLI, state now, the agent's last words, the Open link). */
+  emailChat(sessionId: string, base: string | null): EmailChat {
+    const said = this.d.settings.get().emailIncludeSaid ?? true;
+    const names = this.d.describe(sessionId);
+    let ctx: ReturnType<NonNullable<BypassNotifierDeps['context']>> = null;
+    try { ctx = this.d.context?.(sessionId) ?? null; } catch { ctx = null; }
+    return {
+      sessionId, project: names?.project ?? '', chat: names?.chat ?? sessionId, cli: ctx?.cli,
+      url: base ? `${base}${PHONE_REMOTE.push.chatUrl(sessionId)}` : null,
+      status: names ? ctx?.status : 'gone', said: said ? ctx?.said : undefined,
+    };
+  }
+
+  /** IDX-957: the phone web app's address for Open links (null = none). */
+  async linkBase(): Promise<string | null> {
+    try { return (await this.d.openBase?.()) ?? null; } catch { return null; }
+  }
+
+  /** IDX-957: an address and a key are both there, so an email would leave. Event emails check this before they count against a cap. */
+  canSend(): boolean { return this.#address() !== '' && this.#key() !== ''; }
+
+  /** IDX-957: sends an email the shared kit rendered (chat result, usage limit, release). True = the service accepted it. Never throws. */
+  async deliver(m: RenderedEmail, kind: string): Promise<boolean> {
+    const to = this.#address();
+    const key = this.#key();
+    if (to === '' || key === '') return false;
+    const run = (async () => {
+      try {
+        const status = await (this.d.transport ?? resendTransport)(key, { from: this.sender(m.purpose), to: [to], subject: m.subject, html: m.html, text: m.text, headers: { 'X-IDX-Email': kind, 'X-IDX-Tier': m.tier } });
+        if (accepted(status)) return true;
+        this.d.log(`${kind} email refused (status ${status})`);
+      } catch (err) { this.d.log(`${kind} email failed: ${String((err as Error).message ?? err)}`); }
+      return false;
+    })();
+    this.#inflight.add(run);
+    void run.finally(() => this.#inflight.delete(run));
+    return run;
+  }
+
   /** IDX-933: the actions as the email system reads them, with what each chat is doing now. */
   actions(items: readonly BypassRan[], base: string | null): BypassAction[] {
-    const said = this.d.settings.get().emailIncludeSaid ?? true;
-    return items.map((r) => {
-      const names = this.d.describe(r.sessionId);
-      let ctx: ReturnType<NonNullable<BypassNotifierDeps['context']>> = null;
-      try { ctx = this.d.context?.(r.sessionId) ?? null; } catch { ctx = null; }
-      return {
-        id: r.id, ts: r.ts, tool: r.tool, command: r.command, kinds: r.notices.map((n) => n.category), reasons: r.notices.map((n) => n.reason), why: r.why,
-        chat: {
-          sessionId: r.sessionId, project: names?.project ?? '', chat: names?.chat ?? r.sessionId, cli: ctx?.cli,
-          url: base ? `${base}${PHONE_REMOTE.push.chatUrl(r.sessionId)}` : null,
-          status: names ? ctx?.status : 'gone', said: said ? ctx?.said : undefined,
-        },
-      };
-    });
+    return items.map((r) => ({
+      id: r.id, ts: r.ts, tool: r.tool, command: r.command, kinds: r.notices.map((n) => n.category), reasons: r.notices.map((n) => n.reason), why: r.why,
+      chat: this.emailChat(r.sessionId, base),
+    }));
   }
 
   /** The email for these actions: an alert (urgent kinds) or the Activity email, from the shared template system. */

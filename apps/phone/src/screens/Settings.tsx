@@ -24,7 +24,7 @@ export function SettingsScreen() {
     if (state !== 'online') return;
     void conn.call('phone.alerts.get', { deviceId: 'self' }).then((a) => setAlerts(a.subscribed && a.enabled), () => setAlerts(null));
   }, [conn, state]);
-  const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : S.offline;
+  const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   return (
     <main className="screen" data-testid="settings-screen">
       <Header back title={S.title} />

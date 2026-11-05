@@ -1409,6 +1409,8 @@ export const PHONE_REMOTE = {
       status: 'Status',
       online: 'Online',
       offline: 'Not reachable right now',
+      /** This phone was removed on the Mac: the Mac is not "unreachable", this phone is no longer paired with it. */
+      notPaired: 'Not paired',
       connecting: 'Connecting…',
       address: 'Address',
       version: 'IDX on the Mac',
@@ -1445,6 +1447,18 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
   const override = env[ENV_CLAUDE_PATH];
   return override ? override : joinPath(home, CLAUDE_EXECUTABLE_HOME_RELATIVE);
 }
+
+/**
+ * IDX-947: what a chat says when Claude reports an error code on a reply (Claude Agent SDK `SDKAssistantMessageError`, checked in the
+ * installed 0.3.314 types on 5 Nov 2026). Only the code that has a clear next step for the person is reworded; the rest keep the
+ * plain "Claude reported <code>" line. `claude auth login` is the sign-in command of `claude auth login --help` (14 Oct 2026).
+ */
+export const CLAUDE_REPORTED = {
+  signInExpired: 'Your Claude sign-in has expired. Sign in again (in a terminal: `claude auth login`), then send your message again.',
+  codeLine: (code: string): string => `Claude reported ${code}`,
+  /** The words for a code Claude put on a reply. */
+  words: (code: string): string => (code === 'authentication_failed' ? CLAUDE_REPORTED.signInExpired : CLAUDE_REPORTED.codeLine(code)),
+} as const;
 
 /**
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.

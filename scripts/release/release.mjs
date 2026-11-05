@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
-//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
+//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
 //   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
@@ -13,6 +13,8 @@
 //   7 merge       `gh pr merge --squash --delete-branch` (never --admin, never a bypass). IDX-921: if that call errors (for example a 404 because GitHub already deleted the branch), the PR state is read; merged means go on, anything else stops.
 //   7b phone      IDX-866: right after the merge, if phone code changed since the last release (scripts/release/phone-policy.mjs), start the TestFlight build
 //                 in the background (scripts/release/phone-build.sh). Log path is printed. --no-phone or IDX_RELEASE_PHONE=off skips it. A failed phone build never fails the release.
+//   8b regression IDX-961: in the parallel order, right after the tag push, start scripts/release/regression.sh <version> in the background (scripts/release/regression-start.sh,
+//                 its own worktree at the merge commit). Log path printed; its one-line result is printed at the end. It never waives. --no-regression or IDX_RELEASE_REGRESSION=off skips it.
 //   8 tag         IDX-865 default: tag and push immediately. The build uploads a DRAFT while the post-merge `gate` runs. The live feed stays put until the gate is green.
 //                 --serial (or IDX_RELEASE_SERIAL=1): the old order, wait for `gate` on the merge commit (scripts/release-gate-status.sh), then tag.
 //   9 watch       scripts/release/release-watch.sh <version> [--parallel]. Parallel (default) promotes only after the gate is green, then the same feed checks.
@@ -27,7 +29,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
-import { formatTimelines, localCheckCommands, resolveParallel, watchArguments } from './parallel-policy.mjs';
+import { formatTimelines, localCheckCommands, regressionStartDecision, resolveParallel, watchArguments } from './parallel-policy.mjs';
 import { phoneBuildDecision } from './phone-policy.mjs';
 import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
 import { CHANGELOG_LIMITS } from '../../packages/protocol/src/config.ts';
@@ -221,7 +223,7 @@ export function formatPhaseTimes(phases) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function parseArgs(argv) {
-  const o = { dry: false, skipGate: false, localTests: false, parallel: true, serial: false, phone: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_PHONE ?? '').toLowerCase()), interval: 20, date: new Date().toISOString().slice(0, 10) };
+  const o = { dry: false, skipGate: false, localTests: false, parallel: true, serial: false, phone: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_PHONE ?? '').toLowerCase()), regression: !['off', '0', 'false'].includes(String(process.env.IDX_RELEASE_REGRESSION ?? '').toLowerCase()), interval: 20, date: new Date().toISOString().slice(0, 10) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') o.dry = true;
@@ -230,6 +232,7 @@ function parseArgs(argv) {
     else if (a === '--parallel') o.parallel = true; // default since IDX-865; kept so old commands still work
     else if (a === '--serial') o.serial = true;
     else if (a === '--no-phone') o.phone = false;
+    else if (a === '--no-regression') o.regression = false;
     else if (a === '--ticket') o.ticket = argv[++i];
     else if (a === '--date') o.date = argv[++i];
     else if (a === '--interval') o.interval = Number(argv[++i]);
@@ -245,7 +248,7 @@ export async function main(argv) {
   let o;
   try { o = parseArgs(argv); } catch (e) { console.error(`release: ${e.message}`); return 2; }
   if (o.help || !o.version || !o.ticket) {
-    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
+    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
   if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
@@ -378,6 +381,21 @@ export async function main(argv) {
       }
     }
 
+    step('8b', 'release regression in the background (draft-then-publish)');
+    const reg = regressionStartDecision({ enabled: o.regression, parallel: o.parallel });
+    const regLog = `${process.env.IDX_REGRESSION_LOG_DIR || '/tmp'}/idx-regression-${o.version}.log`;
+    say(o.dry ? `would ${reg.start ? '' : 'NOT '}start scripts/release/regression-start.sh ${o.version} ${sha} --background: ${reg.reason}` : `regression: ${reg.start ? 'starting' : 'not starting'} (${reg.reason})`);
+    if (!o.dry && reg.start) {
+      try {
+        const rg = spawnSync('bash', ['scripts/release/regression-start.sh', o.version, sha, '--background'], { cwd: root, encoding: 'utf8' });
+        console.log(`${rg.stdout}${rg.stderr}`.trim());
+      } catch (e) { console.error(`regression did not start: ${e.message} (start it by hand: scripts/release/regression.sh ${o.version})`); }
+    }
+    const printRegression = () => {
+      if (o.dry || !reg.start) return;
+      try { console.log(`regression result: ${readFileSync(`${regLog}.result`, 'utf8').trim()} (log ${regLog})`); } catch { console.log(`regression result: still running or not written yet (log ${regLog}); the watch above reads the release/regression status`); }
+    };
+
     step(9, 'watch');
     timer.start('build');
     const watch = watchArguments(o.version, { parallel: o.parallel });
@@ -389,6 +407,7 @@ export async function main(argv) {
     }
     const status = spawnSync('bash', watch, { cwd: root, stdio: 'inherit' }).status ?? 1;
     printTimes();
+    printRegression();
     return status;
   } catch (e) {
     console.error(`\nrelease: ${e.message}`);

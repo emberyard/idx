@@ -35,7 +35,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     );
     return () => { live = false; };
   }, [conn, state]);
-  const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : S.offline;
+  const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const remove = () => {
     Alert.alert(S.removeMac, C.revokeConfirm, [
       { text: C.keep, style: 'cancel' },

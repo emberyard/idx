@@ -1,3 +1,5 @@
+// IDX-953: a chat a CLI replay wrote twice shows each row once on the phone too (the same repair as the window).
+export { repairReplays } from '@idx/protocol/replay-repair';
 export * from './state.ts';
 export * from './results.ts';
 export * from './pairing.ts';
