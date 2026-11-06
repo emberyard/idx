@@ -92,7 +92,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           )) : null}
         </Group>
         <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>
-          {alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : ''}
+          {alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : NS.alertsOffline}
         </T>
         <SectionTitle plain title={NS.about} />
         <Group>

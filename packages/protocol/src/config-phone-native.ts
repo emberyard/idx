@@ -91,6 +91,7 @@ export const PHONE_NATIVE = {
     alertsNotHere: 'Not on this iPhone',
     alertsNotHereNote: 'This app does not send Apple notifications yet. Alerts you already turned on still reach a browser phone.',
     alertsSaveFailed: 'That change did not save. Try again.',
+    alertsOffline: 'Alerts load when your Mac is reachable.',
     removeRow: 'Remove this Mac',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
     statusHint: { online: 'Connected', connecting: 'Connecting', unpaired: 'Not paired', offline: 'Not reachable' },

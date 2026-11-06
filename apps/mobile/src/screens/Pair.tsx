@@ -114,11 +114,11 @@ export function PairScreen() {
               <View style={[st.camera, { borderColor: c.separator }]}>
                 <CameraView style={s.fill} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={(r) => onScan(r.data)} testID="pair-camera" />
                 <View style={st.reticle} pointerEvents="none" testID="pair-reticle">
-                  <View style={[st.corner, st.cornerTL, { borderColor: c.background }]} />
-                  <View style={[st.corner, st.cornerTR, { borderColor: c.background }]} />
-                  <View style={[st.corner, st.cornerBL, { borderColor: c.background }]} />
-                  <View style={[st.corner, st.cornerBR, { borderColor: c.background }]} />
-                  <T style={[TYPE.subhead, SEMIBOLD, st.looking, { color: c.background }]} testID="pair-looking">{N.lookingForCode}</T>
+                  <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
+                  <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
+                  <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
+                  <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
+                  <T style={[TYPE.subhead, SEMIBOLD, st.looking, { color: c['foreground-strong'] }]} testID="pair-looking">{N.lookingForCode}</T>
                 </View>
               </View>
               <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
