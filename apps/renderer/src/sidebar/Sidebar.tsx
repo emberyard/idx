@@ -215,7 +215,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-0.5 px-2 pt-2" data-project-switcher={projectId}>
       <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-semibold text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
+        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
         <PlaceIcon project={project} className="size-icon shrink-0 text-sidebar-muted-foreground" />
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />

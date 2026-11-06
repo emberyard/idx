@@ -45,8 +45,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
               <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
             </Button>
           </Tooltip>
-          {/* ticket 424: an action is not a tab: a hairline keeps New chat apart from the project tabs that follow it. */}
-          {strip ? <div aria-hidden data-strip-divider className="h-4 w-px shrink-0 bg-border" /> : null}
+
         </>
       )}
       <div className="min-w-strip-min flex-1">{strip}</div>

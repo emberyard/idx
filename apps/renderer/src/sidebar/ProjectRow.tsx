@@ -45,7 +45,7 @@ export function ProjectName({ project }: { project: Project }) {
       <span className="flex size-icon shrink-0 items-center justify-center">
         <PlaceIcon project={project} className="size-icon" />
       </span>
-      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-semibold text-foreground-strong" />
+      <Truncate text={projectLabel(project)} className="min-w-0 text-sm font-medium text-foreground-strong" />
       <SandboxBadge project={project} />
       {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-subtle-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
       {mode ? <ModeBadge info={mode} /> : null}

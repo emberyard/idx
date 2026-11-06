@@ -55,14 +55,14 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
   const text = details ?? [info.title, info.reason, cliName ? `CLI: ${cliName}` : null, `Reported: ${message}`].filter(Boolean).join('\n');
   return (
     <div data-testid={idPrefix} data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
-      className={cn('mx-auto flex w-full max-w-prose flex-col items-center gap-3 px-gutter py-6 text-center outline-none', className)}>
+      className={cn('mx-auto flex w-full max-w-prose flex-col items-start gap-3 px-gutter py-6 text-left outline-none', className)}>
       <p className="flex items-center gap-2 text-sm font-medium text-foreground">
         <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
         <span data-testid={`${idPrefix}-title`}>{cliName ? `${cliName}: ${info.title}` : info.title}</span>
       </p>
       <p data-testid={`${idPrefix}-reason`} className="text-xs text-muted-foreground">{info.reason}</p>
-      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
-      <div data-testid={`${idPrefix}-exits`} className="flex flex-wrap items-center justify-center gap-2">
+      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
+      <div data-testid={`${idPrefix}-exits`} className="flex flex-wrap items-center justify-start gap-2">
         <Button ref={retryRef} size="sm" variant="primary" data-exit="retry" disabled={retry.busy} onClick={retry.onClick}>{retry.busy ? C.retrying : retry.label}</Button>
         {fix ? <Button size="sm" variant="outline" data-exit="fix" disabled={fix.busy} onClick={fix.onClick}>{fix.label}</Button> : null}
         {switchTo ? <Button size="sm" variant="outline" data-exit="switch" disabled={switchTo.busy} onClick={switchTo.onClick}>{switchTo.label}</Button> : null}

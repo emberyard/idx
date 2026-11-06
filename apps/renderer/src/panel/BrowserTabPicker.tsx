@@ -84,7 +84,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
         <Portal>
           <div ref={box} role="dialog" aria-label={T.allTabsLabel} data-closing={closing || undefined} data-testid="browser-tab-picker"
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos?.maxWidth, visibility: pos ? 'visible' : 'hidden' }}
-            className="glass app-no-drag fixed z-50 flex w-tab-picker animate-popup-in flex-col overflow-hidden rounded-lg border border-border text-sm shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-popup-out">
+            className="app-no-drag fixed z-50 flex w-tab-picker animate-popup-in flex-col overflow-hidden rounded-lg border border-border bg-popover text-sm shadow-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out">
             <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
               <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder={T.search} aria-label={T.search}
                 role="combobox" aria-expanded aria-controls={listId} aria-activedescendant={active ? `${listId}-${active}` : undefined}

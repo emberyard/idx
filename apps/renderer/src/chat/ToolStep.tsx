@@ -376,7 +376,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           <FoldChevron open={open} />
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-normal">{toolTitle(call.name, call.input)}</span>
-
           <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
             {unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
           </span>

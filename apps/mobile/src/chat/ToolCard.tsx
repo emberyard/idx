@@ -21,11 +21,11 @@ export function ToolCard({ card }: { card: ToolCardData }) {
   const dot = bad ? c.error : card.state === 'running' ? c['attn-running'] : c['muted-foreground'];
   const word = bad ? C.failed : card.state === 'running' ? C.running : C.done;
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: bad ? c.error : c.separator }]} testID="step">
+    <View style={[st.card, { backgroundColor: 'transparent', borderColor: bad ? c.error : 'transparent' }]} testID="step">
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${stepTitle(card.name, card.input)}, ${word}`}
         onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} style={({ pressed }) => [st.head, pressed ? s.pressed : null]}>
         <View style={[st.dot, { backgroundColor: dot }]} />
-        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['error-foreground'] : c.foreground }]} numberOfLines={open ? undefined : 2}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
+        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['error-foreground'] : c['muted-foreground'] }]} numberOfLines={open ? undefined : 2}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
         {card.diff ? (
           <T style={[TYPE.footnote, SEMIBOLD, st.counts]} maxFontSizeMultiplier={1.3}>
             <T style={{ color: c.success }}>+{card.diff.added}</T>{' '}<T style={{ color: c.error }}>−{card.diff.removed}</T>

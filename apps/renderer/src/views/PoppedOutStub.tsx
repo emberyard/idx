@@ -17,7 +17,7 @@ export function PoppedOutStub({ view }: { view: View }) {
   const enter = useEnterMotion('animate-fade-in');
   return (
     // ticket 59: one look for every popped-out view (chat, terminal, diff, file): same surface, size and buttons.
-    <div data-testid="popped-out-stub" data-view-kind={view.kind} className={cn('flex min-h-0 flex-1 items-center justify-center bg-background p-4', enter)}>
+    <div data-testid="popped-out-stub" data-view-kind={view.kind} className={cn('flex min-h-0 flex-1 items-start justify-start bg-background p-6', enter)}>
       <EmptyState icon={PictureInPicture2} title={`${WHAT[view.kind]} is open in its own window`}
         action={(
           <div className="flex gap-2">
