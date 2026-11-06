@@ -40,6 +40,12 @@ describe('IDX-221: "Stopped by you"', () => {
     b.unmount();
     renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours]) });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+    expect(screen.getByText('Everything done so far is kept above.')).toBeInTheDocument();
     act(() => undefined);
+  });
+  it('keeps Continue when the only later message is which files changed', () => {
+    const files = makeMessage({ id: 'f1', sessionId: 's1', role: 'system', ts: 5, parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }] }] });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours, files]) });
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
 });

@@ -32,15 +32,21 @@ export function pickPermissionOption(
 }
 
 /** The warning when this CLI cannot take pictures at all. One file is named. */
+function pictureName(path: string | undefined): string {
+  const name = path ? basename(path) : ''
+  return name !== '' && name !== '.' && name !== '..' ? name : ''
+}
+
 export function picturesLeftOut(label: string, paths: readonly string[]): string {
-  if (paths.length === 1) return ACP_TURN.imagesLeftOutOne.replaceAll('{cli}', label).replaceAll('{name}', basename(paths[0] ?? ''))
+  const name = paths.length === 1 ? pictureName(paths[0]) : ''
+  if (name !== '') return ACP_TURN.imagesLeftOutOne.replaceAll('{cli}', label).replaceAll('{name}', name)
   return ACP_TURN.imagesLeftOut.replaceAll('{cli}', label)
 }
 
 /** The warning under a message when one or more pictures could not be read. */
 export function unreadablePictures(paths: readonly string[]): string {
   if (paths.length > 1) return ACP_TURN.imageUnreadableMany.replaceAll('{n}', String(paths.length))
-  const name = paths[0] ? basename(paths[0]) : 'a picture'
+  const name = pictureName(paths[0]) || 'a picture'
   return ACP_TURN.imageUnreadable.replaceAll('{name}', name)
 }
 
