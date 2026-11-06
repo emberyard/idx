@@ -123,6 +123,7 @@ describe('tools and errors', () => {
     expect(presentTool({ toolCallId: 'a', title: '`ls -la`', kind: 'execute' })).toMatchObject({ name: 'Bash', input: { command: 'ls -la' } })
     expect(presentTool({ toolCallId: 'a2', title: 'Execute `pwd`', kind: 'execute', rawInput: { command: 'pwd && ls' } })).toMatchObject({ name: 'Bash', input: { command: 'pwd && ls' } })
     expect(presentTool({ toolCallId: 'a3', title: 'Execute', kind: 'execute', rawInput: { command: ['git', 'status'] } })).toMatchObject({ name: 'Bash', input: { command: 'git status' } })
+    expect(presentTool({ toolCallId: 'a4', title: 'Execute', kind: 'execute', rawInput: { command: ['echo', 'hello world'] } })).toMatchObject({ name: 'Bash', input: { command: "echo 'hello world'" } })
     expect(resolvedChangePath('/proj', 'src/a.ts')).toBe('/proj/src/a.ts')
     expect(fileChanges({ toolCallId: 'd', content: [{ type: 'diff', path: 'src/a.ts', oldText: '', newText: 'z\n' }] }, '/proj')[0]?.path).toBe('/proj/src/a.ts')
     expect(presentTool({ toolCallId: 'b', title: 'Edit `a.ts`', kind: 'edit', content: [{ type: 'diff', path: '/p/a.ts', oldText: 'x', newText: 'y' }] }))

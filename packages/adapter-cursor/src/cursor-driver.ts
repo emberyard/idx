@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events'
 import { basename, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { ACP_TURN, CURSOR_CLI } from '@idx/protocol/config'
+import { unreadablePictures } from '@idx/protocol'
+import { CURSOR_CLI, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -125,7 +126,7 @@ export class CursorAcpDriver implements SessionDriver {
     const images = input.imagePaths ?? []
     const prompt = await this.#promptBlocks(input.text, images)
     const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
-    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: ACP_TURN.imageUnreadable, tone: 'warning' })
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
     this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
@@ -613,6 +614,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     // Cursor reports no token usage over ACP (re-tested on 2026.10.22: the prompt result and notifications carry a stopReason only), so there is no usage line.
     // `cursor-agent -p --output-format stream-json` does carry usage on its result line (fixtures/cursor-2026.10.22-print-usage.json); IDX does not drive that mode (IDX-496 docs/adapters/usage.md).
+    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (err !== undefined) {
@@ -622,7 +624,7 @@ export class CursorAcpDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Cursor declined to answer this prompt.'); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

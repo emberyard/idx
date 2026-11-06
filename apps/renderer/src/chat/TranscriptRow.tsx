@@ -74,7 +74,7 @@ const QUEUE_MIME = 'application/x-idx-queued';
 
 function PromptNote({ note }: { note?: string | undefined }) {
   if (!note) return null;
-  return <p data-prompt-note className="max-w-bubble-max px-1 text-right text-xs text-warning-foreground">{note}</p>;
+  return <p data-prompt-note className="text-xs text-warning-foreground">{note}</p>;
 }
 
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
@@ -159,8 +159,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
+        <PromptNote note={item.note} />
       </div>
-      <PromptNote note={item.note} />
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
@@ -328,8 +328,8 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           <RewindButton sessionId={sessionId} promptId={item.id} />
           <BubbleAttachments paths={item.images} names={item.imageNames} />
           <SentText text={item.text} />
+          <PromptNote note={item.note} />
         </div>
-        <PromptNote note={item.note} />
         <span data-origin={item.via ?? 'window'} className={cn('text-xs text-muted-foreground transition-quick', item.via ? undefined : 'opacity-0 group-hover/user:opacity-100')}>
           {PROVENANCE.copy.sentFrom(item.via === 'phone' ? PROVENANCE.copy.phone : PROVENANCE.copy.window)}
         </span>

@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
-import { ACP_TURN } from '@idx/protocol/config'
+import { unreadablePictures } from '@idx/protocol'
+import { ACP_TURN, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -136,7 +137,7 @@ export class AcpHarnessDriver implements SessionDriver {
       : undefined
     const parts: Part[] = [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))]
     const prompt = await this.#promptBlocks(input.text, images)
-    const unread = prompt.unread.length > 0 ? ACP_TURN.imageUnreadable : undefined
+    const unread = prompt.unread.length > 0 ? unreadablePictures(prompt.unread) : undefined
     const said = leftOut ?? unread
     if (said) parts.push({ type: 'notice', kind: 'info', title: said, tone: 'warning' })
     this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
@@ -532,6 +533,7 @@ export class AcpHarnessDriver implements SessionDriver {
         if (rows.length > 0 && !this.#stopping) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts: rows, ts: (this.#d.now ?? Date.now)() })
       }, () => undefined)
     }
+    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     const label = this.#cfg.label
@@ -542,7 +544,7 @@ export class AcpHarnessDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', `${label} declined to answer this prompt.`); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

@@ -56,7 +56,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       );
     }
     case 'notice':
-      return <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
+      return <p key={key} className={p.kind === 'stopped' ? 'notice notice-stopped' : `notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;
     case 'worked':
@@ -73,7 +73,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    const note = m.parts.find((p) => p.type === 'notice' && (p.kind === 'info' || p.kind === 'stopped'));
+    const note = m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
     if (!text && note?.type !== 'notice') return null;
     return (
       <div className="msg msg-user" data-testid="msg-user">

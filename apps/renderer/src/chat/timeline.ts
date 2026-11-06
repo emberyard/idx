@@ -300,7 +300,7 @@ export function imageNames(messages: readonly Message[]): Map<string, string> {
 
 function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem {
   const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
-  const note = m.parts.find((p) => p.type === 'notice' && (p.kind === 'info' || p.kind === 'stopped'));
+  const note = m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
   return {
     kind: 'user',
     id: m.id,

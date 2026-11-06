@@ -1,5 +1,6 @@
 import { basename, isAbsolute, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { ACP_TURN } from './config.js'
 
 /** One absolute path for a snapshot and for the change list. Relative paths resolve against the chat folder. An empty folder is left unresolved (never the process folder). */
 export function resolvedChangePath(cwd: string, file: string): string {
@@ -24,10 +25,17 @@ export function pickPermissionOption(
     return undefined
   }
   const any = (prefix: string) => options.find((o) => o.kind.startsWith(prefix))
-  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
-  if (decision === 'deny') return byKind('reject_once', 'reject_always') ?? any('reject') ?? namedReject()
-  if (decision === 'always') return byKind('allow_always', 'allow_once') ?? any('allow')
-  return byKind('allow_once', 'allow_always') ?? any('allow')
+  const named = (word: RegExp) => options.find((o) => word.test(`${o.optionId} ${o.name}`))
+  if (decision === 'deny') return byKind('reject_once', 'reject_always') ?? any('reject') ?? named(/\breject\b|\bdeny\b/i)
+  if (decision === 'always') return byKind('allow_always', 'allow_once') ?? any('allow') ?? named(/\ballow\b|\bapprove\b|\baccept\b/i)
+  return byKind('allow_once', 'allow_always') ?? any('allow') ?? named(/\ballow\b|\bapprove\b|\baccept\b/i)
+}
+
+/** The warning under a message when one or more pictures could not be read. */
+export function unreadablePictures(paths: readonly string[]): string {
+  if (paths.length > 1) return ACP_TURN.imageUnreadableMany.replaceAll('{n}', String(paths.length))
+  const name = paths[0] ? basename(paths[0]) : 'a picture'
+  return ACP_TURN.imageUnreadable.replaceAll('{name}', name)
 }
 
 export interface FileMention {

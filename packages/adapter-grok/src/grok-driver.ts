@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
-import { ACP_TURN, GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
+import { unreadablePictures } from '@idx/protocol'
+import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -182,7 +183,7 @@ export class GrokDriver implements SessionDriver {
     const images = input.imagePaths ?? []
     const prompt = await this.#promptBlocks(input.text, images)
     const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
-    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: ACP_TURN.imageUnreadable, tone: 'warning' })
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     // IDX-505: a turn is still running (or Grok just started the next queued one): Grok queues this prompt itself and runs it after.
@@ -714,6 +715,8 @@ export class GrokDriver implements SessionDriver {
     if (typeof lastCall === 'number' && Number.isFinite(lastCall) && typeof windowMax === 'number' && windowMax > 0) {
       parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
     }
+    const continuing = err === undefined && result?.stopReason !== 'refusal' && this.#waiting.length > 0
+    if (!continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next
@@ -728,7 +731,7 @@ export class GrokDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Grok declined to answer this prompt.'); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

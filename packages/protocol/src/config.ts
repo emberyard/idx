@@ -5438,10 +5438,10 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
 export const ACP_TURN = {
   cancelGraceMs: 5000,
   imagesLeftOut: '{cli} cannot take pictures, so they stay on the message and were not sent.',
-  /** A picture stayed on the message because the file could not be read. */
-  imageUnreadable: 'Could not read a picture, so it stayed on the message and was not sent.',
-  /** Idle line after Stop, including when the CLI never answered the cancel. */
-  stopped: 'Stopped.',
+  /** One picture stayed on the message because the file could not be read. `{name}` is the file name. */
+  imageUnreadable: 'Could not read {name}, so it stayed on the message and was not sent.',
+  /** Several pictures stayed because they could not be read. `{n}` is how many. */
+  imageUnreadableMany: 'Could not read {n} pictures, so they stayed on the message and were not sent.',
 } as const
 
 export const GROK_CLI = {

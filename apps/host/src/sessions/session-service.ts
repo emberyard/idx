@@ -1572,6 +1572,9 @@ export class SessionService {
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
   private noteStopped(id: string, at?: number): void {
     const ts = at ?? this.deps.now();
+    // The driver already wrote this row (a cancel it answered, or the grace timer). A second row says Stop twice.
+    const recent = this.store.listMessages(id, { limit: 3 });
+    if (recent.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped'))) return;
     const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
   }

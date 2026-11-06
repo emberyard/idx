@@ -163,12 +163,12 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-    const note = m.parts.find((p) => p.type === 'notice' && (p.kind === 'info' || p.kind === 'stopped'));
+    const note = m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
     if (!text && note?.type !== 'notice') return null;
     return (
-      <View style={st.userWrap}>
-        {text ? <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user"><Prose text={text} color={c['foreground-strong']} /></View> : null}
-        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['warning-foreground'], textAlign: 'right' }]} testID="prompt-note">{note.title}</T> : null}
+      <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
+        {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
+        {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['warning-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );
   }
@@ -187,7 +187,7 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
       }
       case 'files_changed': return [<T key={i} style={muted}>{A.changedFiles(p.files.length)}</T>];
       case 'worked': return [<T key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</T>];
-      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
+      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
       default: return [];
     }
   });
@@ -203,8 +203,7 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  userWrap: { alignSelf: 'flex-end', maxWidth: '85%', gap: SPACE.xs },
-  user: { alignSelf: 'flex-end', maxWidth: '100%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },

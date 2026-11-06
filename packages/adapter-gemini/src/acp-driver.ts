@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
-import { ACP_TURN, resolvedChangePath, takeFileMentions } from '@idx/protocol'
-import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, MODELS } from '@idx/protocol/config'
+import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
+import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -174,7 +174,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const images = input.imagePaths ?? []
     const prompt = await this.#promptBlocks(input.text, images)
     const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
-    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: ACP_TURN.imageUnreadable, tone: 'warning' })
+    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
     this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     // IDX-357: the commands the user ran with `!` go ahead of the text as their own block; the chat shows only the text.
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
@@ -723,6 +723,7 @@ export class GeminiAcpDriver implements SessionDriver {
         ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}), ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
       })
     }
+    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (turn.ambient?.silent) return // a late update for an old tool: the chat never turned Working for it, so nothing to settle
@@ -733,7 +734,7 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#setStatus('error', text)
       return
     }
-    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle', ACP_TURN.stopped); return }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
     if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Gemini declined to answer this prompt.'); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')

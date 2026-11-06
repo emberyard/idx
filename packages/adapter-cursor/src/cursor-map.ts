@@ -165,7 +165,9 @@ const diffOf = (c: AcpToolCallContent[] | undefined) => c?.find((x): x is Extrac
 /** A shell step's command: the string the CLI ran, a argv list joined, or the title with wrapping backticks removed. */
 function bashCommand(command: unknown, title: string): string {
   if (typeof command === 'string' && command !== '') return command
-  if (Array.isArray(command) && command.length > 0 && command.every((part) => typeof part === 'string')) return command.join(' ')
+  if (Array.isArray(command) && command.length > 0 && command.every((part) => typeof part === 'string')) {
+    return command.map((part) => (/[\s"'\\]/.test(part) ? `'${part.replaceAll("'", "'\\''")}'` : part)).join(' ')
+  }
   return title.replace(/^`|`$/g, '')
 }
 
