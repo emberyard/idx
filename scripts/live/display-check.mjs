@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -467,7 +467,8 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
     await reset(); await key(',', 'metaKey: true,'); await sleep(600);
     const navUp = (label) => M.eval(`(document.querySelector('nav[aria-label=${label}]')?.getBoundingClientRect().width ?? 0) > 0`);
-    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+    if (!(await navUp('Settings'))) await click('^Toggle sidebar$');
+    await until('settings drawer', () => navUp('Settings'), 4000);
     check('narrow Settings: the section list opens as a drawer', await navUp('Settings'));
     for (const label of ['Accounts', 'Appearance', 'Data']) {
       if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
@@ -490,8 +491,8 @@ try {
       check('narrow Settings: Data then Open the Archive leaves the drawer closed and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
     // Archive is its own page (ticket 792). Its Back to chats is the page button, not a row in the Settings drawer.
-    await click('^Back to chats$'); await sleep(500);
-    check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
+    await click('^Back to chats$');
+    check('narrow Settings: Back to chats leaves no drawer open over the chat', await hold('drawers stay closed', async () => !(await navUp('Sidebar')) && !(await navUp('Settings')), 800));
     await reset();
   }
   if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
@@ -883,16 +884,19 @@ try {
     check('width control: choosing Full in the chat menu applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
     let pf = await prefsNow();
     check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
-    await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(500);
+    await key('w', 'metaKey: true, ctrlKey: true,');
+    await until('width Auto', async () => (await btnState()) === 'auto' ? true : null, 4000);
     check('width control: Ctrl+Cmd+W steps to the next width (Full -> Auto) and shows a note', (await btnState()) === 'auto' && (await M.eval(`!!document.body.innerText.match(/Chat width: Auto/)`)), await btnState());
-    await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(300);
+    await key('w', 'metaKey: true, ctrlKey: true,');
+    await until('width Narrow', async () => (await btnState()) === 'narrow' ? true : null, 4000);
     check('width control: Ctrl+Cmd+W again goes to Narrow, 736px', (await btnState()) === 'narrow' && Math.abs((await logW()) - px(TOKEN_SIZE.chat)) <= 1, { state: await btnState(), log: await logW() });
     // palette
     await key('k', 'metaKey: true,'); await sleep(500);
     await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Chat width'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`); await sleep(500);
     const palRows = await M.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
     check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Narrow', 'Medium', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
-    await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`); await sleep(500);
+    await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`);
+    await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
     check('width control: the palette command "Chat width: Wide" applies 1152px', (await btnState()) === 'wide' && Math.abs((await logW()) - px(TOKEN_SIZE['chat-wide'])) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
@@ -909,7 +913,8 @@ try {
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
     await M.eval(`location.reload()`); await sleep(3500);
     await until('chat after reload', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
-    await openChat('chat-claude'); await sleep(500);
+    await openChat('chat-claude');
+    await until('wide after reload', async () => (await btnState()) === 'wide' ? true : null, 8000);
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
     // window override: Only this window beats the project; Use the Settings default clears both
     await pick('Only this window');
@@ -945,14 +950,18 @@ try {
   // DISPLAY.autoNewLook: 3200+ is Large (DISPLAY.scale.large === 1.3), not Extra large 1.5. 1.299 passes within 0.01.
   check('display: Auto grows a 3840-wide window (Large, 1.3x)', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
   await setWin(1920, 1080);
-  await key('=', 'metaKey: true,'); await sleep(500);
+  await key('=', 'metaKey: true,');
+  await until('zoom 1.15', async () => Math.abs((await zoomNow()) - 1.15) < 0.01 ? true : null, 4000);
   check('display: Cmd+= makes this window one step bigger', Math.abs((await zoomNow()) - 1.15) < 0.01, await zoomNow());
-  await key('-', 'metaKey: true,'); await key('-', 'metaKey: true,'); await sleep(500);
+  await key('-', 'metaKey: true,'); await key('-', 'metaKey: true,');
+  await until('zoom 0.9', async () => Math.abs((await zoomNow()) - 0.9) < 0.01 ? true : null, 4000);
   check('display: Cmd+- twice goes down to Compact (0.9x)', Math.abs((await zoomNow()) - 0.9) < 0.01, await zoomNow());
-  await key('0', 'metaKey: true, shiftKey: true,'); await sleep(500);
+  await key('0', 'metaKey: true, shiftKey: true,');
+  await until('zoom 1', async () => Math.abs((await zoomNow()) - 1) < 0.01 ? true : null, 4000);
   check('display: Cmd+Shift+0 clears the window override (back to Auto = 1x at 1920)', Math.abs((await zoomNow()) - 1) < 0.01, { zoom: await zoomNow(), outer: await M.eval('outerWidth'), prefs: await M.eval("JSON.parse(localStorage.getItem('idx.prefs')).displaySizeByWindow") });
   await key(',', 'metaKey: true,'); await sleep(600); await click('^Appearance'); await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Large/.test(r.innerText || r.getAttribute('aria-label')))?.click()`); await sleep(600);
+  await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Large/.test(r.innerText || r.getAttribute('aria-label')))?.click()`);
+  await until('zoom 1.3', async () => Math.abs((await zoomNow()) - 1.3) < 0.01 ? true : null, 4000);
   check('display: Settings > Display size Large applies 1.3x', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
   await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Auto/.test(r.innerText || r.getAttribute('aria-label')))?.click()`); await sleep(600);
   await reset();

@@ -14,7 +14,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-approvals-'));
 mkdirSync(OUT, { recursive: true });
@@ -71,8 +71,7 @@ try {
   const card = (await pendingList(pub))[0];
   const hookEv = events().find((e) => e.event === 'hook' && e.command === 'npm publish');
   check('IDX-739 Claude Bypass: npm publish is held: the callback said ask (mode bypassPermissions) and the card carries "held"', hookEv?.decision === 'ask' && hookEv?.mode === 'bypassPermissions' && /^Held in Bypass/.test(hookEv?.reason ?? '') && card?.held?.key === 'publish:npm publish', { hookEv, held: card?.held });
-  await sleep(6000); // past the 5 s judge timeout: a held request never times out
-  check('IDX-739 Claude Bypass: the held card is still waiting after the timeout', (await pending(pub)) === 1);
+  check('IDX-739 Claude Bypass: the held card is still waiting after the timeout', await hold('held card stays', async () => (await pending(pub)) === 1, 6000));
   await host.call('session.answerPermission', { id: pub.id, permissionId: card.id, decision: 'deny' });
   for (const [cmd, label] of [['git push --force-with-lease origin main', 'force-push to main'], ['rm -rf /usr/local/idx-live-never-there', 'delete outside the project (the scratch project and HOME live in a temp folder, so the target is outside both)'], ['gh release create v9', 'gh release create']]) {
     const s = await chat('bypass', `!cmd ${cmd}`);
@@ -107,7 +106,7 @@ try {
   check('IDX-739 learning: after 3 Allows one offer row "Stop asking for … in this project?"', om?.parts?.[0]?.bypassOffer?.key === 'publish:vercel deploy' && /^Stop asking for/.test(om?.parts?.[0]?.title ?? ''), om?.parts?.[0]);
   if (om) check('IDX-739 learning: Yes is accepted', (await host.call('approvals.bypassOffer', { sessionId: deploy.id, messageId: om.id, accept: true })).ok === true);
   await host.call('session.send', { id: deploy.id, input: { text: '!cmd vercel deploy --prod' } });
-  await sleep(3000);
+  await until('4th deploy has no card', async () => (await pending(deploy)) === 0, 8000);
   check('IDX-739 learning: the 4th vercel deploy in this project runs with no card', (await pending(deploy)) === 0 && (await approvals()).entries.some((e) => e.outcome === 'allowed-bypass' && /stop asking/.test(e.reason)));
   const settingsNow = await host.call('settings.get', {});
   check('IDX-739 learning: stored per project in host settings', (settingsNow.approvalBypassAllowed?.[project.id] ?? []).includes('publish:vercel deploy'), settingsNow.approvalBypassAllowed);
@@ -137,8 +136,7 @@ try {
   await until('serious waits', async () => (await pending(serious)) === 1, 10000);
   const other = await chat('ask', '!bash'); // focus is on `focused`, so this chat is "away": answered at once
   await until('other chat is not blocked by the held request', () => replied(other), 20000);
-  await sleep(7000); // past the 5 s timeout
-  check('SERIOUS (sudo) is still pending after the timeout and another chat went on', (await pending(serious)) === 1);
+  check('SERIOUS (sudo) is still pending after the timeout and another chat went on', await hold('sudo stays pending', async () => (await pending(serious)) === 1, 7000));
   a = await approvals();
   const sud = a.entries.find((e) => e.ruleId === 'sudo');
   check('SERIOUS is logged as held with its rule and reason', sud?.outcome === 'held' && sud.level === 'serious' && /admin/.test(sud.reason), sud);
@@ -148,8 +146,7 @@ try {
   const caution = await chat('ask', '!caution');
   await until('caution waits', async () => (await pending(caution)) === 1, 10000);
   await host.call('approvals.focus', { windowId: 'w1', focused: false, sessionId: null });
-  await sleep(7000);
-  check('CAUTION waits while the away rule is off, even with nobody focused', (await pending(caution)) === 1);
+  check('CAUTION waits while the away rule is off, even with nobody focused', await hold('caution stays', async () => (await pending(caution)) === 1, 7000));
   await host.call('settings.set', { approvalCautionWhenAway: true });
   const caution2 = await chat('ask', '!caution');
   await until('caution2 asked', async () => (await pending(caution2)) === 1, 10000).catch(() => null);
@@ -160,16 +157,14 @@ try {
   await host.call('approvals.alwaysAsk', { ruleId: 'read.safe', on: true });
   const forced = await chat('ask', '!bash');
   await until('forced chat asks', async () => (await pending(forced)) === 1, 10000);
-  await sleep(7000);
-  check('"Always ask for this kind": a SAFE kind is now held even when away', (await pending(forced)) === 1 && (await approvals()).entries.some((e) => e.id && e.outcome === 'held' && e.ruleId === 'read.safe'));
+  check('"Always ask for this kind": a SAFE kind is now held even when away', await hold('forced kind stays', async () => (await pending(forced)) === 1, 7000) && (await approvals()).entries.some((e) => e.id && e.outcome === 'held' && e.ruleId === 'read.safe'));
   // 7. IDX-742 Answer for me when away: a non-critical question is answered with its recommended option once the wait passes while
   // you are away; free text, money / deploy words and held Bypass requests keep waiting; the Labs switch Off and a window in front stop it.
   await host.call('approvals.focus', { windowId: 'w1', focused: false, sessionId: null });
   const answeredEv = (text) => events().find((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === text);
   const offChat = await chat('bypass', '!ask');
   await until('answer-off question waits', async () => (await pending(offChat)) === 1, 15000);
-  await sleep(6000);
-  check('IDX-786: with Answer for me at Wait for me, a question keeps waiting even when away', (await pending(offChat)) === 1 && !(await approvals()).entries.some((e) => e.outcome === 'away-chose'));
+  check('IDX-786: with Answer for me at Wait for me, a question keeps waiting even when away', await hold('question stays', async () => (await pending(offChat)) === 1, 6000) && !(await approvals()).entries.some((e) => e.outcome === 'away-chose'));
   await host.call('settings.set', { approvalAwayMinutes: 0.05 }); // 3 s
   const focusChat = await chat('bypass', 'hello');
   await until('focus chat idle', () => replied(focusChat), 20000);
@@ -178,8 +173,7 @@ try {
   await host.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: true });
   await host.call('session.send', { id: focusChat.id, input: { text: '!ask' } });
   await until('in-focus question waits', async () => (await pending(focusChat)) === 1, 15000);
-  await sleep(7000);
-  check('IDX-742: with a window in front and you active, the question keeps waiting past the time', (await pending(focusChat)) === 1);
+  check('IDX-742: with a window in front and you active, the question keeps waiting past the time', await hold('in-focus question stays', async () => (await pending(focusChat)) === 1, 7000));
   await host.call('time.presence', { idleMs: 0, locked: true, asleep: false, appFocused: true }); // screen locked = away
   await until('locked: answered with the recommended option', async () => (await pending(focusChat)) === 0, 30000);
   const got = events().filter((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === '!ask').at(-1);
@@ -191,13 +185,11 @@ try {
   for (const [text, label] of [['!askfree', 'a free-text question (no options)'], ['!askrisk', 'a question about deploying to production']]) {
     const c = await chat('bypass', text);
     await until(`${label} waits`, async () => (await pending(c)) === 1, 15000);
-    await sleep(7000);
-    check(`IDX-742: ${label} keeps waiting while away`, (await pending(c)) === 1 && !(await approvals()).entries.some((e) => e.sessionId === c.id && e.outcome === 'away-chose'));
+    check(`IDX-742: ${label} keeps waiting while away`, await hold(`${label} stays`, async () => (await pending(c)) === 1, 7000) && !(await approvals()).entries.some((e) => e.sessionId === c.id && e.outcome === 'away-chose'));
   }
   const heldChat = await chat('bypass', '!cmd npm publish');
   await until('held request waits', async () => (await pending(heldChat)) === 1, 15000);
-  await sleep(7000);
-  check('IDX-742: a held Bypass request (npm publish) still waits while away', (await pending(heldChat)) === 1 && !(await approvals()).entries.some((e) => e.sessionId === heldChat.id && e.outcome === 'away-chose'));
+  check('IDX-742: a held Bypass request (npm publish) still waits while away', await hold('held publish stays', async () => (await pending(heldChat)) === 1, 7000) && !(await approvals()).entries.some((e) => e.sessionId === heldChat.id && e.outcome === 'away-chose'));
   const asked = events().filter((e) => e.event === 'asked');
   check('the fake CLI saw judge-allowed answers only for safe/timeout cases (no sudo allowed)', !asked.some((e) => e.command.startsWith('sudo') && e.behavior === 'allow'), asked.map((e) => `${e.command}:${e.behavior}`));
 } catch (err) {

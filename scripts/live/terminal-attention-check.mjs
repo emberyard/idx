@@ -19,7 +19,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
 mkdirSync(OUT, { recursive: true });
@@ -135,8 +135,7 @@ try {
   await sleep(300);
   fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
   if (process.env.TERMATTN_LEGACY) fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' }); // baseline runs on code that ignores PermissionRequest
-  await sleep(300);
-  check('2 prompt: not needs_you before the settle', (await status(A)) === 'working', await status(A));
+  check('2 prompt: not needs_you before the settle', await hold('still working before settle', async () => (await status(A)) === 'working', 300), await status(A));
   await until('A needs_you', async () => (await status(A)) === 'needs_you', 8000);
   await sleep(1000);
   s = await S(A);
@@ -149,8 +148,7 @@ try {
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
   check('2 prompt: one Dock bounce', (await dock()).bounce.length - d0.bounce.length === 1, (await dock()).bounce);
   fire(tA, { hook_event_name: 'Notification', notification_type: 'permission_prompt' });
-  await sleep(SETTLE + 800);
-  check('2 prompt: the repeat Notification does not notify again', (await notes()).length - n1 === 1, (await notes()).slice(n1));
+  check('2 prompt: the repeat Notification does not notify again', await hold('one note only', async () => (await notes()).length - n1 === 1, SETTLE + 800), (await notes()).slice(n1));
   fire(tA, { hook_event_name: 'PostToolUse', tool_name: 'Bash' });
   await until('A working again', async () => (await status(A)) === 'working', 8000);
   await sleep(800);
@@ -159,11 +157,9 @@ try {
 
   // 4. a long tool: nothing more arrives, it stays working; idle_prompt never needs you
   fire(tA, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
-  await sleep(SETTLE + 1500);
-  check('4 long tool: still Working', (await status(A)) === 'working', await status(A));
+  check('4 long tool: still Working', await hold('long tool stays working', async () => (await status(A)) === 'working', SETTLE + 1500), await status(A));
   fire(tA, { hook_event_name: 'Notification', notification_type: 'idle_prompt' });
-  await sleep(SETTLE + 800);
-  check('4 idle_prompt does not need you', (await status(A)) === 'working', await status(A));
+  check('4 idle_prompt does not need you', await hold('idle prompt stays working', async () => (await status(A)) === 'working', SETTLE + 800), await status(A));
 
   // 3. question, then error
   fire(tA, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog' });
@@ -203,7 +199,7 @@ try {
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);
   fire(tB, { hook_event_name: 'Stop' });
   await until('B done 5b', async () => (await status(B)) === 'done', 8000);
-  await sleep(1500);
+  await until('unfocused finished note', async () => (await notes()).length - n5 === 1, 8000);
   check('5 window unfocused: notified even for the chat in front', (await notes()).length - n5 === 1, (await notes()).slice(n5));
   await run.main.eval(`__idxWindows.focusAs(${JSON.stringify(win)})`);
   await host.call('settings.set', { notifyFinished: false });
@@ -216,8 +212,7 @@ try {
   fire(tA, { hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
   await until('A needs_you 7', async () => (await status(A)) === 'needs_you', 8000);
   await write(tA, '\x1b[O'); await write(tA, '\x1b[I'); await write(tA, '\x1b[12;40R'); // focus reports and a cursor reply: not typing
-  await sleep(800);
-  check('7 a focus report / terminal reply does not answer the prompt', (await status(A)) === 'needs_you', await status(A));
+  check('7 a focus report / terminal reply does not answer the prompt', await hold('focus report leaves the prompt', async () => (await status(A)) === 'needs_you', 800), await status(A));
   await write(tA, 'y');
   await until('A working after answer', async () => (await status(A)) === 'working', 5000).catch(() => null);
   check('7 typing the answer: the chat is Working again (not Idle) while the tool runs', (await status(A)) === 'working', await status(A));

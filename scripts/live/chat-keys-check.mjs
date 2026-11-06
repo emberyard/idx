@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatkeys-'));
@@ -80,7 +80,11 @@ try {
   const modeLabel = () => M.eval(`document.querySelector('[data-picker=mode]')?.getAttribute('aria-label')`);
   await setBox(''); await focus();
   const modes = [await modeLabel()];
-  for (let i = 0; i < 3; i++) { await press(M, 'Tab', { mods: 8, vk: 9 }); await sleep(250); modes.push(await modeLabel()); }
+  for (const label of ['Mode: Plan only', 'Mode: Ask first', 'Mode: Accept edits']) {
+    await press(M, 'Tab', { mods: 8, vk: 9 });
+    await until(label, async () => (await modeLabel()) === label ? true : null, 4000);
+    modes.push(await modeLabel());
+  }
   check('3 Shift+Tab cycles Ask first, Accept edits, Plan only and round (from Accept edits: Plan, Ask, Accept)', JSON.stringify(modes) === JSON.stringify(['Mode: Accept edits', 'Mode: Plan only', 'Mode: Ask first', 'Mode: Accept edits']), modes);
   check('3 Shift+Tab keeps the focus in the message box (no jump backwards)', await M.eval(`document.activeElement === ${box}`));
 
@@ -111,10 +115,12 @@ try {
   await typeText(M, 'docs'); await sleep(200);
   const filtered = await M.eval(`[...document.querySelectorAll('[data-composer-history] [role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
   check('6 typing filters the list', filtered.length === 1 && /docs/.test(filtered[0]), filtered);
-  await pressNamed(M, 'Enter'); await sleep(200);
+  await pressNamed(M, 'Enter');
+  await until('history pick in the box', async () => (await val()) === 'write the docs for the parser' && !(await M.eval(`!!document.querySelector('[data-composer-history]')`)) ? true : null, 4000);
   check('6 Enter puts the prompt in the box and sends nothing', (await val()) === 'write the docs for the parser' && !(await M.eval(`!!document.querySelector('[data-composer-history]')`)), await val());
   await press(M, 'r', { mods: 2 }); await sleep(200);
-  await pressNamed(M, 'Escape'); await sleep(200);
+  await pressNamed(M, 'Escape');
+  await until('history list closed', async () => !(await M.eval(`!!document.querySelector('[data-composer-history]')`)) && (await val()) === 'write the docs for the parser' ? true : null, 4000);
   check('6 Esc closes the list and brings back what was in the box', (await val()) === 'write the docs for the parser', await val());
   await setBox('');
 
@@ -123,7 +129,8 @@ try {
   await press(M, 's', { mods: 2 }); await sleep(250);
   const stashNote = await M.eval(`document.querySelector('[data-testid=stash-note]')?.innerText ?? null`);
   check('7 Ctrl+S clears the box and says one draft is stashed, with its first words', (await val()) === '' && /Stashed draft/.test(stashNote ?? '') && /half a thought/.test(stashNote), { value: await val(), stashNote });
-  await press(M, 's', { mods: 2 }); await sleep(250);
+  await press(M, 's', { mods: 2 });
+  await until('stashed draft back', async () => (await val()) === 'half a thought' && !(await M.eval(`!!document.querySelector('[data-testid=stash-note]')`)) ? true : null, 4000);
   check('7 Ctrl+S on the empty box brings it back and the note goes', (await val()) === 'half a thought' && !(await M.eval(`!!document.querySelector('[data-testid=stash-note]')`)), await val());
   await setBox('');
 
@@ -138,13 +145,14 @@ try {
   await until('text back', async () => (await val()) === 'rewritten in the editor', 8000).catch(() => null);
   check('8 saving the file brings the text back into the box', (await val()) === 'rewritten in the editor', await val());
   await M.eval(`[...document.querySelectorAll('[data-testid=editing-note] button')].find((b) => /Done/.test(b.innerText)).click()`);
-  await sleep(400);
+  await until('edit ended', async () => !existsSync(opened) && !(await M.eval(`!!document.querySelector('[data-testid=editing-note]')`)) ? true : null, 4000);
   check('8 Done ends the edit and the file is removed', !existsSync(opened) && !(await M.eval(`!!document.querySelector('[data-testid=editing-note]')`)), { exists: existsSync(opened) });
   await setBox('');
 
   // 9. Option+P opens the model list
   await focus();
-  await press(M, 'p', { mods: 1, code: 'KeyP' }); await sleep(400);
+  await press(M, 'p', { mods: 1, code: 'KeyP' });
+  await until('model list open', async () => (await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`)) === 'true' ? true : null, 4000);
   check('9 Option+P opens the model list (the chip\'s own menu) and types nothing', (await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`)) === 'true' && (await val()) === '', { expanded: await M.eval(`document.querySelector('[data-picker=model]')?.getAttribute('aria-expanded')`), value: await val() });
   await pressNamed(M, 'Escape'); await sleep(200);
 
@@ -163,7 +171,8 @@ try {
   await setBox('one two\nthree');
   await focus();
   check('10 the box says Insert while typing', (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'insert');
-  await pressNamed(M, 'Escape'); await sleep(150);
+  await pressNamed(M, 'Escape');
+  await until('vim normal mode', async () => (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'normal' ? true : null, 4000);
   check('10 Esc is normal mode and does not clear the box', (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'normal' && (await val()) === 'one two\nthree', await val());
   await M.eval(`(() => { const t = ${box}; t.setSelectionRange(0, 0); })()`);
   await press(M, 'w'); await sleep(80);
@@ -172,14 +181,17 @@ try {
   check('10 w then $ lands on the end of the first line', moved === 6, moved);
   await press(M, 'j'); await sleep(80);
   await press(M, 'd'); await sleep(40);
-  await press(M, 'd'); await sleep(80);
+  await press(M, 'd');
+  await until('second line gone', async () => (await val()) === 'one two' ? true : null, 4000);
   check('10 dd deletes the second line', (await val()) === 'one two', await val());
-  await press(M, 'u'); await sleep(80);
+  await press(M, 'u');
+  await until('line restored', async () => (await val()) === 'one two\nthree' ? true : null, 4000);
   check('10 u puts the line back', (await val()) === 'one two\nthree', await val());
   const beforeEnter = await val();
-  await pressNamed(M, 'Enter'); await sleep(250);
-  check('10 Enter in normal mode does not send', (await val()) === beforeEnter, await val());
-  await press(M, 'i'); await sleep(80);
+  await pressNamed(M, 'Enter');
+  check('10 Enter in normal mode does not send', await hold('enter sends nothing', async () => (await val()) === beforeEnter, 400), await val());
+  await press(M, 'i');
+  await until('vim insert mode', async () => (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'insert' ? true : null, 4000);
   check('10 i is insert mode again', (await M.eval(`document.querySelector('[data-vim-mode]')?.getAttribute('data-vim-mode')`)) === 'insert');
   await setBox('');
 

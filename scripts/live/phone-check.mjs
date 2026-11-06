@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cdp, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { Cdp, hold, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
 import { makeReceiver, startFakePush } from './fake-push.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-phone-scratch-'));
@@ -297,8 +297,7 @@ try {
   const sB = await host.call('session.create', { projectId: alpha.id, kind: 'claude', title: 'Quiet one' });
   await host.call('session.send', { id: sB.id, input: { text: 'hello' } });
   await until('B done', async () => (await host.call('session.list', {})).find((x) => x.id === sB.id)?.status === 'done', 15000);
-  await sleep(800);
-  check('S2: with "A chat finished" off, a finished chat sends no alert', pushSvc.pushes.slice(before2).every((x) => x.payload.kind !== 'finished'), pushSvc.pushes.slice(before2).map((x) => x.payload.kind));
+  check('S2: with "A chat finished" off, a finished chat sends no alert', await hold('no finished alert', () => pushSvc.pushes.slice(before2).every((x) => x.payload.kind !== 'finished'), 800), pushSvc.pushes.slice(before2).map((x) => x.payload.kind));
   await tap('[data-testid=alerts-reset]');
   await until('reset on the Mac', async () => (await host.call('phone.status', {})).devices[0]?.alerts?.custom === false, 10000);
 

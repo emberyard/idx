@@ -1,5 +1,5 @@
 {
   "behind": [
-    "Live checks wait until the screen is ready, and a check that something must not happen fails as soon as it does. A fixed pause no longer decides the result when the Mac is busy. Each database migration is checked for the column it adds, at that version."
+    "Live checks wait until the screen is ready, and a check that something must not happen fails as soon as it does. A new sleep placed right before a check fails the desktop test. Each database migration is checked for the column it adds, at that version."
   ]
 }

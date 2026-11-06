@@ -13,7 +13,9 @@ export const SMOKE = ['layout'];
  * chats/windows, the host starts and stops chat processes, the update card shows What's new, and the layout is sane. The other suites run
  * after the release is published (scripts/release/regression.sh).
  */
-export const RELEASE_SMOKE = ['switch', 'lifecycle', 'whatsnew', 'layout'];
+// lifecycle first: if the host cannot start and stop a chat, the later suites are noise.
+// switch stays in the gate. It used to fail under load; the harness now waits for the row.
+export const RELEASE_SMOKE = ['lifecycle', 'whatsnew', 'layout', 'switch'];
 
 /**
  * IDX-543: left out of the release GATE and run right after publish instead: the slowest single suite. `display` is the biggest item in a full run

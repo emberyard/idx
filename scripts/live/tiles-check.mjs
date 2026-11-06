@@ -90,7 +90,7 @@ try {
   let { first, C } = await open(ids);
   const host = await hostRpc(DIR);
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await sleep(600);
+  await until('tiles button after labs off', () => C.eval(`!!document.querySelector('[data-tiles-toggle]')`), 4000);
   check('finished: the tiles button stays after labs.set off', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === true);
 
   await toggle(C);
@@ -121,7 +121,7 @@ try {
   await sleep(300);
   // Choosing Full focuses that tile, so the pause shows only after focus moves back.
   await C.eval(`document.querySelector('[data-tile="${focusedId}"] [data-density-option=full]').click()`);
-  await sleep(800);
+  await until('unfocused tile paused', () => C.eval(`document.querySelector('[data-tile="${second}"]')?.dataset.stream === 'paused' && !document.querySelector('[data-tile="${second}"] textarea')`), 4000);
   check('Full on a tile that is not focused stays paused', await C.eval(`document.querySelector('[data-tile="${second}"]')?.dataset.stream === 'paused' && !document.querySelector('[data-tile="${second}"] textarea')`));
   check('Full on the focused tile hosts the live chat (a message box)', await C.eval(`document.querySelector('[data-tile="${focusedId}"]')?.dataset.stream === 'live' && !!document.querySelector('[data-tile="${focusedId}"] textarea, [data-tile="${focusedId}"] [contenteditable=true]')`));
 
@@ -141,7 +141,7 @@ try {
   const densityB = await C.eval(`document.querySelector('[data-tile="${focusedId}"]')?.dataset.density`);
   check('density is remembered on the project, on either screen', densityB === 'full', densityB);
   await C.eval(`window.__idxTest.setTileDisplay({ id: 'screen-a', width: 3840, height: 2160 })`);
-  await sleep(400);
+  await until('screen A order', async () => (await board(C)).tiles.map((t) => t.id).join() === onA.join() ? true : null, 4000);
   check('the first 4K screen still has the order it had', (await board(C)).tiles.map((t) => t.id).join() === onA.join());
 
   // Paused tiles drop streaming deltas. CPU is the same ps reading the terminal perf check uses.
@@ -207,14 +207,14 @@ try {
   check('dragging the right edge snaps the tile one cell wider', widened.span === '2x1', widened);
   const maxId = (await board(C)).tiles[0].id;
   await C.eval(`document.querySelector('[data-tile="${maxId}"] [data-tile-header]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-  await sleep(200);
+  await until('tile maximised', () => C.eval(`document.querySelector('[data-tiles-board]')?.dataset.maximized === ${JSON.stringify(maxId)} && document.querySelectorAll('[data-tile]').length === 1`), 4000);
   check('a double-click maximises that tile', await C.eval(`document.querySelector('[data-tiles-board]')?.dataset.maximized === ${JSON.stringify(maxId)} && document.querySelectorAll('[data-tile]').length === 1`));
   await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await sleep(200);
+  await until('grid restored', () => C.eval(`!document.querySelector('[data-tiles-board]')?.dataset.maximized && document.querySelector('[data-tile="${widened.id}"]')?.dataset.span === '2x1' && document.querySelectorAll('[data-tile]').length === 3`), 4000);
   check('Escape restores the grid and keeps the wider tile', await C.eval(`!document.querySelector('[data-tiles-board]')?.dataset.maximized && document.querySelector('[data-tile="${widened.id}"]')?.dataset.span === '2x1' && document.querySelectorAll('[data-tile]').length === 3`));
   await run.main.eval(`__idxWindows.menu(${JSON.stringify(first.id)}, 'tiles-maximise')`);
-  await sleep(250);
+  await until('menu maximised', () => C.eval(`!!document.querySelector('[data-tiles-board]')?.dataset.maximized`), 4000);
   check('the menu bar command maximises the focused tile', await C.eval(`!!document.querySelector('[data-tiles-board]')?.dataset.maximized`));
   await run.main.eval(`__idxWindows.menu(${JSON.stringify(first.id)}, 'tiles-restore')`);
   await sleep(200);
@@ -251,7 +251,7 @@ try {
 
   // taking a tile off keeps the project open (two remain on this screen)
   await C.eval(`document.querySelector('[data-tile] button[aria-label^="Take "]').click()`);
-  await sleep(300);
+  await until('one tile left', async () => (await board(C)).tiles.length === 1 ? true : null, 4000);
   check('taking a tile off leaves one tile and the project still open as a tab', (await board(C)).tiles.length === 1 && (await C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length`)) >= 2);
   host2.close();
   await size(C, 0, 0).catch(() => undefined);

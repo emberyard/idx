@@ -31,7 +31,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -198,7 +198,7 @@ try {
   await openChat(cn.id);
   await send(cn, '!cache:nosplit');
   await calm(cn);
-  await sleep(1500);
+  await untilGone('cache countdown', () => q('[data-testid=cache-warm]'), 4000);
   check('626: cache tokens but no lifetime reported: the countdown is left out', (await q('[data-testid=cache-warm]')) === null);
   });
 
@@ -210,8 +210,7 @@ try {
   check('234: a card with the server name and its message appears in the thread', !!card && /github needs some information/.test(card) && /Which repository should the issue go in\?/.test(card), card);
   check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
   check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
-  await sleep(1500);
-  check('234: still waiting after 1.5 s (no timer, no judge)', (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null);
+  check('234: still waiting after 1.5 s (no timer, no judge)', await hold('elicitation stays', async () => (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null, 1500));
   const rail = await host.call('session.messages', { id: b.id });
   check('234: persisted as a pending item like an approval', rail.pendingPermissions.length === 1 && rail.pendingPermissions[0].elicitation?.serverName === 'github', rail.pendingPermissions.map((p) => p.tool));
   await M.eval(`document.querySelector('[data-elicitation-field=repo] input').focus()`);
@@ -284,7 +283,7 @@ try {
   // ticket 632: one way into the chat menu (⋯); Tool servers sits under More ▸ and shows only while the chat runs.
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
   check('201: the chat menu ▸ More has "Tool servers…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers…/.test(e.innerText))`), 6000).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers…/.test(e.innerText))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
@@ -366,12 +365,11 @@ try {
   // IDX-632 (H2/H3): a task the turn waits on is the live line's step, not counted as running work (no header chip for it); the chat
   // menu's "Background jobs…" opens the same list, where it sits under "Part of this turn" and can still go to the background.
   await until('task started', () => M.eval(`!!document.querySelector('[data-testid=live-status]')`), 15000).catch(() => null);
-  await sleep(1500);
-  check('200: a waited-on task gets no header chip (one count: work left running)', (await q('[data-testid=running-badge]')) === null, await q('[data-testid=running-badge]'));
+  check('200: a waited-on task gets no header chip (one count: work left running)', await hold('no running badge', async () => (await q('[data-testid=running-badge]')) === null, 1500), await q('[data-testid=running-badge]'));
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-  check('200: the chat menu ▸ More offers Background jobs…', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`));
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+  check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
   check('200: listed under "Part of this turn"', await M.eval(`/Part of this turn/.test(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '')`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
@@ -420,8 +418,7 @@ try {
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'task' && p.taskType === 'local_workflow');
   check('237: the stored task row carries run id, folder and phases', stored.length > 0 && stored.at(-1).workflow?.runId === 'run-1' && stored.at(-1).workflow?.transcriptDir === '/tmp/idx-fake-workflow/wf1' && stored.at(-1).workflow?.phases?.length === 2, JSON.stringify(stored.at(-1)?.workflow));
   await host.call('labs.set', { id: 'chats.workflow-rows', state: 'off' });
-  await sleep(600);
-  check('237: switched Off again, the row stays (finished lab, no restart)', await M.eval(`!!document.querySelector('[data-workflow-row]')`));
+  check('237: switched Off again, the row stays (finished lab, no restart)', await hold('workflow row stays', () => M.eval(`!!document.querySelector('[data-workflow-row]')`), 600));
   });
 
   await section('401', async () => {
@@ -439,13 +436,11 @@ try {
   await pressKey('Tab', 'Tab', 9);
   const filled = await until('box filled', async () => (await M.eval(`document.querySelector('textarea')?.value ?? ''`)) !== '', 4000).catch(() => false);
   check('401: Tab puts the suggestion in the box', filled && (await M.eval(`document.querySelector('textarea').value`)) === 'run the tests and fix what fails');
-  await sleep(800);
-  check('401: nothing was sent by Tab (no new turn at the CLI)', clog().filter((e) => e.event === 'turn').length === turnsBefore);
+  check('401: nothing was sent by Tab (no new turn at the CLI)', await hold('tab sends nothing', () => clog().filter((e) => e.event === 'turn').length === turnsBefore, 800));
   // IDX-785: next-step chips are finished. labs.set off does not remove them, and there is no Labs row.
   const beforeOff = clog().length;
   await host.call('labs.set', { id: 'chats.next-step-chips', state: 'off' });
-  await sleep(500);
-  check('401: next-step chips are not a Labs row', !(await host.call('labs.get', {})).features.some((f) => f.id === 'chats.next-step-chips'));
+  check('401: next-step chips are not a Labs row', await hold('chips are not a lab', async () => !(await host.call('labs.get', {})).features.some((f) => f.id === 'chats.next-step-chips'), 500));
   const k2 = await chat();
   await openChat(k2.id);
   await send(k2, '!suggest');

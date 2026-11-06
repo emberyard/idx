@@ -101,7 +101,7 @@ try {
   };
 
   step('control');
-  await sleep(2200); // past the empty-page check
+  await until('good page settled', async () => (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1 ? true : null, 8000);
   check('0 control: a good page shows no explanation, is tagged localhost, and its native view is attached', (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
 
   step('typed path');
@@ -111,8 +111,7 @@ try {
   writeFileSync(GOOD, html('<h1>Local report</h1><p>Text on the page.</p>'));
   await nav(GOOD);
   const goodUrl = `file://${GOOD.split('/').map(encodeURIComponent).join('/')}`;
-  await until('typed path loads', async () => (await pageUrls()).includes(goodUrl), WAIT);
-  await sleep(1800);
+  await until('typed path loads', async () => (await pageUrls()).includes(goodUrl) && (await errOf()) === null && (await address()) === goodUrl ? true : null, WAIT);
   check('1 a typed absolute path (spaces, #) loads that file, never https://users/...', (await pageUrls()).includes(goodUrl) && (await errOf()) === null && (await address()) === goodUrl, { urls: await pageUrls(), addr: await address() });
   check('1 the bar tags it "Local file"', (await tag()) === 'Local file', await tag());
 
@@ -182,11 +181,10 @@ try {
   const menuItem = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[role^=menuitem]')].find((b) => ${re}.test(b.innerText)); if (b) b.click(); return !!b; })()`);
   const row = () => M.eval(`(() => { const f = document.querySelector('[aria-label=Address]').closest('form'); const bs = [...f.querySelectorAll('button')]; const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top)); return { n: bs.length, oneRow: Math.max(...tops) - Math.min(...tops) <= 2, overflow: f.scrollWidth > f.clientWidth + 1, address: Math.round(f.querySelector('[aria-label=Address]').getBoundingClientRect().width), formWidth: Math.round(f.getBoundingClientRect().width) }; })()`);
   await nav(goodUrl);
-  await until('local file back', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null, WAIT);
-  await sleep(1800);
+  await until('local file labelled', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null && (await tag()) === 'Local file' && (await shownAddress()).endsWith('q#1 page.html') ? true : null, WAIT);
   check('7 a local file is labelled "Local file" and its address reads decoded (no %20), full URL kept as the title', (await tag()) === 'Local file' && !/%20/.test(await shownAddress()) && (await shownAddress()).endsWith('q#1 page.html') && (await address()) === goodUrl, { tag: await tag(), shown: await shownAddress(), full: await address() });
   await M.eval(`(() => { const i = document.querySelector('[aria-label=Address]'); i.focus(); i.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`); // a hidden window may not deliver a real focus event
-  await sleep(200);
+  await until('address focused', async () => (await shownAddress()) === goodUrl ? true : null, 4000);
   check('7 focusing the address shows the full file:// URL', (await shownAddress()) === goodUrl, await shownAddress());
   await M.eval(`document.activeElement.blur()`);
   let r = await row();
@@ -220,8 +218,8 @@ try {
   await until('page for console', async () => (await panel()) === null && (await pageUrls()).includes(`${FIX}/page`), WAIT);
   await sleep(1800);
   await click('button[aria-label^="Developer tools"]');
-  await sleep(300);
   // ticket 639: a row that cannot work now is left out, so Close DevTools is absent while DevTools is closed
+  await until('developer menu', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role^=menuitem]')].map((b) => b.innerText); return ['Console', 'Device toolbar', 'DevTools docked', 'DevTools in a separate'].every((w) => t.some((x) => x.includes(w))) && t.some((x) => /Slow 3G/.test(x)) && !t.some((x) => x.includes('Close DevTools')); })()`), 4000);
   check('10 the Developer menu holds Console, Device toolbar, DevTools and Network', await M.eval(`(() => { const t = [...document.querySelectorAll('[role^=menuitem]')].map((b) => b.innerText); return ['Console', 'Device toolbar', 'DevTools docked', 'DevTools in a separate'].every((w) => t.some((x) => x.includes(w))) && t.some((x) => /Slow 3G/.test(x)) && !t.some((x) => x.includes('Close DevTools')); })()`));
   await shot('developer-menu');
   await menuItem(/Console/);
@@ -230,8 +228,7 @@ try {
   check('10 an empty console says since when the page loaded', /No messages since the page loaded at \d{1,2}:\d{2}/.test(await consoleText()), await consoleText());
   await shot('console-empty');
   await nav(`http://127.0.0.1:${closedPort + 1}/nothing`);
-  await until('refused for console', async () => !!(await panel()), WAIT);
-  await sleep(500);
+  await until('refused for console', async () => !!(await panel()) && await M.eval(`document.querySelector('[data-testid=console-load-error]')?.parentElement?.firstElementChild === document.querySelector('[data-testid=console-load-error]')`), WAIT);
   check('10 a failed load is listed first in the console', await M.eval(`document.querySelector('[data-testid=console-load-error]')?.parentElement?.firstElementChild === document.querySelector('[data-testid=console-load-error]')`), await consoleText());
   await click('button[aria-label="Close console"]');
   const unnamed = await M.eval(`[...document.querySelectorAll('[data-testid=browser-view] button')].filter((b) => !b.getAttribute('aria-label') && !b.innerText.trim()).length`);
