@@ -67,7 +67,7 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
     setHolding(true);
     timer.current = setTimeout(() => { timer.current = null; setHolding(false); onDone(); }, PHONE_WEB.holdMs);
   };
-  useEffect(() => stop, []);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return (
     <button type="button" className={`btn btn-big btn-hold${holding ? ' is-holding' : ''}`} data-testid={testId} disabled={disabled} aria-describedby={`${testId}-hint`}
       style={{ ['--hold-ms' as string]: `${PHONE_WEB.holdMs}ms` }}
