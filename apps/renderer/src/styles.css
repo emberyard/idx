@@ -168,6 +168,8 @@
   background-color: transparent;
   backdrop-filter: none;
   animation: none;
+  /* The sheet under the front one is not drawn. `inert` already skips it. Visibility, not the hidden attribute, so the stack still exists. */
+  visibility: hidden;
 }
 /* Selected tab is a quiet rule, not the same fill as hover. Uses the text colour, not an accent. */
 .idx-tab {
