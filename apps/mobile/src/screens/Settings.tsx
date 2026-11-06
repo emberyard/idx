@@ -61,7 +61,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <SectionTitle title={S.appearance} />
         <Group>
           <View style={{ padding: SPACE.lg, gap: SPACE.sm }} testID="settings-appearance">
-            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
+            <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" label={S.appearance} />
           </View>
         </Group>
         <SectionTitle title={NS.about} />
