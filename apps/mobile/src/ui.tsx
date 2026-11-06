@@ -258,7 +258,7 @@ export function SwitchRow({ label, hint, value, onChange, disabled, testID, firs
   return (
     <View testID={testID} style={[s.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
       <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
-      <Switch accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
+      <Switch style={{ flexShrink: 0 }} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
     </View>
   );
 }
@@ -272,7 +272,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
-            style={[s.segmentPart, on ? { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE } : null]}>
+            style={[s.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
             <T style={[TYPE.subhead, on ? SEMIBOLD : MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );

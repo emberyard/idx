@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
@@ -37,6 +37,8 @@ export function PairScreen() {
   const [error, setError] = useState<Problem | null>(null);
   const handled = useRef(false);
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
+  const addressField = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => { if (typing) addressField.current?.focus(); }, [typing]);
 
   const run = async (t: PairTarget) => {
     setBusy(true);
@@ -130,7 +132,7 @@ export function PairScreen() {
             <Group>
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
-                <TextInput style={field} value={address} onChangeText={(v) => {
+                <TextInput ref={addressField} style={field} value={address} onChangeText={(v) => {
                   const link = parsePairingUrl(v.trim());
                   if (link) { setAddress(link.origin); setCode(link.code); return; }
                   setAddress(v);
