@@ -82,11 +82,15 @@ try {
   await host.call('session.send', { id: s3.id, input: { text: 'Gamma chat four', attachments: [] } });
   const q = await host.call('session.quickStart', { firstPrompt: 'Quick chat three', permissionMode: 'ask' });
   await host.call('session.send', { id: q.session.id, input: { text: 'Quick chat three', attachments: [] } });
-  await sleep(1200);
+  // Under load the sidebar rows land late. A fixed pause misses them (IDX-1030; nightly treats switch as a load flake).
+  await until('sidebar has the new chats', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 2`), 8000);
 
   // ---------- switching ----------
   const openChat = async (projectName, sessionId) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${sessionId}"] button')`))) { await clickButton(M, `^Expand ${projectName}$`); await sleep(300); }
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${sessionId}"] button')`))) {
+      await clickButton(M, `^Expand ${projectName}$`);
+      await until(`chat row ${sessionId}`, () => M.eval(`!!document.querySelector('[data-chat-row="${sessionId}"] button')`), 4000).catch(() => null);
+    }
     return M.eval(`(() => { const b = document.querySelector('[data-chat-row="${sessionId}"] button'); if (b) b.click(); return !!b; })()`);
   };
   for (const [name, s, title] of [['alpha', s1, 'Alpha chat one'], ['beta', s2, 'Beta chat two'], ['alpha', s1, 'Alpha chat one']]) {
@@ -96,7 +100,10 @@ try {
   }
   const openQuick = async () => {
     const row = `document.querySelector('[data-quick-chat="${q.session.projectId}"] button')`;
-    if (!(await M.eval(`!!${row}`))) { await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); /* IDX-419: the label is small capitals now, so innerText reads QUICK CHATS */ await sleep(300); }
+    if (!(await M.eval(`!!${row}`))) {
+      await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`); /* IDX-419: the label is small capitals now, so innerText reads QUICK CHATS */
+      await until('quick chat row', () => M.eval(`!!${row}`), 4000).catch(() => null);
+    }
     return M.eval(`(() => { const b = ${row}; if (b) b.click(); return !!b; })()`);
   };
   await openQuick();

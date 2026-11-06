@@ -262,7 +262,8 @@ try {
   first = await until('first window again', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  await sleep(1500); // boot ends: the window asks the host for what never arrived and saves it with the chat's draft
+  // Boot asks the host for what never arrived and writes it onto the chat's draft. Wait for that write (IDX-1030: 1.5 s lost the race under load).
+  await until('boot saved the unread message', () => M.eval(`Object.values(localStorage).some((v) => String(v).includes('survive the crash'))`), 15000);
   await openChat(i.id);
   check('the app was killed with a message unread: after the relaunch it is in that chat\'s message box (nothing silently dropped)', queuedAtCrash === 1 && await until('draft after relaunch', async () => (await draftText()) === 'survive the crash', 8000).then(() => true, () => false), { box: await draftText(), saved: await M.eval(`JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => /draft/i.test(k)).map((k) => [k.slice(-6), localStorage.getItem(k).slice(0, 60)])))`), queuedAtCrash });
   check('...and the host has nothing left to hand back', (await host.call('session.takeReturned', {})).length === 0);
@@ -273,7 +274,7 @@ try {
     await send(gm1, '!hold a long job');
     await until('gemini turn', () => gl(gm1).some((x) => x.event === 'prompt'), 15000);
     await send(gm1, 'and then this');
-    await sleep(800);
+    await until('gemini held the follow-up', async () => (await queued(gm1)).length === 1, 8000);
     const held = await queued(gm1);
     check('Gemini: a message sent mid-turn is held by the app ("held until the turn ends"), not pushed to the CLI', held.length === 1 && held[0].heldBy === 'host' && gl(gm1).filter((x) => x.event === 'prompt').length === 1, { held: held.length, prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
     const refused = await send(gm1, 'right now', 'now').then(() => null, (err) => String(err.message));
@@ -283,14 +284,14 @@ try {
     const gback = await host.call('session.takeReturned', { id: gm1.id });
     check('Gemini: a plain stop hands the held message back to the message box (text kept), it is not sent after the stop', gback.length === 1 && gback[0].messages.length === 1 && gback[0].messages[0].text === 'and then this', gback);
     await calm(gm1);
-    await sleep(1500);
+    await until('gemini queue empty after stop', async () => (await queued(gm1)).length === 0, 8000);
     check('Gemini: ...the CLI never got it, nothing left waiting', gl(gm1).filter((x) => x.event === 'prompt').length === 1 && (await queued(gm1)).length === 0, { prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
     // IDX-955: the held message still goes out after a turn that ENDS normally (no stop): the fake turn ends by itself after FAKE_HOLD_MS.
     const gm2 = await chat('gemini', 'ask');
     await send(gm2, '!hold a second job');
     await until('gemini turn 2', () => gl(gm2).some((x) => x.event === 'prompt'), 15000);
     await send(gm2, 'and then this');
-    await sleep(800);
+    await until('gemini held the second follow-up', async () => (await queued(gm2)).length === 1, 8000);
     check('Gemini: a second message mid-turn is held by the app', (await queued(gm2)).length === 1 && gl(gm2).filter((x) => x.event === 'prompt').length === 1);
     await until('held message goes after the turn ends', () => gl(gm2).filter((x) => x.event === 'prompt').length === 2, 60000);
     const prompts = gl(gm2).filter((x) => x.event === 'prompt');

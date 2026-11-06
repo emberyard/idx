@@ -102,7 +102,14 @@ try {
     { x: dl.x + 200, y: dl.y + 120, width: 1200, height: 800 },
   ];
   for (const [i, w] of wins.entries()) await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(w.id)}, ${JSON.stringify(placed[i])})`);
-  await sleep(1200);
+  // setBounds can land after the call returns when the Mac is busy. Read bounds only once they stop moving (IDX-1030).
+  await until('bounds settled', async () => {
+    const a = await windowsOf(run.main);
+    await sleep(200);
+    const b = await windowsOf(run.main);
+    const same = (left, right) => left && right && left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
+    return wins.every((w) => same(a.find((x) => x.id === w.id)?.bounds, b.find((x) => x.id === w.id)?.bounds)) ? true : null;
+  }, 8000);
   const savedBounds = Object.fromEntries((await windowsOf(run.main)).map((w) => [w.id, w.bounds]));
 
   // Tabs: K Claude terminal chats (the real ⌥⌘T action) + shells (host-opened, scrollback written, then listed as tabs).
@@ -144,13 +151,14 @@ try {
   // ---- attention: a real prompt needs you once; answering clears it; spam never alerts ----
   const att = () => host.call('attention.list', {});
   const c0 = expected[wins[0].id].claude.at(-1); // the chat in front of window 1
-  await sleep(500);
   for (const a of await att()) await host.call('attention.dismiss', { sessionId: a.sessionId }); // the "done" of the first turns
+  const askedAt = Date.now();
   await host.call('terminal.write', { terminalId: c0.terminalId, data: 'ask\r' });
-  await sleep(600);
-  const early = (await att()).filter((a) => a.sessionId === c0.sessionId);
-  const perm = await until('permission needs you', async () => (await att()).find((a) => a.sessionId === c0.sessionId && a.kind === 'permission'), 6000).catch(() => null);
-  check('hooks: a permission dialog left open needs you (after the settle time, not at once)', early.length === 0 && !!perm, { early, perm });
+  // Settle is 1.5 s (CLAUDE_HOOKS.promptSettleMs). Poll for the alert and require it took at least 1 s,
+  // so a slow Mac is not a failure and an instant alert still is (IDX-1030).
+  const perm = await until('permission needs you', async () => (await att()).find((a) => a.sessionId === c0.sessionId && a.kind === 'permission'), 15000).catch(() => null);
+  const waited = perm ? Date.now() - askedAt : 0;
+  check('hooks: a permission dialog left open needs you only after the settle time', !!perm && waited >= 1000, { waited, perm });
   await host.call('terminal.write', { terminalId: c0.terminalId, data: 'y\r' });
   const cleared = await until('permission cleared', async () => !(await att()).some((a) => a.sessionId === c0.sessionId && a.kind === 'permission'), 6000).catch(() => false);
   check('hooks: answering in the terminal clears it (then the turn is done)', cleared);
