@@ -79,14 +79,21 @@ export type ThreadItem =
   | { key: string; kind: 'working' };
 
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
+const userRow = new WeakMap<Message, ThreadItem>();
+
 export function threadItems(messages: readonly Message[], cards: ReadonlyMap<string, ToolCardData>, streaming: readonly string[], working: boolean): ThreadItem[] {
   const items: ThreadItem[] = [];
   for (const m of messages) {
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
       // A picture the phone cannot show yet still says it is there (it used to vanish from the thread).
-      const text = m.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)) : '')).join('\n').trim();
-      if (text) items.push({ key: m.id, kind: 'user', text });
+      let row = userRow.get(m);
+      if (!row) {
+        const text = m.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)) : '')).join('\n').trim();
+        row = text ? { key: m.id, kind: 'user', text } : { key: m.id, kind: 'user', text: '' };
+        userRow.set(m, row);
+      }
+      if (row.kind === 'user' && row.text) items.push(row);
       continue;
     }
     const pieces = piecesOf(m.id, m.parts, cards);
