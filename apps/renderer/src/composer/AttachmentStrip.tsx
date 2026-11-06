@@ -65,7 +65,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
               >
                 <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-medium">{PASTE_CHIP.label(a.lines)}</span>
-                <span className="min-w-0 truncate font-mono text-subtle-foreground">{a.preview}</span>
+                <span className="min-w-0 truncate font-mono text-muted-foreground">{a.preview}</span>
               </button>
             ) : a.kind === 'image' ? (
               <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}
