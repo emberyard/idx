@@ -75,7 +75,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
     if (!text) return null;
     return (
-      <div className="msg msg-user" data-testid="msg-user">
+      <div className={m.queued ? 'msg msg-user msg-user-queued' : 'msg msg-user'} data-testid="msg-user">
         <RichText text={text} />
         {m.queued ? <span className="msg-meta msg-queued">{A.queued}</span> : null}
       </div>
