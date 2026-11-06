@@ -143,7 +143,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const title = [name, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-muted-foreground">{mark}</span> : null}<ChevronDown />
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
         );
       }} />
