@@ -266,7 +266,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
+      <LargeHeader quiet compact={compact.compact} title={N.inbox} detail={PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) || undefined} action={(
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
