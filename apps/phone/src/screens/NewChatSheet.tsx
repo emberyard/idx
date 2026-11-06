@@ -114,6 +114,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
             {agents.map((k) => <button key={k} type="button" className="chip chip-big" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>)}
           </fieldset>
         )}
+        <details className="fold">
+          <summary>{PHONE_WEB.copy.howItRuns}</summary>
         <label className="pick-row"><span className="pick-label">{N.model}</span>
           <select className="field select" data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
@@ -130,6 +132,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           ))}
           <small className="notice pick-note" data-testid="mode-note">{permissionModeInfo(mode).description}</small>
         </fieldset>
+        </details>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">

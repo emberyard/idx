@@ -113,6 +113,7 @@ export const PHONE_WEB = {
     /** The rest of the queue after the one request in your thumb. */
     showMoreWaiting: (n: number): string => (n === 1 ? '1 more waiting' : `${n} more waiting`),
     jumpLatest: 'Latest',
+    howItRuns: 'How it runs',
     glance: (needs: number, running: number): string => {
       const parts = [
         needs > 0 ? `${needs} need${needs === 1 ? 's' : ''} you` : '',
