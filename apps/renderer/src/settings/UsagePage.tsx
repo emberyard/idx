@@ -69,7 +69,7 @@ function WindowRow({ w, accountId, samples, now }: { w: StripWindow; accountId: 
       {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}
       <span className="text-xs text-muted-foreground">{reset} · {paceText(w)}</span>
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="usage-projection">
-        <Tag estimated />
+        {out.kind === 'unknown' ? null : <Tag estimated />}
         {out.kind === 'runs-out' ? C.runsOut(whenText(out.at, now)) : out.kind === 'fine' ? C.fine : C.projectionUnknown}
       </span>
     </li>

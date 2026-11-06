@@ -57,7 +57,7 @@ export function SettingsNav() {
         </button>
       ))}
       {searching ? null : <div className="flex-1" />}
-      <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-row-hover">
+      <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
         <ArrowLeft aria-hidden className="size-icon" />{ACTION_COPY.backToChats}
       </button>
     </nav>

@@ -137,7 +137,7 @@ export function ToastViewport() {
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div ref={topRef} aria-live="polite" data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
+      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
         className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>

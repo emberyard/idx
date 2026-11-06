@@ -20,7 +20,7 @@ export function UpdateFooter() {
       <UpdateHeadlines status={status} />
       {percent === undefined ? null : (
         <div role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-sidebar-border">
-          <div className="h-full bg-sidebar-foreground/60" style={{ width: `${percent}%` }} />
+          <div className="h-full bg-sidebar-foreground/60" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
         </div>
       )}
       <UpdateControls status={status} />
