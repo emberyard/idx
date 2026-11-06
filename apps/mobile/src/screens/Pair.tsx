@@ -92,14 +92,13 @@ export function PairScreen() {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <View style={[st.hero, typing ? st.heroTyping : null]}>
-            {typing ? null : <MacAndPhone />}
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
             <T style={[TYPE.footnote, s.center, { color: c['subtle-foreground'] }]}>{N.pairSteps[0]}</T>
           </View>
 
           {denied ? (
-            <View style={[st.problem, { backgroundColor: c['error-surface'] }]} accessibilityRole="alert" testID="pair-camera-denied">
+            <View style={[st.problem, { backgroundColor: c.card }]} accessibilityRole="alert" testID="pair-camera-denied">
               <View style={s.grow}>
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.cameraDenied}</T>
@@ -190,33 +189,12 @@ export function PairScreen() {
   );
 }
 
-/** A quiet drawing of a Mac and an iPhone (outlines only), so the screen says what it pairs without an image asset. */
-function MacAndPhone() {
-  const { c } = useTheme();
-  return (
-    <View style={st.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={st.mac}>
-        <View style={[st.macScreen, { borderColor: c['muted-foreground'] }]} />
-        <View style={[st.macStand, { backgroundColor: c['muted-foreground'] }]} />
-      </View>
-      <View style={[st.phone, { borderColor: c.accent, backgroundColor: c.background }]}>
-        <View style={[st.phoneDot, { backgroundColor: c.accent }]} />
-      </View>
-    </View>
-  );
-}
-
 const STROKE = HAIRLINE * 2;
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
   hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
   heroTyping: { paddingTop: SPACE.lg },
-  art: { width: SPACE.xxl * 3, height: SPACE.xxl * 2, marginBottom: SPACE.md },
-  mac: { position: 'absolute', left: 0, top: SPACE.xs, alignItems: 'center' },
-  macScreen: { width: SPACE.xxl * 2.25, height: SPACE.xxl * 1.5, borderWidth: STROKE, borderRadius: RADIUS.control },
-  macStand: { width: SPACE.xl, height: STROKE * 1.5, marginTop: SPACE.xs, borderRadius: STROKE },
-  phone: { position: 'absolute', right: SPACE.xs, bottom: 0, width: SPACE.xl + SPACE.xs, height: SPACE.xxl * 1.4, borderWidth: STROKE, borderRadius: RADIUS.control, alignItems: 'center', paddingTop: SPACE.xs },
-  phoneDot: { width: SPACE.sm, height: STROKE * 1.5, borderRadius: STROKE },
+
   block: { gap: SPACE.sm },
   camera: { aspectRatio: 1, borderRadius: RADIUS.card, overflow: 'hidden', borderWidth: HAIRLINE },
   reticle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },

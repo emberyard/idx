@@ -80,7 +80,6 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
           {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
         </T>
-        <SectionTitle plain title={S.alerts} />
         <Group>
           {alerts?.subscribed ? (
             <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} disabled={alertBusy} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
