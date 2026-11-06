@@ -16,7 +16,7 @@ function Meters({ row }: { row: UsageRow }) {
       {row.meters.map((m) => (
         <div key={m.id} className="meter-row" data-testid="usage-meter">
           <div className="meter-line"><span>{m.label}</span><b className={m.warn ? 'meter-warn' : ''}>{m.percent}%</b></div>
-          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${Math.max(0, Math.min(100, m.percent))}%` }} /></div>
+          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${(Number.isFinite(m.percent) ? Math.max(0, Math.min(100, m.percent)) : 0)}%` }} /></div>
           <small className="notice">{m.reached ? `${U.reached} · ` : ''}{m.resetsAt !== undefined ? U.resetsIn(untilText(m.resetsAt, now)) : ''}</small>
         </div>
       ))}

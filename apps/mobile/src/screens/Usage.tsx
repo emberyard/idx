@@ -62,7 +62,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                           </View>
                           {w.percent !== null ? (
                             <View style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>
-                              <View style={[st.fill, { width: `${Math.max(0, Math.min(100, w.percent))}%`, backgroundColor: fill(w.state) }]} />
+                              <View style={[st.fill, { width: `${Number.isFinite(w.percent) ? Math.max(0, Math.min(100, w.percent)) : 0}%`, backgroundColor: fill(w.state) }]} />
                             </View>
                           ) : null}
                           {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}

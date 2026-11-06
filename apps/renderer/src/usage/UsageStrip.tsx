@@ -17,7 +17,7 @@ import { stripAccounts, type StripAccount, type StripWindow } from './stripModel
 const C = USAGE_STRIP.copy;
 
 /** A window's bar with the "even pace" tick: where usage would stand if spread evenly over the window. */
-const clampPct = (n: number): number => Math.min(100, Math.max(0, n));
+const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
 
 export function Bar({ w, className }: { w: StripWindow; className?: string }) {
   const p = w.percent ?? 0;

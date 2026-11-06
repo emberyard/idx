@@ -18,8 +18,8 @@ export function UpdateFooter() {
       className="mx-2 mb-1 flex flex-col gap-1.5 rounded-md border border-sidebar-border px-2.5 py-2 text-xs">
       <p className="text-sidebar-foreground">{text}</p>
       <UpdateHeadlines status={status} />
-      {percent === undefined ? null : (
-        <div role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-sidebar-border">
+      {percent === undefined || !Number.isFinite(percent) ? null : (
+        <div role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, percent))} className="h-1 overflow-hidden rounded-full bg-sidebar-border">
           <div className="h-full bg-sidebar-foreground/60" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
         </div>
       )}
