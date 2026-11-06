@@ -125,6 +125,7 @@ describe('settings', () => {
 describe('pairing camera', () => {
   it('frames the code and offers a light', async () => {
     const view = await render(wrap(<PairScreen />, 0));
+    expect(view.getByText(PHONE_NATIVE.settings.pairHow)).toBeTruthy();
     fireEvent.press(view.getByTestId('pair-scan'));
     expect(await view.findByTestId('pair-reticle')).toBeTruthy();
     expect(view.getByTestId('pair-looking')).toHaveTextContent(PHONE_REMOTE.native.copy.lookingForCode);
