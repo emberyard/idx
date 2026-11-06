@@ -37,7 +37,7 @@ import { outputFacts } from '../details/outputFacts';
 /** The project folder, so paths in steps read relative to it (Transcript provides it). */
 export const ProjectRootContext = createContext('');
 /** Tool rows read at foreground/80 (design-language §8 "Tool rows"). */
-const SOFT = 'text-foreground/80';
+const SOFT = 'text-muted-foreground';
 
 const useRel = () => {
   const root = useContext(ProjectRootContext);
@@ -83,7 +83,7 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
         </div>
       ) : (
         <pre className={cn(
-          'max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
+          'max-h-composer-max overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
           error ? 'text-error-foreground' : 'text-well-foreground',
         )}>
           <Linkified text={shown} />
@@ -370,14 +370,14 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   return (
-    <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="min-w-0">
-      <div className="flex min-w-0 items-center gap-1">
+    <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
+      <div className="flex min-w-0 items-center gap-0.5 rounded-md hover:bg-hover">
         <button {...fold.buttonProps}
-          className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 rounded-md px-1 py-1 hover:bg-hover hover:text-foreground', SOFT)}>
+          className={cn(FOLD_HEADER, 'w-auto flex-1 gap-2 rounded-md px-1 py-1 hover:text-foreground', SOFT)}>
           <FoldChevron open={open} />
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun && !blocked ? 'text-error-foreground' : 'text-muted-foreground')} />
-          <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
-          {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
+          <span className="shrink-0 font-normal">{toolTitle(call.name, call.input)}</span>
+          {mcp ? <span className="shrink-0 text-xs text-subtle-foreground">{mcp}</span> : null}
           <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && ((call.name === 'Bash' && !bash?.described) || filePath) && 'font-mono text-code-inline')}>
             {unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
           </span>
@@ -390,8 +390,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           ) : null}
           {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
         </button>
-        {filePath ? <OpenFile path={filePath} /> : null}
-        {detailsItem ? <OpenChip item={detailsItem} /> : null}
+        {filePath ? <span className="opacity-0 transition-quick group-hover/step:opacity-100 group-focus-within/step:opacity-100"><OpenFile path={filePath} /></span> : null}
+        {detailsItem ? <span className="opacity-0 transition-quick group-hover/step:opacity-100 group-focus-within/step:opacity-100"><OpenChip item={detailsItem} /></span> : null}
       </div>
       {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
       <ToolImages call={call} />

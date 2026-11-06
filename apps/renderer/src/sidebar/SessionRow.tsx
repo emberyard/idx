@@ -213,9 +213,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 609: the turn tag is its own shrinking item (its cause text truncates first); the trail after it never shrinks, so the mark, the mode chip and the time can never overlap or be cut. Under a 16rem sidebar the tag is left out (the glyph, rail and tooltip say it; ticket 645: above it the tag is the one-word reason, so the title keeps its room) and the chip drops its icon, so the three fixed parts fit at the narrowest splitter. */}
           {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
-          {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0"><TurnTag info={turn} variant="row" now={now} /></span>}
-          {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
+          {/* The ⋯ sits in the reserved end slot. The time stays (Cursor keeps duration on the row). */}
+          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1 @3xs:gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
             {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
             {mode && showMode ? <ModeBadge info={mode} neutral /> : null}
             {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}

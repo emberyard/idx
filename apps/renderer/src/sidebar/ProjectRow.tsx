@@ -144,7 +144,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             }}
             className="flex min-h-control-sm min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left">
             <ProjectName project={project} />
-            <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5 pr-6 text-xs text-sidebar-subtle-foreground">
               {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : dot ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={NEEDS_YOU.count(summary.waiting)} title={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
               <Age at={summary.activity} now={now} />

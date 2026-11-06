@@ -31,7 +31,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   return (
     <div data-fold={foldId}>
       <button {...fold.buttonProps} disabled={empty}
-        className={cn(FOLD_HEADER, 'py-1 text-foreground/80 hover:text-foreground disabled:hover:text-foreground/80')}>
+        className={cn(FOLD_HEADER, 'rounded-md px-1 py-1 text-foreground/80 hover:bg-hover hover:text-foreground disabled:hover:text-foreground/80')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         <Brain aria-hidden className="size-icon shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate font-medium">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
@@ -69,7 +69,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
     <div className="py-0.5" data-fold={item.id} data-work-row>
       <button {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
-        className={cn(FOLD_HEADER, 'h-control-sm text-muted-foreground hover:text-foreground')}>
+        className={cn(FOLD_HEADER, 'h-control-sm rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">

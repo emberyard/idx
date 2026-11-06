@@ -77,7 +77,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
   const shownOutside = hidden ? outside.slice(0, Math.max(0, cap - inside.length)) : outside;
   return (
     <section aria-label="Changed files" className="transcript-card border-border bg-card">
-      <header className="sticky top-0 flex h-control items-center gap-2 px-3 text-xs font-medium">
+      <header className="flex h-control items-center gap-2 border-b border-border px-3 text-xs text-muted-foreground">
         <span>{plural(files.length, 'changed file')}</span>
         <Counts add={add} del={del} />
         {diffAvailable ? (

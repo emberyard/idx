@@ -108,9 +108,9 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, ch
 }) {
   const st = risk ? riskStyle(risk) : null;
   return (
-    <section role="group" aria-label={label} data-permission-card={sessionId} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
-      className={cn('transcript-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st ? st.shell : tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
-      <header className={cn('flex items-center gap-2 text-sm font-medium', st ? st.head : tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
+    <section role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
+      className={cn('transcript-card border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', st?.shell, enter && 'animate-message-in')}>
+      <header className={cn('flex items-center gap-2 text-sm font-medium text-foreground', st?.head)}>
         {icon}
         <span className="min-w-0">{title}</span>
       </header>
