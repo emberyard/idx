@@ -91,8 +91,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         <StatusGlyph kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} />
         {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
         <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm text-sidebar-foreground" />
-        {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
-        <span className="ml-auto flex shrink-0 items-center justify-end gap-1 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+        {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-muted-foreground">{secondary}</span> : null}
+        <span className="ml-auto flex shrink-0 items-center justify-end gap-1 text-xs text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
           <Age at={row.activity ?? row.lastAt} now={now} />
         </span>
       </button>
@@ -190,7 +190,7 @@ export function ChatsList() {
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
+          <p className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">A chat with no project. Start one with New chat and leave it on No project.</p>
         ) : null}
         {shown.length > 0 ? (
           <ul ref={listRef} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">

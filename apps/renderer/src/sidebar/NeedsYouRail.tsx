@@ -82,11 +82,11 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               {wide ? null : <span className="sr-only">{meta}</span>}
             </Truncate>
             <CliMark session={sessions[a.sessionId]} />
-            <span className="shrink-0 text-xs text-sidebar-subtle-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
+            <span className="shrink-0 text-xs text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><Age at={a.since} now={now} what="Waiting since" /></span>
           </span>
           {wide ? (
             <span data-preview className="flex min-w-0 pl-5">
-              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-subtle-foreground">
+              <Truncate text={meta.slice(3)} className="min-w-0 flex-1 text-xs text-sidebar-muted-foreground">
                 {stopped ? <span className="text-warning-foreground">{stopped} · </span> : <><span data-needs-word className={lookOf({ state: 'needs_you', reason: a.reason }).text}>{need}</span>{' · '}</>}
                 {place}
               </Truncate>

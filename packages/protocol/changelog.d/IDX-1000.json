@@ -44,6 +44,7 @@
     "Section labels and the mode badge use the muted sidebar colour at the row size.",
     "Snooze and put-away lines use the row text size in the muted sidebar colour.",
     "A turn filter that is off stays readable, and shows a focus ring.",
-    "The facts on a chat row use the row text size."
+    "The facts on a chat row use the row text size.",
+    "Needs-you and the chat list use the muted sidebar colour for their second lines."
   ]
 }
