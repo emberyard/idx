@@ -64,7 +64,9 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const working = online && session?.status === 'working'; // IDX-942: not shown as live while the Mac is unreachable
   const sendEnabled = !sending && !!text.trim();
-  const pendingId = chat?.pending[0]?.id ?? '';
+  const openPending = [...(chat?.pending ?? [])].filter((p) => !p.resolvedAs).sort((a, b) => a.ts - b.ts);
+  const headPending = openPending[0];
+  const pendingId = headPending?.id ?? '';
   useEffect(() => { setFollow(false); }, [pendingId]);
   useEffect(() => { if (follow) box.current?.focus(); }, [follow]);
   const offline = !online;
@@ -80,7 +82,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     setSending(true);
     setError(null);
     try {
-      const hold = working || (chat?.pending.length ?? 0) > 0;
+      const hold = working || !!headPending;
       await conn.call('session.send', { id, input: { text: t, ...(hold ? { delivery: 'queue' } : {}) } });
       setText('');
     } catch (e) {
@@ -97,7 +99,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     flushing.current = true;
     setQueued((q) => q.slice(1));
     setSending(true);
-    const hold = working || (chat?.pending.length ?? 0) > 0;
+    const hold = working || !!headPending;
     void conn.call('session.send', { id, input: { text: next, ...(hold ? { delivery: 'queue' } : {}) } }).catch((e: unknown) => {
       const raw = e instanceof Error ? e.message : String(e);
       if (isReachabilityError(raw)) setQueued((q) => [next, ...q]);
@@ -135,7 +137,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
               <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
             </View>
           ) : null}
-          {(chat?.pending ?? []).map((p) => <PermissionCard key={p.id} p={p} sessionId={id} conn={conn} />)}
+          {openPending.slice(1).map((p) => <PermissionCard key={p.id} p={p} sessionId={id} conn={conn} />)}
         </ScrollView>
         {showJump ? (
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.jumpLatest} testID="jump-latest"
@@ -146,9 +148,10 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
           </Pressable>
         ) : null}
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+          {headPending ? <PermissionCard p={headPending} sessionId={id} conn={conn} /> : null}
           {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? PHONE_CHAT_V2.copy.queuedSend : PHONE_CHAT_V2.copy.macUnreachable}</T> : null}
           {error ? <RpcNote raw={error} /> : null}
-          {(chat?.pending.length ?? 0) > 0 && online && !follow && text.length === 0 && !working ? (
+          {headPending && online && !follow && text.length === 0 && !working ? (
             <Pressable accessibilityRole="button" testID="add-follow-up" onPress={() => setFollow(true)} style={({ pressed }) => [{ minHeight: HIT, alignItems: 'center', justifyContent: 'center' }, pressed ? s.pressed : null]}>
               <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.composer.followUp}</T>
             </Pressable>
