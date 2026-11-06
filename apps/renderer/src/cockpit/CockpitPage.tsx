@@ -134,8 +134,12 @@ export function CockpitPage() {
               const line = statusLine(r, activity[r.id]);
               const letter = handoffText(r);
               const showLine = !isGenericStatus(r, line) && !letter.includes(line);
+              const mixed = list.some((item) => item.lane !== list[0]?.lane);
+              const group = mixed && (i === 0 || list[i - 1]?.lane !== r.lane);
               return (
-                <div key={r.id} role="listitem" className={on ? 'bg-card' : 'border-b border-border'}>
+                <div key={r.id} role="listitem">
+                  {group ? <p className="px-5 pb-1 pt-3 text-xs text-muted-foreground">{COCKPIT.scopes[r.lane]}</p> : null}
+                  <div className={on ? 'bg-card' : 'border-b border-border'}>
                   <RowButton row={r} on={on} index={i} total={list.length} snippet={on ? '' : showLine ? line : ''} onPick={() => setCursor(i)} />
                   {on ? (
                     <div className="flex max-w-xl flex-col gap-3 pb-4 pl-9 pr-5">
@@ -156,6 +160,7 @@ export function CockpitPage() {
                       </div>
                     </div>
                   ) : null}
+                  </div>
                 </div>
               );
             })}
