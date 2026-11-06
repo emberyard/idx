@@ -50,6 +50,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       () => { if (id === alertGen.current) { setAlerts(previous); setAlertError(true); } },
     );
   };
+  const alertNote = alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
   const remove = () => {
@@ -86,15 +87,13 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           {alerts?.subscribed ? (
             <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
           ) : (
-            <Fact label={S.alerts} value={alerts === null ? S.unknownValue : NS.alertsNotHere} testID="settings-alerts" first />
+            <Fact label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
           )}
           {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
             <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
           )) : null}
         </Group>
-        <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>
-          {alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : NS.alertsOffline}
-        </T>
+        {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
         <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
