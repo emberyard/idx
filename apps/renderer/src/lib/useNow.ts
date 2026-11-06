@@ -1,36 +1,47 @@
 import { useEffect, useState } from 'react';
 
-/** One interval per duration. A hidden window does not tick (sidebar, header and live rows used to keep firing). */
-const buckets = new Map<number, { timer: number; subs: Set<() => void> }>();
+/** One interval per duration. Nothing ticks while the window is hidden. */
+const subs = new Map<number, Set<() => void>>();
+const timers = new Map<number, number>();
 
-function bucketFor(ms: number): { timer: number; subs: Set<() => void> } {
-  let bucket = buckets.get(ms);
-  if (!bucket) {
-    const subs = new Set<() => void>();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      for (const fn of subs) fn();
-    }, ms);
-    bucket = { timer, subs };
-    buckets.set(ms, bucket);
-  }
-  return bucket;
+function start(ms: number): void {
+  if (timers.has(ms) || document.visibilityState !== 'visible') return;
+  timers.set(ms, window.setInterval(() => {
+    const set = subs.get(ms);
+    if (set) for (const fn of set) fn();
+  }, ms));
 }
+
+function stopAll(): void {
+  for (const id of timers.values()) window.clearInterval(id);
+  timers.clear();
+}
+
+function onVis(): void {
+  if (document.visibilityState === 'visible') {
+    for (const [ms, set] of subs) {
+      for (const fn of set) fn();
+      start(ms);
+    }
+  } else stopAll();
+}
+
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
 
 export function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const bucket = bucketFor(intervalMs);
     const tick = (): void => setNow(Date.now());
-    bucket.subs.add(tick);
-    const onVis = (): void => { if (document.visibilityState === 'visible') tick(); };
-    document.addEventListener('visibilitychange', onVis);
+    let set = subs.get(intervalMs);
+    if (!set) { set = new Set(); subs.set(intervalMs, set); }
+    set.add(tick);
+    start(intervalMs);
     return () => {
-      bucket.subs.delete(tick);
-      document.removeEventListener('visibilitychange', onVis);
-      if (bucket.subs.size === 0) {
-        window.clearInterval(bucket.timer);
-        buckets.delete(intervalMs);
+      set!.delete(tick);
+      if (set!.size === 0) {
+        subs.delete(intervalMs);
+        const id = timers.get(intervalMs);
+        if (id !== undefined) { window.clearInterval(id); timers.delete(intervalMs); }
       }
     };
   }, [intervalMs]);

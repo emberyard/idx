@@ -153,8 +153,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
 
   // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
   const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
+  const itemsNow = useRef(items);
+  itemsNow.current = items;
   useEffect(() => {
     if (!target) return;
+    const items = itemsNow.current;
     const at = items.findIndex((i) => i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
     if (at >= 0 && at < tailStart(items.length, tail)) {
       setTail(tailForIndex(items.length, at, LONG_CHAT.tailPage));
@@ -170,7 +173,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
     // Re-run per request (nonce), not on every streamed delta.
-  }, [target?.nonce, target?.messageId, tail, items]);
+  }, [target?.nonce, target?.messageId, tail]);
 
   if (!sessionId) {
     return <EmptyState icon={Sparkles} title={`Start a chat in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
