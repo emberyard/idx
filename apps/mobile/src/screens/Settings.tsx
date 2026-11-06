@@ -32,9 +32,10 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   useEffect(() => {
     if (state !== 'online') return;
     let live = true;
+    const seen = alertGen.current;
     void conn.call('phone.alerts.get', { deviceId: 'self' }).then(
-      (a) => { if (live) setAlerts(a); },
-      () => { if (live) setAlerts(null); },
+      (a) => { if (live && alertGen.current === seen) setAlerts(a); },
+      () => { if (live && alertGen.current === seen) setAlerts(null); },
     );
     return () => { live = false; };
   }, [conn, state]);
