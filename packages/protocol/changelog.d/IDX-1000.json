@@ -39,6 +39,7 @@
     "The this-project row in the sidebar uses the row text size and the muted sidebar colour.",
     "Closing settings shows a focus ring.",
     "The project expand button shows a focus ring and uses the muted sidebar colour.",
-    "Sidebar links for more chats, a group, and a chat that started elsewhere show a focus ring."
+    "Sidebar links for more chats, a group, and a chat that started elsewhere show a focus ring.",
+    "Sidebar section headings use the row text size, without small capitals."
   ]
 }

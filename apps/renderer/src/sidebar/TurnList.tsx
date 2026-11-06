@@ -32,12 +32,12 @@ export function TurnList() {
   return (
     <section aria-label={heading} data-sidebar-section="turn-list" data-turn-list={filter} className="flex flex-col gap-px">
       <h2 className="flex h-control-sm items-center gap-1.5 pl-1.5"><SectionLabel label={heading} count={groups.reduce((n, [, g]) => n + g.length, 0)} />
-        <button type="button" onClick={() => set('all')} className="ml-auto rounded-md px-1.5 text-2xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">{TURN.filter.clear}</button>
+        <button type="button" onClick={() => set('all')} className="ml-auto rounded-md px-1.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{TURN.filter.clear}</button>
       </h2>
       {groups.length === 0 ? <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">{TURN.filter.empty[filter]}</p> : null}
       {groups.map(([projectId, rows]) => (
         <div key={projectId} className="flex flex-col gap-px" data-turn-group={projectId}>
-          <div className="truncate px-2.5 pt-1 text-2xs text-sidebar-subtle-foreground" title={placeOf(projects[projectId])}>{placeOf(projects[projectId])}</div>
+          <div className="truncate px-2.5 pt-1 text-xs text-sidebar-muted-foreground" title={placeOf(projects[projectId])}>{placeOf(projects[projectId])}</div>
           {rows.map((e) => (
             <SessionRow key={e.session.id} session={e.session} now={now} active={active === e.session.id} onSelect={() => void actions.openChat(projectId, e.session.id)} />
           ))}
