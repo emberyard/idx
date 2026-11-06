@@ -57,7 +57,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, follow
     }
     case 'notice':
       return p.kind === 'stopped'
-        ? <div key={key} className="notice notice-stopped" data-notice="stopped"><span className="notice-title">{p.title}</span><span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span>{followUp ? <span className="notice-actions"><button type="button" className="btn btn-small btn-quiet" data-action="continue" onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button>{followUp.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}</span> : null}</div>
+        ? <div key={key} className="notice notice-stopped" data-notice="stopped"><span className="notice-line"><span className="notice-title">{p.title}</span>{followUp ? <span className="notice-actions"><button type="button" className="btn btn-small btn-quiet" data-action="continue" onClick={followUp.onContinue}>{INTERRUPT.copy.continue}</button>{followUp.onRetry ? <button type="button" className="btn btn-small btn-quiet" data-action="retry" onClick={followUp.onRetry}>{INTERRUPT.copy.retry}</button> : null}</span> : null}</span><span className="notice-detail">{INTERRUPT.copy.stoppedDetail}</span></div>
         : <p key={key} className={`notice${p.tone === 'error' ? ' notice-error' : ''}`}>{p.title}</p>;
     case 'files_changed':
       return <p key={key} className="notice">{A.changedFiles(p.files.length)}</p>;

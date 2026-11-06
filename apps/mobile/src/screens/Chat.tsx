@@ -202,14 +202,17 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       case 'notice':
         if (p.kind === 'stopped') {
           return [(
-            <View key={i} style={st.follow}>
-              <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]}>{p.title}<T style={{ color: c['subtle-foreground'] }}>{` · ${INTERRUPT.copy.stoppedDetail}`}</T></T>
-              {followUp ? (
-                <>
-                  <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
-                  {followUp.onRetry ? <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [st.followBtn, { opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
-                </>
-              ) : null}
+            <View key={i} style={st.stop}>
+              <View style={st.follow}>
+                <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
+                {followUp ? (
+                  <>
+                    <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
+                    {followUp.onRetry ? <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [st.followBtn, { opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
+                  </>
+                ) : null}
+              </View>
+              <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]}>{INTERRUPT.copy.stoppedDetail}</T>
             </View>
           )];
         }
@@ -234,7 +237,8 @@ const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
-  follow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  stop: { alignItems: 'flex-start', gap: SPACE.xs },
+  follow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm },
   followBtn: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.md, borderRadius: RADIUS.bubble },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
