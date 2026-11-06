@@ -149,6 +149,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
         ) : null}
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {headPending ? <PermissionCard p={headPending} sessionId={id} conn={conn} /> : null}
+          {openPending.length > 1 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="more-below">{PHONE_WEB.copy.composer.moreBelow(openPending.length - 1)}</T> : null}
           {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? PHONE_CHAT_V2.copy.queuedSend : PHONE_CHAT_V2.copy.macUnreachable}</T> : null}
           {error ? <RpcNote raw={error} /> : null}
           {headPending && online && !follow && text.length === 0 && !working ? (
