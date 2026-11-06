@@ -31,10 +31,10 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   const conn = useConn();
   if (failed !== null) {
     return (
-      <p className="empty empty-pad" role="alert" data-testid="lists-failed" title={failed}>
-        {W.mac.listsFailed}{' '}
-        <button type="button" className="btn btn-small btn-quiet" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
-      </p>
+      <div className="quiet-cta" role="alert" data-testid="lists-failed" title={failed}>
+        <p className="empty empty-lead">{W.mac.listsFailed}</p>
+        <button type="button" className="btn btn-primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{W.mac.retry}</button>
+      </div>
     );
   }
   return (
