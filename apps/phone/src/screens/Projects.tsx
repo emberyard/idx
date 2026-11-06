@@ -42,12 +42,13 @@ export function ProjectsScreen() {
   const quick = projects.filter((p) => p.quick && !p.archived).map((p) => ({ p, chats: chatsOf({ sessions }, p.id) })).filter((x) => x.chats.length > 0);
   const all = [...rows.pinned, ...rows.rest];
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
+  const noProjects = loadedAt !== null && known && all.length === 0 && quick.length === 0;
 
   return (
     <main className="screen screen-root">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
-        <button type="button" className="icon-btn" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>
+        {noProjects ? null : <button type="button" className="icon-btn icon-btn-ink" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>}
       </header>
       {state === 'online' ? null : <MacCard />}
       {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
