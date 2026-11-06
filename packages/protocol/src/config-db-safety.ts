@@ -96,8 +96,26 @@ export const DB_SAFETY = {
     restoreRequest: 'db-restore-request.json',
     backupSettings: 'db-backup.json',
   },
-  /** `idx.db.<aside>-<stamp>`: a file moved out of the way is kept, never deleted. */
-  aside: { broken: 'broken', replaced: 'replaced' },
+  /**
+   * `idx.db.<aside>-<stamp>`: a file moved out of the way. Kept for `maxAgeMs`, then pruned (the named backups
+   * and the pre-migration copies are the long-term record). A file whose stamp cannot be read is left alone.
+   */
+  aside: { broken: 'broken', replaced: 'replaced', maxAgeMs: 30 * 24 * 60 * 60 * 1000 },
+  /**
+   * Large tool outputs and permission inputs only. Conversation text (user and assistant words, thinking) is never
+   * removed. `ageMs` is how old a row must be before a large blob may be shortened. `minBytes` ignores small outputs.
+   * `conversations` stays off: there is no setting that deletes message text.
+   */
+  retention: {
+    conversations: 'never' as const,
+    ageMs: 90 * 24 * 60 * 60 * 1000,
+    minBytes: 32 * 1024,
+    /** Placeholder left in place of a shortened tool output or permission input. */
+    placeholder: '[Earlier tool output was shortened to save space. The conversation text is unchanged.]',
+    /** How often a quiet host may compact a copy (VACUUM INTO). The live file is not replaced. */
+    vacuumGapMs: 7 * 24 * 60 * 60 * 1000,
+    maintenanceFile: 'idx-maintenance.db',
+  },
   sqliteHeader: 'SQLite format 3\u0000',
   /** Backup file name: idx-<UTC stamp>-<reason>-v<schema>.db */
   reasons: ['pre-migration', 'daily', 'manual', 'before-restore'] as readonly BackupReason[],

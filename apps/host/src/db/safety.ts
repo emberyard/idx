@@ -9,6 +9,7 @@ import {
   backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
   readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest,
 } from './recovery-files.js';
+import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, trimLargeBlobs, vacuumInto } from './retention.js';
 
 /**
  * IDX-549: the SQLite half of database safety. Reads the file the way the host will (read-only, so a damaged file is
@@ -274,10 +275,31 @@ export class BackupService {
     }
   }
 
+  /**
+   * Quiet maintenance: shorten old large tool outputs (only after a backup succeeded) and write a compacted copy.
+   * Conversation text is never removed. The live file is not replaced.
+   */
+  async maintainIfDue(): Promise<void> {
+    if (this.stopped) return;
+    const now = this.deps.now();
+    if (!hostIsQuiet(this.deps.db)) return;
+    if (!maintenanceIsDue(this.deps.dataDir, now)) return;
+    try {
+      const newest = listBackups(this.deps.dataDir)[0];
+      if (!newest || now - newest.createdAt > 60 * 60 * 1000) await this.backupNow('manual');
+      const trimmed = trimLargeBlobs(this.deps.db, { now });
+      incrementalVacuum(this.deps.db);
+      const copy = vacuumInto(this.deps.db, this.deps.dataDir);
+      this.deps.log(`maintenance: shortened ${trimmed.messages} tool outputs and ${trimmed.permissions} permission inputs${copy ? '' : ' (compact copy failed)'}`);
+    } catch (err) {
+      this.deps.log('maintenance skipped', err);
+    }
+  }
+
   start(): void {
     this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? DB_SAFETY.firstCheckDelayMs);
     this.first.unref?.();
-    this.timer = setInterval(() => { void this.dailyIfDue(); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
+    this.timer = setInterval(() => { void this.dailyIfDue().then(() => this.maintainIfDue()); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
     this.timer.unref?.();
   }
 

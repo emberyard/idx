@@ -53,6 +53,11 @@ export function openDatabase(file: string): Db {
   db.pragma('secure_delete = ON');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
+  // Incremental auto_vacuum only takes effect before the first table exists. An existing chats file is left as it is
+  // (changing it needs a full rewrite of the live file). New files reclaim free pages after a trim.
+  if ((db.pragma('user_version', { simple: true }) as number) === 0) {
+    try { db.pragma('auto_vacuum = INCREMENTAL'); } catch { /* tables already exist */ }
+  }
   migrate(db);
   return db;
 }

@@ -45,9 +45,11 @@ export class SettingsService {
 
   set(patch: { [K in Key]?: HostSettings[K] | undefined }): HostSettings {
     const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<HostSettings>;
-    const next = HostSettings.parse({ ...this.get(), ...defined });
     const upsert = this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-    for (const key of Object.keys(defined) as Key[]) upsert.run(key, JSON.stringify(next[key]));
-    return next;
+    return this.deps.db.transaction(() => {
+      const next = HostSettings.parse({ ...this.get(), ...defined });
+      for (const key of Object.keys(defined) as Key[]) upsert.run(key, JSON.stringify(next[key]));
+      return next;
+    })();
   }
 }

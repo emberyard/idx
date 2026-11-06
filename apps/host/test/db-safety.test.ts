@@ -365,7 +365,8 @@ describe('recovery actions never delete', () => {
     const now = new Database(file, { readonly: true });
     expect(now.prepare("SELECT count(*) AS n FROM messages WHERE id = 'later'").get()).toEqual({ n: 0 });
     now.close();
-    expect(listBackups(dir)).toHaveLength(1); // the backup stays
+    const names = listBackups(dir);
+    expect(names.map((b) => b.reason).sort()).toEqual(['before-restore', 'manual']); // the chosen backup stays, plus a copy taken first
     expect(() => restoreBackup(dir, '../../etc/passwd', 1)).toThrow();
     expect(() => restoreBackup(dir, 'idx-20200101T000000000Z-daily-v1.db', 1)).toThrow(/no longer/);
   });

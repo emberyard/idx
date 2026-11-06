@@ -116,8 +116,7 @@ export class ChatSearchIndex {
     this.generation++;
     this.building = false;
     this.clearTimer();
-    this.clear();
-    this.db.prepare('UPDATE search_state SET enabled = ?, backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(enabled ? 1 : 0, Date.now());
+    this.clear(enabled ? 1 : 0);
     if (enabled) this.startBackfill({ immediate: true });
     return this.status();
   }
@@ -127,14 +126,20 @@ export class ChatSearchIndex {
     this.building = false;
     this.clearTimer();
     this.clear();
-    this.db.prepare('UPDATE search_state SET backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(Date.now());
     this.startBackfill({ immediate: true });
     return this.status();
   }
 
-  private clear(): void {
+  /** Empty the index and reset the backfill flag in one transaction, so a crash cannot leave an empty index marked ready. */
+  private clear(enabled?: number): void {
+    const now = Date.now();
     this.db.transaction(() => {
       this.db.exec('DELETE FROM chat_fts; DELETE FROM chat_fts_map;');
+      if (enabled === undefined) {
+        this.db.prepare('UPDATE search_state SET backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(now);
+      } else {
+        this.db.prepare('UPDATE search_state SET enabled = ?, backfilled = 0, cursor = 0, updated_at = ? WHERE id = 1').run(enabled, now);
+      }
     })();
     this.epoch++;
   }

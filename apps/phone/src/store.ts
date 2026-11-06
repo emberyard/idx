@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
+import { Attention, Profile, Project, Session, type ChatResult, type Message, type Permission, type SessionEvent, type Snooze } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
 
 export interface ChatState {
@@ -73,21 +73,37 @@ export function keepLists(data: Lists, now = Date.now()): void {
   const sessions = [...data.sessions].sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, C.maxSessions);
   const ids = new Set(sessions.map((x) => x.id));
   try {
-    window.localStorage.setItem(C.key, JSON.stringify({ at: now, projects: data.projects, sessions, attention: data.attention.filter((a) => ids.has(a.sessionId)), profiles: data.profiles }));
+    window.localStorage.setItem(C.key, JSON.stringify({ v: C.version, at: now, projects: data.projects, sessions, attention: data.attention.filter((a) => ids.has(a.sessionId)), profiles: data.profiles }));
   } catch { /* private mode or full: nothing kept */ }
 }
 
-/** IDX-922: the kept lists, when they are recent enough and well formed; null otherwise. Never overwrites lists already read from the Mac. */
+function rowsOk<T>(value: unknown, schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }, max: number): T[] | null {
+  if (!Array.isArray(value) || value.length > max) return null;
+  const out: T[] = [];
+  for (const row of value) {
+    const parsed = schema.safeParse(row);
+    if (!parsed.success || parsed.data === undefined) return null;
+    out.push(parsed.data);
+  }
+  return out;
+}
+
+/** IDX-922: the kept lists, when they are recent enough and well formed. Never overwrites lists already read from the Mac. */
 export function restoreLists(now = Date.now()): boolean {
   if (usePhone.getState().loadedAt !== null) return false;
   let kept: unknown;
   try { kept = JSON.parse(window.localStorage.getItem(PHONE_WEB.cache.key) ?? 'null'); } catch { return false; }
   if (!kept || typeof kept !== 'object') return false;
-  const k = kept as Partial<Lists> & { at?: unknown };
+  const k = kept as Partial<Lists> & { at?: unknown; v?: unknown };
+  if (k.v !== PHONE_WEB.cache.version) return false;
   if (typeof k.at !== 'number' || now - k.at > PHONE_WEB.cache.maxAgeMs || now < k.at) return false;
-  if (![k.projects, k.sessions, k.attention, k.profiles].every(Array.isArray)) return false;
+  const projects = rowsOk(k.projects, Project, PHONE_WEB.cache.maxSessions);
+  const sessions = rowsOk(k.sessions, Session, PHONE_WEB.cache.maxSessions);
+  const attention = rowsOk(k.attention, Attention, PHONE_WEB.cache.maxSessions);
+  const profiles = rowsOk(k.profiles, Profile, 50);
+  if (!projects || !sessions || !attention || !profiles) return false;
   usePhone.setState({
-    projects: k.projects!, sessions: Object.fromEntries(k.sessions!.map((x) => [x.id, x])), attention: k.attention!, profiles: k.profiles!,
+    projects, sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), attention, profiles,
     loadedAt: k.at, fromCache: true,
   });
   return true;

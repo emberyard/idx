@@ -31,6 +31,7 @@ import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
+import { phonePushBadge } from './phone/phone-badge.js';
 import { PhoneService } from './phone/phone-service.js';
 import { assembleOverview, liveServers, mcpNames, probeClis } from './connections/overview.js';
 import type { PushTransport } from './phone/web-push.js';
@@ -826,7 +827,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           return null;
         }
       },
-      badge: () => attention.list().length,
+      badge: () => phonePushBadge(db),
       atMac: () => macPresence.atMac(),
       // IDX-747 P6: the "hit a usage limit" alert only while Labs ▸ Phone usage is on.
       limitAlerts: () => labs.allows(PHONE_USAGE.labId),
@@ -843,7 +844,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void eventMailer.checkRelease();
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
   phonePushRef = phone.push;
-  phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
+  phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
   macPresence.start();
