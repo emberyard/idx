@@ -93,12 +93,14 @@ export const PHONE_WEB = {
       holding: PHONE_NATIVE.approval.holding,
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
+      why: 'Why',
     },
     composer: {
       send: 'Send',
       stop: 'Stop',
       queue: 'Queue',
       afterAnswer: 'Sends after you answer',
+      moreBelow: (n: number): string => n === 1 ? '1 more below' : `${n} more below`,
       offline: 'Your Mac is not reachable. Sending waits until it is back.',
     },
     output: {

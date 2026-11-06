@@ -200,11 +200,12 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
-        {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} /></div> : null}
+        {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} dock /></div> : null}
+        {restPending.length > 0 ? <p className="composer-note" data-testid="more-below">{W.composer.moreBelow(restPending.length)}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
         <div className="composer-row">
           <textarea aria-label={headPending ? W.composer.afterAnswer : A.messagePlaceholder} placeholder={headPending ? W.composer.afterAnswer : A.messagePlaceholder} rows={1} value={text} data-testid="composer"
-            readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint={working ? 'enter' : 'send'} />
+            readOnly={!online} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
           {working && !text.trim() ? null : <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={working ? W.composer.queue : W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>}
         </div>
