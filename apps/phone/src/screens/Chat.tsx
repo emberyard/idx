@@ -32,6 +32,8 @@ export function workingLine(messages: readonly Message[], now: number): string {
       const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
       if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
     }
+    // A line still waiting in the queue is not the turn that is running.
+    if (m.role === 'user' && m.queued) continue;
     if (m.role === 'user') { since = m.ts; break; }
   }
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
@@ -111,10 +113,14 @@ export function ChatScreen({ id }: { id: string }) {
   const loadEarlier = async () => {
     const oldest = messages[0];
     if (!oldest) return;
-    const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
-    if (page.messages.length < A.pageSize) setMore(false);
-    stick.current = false;
-    prependChat(id, page.messages);
+    try {
+      const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
+      if (page.messages.length < A.pageSize) setMore(false);
+      stick.current = false;
+      prependChat(id, page.messages);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const send = async () => {
