@@ -88,7 +88,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
     // anything inside it, so a glass menu here could not blur what is behind it: text showed through, crisp, in dark.
     <div ref={box} data-composer-menu style={{ maxHeight }} className="bg-popover absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-none">
       {source.status === 'loading' && !source.data ? (
-        <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label="Loading suggestions" /></div>
+        <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label={COMPOSER.mentionLoading} /></div>
       ) : source.status === 'error' ? (
         <p role="alert" className="px-3 py-4 text-center text-sm text-error-foreground">
           {source.error} · <button type="button" className="underline" onClick={source.retry}>Retry</button>

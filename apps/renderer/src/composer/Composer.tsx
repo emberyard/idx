@@ -938,8 +938,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ) : null}
           {shell ? (
             text.trim() ? (
-              <Tooltip label="Run on this Mac (↵)">
-                <IconButton type="submit" label="Run" shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+              <Tooltip label={COMPOSER.shellRunTooltip}>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
               </Tooltip>
             ) : null
           ) : !midTurn || text.trim() || att.items.length > 0 ? (

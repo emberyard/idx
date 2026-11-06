@@ -3614,6 +3614,12 @@ export const COMPOSER = {
   /** Ticket 352: Ctrl+R lists this many matching earlier prompts, newest first. */
   historySearchLimit: 8,
   historySearchPlaceholder: 'Search earlier prompts…',
+  historySearchLabel: 'Earlier prompts',
+  mentionLoading: 'Loading suggestions',
+  shellRun: 'Run',
+  shellRunTooltip: 'Run on this Mac (↵)',
+  resizeLabel: 'Resize message box',
+  attachmentsLabel: 'Attachments',
   historySearchEmpty: 'No earlier prompt matches',
   historyMoreLines: (n: number) => `+${n} ${n === 1 ? 'line' : 'lines'}`,
   mentionEmpty: 'No matching files',
