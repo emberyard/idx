@@ -60,6 +60,7 @@ describe('IDX-997 browser chat gateway', () => {
       expect(res.status).toBe(PHONE_REMOTE.http.ok);
       const html = await res.text();
       expect(html).toContain('data-idx-surface="browser"');
+      expect(html).toContain('Pick a chat');
       expect(html).not.toContain(added.token);
 
       const blocked = new WebSocket(`ws://127.0.0.1:${gw.port}${DESKTOP_BROWSER.wsPath}?token=secret`, {

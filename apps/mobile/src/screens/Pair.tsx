@@ -36,12 +36,15 @@ export function PairScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const handled = useRef(false);
+  const lastLink = useRef('');
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     let live = true;
     const open = (url: string | null) => {
       if (!live || !url) return;
+      if (url === lastLink.current) return;
+      lastLink.current = url;
       const t = targetFromLink(url);
       if (t) void run(t);
     };

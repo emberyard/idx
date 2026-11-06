@@ -1,4 +1,4 @@
-import { Platform, type KeyboardAvoidingViewProps } from 'react-native';
+import type { KeyboardAvoidingViewProps } from 'react-native';
 
 /**
  * Both platforms pad the composer above the keyboard.
@@ -7,9 +7,4 @@ import { Platform, type KeyboardAvoidingViewProps } from 'react-native';
  */
 export function keyboardBehavior(): KeyboardAvoidingViewProps['behavior'] {
   return 'padding';
-}
-
-/** True on Android. Call sites that used to assume iPhone-only keep the check next to the behaviour. */
-export function isAndroid(): boolean {
-  return Platform.OS === 'android';
 }

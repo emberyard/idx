@@ -26,11 +26,14 @@
       "package": "dev.emberyard.idx.phone",
       "usesCleartextTraffic": true,
       "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "../desktop/build/icon-master.png",
+        "backgroundColor": "#1c1917"
+      },
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.INTERNET",
-        "android.permission.VIBRATE",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.VIBRATE"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -55,6 +58,7 @@
         }
       ]
     },
+    "plugins": [
       [
         "expo-camera",
         {
