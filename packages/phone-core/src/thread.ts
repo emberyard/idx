@@ -1,4 +1,4 @@
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
 import type { ToolCardData } from './chatv2.ts';
@@ -22,7 +22,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'error' };
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error' };
 
 /** "Ran 2 commands, edited 1 file · Done". Consecutive same verbs add up. */
 export function foldLabel(cards: readonly { name: string }[]): string {
@@ -63,7 +63,10 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     if (p.type === 'text' && p.text.trim()) out.push({ kind: 'prose', key: `${messageId}:t:${n++}`, text: p.text.trim() });
     else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted' });
     else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted' });
-    else if (p.type === 'notice') out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: p.title, tone: p.tone === 'error' ? 'error' : 'muted' });
+    else if (p.type === 'notice') {
+      const stopped = p.kind === 'stopped';
+      out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted' });
+    }
     else if (p.type === 'image') out.push({ kind: 'note', key: `${messageId}:i:${n++}`, text: PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)), tone: 'muted' });
   }
   flush();
@@ -85,7 +88,13 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
       // A picture the phone cannot show yet still says it is there (it used to vanish from the thread).
-      const text = m.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)) : '')).join('\n').trim();
+      const held = m.parts.some((p) => p.type === 'notice' && p.kind === 'info' && p.tone === 'warning');
+      const text = m.parts.map((p) => {
+        if (p.type === 'text') return p.text;
+        if (p.type === 'image') return `${PHONE_NATIVE.chat.pictureOnMac(baseName(p.path))}${held ? ` · ${ACP_TURN.pictureMark}` : ''}`;
+        if (p.type === 'notice' && p.kind === 'info') return p.title;
+        return '';
+      }).join('\n').trim();
       if (text) items.push({ key: m.id, kind: 'user', text });
       continue;
     }

@@ -241,7 +241,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
         if (p.kind === 'card') return <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return <FoldLine key={p.key} cards={p.cards} label={p.label} />;
-        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.text}</T>;
+        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : p.tone === 'warning' ? c['warning-foreground'] : c['muted-foreground'] }]}>{p.text}</T>;
       })}
     </Pressable>
   );
