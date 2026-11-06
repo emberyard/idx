@@ -1,6 +1,5 @@
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { NoticePart } from '@idx/protocol/schemas';
-import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useClient } from '../store/context';
 import { Button, toast } from '../ui';
@@ -24,7 +23,6 @@ export function BypassOfferRow({ part, sessionId, messageId }: { part: NoticePar
   };
   return (
     <div data-bypass-offer={offer.key} className="transcript-card flex flex-wrap items-center gap-2 border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-      <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
       {offer.answer === undefined ? (
         <>
           <span className="min-w-0" title={C.offerHint}>{C.offer(offer.label, offer.project)}</span>

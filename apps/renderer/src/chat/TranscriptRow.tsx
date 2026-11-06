@@ -329,7 +329,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           </span>
         ) : null}
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
-          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="rounded-full border border-border px-2 text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
+          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
       </div>
     </div>
   );
