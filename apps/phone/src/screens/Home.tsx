@@ -135,13 +135,17 @@ export function Home() {
   return (
     <main className="screen screen-root">
       <header className="large-bar">
-        <h1>{W.title}</h1>
+        <div className="large-titles">
+          <h1>{W.title}</h1>
+          {inbox.needsYou.length > 0 || inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
+        </div>
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       <MacCard />
       {nothingYet ? null : (
         <div className="search" role="search">
+          <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
         </div>
       )}

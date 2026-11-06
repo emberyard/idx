@@ -16,6 +16,7 @@ import { NewChat } from './screens/NewChat';
 import { NewProject } from './screens/NewProject';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
+import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 
 export const ConnContext = createContext<Connection | null>(null);
@@ -165,6 +166,7 @@ export function App({ conn }: { conn: Connection }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     // IDX-922: until the Mac answers, show the lists this phone kept from its last visit (with their time), never an empty Inbox.
+    captureShare(window.location);
     restoreLists();
     const offs = [
       // The Mac was last heard from when the socket was up, and at the moment it went away.

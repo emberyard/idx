@@ -1,0 +1,8 @@
+{
+  "added": [
+    "On the phone web app, a message typed while the Mac is away waits on the phone and sends when the Mac is back, including after a reload.",
+    "Sharing text to the phone opens New chat with that text already filled in.",
+    "The message box can take dictation where the browser allows it.",
+    "Inbox shows one quiet line for how many chats need you and how many are running."
+  ]
+}

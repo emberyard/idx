@@ -7,6 +7,7 @@ import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
 import { BypassSheet } from '../parts/ui';
+import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
 
 const A = PHONE_REMOTE.app;
@@ -40,7 +41,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const touched = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => takeShareDraft());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

@@ -3,7 +3,9 @@ import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, 
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
+import { isReachabilityError, queueSend } from '@idx/phone-core';
 import { loadChat, loadResult, loadSafety, useConn } from '../app';
+import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
@@ -18,6 +20,15 @@ import { stepTitle } from '../steps';
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
 const NEAR_BOTTOM_PX = 120;
+
+interface SpeechRec {
+  lang: string;
+  interimResults: boolean;
+  start: () => void;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+}
 
 /**
  * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
@@ -47,6 +58,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
+  const flushing = useRef(false);
+  const [hearing, setHearing] = useState(false);
+  const canDictate = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(false);
@@ -117,19 +132,69 @@ export function ChatScreen({ id }: { id: string }) {
     prependChat(id, page.messages);
   };
 
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
+  const remember = (next: readonly string[]) => {
+    setQueued(next);
+    const all = readOutbox();
+    writeOutbox({ ...all, [id]: next });
+  };
+  const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     setSending(true);
     setError(null);
     try {
       await conn.call('session.send', { id, input: { text: t } });
-      setText('');
       stick.current = true;
+      return 'sent';
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const raw = e instanceof Error ? e.message : String(e);
+      if (alreadyQueued) return 'queued';
+      if (isReachabilityError(raw)) {
+        const next = queueSend(queued, t);
+        if (next === queued) setError(W.composer.queueFull);
+        else remember(next);
+        return 'queued';
+      }
+      setError(raw);
+      return 'failed';
+    } finally {
+      setSending(false);
     }
-    setSending(false);
+  };
+  const send = async () => {
+    const t = text.trim();
+    if (!t || sending) return;
+    if (!online) {
+      const next = enqueue(readOutbox(), id, t);
+      if ((next[id]?.length ?? 0) === queued.length) { setError(W.composer.queueFull); return; }
+      writeOutbox(next);
+      setQueued(next[id] ?? []);
+      setText('');
+      return;
+    }
+    if ((await submit(t)) !== 'failed') setText('');
+  };
+  useEffect(() => {
+    if (!online || queued.length === 0 || flushing.current) return;
+    const next = queued[0]!;
+    flushing.current = true;
+    void submit(next, true).then((how) => {
+      if (how === 'sent') remember(queued.slice(1));
+    }).finally(() => { flushing.current = false; });
+  }, [online, queued.length, id]);
+  const dictate = () => {
+    const Ctor = (window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }).SpeechRecognition
+      ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechRec }).webkitSpeechRecognition;
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = document.documentElement.lang || 'en-US';
+    rec.interimResults = false;
+    rec.onresult = (ev) => {
+      const said = ev.results[0]?.[0]?.transcript ?? '';
+      if (said.trim()) setText((cur) => (cur.trim() ? `${cur.trim()} ${said.trim()}` : said.trim()));
+    };
+    rec.onend = () => setHearing(false);
+    rec.onerror = () => setHearing(false);
+    setHearing(true);
+    try { rec.start(); } catch { setHearing(false); }
   };
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
@@ -177,12 +242,13 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
-        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
+        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
+          {canDictate ? <button type="button" className={`round-btn round-quiet${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></button> : null}
           <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
-          <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
+          <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={sending || !text.trim()}><Icon name="up" /></button>
         </div>
       </form>
     </main>
