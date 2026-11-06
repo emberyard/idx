@@ -47,17 +47,17 @@ export function openDatabase(file: string): Db {
   if (file !== ':memory:' && !existsSync(file)) closeSync(openSync(file, 'a', DATA_PERMISSIONS.fileMode));
   if (file !== ':memory:') restrictDatabaseFiles(file);
   const db = new Database(file);
+  // Incremental auto_vacuum only takes effect before the first page is used. An existing chats file is left as it is
+  // (changing it needs a full rewrite of the live file). New files reclaim free pages after a trim.
+  if ((db.pragma('user_version', { simple: true }) as number) === 0 && (db.pragma('page_count', { simple: true }) as number) === 0) {
+    db.pragma('auto_vacuum = INCREMENTAL');
+  }
   db.pragma('journal_mode = WAL');
   if (file !== ':memory:') restrictDatabaseFiles(file);
   // Freed pages are zeroed, so a replaced or migrated secret leaves no plaintext behind in the file (IDX-34).
   db.pragma('secure_delete = ON');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
-  // Incremental auto_vacuum only takes effect before the first table exists. An existing chats file is left as it is
-  // (changing it needs a full rewrite of the live file). New files reclaim free pages after a trim.
-  if ((db.pragma('user_version', { simple: true }) as number) === 0) {
-    try { db.pragma('auto_vacuum = INCREMENTAL'); } catch { /* tables already exist */ }
-  }
   migrate(db);
   return db;
 }
