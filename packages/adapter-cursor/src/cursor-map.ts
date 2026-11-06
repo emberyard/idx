@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from 'node:path'
+import { resolvedChangePath } from '@idx/protocol'
 import { CURSOR_CLI, type PermissionModeId } from '@idx/protocol/config'
 import { stripAnsi } from './cursor-cli.js'
 import type { FileChange, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
@@ -220,10 +220,7 @@ export function lineDelta(oldText: string, newText: string): { add: number; del:
   return { add, del }
 }
 
-/** Same path the snapshot event uses, so Undo can find a relative diff. */
-export function resolvedChangePath(cwd: string, file: string): string {
-  return isAbsolute(file) ? file : resolve(cwd, file)
-}
+export { resolvedChangePath } from '@idx/protocol'
 
 export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []

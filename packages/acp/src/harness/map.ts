@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from 'node:path'
+import { resolvedChangePath } from '@idx/protocol'
 import type { FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
 import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
@@ -128,10 +128,7 @@ export function toolOutput(content: AcpToolCallContent[] | undefined): string {
   return out.join('\n')
 }
 
-/** One path for the snapshot and the change list. Relative diff paths resolve against the chat folder. */
-export function resolvedChangePath(cwd: string, file: string): string {
-  return isAbsolute(file) ? file : resolve(cwd, file)
-}
+export { resolvedChangePath } from '@idx/protocol'
 
 export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []

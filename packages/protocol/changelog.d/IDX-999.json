@@ -5,6 +5,8 @@
     "A file change written as a relative path is the same path Undo uses.",
     "A shell step shows the command the tool actually ran.",
     "A picture a chat tool cannot take stays on the message, and IDX says it was not sent.",
-    "A file you attach is sent with its name encoded, including spaces."
+    "A file you attach is sent with its name encoded, including spaces.",
+    "Stop on Gemini ends the turn if Gemini never answers.",
+    "Undo can see a relative file change from Grok and Gemini too."
   ]
 }

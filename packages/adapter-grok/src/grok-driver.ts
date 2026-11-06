@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
-import { dirname, extname, isAbsolute } from 'node:path'
+import { dirname, extname } from 'node:path'
+import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { GROK_CLI, GROK_ERRORS, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -494,15 +495,8 @@ export class GrokDriver implements SessionDriver {
 
   async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
     const isFile = this.#d.isFile ?? defaultIsFile
-    const links: AcpContentBlock[] = []
-    let body = text
-    for (const m of [...text.matchAll(/(^|\s)@(\/\S+)/g)]) {
-      const path = m[2]!
-      if (isAbsolute(path) && await isFile(path)) {
-        links.push({ type: 'resource_link', uri: `file://${path}`, name: path.split('/').pop() ?? path })
-        body = body.replace(`@${path}`, '')
-      }
-    }
+    const { body, mentions } = await takeFileMentions(text, isFile)
+    const links: AcpContentBlock[] = mentions.map((h) => ({ type: 'resource_link', uri: h.uri, name: h.name }))
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage
     for (const p of images) {
@@ -643,6 +637,11 @@ export class GrokDriver implements SessionDriver {
     }
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
+    if (t.kind === 'edit' || t.kind === 'delete' || t.kind === 'move') {
+      const diff = t.content?.find((c) => c.type === 'diff')
+      const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
+    }
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `grok-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }

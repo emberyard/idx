@@ -135,10 +135,9 @@ export class AcpHarnessDriver implements SessionDriver {
       id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
       parts: [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))],
     })
-    if (attached.length > 0 && !this.#cfg.capabilities.images) {
-      const sentence = this.#cfg.copy.imagesLeftOut ?? ACP_TURN.imagesLeftOut.replaceAll('{cli}', this.#cfg.label)
-      this.events.emit('status', { status: this.#status, detail: sentence })
-    }
+    const leftOut = attached.length > 0 && !this.#cfg.capabilities.images
+      ? (this.#cfg.copy.imagesLeftOut ?? ACP_TURN.imagesLeftOut.replaceAll('{cli}', this.#cfg.label))
+      : undefined
     const prompt = await this.#promptBlocks(input.text, images)
     if (input.context && this.acceptsContext) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
@@ -147,7 +146,8 @@ export class AcpHarnessDriver implements SessionDriver {
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
-    this.#setStatus('working')
+    // The picture line has to ride the Working status. A status emitted before this is replaced at once and nobody sees it.
+    this.#setStatus('working', leftOut)
     this.#armQuiet(turn)
     conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
       (result) => this.#endTurn(turn, result, undefined),

@@ -1,3 +1,4 @@
+import { resolvedChangePath } from '@idx/protocol'
 import { GEMINI_CLI, GEMINI_ERRORS, type GeminiErrorCode } from '@idx/protocol/config'
 import type { FileChange, IdxPermissionMode, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from './acp-types.js'
@@ -115,7 +116,7 @@ export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   for (const c of t.content ?? []) {
     if (c.type !== 'diff') continue
     const n = lineDelta(c.oldText ?? '', c.newText)
-    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...n })
+    out.push({ path: resolvedChangePath(cwd, c.path), ...n })
   }
   return out
 }
@@ -138,7 +139,10 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
   }
   // "always" is kept by IDX for the rest of the chat (the driver auto-allows that tool), so gemini is answered "once":
   // gemini's own `proceed_always*` fails in an untrusted folder ("Cannot enable privileged approval modes…").
-  const chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once', 'allow_always')
+  const anyKind = (prefix: 'allow' | 'reject') => options.find((o) => typeof o.kind === 'string' && o.kind.startsWith(prefix))
+  const namedReject = () => options.find((o) => /\breject\b|\bdeny\b/i.test(`${o.optionId} ${o.name}`))
+  let chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once', 'allow_always')
+  if (!chosen) chosen = answer.decision === 'deny' ? (anyKind('reject') ?? namedReject()) : anyKind('allow')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 

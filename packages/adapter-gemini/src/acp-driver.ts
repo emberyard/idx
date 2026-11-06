@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { dirname, extname, isAbsolute } from 'node:path'
+import { ACP_TURN, resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -39,6 +39,8 @@ export interface GeminiAcpDeps {
   handshakeTimeoutMs?: number | undefined
   replayQuietMs?: number | undefined
   quietHintMs?: number | undefined
+  /** Overrides `ACP_TURN.cancelGraceMs` in tests. */
+  cancelGraceMs?: number | undefined
   /** File writes the agent routes through the client (ACP fs/write_text_file); injectable for tests. */
   writeTextFile?: ((path: string, content: string) => Promise<void>) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -78,6 +80,7 @@ interface Turn {
   written: Map<string, string>
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
+  endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
   /**
    * IDX-238: set for a reply the CLI began on its own (no `session/prompt` is running): it has no prompt result, so it ends after a quiet
@@ -178,7 +181,7 @@ export class GeminiAcpDriver implements SessionDriver {
     if (input.context) prompt.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -197,6 +200,7 @@ export class GeminiAcpDriver implements SessionDriver {
     turn.interrupted = true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    this.#armEnd(turn, this.#d.cancelGraceMs ?? ACP_TURN.cancelGraceMs)
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
@@ -393,19 +397,8 @@ export class GeminiAcpDriver implements SessionDriver {
   async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
     const isFile = this.#d.isFile ?? defaultIsFile
     // The composer appends file attachments as `@/abs/path`; send existing ones as ACP resource links.
-    const hits: Array<{ at: number; path: string }> = []
-    for (const m of text.matchAll(/(^|\s)@(\/\S+)/g)) {
-      const path = m[2]!
-      if (isAbsolute(path) && await isFile(path)) hits.push({ at: (m.index ?? 0) + (m[1]?.length ?? 0), path })
-    }
-    // Drop from the end so each match index still points at the original text.
-    let body = text
-    const links: AcpContentBlock[] = []
-    for (const h of [...hits].reverse()) {
-      links.unshift({ type: 'resource_link', uri: pathToFileURL(h.path).href, name: basename(h.path) })
-      const token = `@${h.path}`
-      body = body.slice(0, h.at) + body.slice(h.at + token.length)
-    }
+    const { body, mentions } = await takeFileMentions(text, isFile)
+    const links: AcpContentBlock[] = mentions.map((h) => ({ type: 'resource_link', uri: h.uri, name: h.name }))
     const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
     const read = this.#d.readImage ?? defaultReadImage
     for (const p of images) {
@@ -591,7 +584,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     let resolve: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(this.#prevTools), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(this.#prevTools), toolCount: 0, changes: [], written: new Map(), interrupted: false, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { resolve = r }), ambient: { silent, timer: undefined, resolve },
     }
     this.#turn = turn
@@ -669,7 +662,7 @@ export class GeminiAcpDriver implements SessionDriver {
     if (!failed) {
       const content = u.content ?? t.content ?? []
       turn.changes.push(...fileChanges({ ...t, content }, this.#cwd))
-      for (const c of content) if (c.type === 'diff') turn.written.set(c.path, c.newText)
+      for (const c of content) if (c.type === 'diff') turn.written.set(resolvedChangePath(this.#cwd, c.path), c.newText)
     }
   }
 
@@ -682,8 +675,18 @@ export class GeminiAcpDriver implements SessionDriver {
     turn.quiet.unref?.()
   }
 
+  #armEnd(turn: Turn, ms: number): void {
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    turn.endTimer = setTimeout(() => {
+      turn.endTimer = undefined
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason: 'cancelled' }, undefined)
+    }, ms)
+    turn.endTimer.unref?.()
+  }
+
   #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
     if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) { clearTimeout(turn.endTimer); turn.endTimer = undefined }
     if (this.#turn !== turn) return
     this.#closeOpen(turn)
     this.#turn = null
