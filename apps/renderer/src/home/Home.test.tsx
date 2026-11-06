@@ -26,7 +26,7 @@ describe('Home (IDX-25)', () => {
     expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
     const box = screen.getByRole('textbox', { name: 'Message' });
     await waitFor(() => expect(box).toHaveFocus());
-    expect(box).toHaveAttribute('placeholder', 'Write a message');
+    expect(box).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
     expect(screen.getByRole('group', { name: 'Chat settings' })).toBeInTheDocument();
   });
 

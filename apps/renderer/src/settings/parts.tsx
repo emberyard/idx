@@ -36,7 +36,7 @@ export function Row({ label, description, compact = false, children }: { label: 
         <p className="text-sm font-medium">{label}</p>
         {description ? <Description text={description} /> : null}
       </div>
-      <div className={cn(stack ? 'w-full min-w-0' : 'ml-auto flex max-w-full shrink-0 items-center justify-end')}>{children}</div>
+      {children}
     </div>
   );
 }

@@ -31,13 +31,13 @@ function seed(projectId) {
     };
     ins.run(...base.map((c) => row[c]));
   };
-  sess(CHAT.empty, 'Empty draft', 'idle', 'default');
-  sess(CHAT.short, 'Rename the button', 'idle', 'default');
+  sess(CHAT.empty, 'Empty draft', 'idle', 'ask');
+  sess(CHAT.short, 'Rename the button', 'idle', 'ask');
   sess(CHAT.long, 'Long design review', 'idle', 'accept-edits');
-  sess(CHAT.stream, 'Streaming reply', 'working', 'default');
-  sess(CHAT.err, 'Failed start', 'error', 'default');
-  sess(CHAT.wait, 'Needs a go-ahead', 'needs_you', 'default');
-  sess(CHAT.queue, 'Queued follow-ups', 'working', 'default');
+  sess(CHAT.stream, 'Streaming reply', 'working', 'ask');
+  sess(CHAT.err, 'Failed start', 'error', 'ask');
+  sess(CHAT.wait, 'Needs a go-ahead', 'needs_you', 'ask');
+  sess(CHAT.queue, 'Queued follow-ups', 'working', 'ask');
   sess(CHAT.bypass, 'Bypass is on', 'idle', 'bypass', 'grok');
   let m = 0;
   const msg = (sid, role, parts, ts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`m${++m}`, sid, role, JSON.stringify(parts), ts);
@@ -68,14 +68,16 @@ async function shot(C, name) {
 
 async function main() {
   const project = join(DIR, 'projects', 'visual');
+  const other = join(DIR, 'projects', 'other');
   mkdirSync(project, { recursive: true });
+  mkdirSync(other, { recursive: true });
   writeFileSync(join(project, 'README.md'), '# Visual\n\nA short readme so Files has something to show.\n');
   writeFileSync(join(project, 'notes.md'), '# Notes\n\n' + 'line\n'.repeat(80));
   run = await launch(DIR, PORTS, { IDX_FAKE_DRIVER: '1' });
   const host = await hostRpc(DIR);
   await until('host', () => host.call('host.ping', {}).then(() => true));
   const pid = (await host.call('project.create', { path: project, name: 'Visual QA' })).id;
-  const pid2 = (await host.call('project.create', { path: join(DIR, 'projects', 'other'), name: 'Second project with a very long name that should not fit' })).id;
+  const pid2 = (await host.call('project.create', { path: other, name: 'Second project with a very long name that should not fit' })).id;
   host.close();
   await run.close();
   run = undefined;

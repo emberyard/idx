@@ -3565,8 +3565,8 @@ export const LIST_CAPS = {
  */
 export const COMPOSER = {
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Message',
-  placeholderNew: 'Write a message',
+  placeholder: 'Message · @ for files · / for commands',
+  placeholderNew: 'Start a chat · @ for files · / for commands',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
