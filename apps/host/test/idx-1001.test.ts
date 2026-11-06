@@ -25,7 +25,8 @@ describe('IDX-1001 retention and backups', () => {
     db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m1', 's', 'user', text, 1);
     db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m2', 's', 'assistant', tool, 1);
     db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m3', 's', 'assistant', tool, Date.now());
-    db.prepare('INSERT INTO permissions (id, session_id, tool, input, ts) VALUES (?, ?, ?, ?, ?)').run('perm', 's', 'Bash', 'Y'.repeat(400), 1);
+    db.prepare('INSERT INTO permissions (id, session_id, tool, input, ts, resolved_as) VALUES (?, ?, ?, ?, ?, ?)').run('perm', 's', 'Bash', 'Y'.repeat(400), 1, 'allow');
+    db.prepare('INSERT INTO permissions (id, session_id, tool, input, ts) VALUES (?, ?, ?, ?, ?)').run('open', 's', 'Bash', 'Y'.repeat(400), 1);
     const r = trimLargeBlobs(db, { now: Date.now(), ageMs: 1000, minBytes: 200 });
     expect(r).toEqual({ messages: 1, permissions: 1 });
     expect(db.prepare('SELECT parts FROM messages WHERE id = ?').get('m1')).toEqual({ parts: text });
@@ -33,6 +34,7 @@ describe('IDX-1001 retention and backups', () => {
     expect(shortened[0]!.output).toBe(DB_SAFETY.retention.placeholder);
     expect(JSON.parse((db.prepare('SELECT parts FROM messages WHERE id = ?').get('m3') as { parts: string }).parts)[0].output).toContain('ZZZ');
     expect(JSON.parse((db.prepare('SELECT input FROM permissions WHERE id = ?').get('perm') as { input: string }).input).note).toBe(DB_SAFETY.retention.placeholder);
+    expect((db.prepare('SELECT input FROM permissions WHERE id = ?').get('open') as { input: string }).input.startsWith('YYY')).toBe(true);
     db.close();
   });
 

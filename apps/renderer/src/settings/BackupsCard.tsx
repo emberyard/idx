@@ -19,7 +19,8 @@ export function BackupsCard() {
   const [picked, setPicked] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const s = status.data;
-  const usable = (s?.backups ?? []).filter((b) => b.usable);
+  const all = s?.backups ?? [];
+  const usable = all.filter((b) => b.usable);
   const newest = usable[0];
 
   const backupNow = async () => {
@@ -42,12 +43,13 @@ export function BackupsCard() {
 
   return (
     <Card>
-      <Row label={C.cardTitle} description={`${s ? (newest ? `${C.cardIntro} ${C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes))}` : `${C.cardIntro} ${C.none}`) : C.cardIntro} ${C.chatsStay}`}>
+      <Row label={C.cardTitle} description={s ? (newest ? C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : C.cardIntro}>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{busy ? C.backingUp : C.backupNow}</Button>
           <Button size="sm" variant="outline" disabled={usable.length === 0} data-testid="backup-restore" onClick={() => { setPicked(usable[0]?.name ?? null); setOpen(true); }}>{C.restore}</Button>
         </div>
       </Row>
+      <Row label={C.messagesLabel} description={C.chatsStay} compact><span /></Row>
       {s ? (
         <Row label={C.keepLabel} description={C.keepHint} compact>
           <div className="flex items-center gap-2">
@@ -58,18 +60,18 @@ export function BackupsCard() {
         </Row>
       ) : null}
       {s ? (
-        <Row label={C.where(s.dir)} description={s.asides > 0 ? C.asideLine(s.asides) : undefined} compact>
+        <Row label={C.folderLabel} description={`${s.dir}${s.asides > 0 ? ` ${C.asideLine(s.asides)}` : ''}`} compact>
           <IconButton label={C.openFolder} size="sm" onClick={() => void preload().revealInFinder(s.dir)}><FolderOpen /></IconButton>
         </Row>
       ) : null}
       <Dialog open={open} onOpenChange={setOpen} title={C.restoreTitle} description={picked ? C.restoreBody(new Date(usable.find((b) => b.name === picked)?.createdAt ?? 0).toLocaleString()) : ''} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label={C.restoreTitle} className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto">
-            {usable.map((b) => (
+            {all.map((b) => (
               <li key={b.name}>
-                <label className="flex items-center gap-2 text-xs">
-                  <input type="radio" name="backup" checked={picked === b.name} onChange={() => setPicked(b.name)} />
-                  <span>{new Date(b.createdAt).toLocaleString()} · {formatBytes(b.bytes)}{reasonOf(b.reason) ? ` · ${reasonOf(b.reason)}` : ''}</span>
+                <label className={`flex items-center gap-2 text-xs ${b.usable ? '' : 'text-muted-foreground'}`}>
+                  <input type="radio" name="backup" disabled={!b.usable} checked={picked === b.name} onChange={() => setPicked(b.name)} />
+                  <span>{new Date(b.createdAt).toLocaleString()} · {formatBytes(b.bytes)}{reasonOf(b.reason) ? ` · ${reasonOf(b.reason)}` : ''}{b.usable ? '' : ` · ${C.unusableBackup}`}</span>
                 </label>
               </li>
             ))}

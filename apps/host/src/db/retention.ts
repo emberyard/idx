@@ -55,7 +55,7 @@ export function trimLargeBlobs(db: Db, o: { now: number; ageMs?: number; minByte
   ).all(cutoff, minBytes) as Array<{ id: string; parts: string }>;
   const upd = db.prepare('UPDATE messages SET parts = ? WHERE id = ?');
   const permRows = db.prepare(
-    `SELECT id, input FROM permissions WHERE ts < ? AND length(input) >= ?`,
+    `SELECT id, input FROM permissions WHERE ts < ? AND length(input) >= ? AND resolved_as IS NOT NULL`,
   ).all(cutoff, minBytes) as Array<{ id: string; input: string }>;
   const updPerm = db.prepare('UPDATE permissions SET input = ? WHERE id = ?');
   db.transaction(() => {

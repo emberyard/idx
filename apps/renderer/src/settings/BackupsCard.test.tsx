@@ -19,7 +19,8 @@ describe('Settings > Data > Backups (ticket 549)', () => {
     const client = createFakeHost({ 'db.status': () => status() });
     renderWithIdx(ui, { ...data, client });
     expect(await screen.findByText(/Last backup 1h ago/)).toBeInTheDocument();
-    expect(screen.getByText(C.where('/Users/r/Library/Application Support/IDX/backups'))).toBeInTheDocument();
+    expect(screen.getByText('/Users/r/Library/Application Support/IDX/backups')).toBeInTheDocument();
+    expect(screen.getByText(C.chatsStay)).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: C.keepLabel })).toHaveValue(7);
   });
 
