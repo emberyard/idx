@@ -72,7 +72,7 @@ try {
   check('the terminal renders with WebGL (precondition for the loss checks)', shown.renderer === 'webgl' && gl0.webgl >= 1 && gl0.lost === 0, { renderer: shown.renderer, gl: gl0 });
   const back = async (name, minRebuilds) => {
     const i = await until(`${name}: WebGL back`, async () => { const x = await inspect(W, ID); const g = await glState(W, ID); return x && x.renderer === 'webgl' && !x.rendererLost && x.rebuilds >= minRebuilds && g.webgl >= 1 && g.lost === 0 ? { x, g } : null; }, 20000, 300);
-    check(`${name}: new WebGL context live, renderer healthy`, true, { rebuilds: i.x.rebuilds, gl: i.g });
+    check(`${name}: new WebGL context live, renderer healthy`, i.x.renderer === 'webgl' && !i.x.rendererLost && i.x.rebuilds >= minRebuilds && i.g.webgl >= 1 && i.g.lost === 0, { rebuilds: i.x.rebuilds, gl: i.g });
     check(`${name}: screen unchanged`, (await screen(ID)) === baseline);
     return i;
   };
