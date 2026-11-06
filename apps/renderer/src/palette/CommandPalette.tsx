@@ -443,7 +443,7 @@ export function CommandPalette() {
   return (
     <>
         <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
-      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
+      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2 focus-within:border-foreground">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
