@@ -79,7 +79,7 @@ export const PHONE_WEB = {
     newChat: 'New chat',
     seeAll: (n: number): string => `See all ${n}`,
     /** A running chat's live line: how long since the last step, then what it last did. */
-    runningFor: (ago: string | null): string => (ago ? `active ${ago} ago` : 'active now'),
+    runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),
     doneToday: 'Done today',
     doneEmpty: 'Nothing finished today.',
     failed: 'Stopped with an error',

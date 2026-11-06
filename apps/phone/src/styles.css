@@ -112,6 +112,7 @@ a { color: inherit; text-decoration: none; }
 .empty { margin: calc(var(--s) * 2) calc(var(--s) * 1); color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
 .empty-lead { color: var(--idx-foreground); font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-body); }
 .empty-pad { padding: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); margin: 0; }
+.quiet-cta { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 3); padding: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
 .empty-block { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 3); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-card); border: var(--line); }
 .empty-block p { margin: 0; }
 .muted { color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
@@ -235,7 +236,9 @@ a { color: inherit; text-decoration: none; }
 .dock .btn { max-width: var(--column); margin: 0 auto; display: flex; }
 
 /* The chat. */
+.screen-chat { display: flex; flex-direction: column; min-height: var(--full); padding-bottom: 0; }
 .thread { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--s) * 4) var(--pad-x-right) calc(var(--s) * 4) var(--pad-x-left); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+.thread-fill { margin-top: auto; display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .load-earlier { align-self: center; }
 .msg { max-width: var(--full); min-width: 0; overflow-wrap: anywhere; }
 .msg-user { align-self: flex-end; max-width: var(--idx-size-phone-bubble-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 3.5); border-radius: var(--idx-radius-2xl) var(--idx-radius-2xl) var(--idx-radius-sm) var(--idx-radius-2xl); background: var(--idx-message); }
@@ -305,7 +308,7 @@ a { color: inherit; text-decoration: none; }
 .card p { margin: 0; }
 .cmd { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); min-width: 0; }
 .cmd-label { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
-.cmd-text { margin: 0; padding: calc(var(--s) * 3); border-radius: var(--idx-radius-md); background: color-mix(in srgb, var(--idx-foreground) 8%, var(--idx-card)); color: var(--idx-foreground); border: var(--line); font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); line-height: var(--idx-ios-leading-code); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.cmd-text { margin: 0; padding: calc(var(--s) * 2.5) calc(var(--s) * 3); border-radius: var(--idx-radius-md); background: transparent; color: var(--idx-foreground); border: var(--line); border-left: calc(var(--s) * 0.75) solid var(--idx-border); font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); line-height: var(--idx-ios-leading-code); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .cmd-folded { max-height: calc(var(--idx-ios-leading-code) * 5 + var(--s) * 6); overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .cmd-sheet { max-height: 40vh; overflow-y: auto; }
 .risk-line { font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); color: var(--idx-muted-foreground); }
@@ -409,7 +412,8 @@ a { color: inherit; text-decoration: none; }
 .add-word { flex: none; font-weight: 600; font-size: var(--idx-ios-subhead); color: var(--idx-foreground); padding: calc(var(--s) * 1.5) calc(var(--s) * 3.5); border-radius: var(--idx-size-phone-pill); background: var(--idx-secondary); }
 
 /* IDX-922: the labelled bottom tab bar (the iPhone app's pattern). */
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: color-mix(in srgb, var(--idx-background) 96%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); border-top: var(--line); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: transparent; border-top: 0; pointer-events: none; }
+.tabbar-row { pointer-events: auto; width: min(100%, var(--column)); margin: 0 auto; display: flex; justify-content: center; background: color-mix(in srgb, var(--idx-background) 96%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); border-top: var(--line); }
 .tab { flex: 1; max-width: calc(var(--s) * 30); min-height: var(--tabbar); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--s) * 0.5); color: var(--idx-subtle-foreground); }
 .tab[aria-current='page'] { color: var(--idx-foreground); }
 .tab[aria-current='page'] .icon { stroke-width: 2.25; }
@@ -442,6 +446,8 @@ a { color: inherit; text-decoration: none; }
 .icon-btn-soft { background: var(--idx-secondary); }
 .icon-btn-ink { background: var(--idx-primary); color: var(--idx-primary-foreground); }
 .cards { display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+.cards-solo { padding: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
+.list-solo { margin: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
 .needs-card { display: flex; flex-direction: column; gap: calc(var(--s) * 2.5); padding: calc(var(--s) * 3.5) calc(var(--s) * 4); border-radius: var(--idx-radius-2xl); background: var(--idx-phone-raised); border: var(--idx-size-phone-hairline) solid color-mix(in srgb, var(--idx-attn-needs) 45%, transparent); }
 .needs-danger { border: var(--line); border-left: calc(var(--s) * 0.75) solid var(--idx-error); }
 .needs-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--s) * 1) calc(var(--s) * 2); min-width: 0; }

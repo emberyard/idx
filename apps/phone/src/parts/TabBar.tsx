@@ -18,6 +18,7 @@ export function TabBar({ current }: { current: Tab; more?: boolean }) {
   const count = usePhone((s) => needsYou(s).length);
   return (
     <nav className="tabbar" aria-label={PHONE_WEB.copy.title} data-testid="tabbar">
+      <div className="tabbar-row">
       {TABS.map((t) => {
         const on = t.id === current;
         const label = t.id === 'home' && count > 0 ? `${t.label}, ${count}` : t.label;
@@ -28,6 +29,7 @@ export function TabBar({ current }: { current: Tab; more?: boolean }) {
           </a>
         );
       })}
+      </div>
     </nav>
   );
 }

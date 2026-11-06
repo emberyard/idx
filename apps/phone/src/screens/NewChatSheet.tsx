@@ -39,7 +39,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const models = useV2((s) => (account ? s.models[account.id] : undefined));
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const touched = useRef(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [text, setText] = useState(() => takeShareDraft());
   const [busy, setBusy] = useState(false);

@@ -169,7 +169,7 @@ export function App({ conn }: { conn: Connection }) {
   useEffect(() => {
     // IDX-922: until the Mac answers, show the lists this phone kept from its last visit (with their time), never an empty Inbox.
     captureShare(window.location);
-    restoreLists();
+    if (!new URLSearchParams(window.location.search).get('preview')) restoreLists();
     const offs = [
       // The Mac was last heard from when the socket was up, and at the moment it went away.
       conn.onState((s) => { document.documentElement.dataset.conn = s; usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt })); }),

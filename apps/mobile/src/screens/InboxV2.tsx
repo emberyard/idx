@@ -196,9 +196,9 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
-        {inbox.needsYou.length > 0 ? <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone="needs" /> : null}
+        {inbox.needsYou.length > 1 ? <SectionTitle title={A.needsYou} count={inbox.needsYou.length} tone="needs" /> : null}
         {inbox.needsYou.length === 0
-          ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
+          ? inbox.running.length > 0 ? null : <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>
               {needs.map((r) => {
@@ -230,8 +230,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </>
         ) : null}
 
-        {inbox.needsYou.length > 0 && done.length === 0 ? null : <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />}
-        {inbox.needsYou.length > 0 && done.length === 0 ? null : done.length === 0 ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="done-empty">{V.doneEmpty}</T> : (
+        {done.length === 0 && inbox.doneMore === 0 ? null : <SectionTitle title={V.done} count={inbox.done.length + inbox.doneMore} />}
+        {done.length === 0 && inbox.doneMore === 0 ? null : (
           <Group testID="inbox-done">
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
@@ -267,7 +267,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader quiet compact={compact.compact} title={N.inbox} detail={PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) || undefined} action={(
+      <LargeHeader quiet compact={compact.compact} title={N.inbox} detail={inbox.needsYou.length > 1 || inbox.running.length > 1 ? (PHONE_WEB.copy.glance(inbox.needsYou.length, inbox.running.length) || undefined) : undefined} action={(
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           <IconButton name="plus" tone="filled" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />

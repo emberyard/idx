@@ -153,13 +153,13 @@ export function Home() {
       <header className="large-bar">
         <div className="large-titles">
           <h1>{W.title}</h1>
-          {inbox.needsYou.length > 0 || inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
+          {inbox.needsYou.length > 1 || inbox.running.length > 1 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
         </div>
         <a className="icon-btn icon-btn-soft" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
         {v2On ? <a className="icon-btn icon-btn-ink" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <MacCard />}
-      {nothingYet ? null : (
+      {nothingYet || (inbox.needsYou.length > 0 && !query) ? null : (
         <div className="search" role="search">
           <Icon name="search" />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
@@ -168,15 +168,43 @@ export function Home() {
       {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad" data-testid="lists-unknown">{W.mac.unknown}</p>) : (
         <>
           {inbox.needsYou.length > 0 ? (
+            needs.length === 1 && needsRest === 0 ? (
+              <div className="cards cards-solo" data-testid="needs-you" aria-label={A.needsYou}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}</div>
+            ) : (
             <Section title={A.needsYou} count={inbox.needsYou.length} tone="needs">
               <div className="cards" data-testid="needs-you">{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} />)}
                 {needsRest > 0 ? <button type="button" className="btn btn-quiet btn-wide" data-testid="needs-more" onClick={() => setAllNeeds(true)}>{W.showMoreWaiting(needsRest)}</button> : null}</div>
             </Section>
-          ) : known || fromCache || state === 'offline' ? (
-            <p className="empty empty-lead empty-pad" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+            )
+          ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
+            <div className="quiet-cta">
+              <p className="empty empty-lead" data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</p>
+              {known && v2On ? <a className="btn btn-primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="empty-new-chat">{W.newChat}</a> : null}
+            </div>
           ) : null}
 
           {inbox.running.length > 0 ? (
+            inbox.running.length === 1 ? (
+            <ul className="list list-solo" data-testid="running" aria-label={PHONE_V2.copy.running}>
+              {running.map(({ session, project }) => (
+                <li key={session.id}>
+                  <a className="row row-two" href={hrefOf({ name: 'chat', id: session.id })}>
+                    <span className="row-dot dot-working" aria-hidden />
+                    <span className="row-main">
+                      <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
+                      {session.preview ? <span dir="auto" className="row-summary">{session.preview}</span> : null}
+                      <span className="row-meta">
+                        <CliMark session={session} />
+                        {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
+                        <span>{W.runningFor(now - session.lastEventAt < 10_000 ? null : ago(session.lastEventAt, now))}</span>
+                      </span>
+                    </span>
+                    <Icon name="chevron" className="chev" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            ) : (
             <Section title={PHONE_V2.copy.running} count={inbox.running.length} tone="quiet">
               <ul className="list" data-testid="running">
                 {running.map(({ session, project }) => (
@@ -199,11 +227,12 @@ export function Home() {
               </ul>
               {inbox.running.length > running.length ? <button type="button" className="btn btn-quiet btn-wide" onClick={() => setAllRunning(true)}>{W.seeAll(inbox.running.length)}</button> : null}
             </Section>
+            )
           ) : null}
 
-          {(inbox.done.length > 0 || (known && inbox.running.length > 0)) && !(inbox.needsYou.length > 0 && inbox.done.length === 0) ? (
+          {inbox.done.length > 0 || inbox.putAway.length > 0 ? (
             <Section title={W.doneToday} tone="quiet">
-              {inbox.done.length === 0 ? <p className="empty">{W.doneEmpty}</p> : (
+              {inbox.done.length === 0 ? null : (
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
                     const r = results.get(session.id);

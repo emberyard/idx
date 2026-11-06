@@ -42,7 +42,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const safety = usePhone((s) => s.safety);
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
   const [confirmed, setConfirmed] = useState(false);
   const touched = useRef(false);
   // The same project defaults as the desktop (Trust level, Always use Bypass, the Settings default) until the person picks.
