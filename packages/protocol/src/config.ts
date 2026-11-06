@@ -7172,6 +7172,12 @@ export const CHAT_PROCESSES = {
   /** Host exit / app quit: chats get this long to stop cleanly, then every group left gets `quitKillGraceMs` (SIGTERM → SIGKILL). The sum stays under the desktop's HOST_STOP_GRACE_MS. */
   quitStopWaitMs: 2000,
   quitKillGraceMs: 1500,
+  /** Quit waits this long for chats that were still starting, then closes the database anyway. */
+  eagerCloseWaitMs: 2000,
+  /** One chat's stop gets this long; then the host lets go of that chat. */
+  driverStopWaitMs: 3000,
+  /** After SIGTERM, an orphaned CLI gets this long to exit, then SIGKILL, before that chat can start again. */
+  orphanExitWaitMs: 2000,
   /** The host's record of the process groups it started (data root), read at the next start to reap a crash's leftovers. */
   childrenFile: 'children.json',
   /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */

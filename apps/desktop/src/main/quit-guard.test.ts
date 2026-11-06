@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UPDATE_RESTART_GUARD } from '@idx/protocol/config-desktop';
-import { mayQuit } from './quit-guard';
+import { mayQuit, noteQuitAnswer } from './quit-guard';
 
 describe('mayQuit (IDX-41)', () => {
   it('quits without asking when nothing is working', async () => {
@@ -47,6 +47,29 @@ describe('mayQuit (IDX-41)', () => {
     const ask = vi.fn(async () => false);
     expect(await mayQuit({ working: () => new Promise((r) => { setTimeout(() => r(['Approve rm (waiting for you)']), 20); }), ask, timeoutMs: 500 })).toBe(false);
     expect((ask.mock.calls[0] as unknown as [string, string])[1]).toContain('• Approve rm (waiting for you)');
+  });
+});
+
+describe('noteQuitAnswer', () => {
+  it('clears the ask when the question rejects, and does not treat that as a yes', async () => {
+    let asking = true;
+    let quit = false;
+    noteQuitAnswer(Promise.reject(new Error('dialog closed')), (ok) => {
+      asking = false;
+      if (ok) quit = true;
+    });
+    await vi.waitFor(() => { expect(asking).toBe(false); });
+    expect(quit).toBe(false);
+  });
+
+  it('quits only when the answer is yes', async () => {
+    let quit = false;
+    noteQuitAnswer(Promise.resolve(true), (ok) => { if (ok) quit = true; });
+    await vi.waitFor(() => { expect(quit).toBe(true); });
+    quit = false;
+    noteQuitAnswer(Promise.resolve(false), (ok) => { if (ok) quit = true; });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(quit).toBe(false);
   });
 });
 

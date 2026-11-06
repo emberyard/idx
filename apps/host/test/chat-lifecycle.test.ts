@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_PROCESSES } from '@idx/protocol/config';
 import { pickStops } from '../src/sessions/chat-lifecycle.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -177,5 +178,43 @@ describe('IDX-232 live events (the sidebar dims a stopped chat)', () => {
     await env.sessions.lifecycleTick();
     expect(liveEvents().at(-1)).toEqual({ id: s.id, live: false, why: 'idle' });
     expect(liveEvents().filter((e) => !e.live)).toHaveLength(1);
+  });
+
+  it('lets go of a chat whose stop never finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      env = makeSessionEnv({ autoReply: true, configure: (d) => { d.stop = () => new Promise(() => undefined); }, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 } });
+      const id = await env.sessions.create({ projectId: env.projectId, kind: 'claude' }).then(async (s) => {
+        await env.sessions.send(s.id, { text: 'hi' });
+        return s.id;
+      });
+      expect(env.sessions.isLive(id)).toBe(true);
+      const stopped = env.sessions.release(id, { force: true });
+      await vi.advanceTimersByTimeAsync(CHAT_PROCESSES.driverStopWaitMs);
+      await stopped;
+      expect(env.sessions.isLive(id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not start a second idle check while the first is still stopping', async () => {
+    vi.useFakeTimers();
+    try {
+      let stops = 0;
+      env = makeSessionEnv({ autoReply: true, configure: (d) => {
+        d.stop = () => { stops += 1; return new Promise(() => undefined); };
+      }, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 } });
+      const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+      await env.sessions.send(s.id, { text: 'hi' });
+      env.tick(2 * MIN);
+      env.sessions.startLifecycle(CHAT_PROCESSES.checkIntervalMs);
+      await vi.advanceTimersByTimeAsync(CHAT_PROCESSES.checkIntervalMs);
+      await vi.advanceTimersByTimeAsync(CHAT_PROCESSES.checkIntervalMs * 2);
+      expect(stops).toBe(1);
+    } finally {
+      env?.sessions.stopLifecycle();
+      vi.useRealTimers();
+    }
   });
 });

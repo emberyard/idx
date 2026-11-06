@@ -302,7 +302,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   for (const dir of [paths.root, paths.sandboxes, paths.logs]) mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
   // Owner-only data folder, also when an older build or Electron created it with the default 0755.
   for (const dir of [paths.root, paths.logs]) chmodSync(dir, DATA_PERMISSIONS.dirMode);
-  reserveLock(paths.lockfile);
   const bind = options.bind ?? HOST_BIND_ADDRESS;
 
   let db: ReturnType<typeof openDatabase>;
@@ -323,6 +322,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     }
   };
   try {
+    // Claim the data dir only inside this block: a throw before the claim used to leave the reservation held.
+    reserveLock(paths.lockfile);
     // IDX-549: apply a requested restore, check the file, and take the backup before a pending migration. Throws DbProblemError
     // when idx.db must not be opened as it is (the desktop shows the Recovery screen); a zero-byte file is never a clean install.
     await preflightDatabase(paths.root, { appSchema: migrations.length, now, log, appVersion: HOST_VERSION });
@@ -1017,33 +1018,42 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     async close() {
       if (closed) return;
       closed = true;
-      keepAwake.stop();
-      smokeScheduler.stop();
-      usageMonitor.stop();
-      supervisor.stop();
-      projectCards.dispose();
-      foundFolders.dispose();
-      memory.dispose();
-      await eagerResume;
-      // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
-      await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
-      snooze.stop();
-      orchestration.stop_();
-      outside.stop();
-      recall.stop();
-      time.close();
-      macPresence.stop();
-      await phone.close();
-      await subsystemE.dispose();
-      await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
-      childRegistry.stop();
-      budget.stop();
-      await server.close();
-      releaseLock(paths.lockfile);
-      await backups.stop();
-      sessions.searchIndex().stop();
-      db.close();
-      recordCleanState(paths.root, migrations.length, now());
+      try {
+        keepAwake.stop();
+        smokeScheduler.stop();
+        usageMonitor.stop();
+        supervisor.stop();
+        projectCards.dispose();
+        foundFolders.dispose();
+        memory.dispose();
+        // A chat still starting must not hold quit open. The resume keeps going; the database closes on the deadline.
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, CHAT_PROCESSES.eagerCloseWaitMs);
+          timer.unref?.();
+          void eagerResume.then(() => { clearTimeout(timer); resolve(); }, () => { clearTimeout(timer); resolve(); });
+        });
+        // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
+        await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
+        snooze.stop();
+        orchestration.stop_();
+        outside.stop();
+        recall.stop();
+        time.close();
+        macPresence.stop();
+        await phone.close();
+        await subsystemE.dispose();
+        await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
+        childRegistry.stop();
+        budget.stop();
+        await server.close();
+        await backups.stop();
+        sessions.searchIndex().stop();
+      } finally {
+        // Always, even when a step above throws or a chat never finishes starting.
+        try { db.close(); } catch (err) { log('database close failed', err); }
+        recordCleanState(paths.root, migrations.length, now());
+        releaseLock(paths.lockfile);
+      }
     },
   };
 }

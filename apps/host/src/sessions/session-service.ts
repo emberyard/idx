@@ -459,6 +459,8 @@ export class SessionService {
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
   private readonly quietStops = new Set<string>();
   private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
+  /** One idle check at a time: a slow stop must not start the next check on top of itself. */
+  private lifecycleInFlight = false;
   /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
   private readonly workingSince = new Map<string, number>();
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
@@ -2737,7 +2739,11 @@ export class SessionService {
   /** Starts the idle check (host start). Idempotent. */
   startLifecycle(intervalMs: number = CHAT_PROCESSES.checkIntervalMs): void {
     if (this.lifecycleTimer || !this.deps.lifecycle) return;
-    this.lifecycleTimer = setInterval(() => { void this.lifecycleTick(); }, intervalMs);
+    this.lifecycleTimer = setInterval(() => {
+      if (this.lifecycleInFlight) return;
+      this.lifecycleInFlight = true;
+      void this.lifecycleTick().finally(() => { this.lifecycleInFlight = false; });
+    }, intervalMs);
     this.lifecycleTimer.unref?.();
   }
 
@@ -3545,11 +3551,15 @@ export class SessionService {
     if (!entry) return;
     this.live.delete(id);
     this.setPhone(id, { status: 'off' });
+    // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
+    // A stop that never finishes is let go at the deadline; detach still runs.
+    const stopping = entry.driver.stop().catch((err: unknown) => { this.deps.log(`driver stop failed for ${id}`, err); });
     try {
-      // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
-      await entry.driver.stop();
-    } catch (err) {
-      this.deps.log(`driver stop failed for ${id}`, err);
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, CHAT_PROCESSES.driverStopWaitMs);
+        timer.unref?.();
+        void stopping.then(() => { clearTimeout(timer); resolve(); });
+      });
     } finally {
       entry.detach(); // flushes the last deltas first, so "live: false" comes after them
       this.emitLive(id, why);

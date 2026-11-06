@@ -28,3 +28,11 @@ export async function mayQuit(d: {
   const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), '', d.detail ?? QUIT_GUARD.detail].join('\n');
   return d.ask(QUIT_GUARD.message(titles.length), detail);
 }
+
+/**
+ * The quit question is in flight until it settles. A rejection still clears the flag, or later quits never ask.
+ * `ok` is false when the person cancels or the question fails.
+ */
+export function noteQuitAnswer(confirm: Promise<boolean>, done: (ok: boolean) => void): void {
+  void confirm.then((ok) => done(ok)).catch(() => done(false));
+}

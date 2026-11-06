@@ -1,0 +1,7 @@
+{
+  "headline": "Quitting no longer waits forever when a chat will not stop.",
+  "fixed": [
+    "A chat left running from last time is stopped before that chat starts again.",
+    "Quit can ask again if the question could not be shown."
+  ]
+}

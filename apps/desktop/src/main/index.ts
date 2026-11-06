@@ -55,7 +55,7 @@ import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntime
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
-import { mayQuit } from './quit-guard';
+import { mayQuit, noteQuitAnswer } from './quit-guard';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
@@ -771,7 +771,7 @@ async function main(): Promise<void> {
     if (quitAsking) return;
     if (!quitConfirmed) {
       quitAsking = true;
-      void confirmStopChats(C.QUIT_GUARD.quitButton).then((ok) => {
+      noteQuitAnswer(confirmStopChats(C.QUIT_GUARD.quitButton), (ok) => {
         quitAsking = false;
         if (ok) { quitConfirmed = true; app.quit(); }
       });

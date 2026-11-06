@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CHAT_PROCESSES } from '@idx/protocol/config';
 import { findOrphans, parsePs, reapOrphans } from '../src/sessions/orphans.js';
 
 const PS = [
@@ -23,5 +24,53 @@ describe('orphaned Claude CLIs (Polish A)', () => {
     expect(log).toHaveBeenCalledOnce();
     expect(await reapOrphans(new Set(['aaa-1']), { ps: async () => { throw new Error('no ps'); }, kill, log })).toEqual([]);
     expect(await reapOrphans(new Set(), { ps: async () => PS, kill, log })).toEqual([]);
+  });
+
+  it('waits for the pid to exit, then SIGKILL, before it resolves', async () => {
+    vi.useFakeTimers();
+    try {
+      const kill = vi.fn();
+      let alive = true;
+      const done = reapOrphans(new Set(['aaa-1']), {
+        ps: async () => PS,
+        kill: (pid, sig) => { kill(pid, sig); if (sig === 'SIGKILL') alive = false; },
+        log: () => undefined,
+        alive: () => alive,
+        now: () => Date.now(),
+      });
+      let settled = false;
+      void done.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(CHAT_PROCESSES.killPollMs);
+      expect(settled).toBe(false);
+      expect(kill).toHaveBeenCalledTimes(1);
+      expect(kill).toHaveBeenCalledWith(101, 'SIGTERM');
+      await vi.advanceTimersByTimeAsync(CHAT_PROCESSES.orphanExitWaitMs);
+      await done;
+      expect(settled).toBe(true);
+      expect(kill).toHaveBeenCalledWith(101, 'SIGKILL');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not SIGKILL a pid that exits inside the wait', async () => {
+    vi.useFakeTimers();
+    try {
+      const kill = vi.fn();
+      let checks = 0;
+      const done = reapOrphans(new Set(['aaa-1']), {
+        ps: async () => PS,
+        kill,
+        log: () => undefined,
+        alive: () => checks++ === 0,
+        now: () => Date.now(),
+      });
+      await vi.advanceTimersByTimeAsync(CHAT_PROCESSES.killPollMs);
+      await done;
+      expect(kill).toHaveBeenCalledTimes(1);
+      expect(kill).toHaveBeenCalledWith(101, 'SIGTERM');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
