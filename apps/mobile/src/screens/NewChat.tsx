@@ -63,6 +63,12 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     }
   };
 
+  const modelHead = models.slice(0, V.modelChipCap);
+  const pickedModel = models.find((m) => m.id === model);
+  const shownModels = modelsOpen || !pickedModel || modelHead.some((m) => m.id === pickedModel.id)
+    ? (modelsOpen ? models : modelHead)
+    : [...modelHead, pickedModel];
+
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
@@ -81,11 +87,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               <SectionTitle title={V.model} inset={false} />
               <View style={st.chips}>
                 <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
-                {(modelsOpen ? models : (() => {
-                  const head = models.slice(0, V.modelChipCap);
-                  const picked = models.find((m) => m.id === model);
-                  return picked && !head.some((m) => m.id === picked.id) ? [...head, picked] : head;
-                })()).map((m) => (
+                {shownModels.map((m) => (
                   <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
                 ))}
                 {models.length > V.modelChipCap ? (
