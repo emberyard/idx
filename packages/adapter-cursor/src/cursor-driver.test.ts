@@ -167,12 +167,12 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(ed.ev.willChange).toContain('/tmp/x.txt') // so the host snapshots the file before Cursor writes it
     const rel = setup()
     const rd = rel.make()
-    await rd.d.start({ cwd: '/proj', mode: 'accept-edits', profileEnv: {} })
+    await rd.d.start({ cwd: rel.dir, mode: 'accept-edits', profileEnv: {} })
     await rd.d.send({ text: '!edit src/a.ts' })
     await until('relative edit', () => rd.d.status === 'done')
-    expect(rd.ev.willChange).toContain('/proj/src/a.ts')
+    expect(rd.ev.willChange).toContain(`${rel.dir}/src/a.ts`)
     const changed = rd.ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed') as { files: Array<{ path: string }> }
-    expect(changed.files.map((f) => f.path)).toContain('/proj/src/a.ts')
+    expect(changed.files.map((f) => f.path)).toContain(`${rel.dir}/src/a.ts`)
     await ed.d.send({ text: '!permission ls' })
     await until('card', () => ed.ev.permissions.length === 1)
     ed.d.answerPermission(ed.ev.permissions[0]!.id, { decision: 'deny' })
