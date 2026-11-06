@@ -32,7 +32,7 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   const step = (d: 1 | -1) => { if (n > 0) { setAt((index + d + n) % n); setGo((g) => g + 1); } };
   return (
     <div role="search" aria-label="Find in transcript" data-find-ignore
-      className="absolute right-3 top-2 z-20 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-menu">
+      className="absolute right-3 top-2 z-20 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-none">
       <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} className="h-control-sm w-find-input text-sm"
         onChange={(e) => { setQuery(e.target.value); setAt(0); setGo((g) => g + 1); }}
         onKeyDown={(e) => {

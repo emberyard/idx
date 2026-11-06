@@ -14,7 +14,7 @@ export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttribut
       <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border border-field-border bg-input transition-quick',
         'peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-background')} />
       {/* The thumb: 2 px in from the track's edge, off at the left, on at the right. */}
-      <span aria-hidden className={cn('pointer-events-none absolute top-1/2 left-0.5 size-switch-thumb -translate-y-1/2 rounded-full bg-muted-foreground shadow-xs transition-quick',
+      <span aria-hidden className={cn('pointer-events-none absolute top-1/2 left-0.5 size-switch-thumb -translate-y-1/2 rounded-full bg-muted-foreground shadow-none transition-quick',
         'peer-checked:translate-x-[calc(var(--idx-size-switch-w)-var(--idx-size-switch-thumb)-var(--spacing))] peer-checked:bg-primary-foreground')} />
     </label>
   );
