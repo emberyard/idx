@@ -199,15 +199,17 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
+      {start > 0 ? (
+        <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
+          <button type="button" className="rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
+            {LONG_CHAT.showEarlier}
+          </button>
+        </div>
+      ) : null}
       <div ref={logRef} role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {start > 0 ? (
-            <button type="button" className="self-center rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
-              {LONG_CHAT.showEarlier}
-            </button>
-          ) : null}
           {windowed.map((item, i) => (
             <div key={item.id} data-row-id={item.id} className={i < windowed.length - 8 ? 'cv-row' : undefined}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}

@@ -1,4 +1,4 @@
-import { createElement, isValidElement, useContext, useMemo, type ReactNode } from 'react';
+import { createElement, isValidElement, memo, useContext, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -123,7 +123,7 @@ export function fixImagePaths(text: string): string {
     .join('');
 }
 
-export function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   // Paths in prose become links only where a transcript says where files open.
   const links = useChatLinks();
   const known = useMemo(() => (links ? knownPaths(text) : []), [links, text]);
@@ -134,4 +134,4 @@ export function Markdown({ text }: { text: string }) {
       </KnownPathsContext.Provider>
     </div>
   );
-}
+});
