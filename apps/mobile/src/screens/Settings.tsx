@@ -73,8 +73,8 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <Group>
           <View style={{ padding: SPACE.lg, gap: SPACE.md }} testID="settings-appearance">
             <View style={{ flexDirection: 'row', gap: SPACE.lg }}>
-              <LookSwatch name="dark" on={look === 'dark'} />
-              <LookSwatch name="light" on={look === 'light'} />
+              <LookSwatch name="dark" on={look === 'dark'} pinned={theme === 'dark'} onPress={() => setThemeChoice('dark')} />
+              <LookSwatch name="light" on={look === 'light'} pinned={theme === 'light'} onPress={() => setThemeChoice('light')} />
             </View>
             <Segmented value={theme} options={THEMES.map((t) => ({ id: t, label: NS.themes[t] }))} onChange={setThemeChoice} testID="theme" />
           </View>
@@ -130,18 +130,18 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
 }
 
 /** Two tiny windows so Light and Dark are judged by eye, in the dark palette first. */
-function LookSwatch({ name, on }: { name: 'light' | 'dark'; on: boolean }) {
+function LookSwatch({ name, on, pinned, onPress }: { name: 'light' | 'dark'; on: boolean; pinned: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const p = PALETTES[name];
   return (
-    <View accessibilityLabel={NS.themes[name]} style={{ alignItems: 'center', gap: SPACE.xs }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={NS.themes[name]} accessibilityHint="Pins this look on this iPhone." accessibilityState={{ selected: pinned }} onPress={onPress} style={{ alignItems: 'center', gap: SPACE.xs }}>
       <View style={{ width: 44, height: 64, borderRadius: 10, backgroundColor: p.background, borderWidth: on ? 2 : HAIRLINE, borderColor: on ? c.accent : c.separator, padding: 6, gap: 5 }}>
         <View style={{ height: 8, borderRadius: 2, backgroundColor: p.card, borderWidth: HAIRLINE, borderColor: p['muted-foreground'] }} />
         <View style={{ height: 3, width: '78%', borderRadius: 2, backgroundColor: p['foreground-strong'] }} />
         <View style={{ height: 3, width: '50%', borderRadius: 2, backgroundColor: p['muted-foreground'] }} />
       </View>
       <T style={[TYPE.caption, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]}>{NS.themes[name]}</T>
-    </View>
+    </Pressable>
   );
 }
 
