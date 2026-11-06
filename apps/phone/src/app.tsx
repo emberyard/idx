@@ -122,8 +122,13 @@ export async function loadWaiting(conn: Connection, ids: readonly string[]): Pro
 
 /** IDX-674 P0: one chat's latest finished answer (the result card). */
 export async function loadResult(conn: Connection, id: string, detail = false): Promise<void> {
-  const r = await conn.call('session.result', detail ? { id, detail: true } : { id }).catch(() => null);
-  usePhone.setState((s) => ({ results: { ...s.results, [id]: r && typeof r === 'object' && 'files' in r ? r : null } }));
+  try {
+    const r = await conn.call('session.result', detail ? { id, detail: true } : { id });
+    const result = r && typeof r === 'object' && 'files' in r ? r : null;
+    usePhone.setState((s) => ({ results: { ...s.results, [id]: result }, resultFailed: { ...s.resultFailed, [id]: false } }));
+  } catch {
+    usePhone.setState((s) => ({ resultFailed: { ...s.resultFailed, [id]: true } }));
+  }
 }
 
 /** IDX-679: the Mac's safety prefs. If they cannot be read the phone assumes the most careful ones (nothing confirmed), as the desktop does. */

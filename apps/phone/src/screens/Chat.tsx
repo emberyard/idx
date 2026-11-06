@@ -40,6 +40,16 @@ export function workingLine(messages: readonly Message[], now: number): string {
   return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
 }
 
+function ChatError({ raw }: { raw: string }) {
+  const said = friendlyRpc(raw);
+  return (
+    <p className="error-text" role="alert" data-testid="chat-error">
+      {said.text}
+      {said.detail !== said.text ? <details><summary>{PHONE_CHAT_V2.copy.details}</summary><span data-testid="chat-error-raw">{raw}</span></details> : null}
+    </p>
+  );
+}
+
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
 export function ChatScreen({ id }: { id: string }) {
   const conn = useConn();
@@ -99,11 +109,13 @@ export function ChatScreen({ id }: { id: string }) {
   // IDX-674 P0: the result card follows the chat: read again whenever a turn ends (status leaves working) or the socket comes back.
   const status = session?.status;
   const result = usePhone((s) => s.results?.[id] ?? null);
+  const resultFailed = usePhone((s) => s.resultFailed?.[id] ?? false);
+  const [resultTry, setResultTry] = useState(0);
   const v2On = useV2((s) => s.on);
   useEffect(() => {
     if (!online || status === 'working') return;
     void loadResult(conn, id, v2On);
-  }, [conn, id, online, status, v2On]);
+  }, [conn, id, online, status, v2On, resultTry]);
 
   // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
   const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
@@ -211,11 +223,14 @@ export function ChatScreen({ id }: { id: string }) {
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {restPending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
-        {result && !working && openPending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
+        {resultFailed && !result && !working && openPending.length === 0 ? (
+          <p className="error-text" role="alert" data-testid="result-failed">{PHONE_REMOTE.v2.result.detailsFailed} <button type="button" className="btn btn-small btn-quiet" data-testid="result-retry" onClick={() => setResultTry((n) => n + 1)}>{W.mac.retry}</button></p>
+        ) : null}
+        {result && !working && openPending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail && !resultFailed} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
       {working ? <p className="working working-pin" role="status" data-testid="working"><span className="status-mark" aria-hidden />{workingLine(messages, now)}</p> : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <p className="error-text" role="alert" data-testid="chat-error">{friendlyRpc(error).text}{friendlyRpc(error).detail !== friendlyRpc(error).text ? <details><summary>{PHONE_CHAT_V2.copy.details}</summary><span data-testid="chat-error-raw">{error}</span></details> : null}</p> : null}
+        {error ? <ChatError raw={error} /> : null}
         {headPending ? <div className="composer-decision" data-testid="composer-decision"><PermissionCard p={headPending} sessionId={id} dock /></div> : null}
         {restPending.length > 0 ? <p className="composer-note" data-testid="more-below">{W.composer.moreBelow(restPending.length)}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}

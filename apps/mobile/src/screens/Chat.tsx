@@ -108,7 +108,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
       if (isReachabilityError(raw)) setQueued((q) => [next, ...q]);
       else setError(raw);
     }).finally(() => { flushing.current = false; setSending(false); });
-  }, [conn, id, online, queued.length]);
+  }, [conn, id, online, queued.length, working, pendingId]);
   const stop = () => {
     if (stopping) return;
     setStopping(true);

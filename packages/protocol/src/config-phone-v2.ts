@@ -118,6 +118,8 @@ export const PHONE_V2 = {
       cli: 'CLI', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters', filters: 'Filters', cancel: 'Cancel',
       stateLabel: { needs: 'Needs you', running: 'Running', done: 'Done', stopped: 'Stopped' } as Readonly<Record<'needs' | 'running' | 'done' | 'stopped', string>>,
       dateLabel: { today: 'Today', week: '7 days', month: '30 days' } as Readonly<Record<'today' | 'week' | 'month', string>>,
+      /** A day count that is not one of the chips above. */
+      days: (n: number) => `${n} days`,
       scope: 'Chats and projects match by name. Messages match by their text.',
       indexOff: 'Message search is off on the Mac (Settings ▸ Data). Chats and projects still work.',
       indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',

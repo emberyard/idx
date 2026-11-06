@@ -25,6 +25,8 @@ export interface PhoneState {
   safety: BypassFacts;
   /** IDX-674 P0: each open chat's latest finished answer (null = none yet, or a turn is running). */
   results: Record<string, ChatResult | null>;
+  /** The last read of that answer threw. Distinct from a Mac that has no summary. */
+  resultFailed: Record<string, boolean>;
   /** IDX-674 P0: what finished since you last cleared the catch-up list, newest first. */
   catchUp: ChatResult[];
   /**
@@ -46,7 +48,7 @@ export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {},
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, resultFailed: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
