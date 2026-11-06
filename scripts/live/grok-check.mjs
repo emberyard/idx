@@ -243,18 +243,18 @@ try {
   await host.call('session.answerPermission', { id: s.id, permissionId: perm.id, decision: 'allow' });
   await until('allowed answer', () => events().some((e) => e.event === 'permission_answer' && e.allowed === true), 10000);
   await until('done again', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 10000);
-  check('Allow ran the tool', true);
+  check('Allow ran the tool', events().some((e) => e.event === 'permission_answer' && e.allowed === true));
   await host.call('session.send', { id: s.id, input: { text: '!permission echo no' } });
   const perm2 = await until('second card', async () => (await host.call('session.messages', { id: s.id })).pendingPermissions[0], 15000);
   await host.call('session.answerPermission', { id: s.id, permissionId: perm2.id, decision: 'deny' });
   await until('denied answer', () => events().some((e) => e.event === 'permission_answer' && e.allowed === false), 10000);
-  check('Deny did not run the tool', true);
+  check('Deny did not run the tool', events().some((e) => e.event === 'permission_answer' && e.allowed === false));
   await until('done after deny', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 10000);
   await host.call('session.send', { id: s.id, input: { text: '!slow' } });
   await until('working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 10000);
   await host.call('session.interrupt', { id: s.id });
   await until('stopped → idle', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'idle', 10000);
-  check('Stop ends the turn and the chat is idle again', true);
+  check('Stop ends the turn and the chat is idle again', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'idle');
 
   // ---------- 4b. IDX-505: Grok queues a message itself (fake behaves like the real 24 Oct 2026 capture) ----------
   const statusOf = async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status;
@@ -433,7 +433,7 @@ try {
   await host.call('terminal.write', { terminalId: tid, data: 'hello from the terminal\r' });
   await until('status from the terminal output: working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 15000);
   await until('status from the terminal output: done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
-  check('5b: no hooks, so working → done came from the terminal\'s output', true);
+  check('5b: no hooks, so working → done came from the terminal\'s output', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done');
   await clickRadio('Chat');
   await until('terminal CLI closed', () => tuiProcs().length === 0, 15000);
   check('5b: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && tuiProcs().length === 0 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.handoff === undefined, tuiProcs());

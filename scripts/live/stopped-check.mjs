@@ -160,7 +160,7 @@ try {
   const t2 = clog().find((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? ''));
   check('371: Resume and deny sent the verdict as the next message', /sudo rm -rf \/var\/tmp\/build/.test(t2?.prompt ?? '') && /I do not allow it/.test(t2?.prompt ?? ''), t2?.prompt);
   await until('rail clears', async () => (await q('[data-sidebar-section=needs-you]')) === null, 15000);
-  check('371: Needs you is empty once both were answered', true);
+  check('371: Needs you is empty once both were answered', (await q('[data-sidebar-section=needs-you]')) === null);
 } catch (e) {
   writeFileSync(join(OUT, 'last-error.txt'), String(e.stack ?? e));
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
