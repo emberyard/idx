@@ -3609,6 +3609,10 @@ export const COMPOSER = {
   historySearchLimit: 8,
   historySearchPlaceholder: 'Search earlier prompts…',
   historySearchEmpty: 'No earlier prompt matches',
+  mentionEmpty: 'No matching files',
+  mentionNeedsFolder: 'Open a folder to mention its files',
+  commandEmpty: 'No matching commands',
+  commandWaiting: 'Commands appear once a chat has started',
   /** `/` menu: how many commands show. */
   commandLimit: 80,
   /** Host cache of the last `/` command list per project (and the last one seen anywhere), under the data dir. */

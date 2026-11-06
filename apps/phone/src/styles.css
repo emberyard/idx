@@ -230,6 +230,7 @@ a { color: inherit; text-decoration: none; }
 .msg-agent { display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .msg-streaming { color: var(--idx-muted-foreground); }
 .msg-meta { display: block; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.msg-queued { display: inline-block; margin-top: calc(var(--s) * 1); padding: calc(var(--s) * 0.5) calc(var(--s) * 2); border-radius: var(--idx-radius-3xl); border: var(--idx-size-phone-hairline) solid var(--idx-border); background: var(--idx-muted); }
 .rich { min-width: 0; font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-prose); }
 .rich h1 { font-size: var(--idx-ios-title3); line-height: 1.3; margin: 0 0 calc(var(--s) * 2); }
 .rich h2 { font-size: var(--idx-ios-headline); line-height: 1.3; margin: 0 0 calc(var(--s) * 2); }

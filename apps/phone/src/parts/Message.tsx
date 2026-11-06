@@ -77,7 +77,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     return (
       <div className="msg msg-user" data-testid="msg-user">
         <RichText text={text} />
-        {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
+        {m.queued ? <span className="msg-meta msg-queued">{A.queued}</span> : null}
       </div>
     );
   }

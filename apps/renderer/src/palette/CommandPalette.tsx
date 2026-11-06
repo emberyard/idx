@@ -470,8 +470,9 @@ export function CommandPalette() {
           })} />
         )}
       </div>
-      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 overflow-hidden border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
+      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
+        <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         {showHint(LAYOUT.paletteFooter.newWindow) ? <span title={ACTION_COPY.openNewWindow} className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
         {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
@@ -479,8 +480,9 @@ export function CommandPalette() {
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="tabular-nums">{`Type to search ${searchable} more`}</span> : null}
-        <span data-testid="palette-count" className="ml-auto shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
+        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="shrink-0 tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        </div>
+        <span data-testid="palette-count" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>
     </Dialog>
     {handoff.dialog}
