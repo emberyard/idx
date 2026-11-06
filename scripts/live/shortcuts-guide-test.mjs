@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shortcuts-'));
 mkdirSync(OUT, { recursive: true });
@@ -78,10 +78,10 @@ try {
 
   // 2. search + focus order
   await typeInto(c, '[role="dialog"] input[aria-label="Search shortcuts"]', 'fork');
-  await sleep(300);
+  await until('fork row', async () => JSON.stringify(await rows(c)) === JSON.stringify(['session.fork']) ? true : null, 4000);
   check('search "fork" leaves only Fork chat', JSON.stringify(await rows(c)) === JSON.stringify(['session.fork']), await rows(c));
   await typeInto(c, '[role="dialog"] input[aria-label="Search shortcuts"]', 'cmd shift d');
-  await sleep(300);
+  await until('fork by keys', async () => (await rows(c)).includes('session.fork') ? true : null, 4000);
   check('search by keys ("cmd shift d") finds it too', (await rows(c)).includes('session.fork'));
 
   // 3. note, persisted
@@ -190,7 +190,8 @@ try {
   await closeGuide(c);
 
   // 6. where the guide lives (the sidebar was toggled an odd number of times above)
-  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
+  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) await key(c, 'b', 'KeyB', 66, META);
+  await until('shortcuts button', () => c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`), 4000);
   check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
   await click(c, `document.querySelector('[data-testid="shortcuts-button"]')`);
   check('the Shortcuts button opens the guide', await until('button→guide', () => guideOpen(c), 5000).catch(() => false));
@@ -239,8 +240,7 @@ try {
     await typeText(' @');
     await sleep(500);
     await key(c, 'Escape', 'Escape', 27);
-    await sleep(300);
-    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', !(await focusInfo()).confirm);
+    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', await hold('no stop confirm', async () => !(await focusInfo()).confirm, 400));
     await c.eval(`(() => { const b = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, 'drxaft'); b.dispatchEvent(new Event('input', { bubbles: true })); b.setSelectionRange(2, 2); return true; })()`);
     await key(c, 'Escape', 'Escape', 27);
     await until('confirm 3', async () => (await focusInfo()).confirm, 3000);
@@ -303,7 +303,7 @@ try {
   check('IDX-638: holding ⌘ shows each tab its number, 1 and 2 in strip order', JSON.stringify(held) === JSON.stringify(['1', '2']), held);
   await c.shot(join(OUT, 'tabs-cmd-held-1440.png'));
   await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 0 });
-  await sleep(200);
+  await until('slot numbers gone', async () => (await slotNums()).every((x) => x === null) ? true : null, 4000);
   check('IDX-638: releasing ⌘ hides the numbers (icons back)', (await slotNums()).every((x) => x === null), await slotNums());
   // learned by keyboard (⌘1, ⌘2) is a mark only
   await keys('1', 'Digit1', 49, 1); await keys('2', 'Digit2', 50, 1);

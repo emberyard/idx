@@ -96,9 +96,9 @@ try {
   const alpha = await mk('alpha');
   const beta = await mk('beta');
   await until('alpha in sidebar', listed('alpha', alpha.id), 10000);
-  await sleep(400);
 
   // 1. no history
+  await until('default open rule', async () => { const s = (await prefs()).chatSurface; return s === undefined || s === 'last' ? true : null; }, 4000);
   check('no history: the default rule is Same as last time', (await prefs()).chatSurface === undefined || (await prefs()).chatSurface === 'last', (await prefs()).chatSurface);
   check('no history: New chat opens the chat view', (await newChatIn(alpha.id)) && (await until('draft', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true);
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
@@ -110,7 +110,6 @@ try {
   check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);
   const first = await claudeChats();
   check('one chat exists, shown as a terminal', first.length === 1);
-  await sleep(500);
   // ticket 423: a New chat that opens as a terminal is a draft (the Start card, no session) until Start.
   check('New chat in the same project is now a terminal draft (Start card, nothing created)', (await newChatIn(alpha.id)) && (await until('terminal draft', () => has('[data-testid=terminal-draft]'), 8000).catch(() => false)) === true && (await claudeChats()).length === 1);
   check('Start makes it a terminal (a second chat)', (await clickButton(M, '^Start$')) && (await until('second terminal', async () => (await claudeChats()).length === 2 && (await surface()) === 'terminal', 15000).catch(() => false)) === true, await claudeChats().then((c) => c.length));
@@ -149,7 +148,7 @@ try {
   await closeMenu();
   await openSurfaceSub('alpha');
   await menuPick('Same as last time');
-  await sleep(300);
+  await until('surface menu closed', async () => !(await M.eval(`!!document.querySelector('[role=menu]')`)) ? true : null, 4000);
 
   // 4. Terminal again, restart, still remembered
   check('toggle to Terminal again', await segment('Claude CLI'));
@@ -186,9 +185,8 @@ try {
   const firstLabel = (await modeChip())?.label;
   check("gamma: nothing remembered yet, the mode chip is not Bypass", firstLabel !== "Mode: Bypass", firstLabel);
   await M.eval(`document.querySelector('button[data-picker="mode"]').click()`);
-  await sleep(400);
+  await until('mode menu', () => M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim()))`), 4000);
   check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim())); if (r) r.click(); return !!r; })()`));
-  await sleep(400);
   check('gamma: the in-app Bypass confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const b = d && [...d.querySelectorAll('button')].find((x) => x.innerText.trim() === ${JSON.stringify(DANGER_DIALOGS.bypass.confirm)}); if (b) b.click(); return !!b; })()`), 6000).catch(() => false));
   await until('chip says Bypass', async () => (await modeChip())?.label === 'Mode: Bypass', 6000);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
