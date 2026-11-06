@@ -28,6 +28,10 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
         <View style={[st.card, { backgroundColor: c.card, borderColor: c.separator }]}>
           <T style={[TYPE.title2, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title">{title}</T>
           <T style={[TYPE.body, { color: c['muted-foreground'] }]} testID="update-body">{body}</T>
+          <View style={[st.facts, { borderTopColor: c.separator }]} testID="update-facts">
+            {hostVersion ? <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} testID="update-mac">{PHONE_NATIVE.settings.onThisMac(hostVersion)}</T> : null}
+            {kind === 'appOld' ? null : <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} testID="update-needs">{PHONE_NATIVE.settings.needsIdx(minVersion)}</T>}
+          </View>
           {kind === 'appOld' ? <T style={[TYPE.footnote, { color: c['subtle-foreground'] }]} testID="update-app-version">{PHONE_NATIVE.settings.thisApp(APP_VERSION)}</T> : null}
         </View>
         <View style={s.grow} />
@@ -45,5 +49,6 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
   card: { gap: SPACE.sm, marginTop: SPACE.xl, padding: SPACE.lg, borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth },
+  facts: { gap: SPACE.xs, marginTop: SPACE.xs, paddingTop: SPACE.sm, borderTopWidth: StyleSheet.hairlineWidth },
   actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
 });

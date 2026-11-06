@@ -98,6 +98,8 @@ export const PHONE_NATIVE = {
     oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     pairHow: 'On your Mac, open Settings, then Phone, and show the code.',
     thisApp: (version: string): string => `This app is ${version}.`,
+    onThisMac: (version: string): string => `On the Mac: ${version}`,
+    needsIdx: (version: string): string => `Needs ${version} or later`,
     kindShort: {
       approval: 'Needs you',
       finished: 'A chat finished',
