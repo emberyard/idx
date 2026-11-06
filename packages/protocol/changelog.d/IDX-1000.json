@@ -27,6 +27,9 @@
     "Badges and the branch chip use the row text size. A disabled palette row stays readable without fading.",
     "Report ages, the CLI mark, project numbers, and annotation notes use the row text size.",
     "Home ages, usage figures, and the composer hint use the row text size, in the muted colour.",
-    "Code block labels, the browser console, and board headings use the row text size in the muted colour."
+    "Code block labels, the browser console, and board headings use the row text size in the muted colour.",
+    "Open in terminal uses the same button as the rest of the app. A disabled primary button uses muted text.",
+    "Terminal start, retry, and restore controls use the app's surfaces instead of colours this theme does not set.",
+    "A file found by search uses the same raised row as the file tree."
   ]
 }

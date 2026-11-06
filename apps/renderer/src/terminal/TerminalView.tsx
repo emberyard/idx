@@ -147,7 +147,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     } else setAttempt((a) => a + 1)
   }
   return (
-    <div ref={viewRef} className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view" data-terminal-id={terminalId}>
+    <div ref={viewRef} className="relative flex h-full w-full flex-col bg-well" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
       {refused !== null && visible ? (
         <div role="status" data-testid="terminal-start-over" className="flex shrink-0 items-center gap-2 px-2 pb-1 text-xs text-muted-foreground">
@@ -155,7 +155,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           <button
             type="button"
             disabled={startingOver}
-            className="h-control-xs shrink-0 rounded-[var(--control-radius)] border border-[color:var(--border)] px-[var(--control-padding-x)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
+            className="h-control-xs shrink-0 rounded-control border border-border px-2 text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground"
             onClick={() => {
               setStartingOver(true)
               void (recoveryRef.current?.startOver() ?? Promise.reject(new Error('no recovery')))
@@ -175,13 +175,13 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         <div
           role="group"
           aria-label="Restored terminal"
-          className="absolute right-[var(--space-2)] top-[var(--space-2)] flex items-center gap-[var(--space-2)] rounded-[var(--control-radius)] border border-[color:var(--border)] bg-[var(--background)] pl-[var(--control-padding-x)] text-[length:var(--text-xs)] text-[color:var(--muted-foreground)]"
+          className="absolute right-2 top-2 flex items-center gap-2 rounded-control border border-border bg-background pl-2 text-xs text-muted-foreground"
         >
           <span>Not re-run after restart</span>
           <button
             type="button"
             disabled={rerunning}
-            className="h-[var(--control-height)] rounded-[var(--control-radius)] px-[var(--control-padding-x)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
+            className="h-control rounded-control px-2 text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground"
             onClick={() => {
               setRerunning(true)
               registry.rerun(terminalId).then(() => setRestored(undefined), (e: unknown) => { setRerunning(false); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
@@ -192,7 +192,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           <button
             type="button"
             aria-label="Dismiss"
-            className="h-[var(--control-height)] px-[var(--space-2)] hover:text-[color:var(--foreground)]"
+            className="h-control px-2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setRestored(undefined)}
           >
             ×
@@ -200,12 +200,12 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         </div>
       )}
       {state.kind === 'loading' && (
-        <div role="status" className="absolute inset-0 grid place-items-center text-[length:var(--text-xs)] text-[color:var(--muted-foreground)]">
+        <div role="status" className="absolute inset-0 grid place-items-center text-xs text-muted-foreground">
           Starting terminal…
         </div>
       )}
       {state.kind === 'error' && (
-        <div className="absolute inset-0 grid place-items-center overflow-auto bg-[var(--background)]">
+        <div className="absolute inset-0 grid place-items-center overflow-auto bg-background">
           {renderFailure
             ? renderFailure({ message: state.message, retry, retrying: false })
             : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: 'Retry', onClick: retry }} />}

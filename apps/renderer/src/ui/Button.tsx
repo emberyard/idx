@@ -12,7 +12,7 @@ const base =
 const variants: Record<ButtonVariant, string> = {
   // ticket 82: a disabled primary (an empty composer's Send) is a quiet muted fill, not the ink button at 64% that read
   // as nearly enabled.
-  primary: 'focus-visible:ring-offset-2 focus-visible:ring-offset-background bg-primary text-primary-foreground shadow-control-highlight hover:bg-primary-hover disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-100 disabled:shadow-none',
+  primary: 'focus-visible:ring-offset-2 focus-visible:ring-offset-background bg-primary text-primary-foreground shadow-control-highlight hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
   outline: 'border border-input bg-popover text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   ghost: 'text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   'ghost-muted': 'text-muted-foreground hover:bg-hover hover:text-foreground',
