@@ -43,7 +43,13 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     if (activeId === null) return;
     document.getElementById(optionDomId(id, activeId))?.scrollIntoView?.({ block: 'nearest' });
   }, [id, activeId]);
-  if (options.length === 0) return <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>;
+  if (options.length === 0) {
+    return (
+      <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
+        <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>
+      </div>
+    );
+  }
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (
     <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>

@@ -10,6 +10,7 @@ import { InlineCode } from './InlineCode';
 import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
+import { focusAfter } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
@@ -210,7 +211,14 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); choose(items[active]!); }
     else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); back(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    else if (e.key === 'Tab') close(false);
+    else if (e.key === 'Tab') {
+      // Tab leaves the menu and continues from the control that opened it, not from the portal at the end of the page.
+      e.preventDefault();
+      const trigger = anchor.current;
+      const backward = e.shiftKey;
+      close(false);
+      queueMicrotask(() => focusAfter(trigger, backward));
+    }
     else if (filtering && e.key === 'Backspace' && e.target !== searchRef.current) { e.preventDefault(); setQuery((q) => q.slice(0, -1)); }
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (filtering) {

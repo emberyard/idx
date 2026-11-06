@@ -67,7 +67,10 @@ describe('FilesView', () => {
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'cursor');
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
-    await waitFor(() => expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before + 1));
+    act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'two.txt' }] }));
+    expect(await screen.findByRole('treeitem', { name: 'new.txt' })).toBeInTheDocument();
+    expect(screen.getByRole('treeitem', { name: 'two.txt' })).toBeInTheDocument();
+    expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before);
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: true, owner: expect.any(String) } });
   }, LAZY_RENDER_TIMEOUT_MS * 3);
   it('loads directory children one level at a time when the host sends a flat listing', async () => {

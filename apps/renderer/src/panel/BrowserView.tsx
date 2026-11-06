@@ -16,6 +16,7 @@ import { poppedElsewhere } from '../store/selectors';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
+import { rovingTab } from '../ui/tablist';
 import { useRegisterPopOut } from './panelPopOut';
 import { BrowserConsoleDrawer } from './BrowserViewConsole';
 import { BrowserAnnotateBar, BrowserAnnotateList } from './BrowserAnnotate';
@@ -360,7 +361,14 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
         )}
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
-        <div ref={stripRef} role="tablist" aria-label={bar.tabs} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <div ref={stripRef} role="tablist" aria-label={bar.tabs} hidden={rep.mode === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto"
+          onKeyDown={(e) => {
+            const tab = rovingTab(e.nativeEvent);
+            if (!tab) return;
+            const id = tab.dataset.tabId;
+            if (id) api.selectTab(projectId, id);
+            tab.focus();
+          }}>
           {tabStrip.visible.map((t) => (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
@@ -388,7 +396,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               }}
               className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
               <TabIcon tab={t} />
-              <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
+              <button type="button" role="tab" data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
                 className="min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
               <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} size="xs" variant="ghost-muted" data-tab-close={t.id}

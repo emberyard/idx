@@ -30,6 +30,10 @@ const SHAPE: Record<string, string> = { rounded: 'rounded-2xl', square: 'rounded
 /** A danger dialog without its own initial focus starts on the button marked `data-dialog-cancel`. */
 export const DIALOG_CANCEL_ATTR = 'data-dialog-cancel';
 
+/** Open dialogs, oldest first. Esc closes only the last one (IDX-1000). */
+const dialogStack: number[] = [];
+let dialogSeq = 0;
+
 export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', className, initialFocusRef, severity = DIALOG_SEVERITY.default, closeLabel, closeRef, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
@@ -41,14 +45,19 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
   useFocusTrap(ref, open, initialFocusRef ?? (danger ? cancelFocus : undefined));
   useEffect(() => {
     if (!open) return;
+    const id = ++dialogSeq;
+    dialogStack.push(id);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onOpenChange(false);
-      }
+      if (e.key !== 'Escape' || dialogStack.at(-1) !== id) return;
+      e.stopPropagation();
+      onOpenChange(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      const at = dialogStack.lastIndexOf(id);
+      if (at >= 0) dialogStack.splice(at, 1);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onOpenChange]);
   const { mounted, closing } = usePresence(open);
   if (!mounted) return null;

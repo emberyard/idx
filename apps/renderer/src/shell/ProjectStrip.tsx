@@ -18,6 +18,7 @@ import { projectLabel } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
+import { rovingTab } from '../ui/tablist';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 import { PlaceIcon } from './PlaceIcon';
 import { placeMenu, placeTargets } from './placeMenu';
@@ -175,6 +176,13 @@ export function ProjectStrip() {
         onWheel={onWheel}
         // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin) keeps
         // a focused tab's ring whole.
+        onKeyDown={(e) => {
+          const tab = rovingTab(e.nativeEvent);
+          const id = tab?.dataset.stripTab;
+          if (!id) return;
+          activate(id);
+          tab.focus();
+        }}
         className="app-no-drag scrollbar-none edge-fade -m-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(PROJECT_MIME)) {
@@ -194,6 +202,7 @@ export function ProjectStrip() {
             type="button"
             role="tab"
             aria-selected={id === activeId}
+            tabIndex={id === activeId ? 0 : -1}
             data-strip-tab={id}
             title={`${projectLabel(p)}\n${shortPath(p.path)}`}
             draggable

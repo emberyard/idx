@@ -1,0 +1,9 @@
+{
+  "fixed": [
+    "Keyboard shortcuts work in a popped-out window, the same ones the menus show.",
+    "The file list waits a moment and updates the rows that changed, instead of re-reading the whole project on every save.",
+    "Escape closes the front dialog when one dialog is open on top of another.",
+    "Arrow keys, Home and End move between browser tabs and project tabs.",
+    "Tab from a menu continues from the button that opened it."
+  ]
+}

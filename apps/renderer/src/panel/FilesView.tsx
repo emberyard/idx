@@ -19,14 +19,36 @@ import { useFoldRegion } from '../store/foldRegions';
 import { AsyncBoundary, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
+import { applyRootChanges, splitChanges } from './filesRefresh';
+import type { FileList, FsChange } from '../host/rpc';
 
 export function FilesView({ projectId }: { projectId: string }) {
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
+  const [dirTicks, setDirTicks] = useState<Record<string, number>>({});
+  const [overlay, setOverlay] = useState<FileList | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [scanGen, setScanGen] = useState(0);
   const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
+  const listed = useRef<FileList | null>(null);
+  listed.current = overlay ?? tree.data;
+  const listing = useRef(false);
+  listing.current = tree.status === 'loading';
+  const reloadQueued = useRef(false);
+  useEffect(() => {
+    if (tree.status === 'loading' || !reloadQueued.current) return;
+    reloadQueued.current = false;
+    setVersion((v) => v + 1);
+  }, [tree.status]);
+  // A full re-list replaces any rows we patched by hand.
+  const seenList = useRef(tree.data);
+  useEffect(() => {
+    if (tree.data === seenList.current) return;
+    seenList.current = tree.data;
+    setOverlay(null);
+  }, [tree.data]);
 
   // ticket 512: a listing that failed because the host was restarted (Connection closed) loads again by itself once the host is back.
   const failed = tree.status === 'error';
@@ -49,13 +71,39 @@ export function FilesView({ projectId }: { projectId: string }) {
       note(await client.call('files.watch', { root, on: true, owner }));
       if (openDirsRef.current.length > 0) note(await client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }));
     })().catch(() => {});
+    const batch = { changes: [] as FsChange[], timer: 0 };
     const off = client.on('files.changed', (e) => {
       if (e.root !== root) return;
       if (e.fallback) setFallback(e.fallback);
-      if (e.changes.length > 0) setVersion((v) => v + 1);
+      if (e.changes.length === 0) return;
+      batch.changes.push(...e.changes);
+      window.clearTimeout(batch.timer);
+      batch.timer = window.setTimeout(() => {
+        const changes = batch.changes.splice(0);
+        const { root: rootChanges, dirs } = splitChanges(changes);
+        if (dirs.length > 0) {
+          setDirTicks((cur) => {
+            const next = { ...cur };
+            for (const d of dirs) next[d] = (next[d] ?? 0) + 1;
+            return next;
+          });
+        }
+        setScanGen((n) => n + 1);
+        if (rootChanges.length === 0) return;
+        const base = listed.current;
+        const patched = base ? applyRootChanges(base, rootChanges) : null;
+        if (!patched || listing.current) {
+          // In flight, or nothing to patch yet: one more listing when the current one finishes.
+          if (listing.current) reloadQueued.current = true;
+          else setVersion((v) => v + 1);
+          return;
+        }
+        setOverlay(patched);
+      }, FILES_PANEL.changedDebounceMs);
     });
     return () => {
       live = false;
+      window.clearTimeout(batch.timer);
       off();
       void client.call('files.watch', { root, on: false, owner }).catch(() => {});
     };
@@ -82,7 +130,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const filtering = query.trim().length > 0;
   const all = useAsync(
     () => (root && filtering ? client.call('files.scan', { root, depth: FILES_PANEL.filterDepth }) : Promise.resolve(null)),
-    [root, version, filtering],
+    [root, scanGen, filtering],
   );
   const matches = useMemo(() => {
     if (!filtering || !all.data) return [];
@@ -194,10 +242,10 @@ export function FilesView({ projectId }: { projectId: string }) {
             </ul>
           </AsyncBoundary>
         ) : (
-        <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
+        <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!(overlay ?? tree.data) || (overlay ?? tree.data)!.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
-          <FileTree root={root} projectId={projectId} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
+          <FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
         )}
         </div>

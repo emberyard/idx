@@ -1,6 +1,6 @@
 import { FILES_PANEL } from '#config';
 import { File, FileX, Folder } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { FileList, FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -39,12 +39,17 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
 export type RowMenu = (path: string, el: HTMLElement) => void;
 interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
 
+/** Per-folder refresh counts. A change inside `src` bumps `src` only, not the root listing. */
+export const DirTicks = createContext<Readonly<Record<string, number>>>({});
+
 /** Children of an open directory: inline when the host sent them, otherwise one `files.tree` level on demand. */
 function Children({ root, version, node, depth, selected, tabStop, onSelect, onMenu, panelId }: NodeProps & { panelId: string }) {
   const client = useClient();
+  const ticks = useContext(DirTicks);
+  const bust = (ticks[node.path] ?? 0) + version;
   const lazy = useAsync(
     () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { root, dir: node.path })),
-    [root, node.path, node.children, version],
+    [root, node.path, node.children, bust],
   );
   if (!lazy.data) {
     return lazy.status === 'error'
@@ -103,7 +108,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   );
 }
 
-export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu }
+export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu; /** Folder path → how many times that folder should re-list. */ dirTicks?: Readonly<Record<string, number>> }
 
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
 export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
@@ -114,7 +119,7 @@ const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HT
  * The WAI-ARIA tree keys (design 3.1): Up / Down move, Right opens a closed folder then enters it, Left closes an open folder then
  * goes to its parent, Home / End, Enter and Space act on the row (a native button). One tab stop (roving tabindex).
  */
-export function FileTree({ root, projectId, version, nodes, selected, onSelect, onMenu }: FileTreeProps) {
+export function FileTree({ root, projectId, version, nodes, selected, onSelect, onMenu, dirTicks }: FileTreeProps) {
   const tree = useRef<HTMLUListElement>(null);
   const [tabStop, setTabStop] = useState<string | null>(selected ?? nodes[0]?.path ?? null);
   // The row that holds the tab stop may be gone (its folder closed, a file removed): the first row takes over.
@@ -150,10 +155,12 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
   };
   return (
     <FoldScopeContext.Provider value={filesFoldScope(projectId)}>
+    <DirTicks.Provider value={dirTicks ?? {}}>
       <ul ref={tree} role="tree" aria-label="Project files" className="flex flex-col p-1" onKeyDown={onKeyDown}
         onFocus={(e) => { const p = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]')?.dataset.path; if (p) setTabStop(p); }}>
         <Rows list={nodes} depth={0} render={(n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
       </ul>
+    </DirTicks.Provider>
     </FoldScopeContext.Provider>
   );
 }

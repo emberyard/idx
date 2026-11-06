@@ -17,6 +17,7 @@ it('renders options with selection state and empty text', async () => {
   expect(onSelect).toHaveBeenCalledWith('a');
   rerender(<Listbox id="lb" label="Files" options={[]} activeId={null} onActiveChange={() => {}} onSelect={onSelect} emptyText="No files" />);
   expect(screen.getByText('No files')).toBeInTheDocument();
+  expect(document.getElementById('lb')).toHaveAttribute('role', 'listbox');
 });
 it('keeps the label visible when a long description (a project path) shares the row', () => {
   render(<Listbox id="lb" label="Projects" activeId={null} onActiveChange={() => {}} onSelect={() => {}} emptyText=""

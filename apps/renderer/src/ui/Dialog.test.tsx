@@ -56,6 +56,23 @@ it('danger severity: shield, heavy bar, square corners, Cancel focused first, ba
   expect(closed).toEqual([false]);
 });
 
+it('Escape closes only the top dialog when two are open', async () => {
+  const user = userEvent.setup();
+  const top: boolean[] = [];
+  const bottom: boolean[] = [];
+  render(
+    <>
+      <Dialog open onOpenChange={(o) => bottom.push(o)} title="Bottom"><Button>Stay</Button></Dialog>
+      <Dialog open onOpenChange={(o) => top.push(o)} title="Top"><Button>Go</Button></Dialog>
+    </>,
+  );
+  expect(screen.getAllByRole('dialog')).toHaveLength(2);
+  await user.keyboard('{Escape}');
+  expect(top).toEqual([false]);
+  expect(bottom).toEqual([]);
+  expect(screen.getByRole('dialog', { name: 'Bottom' })).toBeInTheDocument();
+});
+
 it.each(['normal', 'important'] as const)('%s severity keeps the usual look', (severity) => {
   render(<Dialog open onOpenChange={() => {}} severity={severity} title="Rename"><Button>OK</Button></Dialog>);
   const dialog = screen.getByRole('dialog', { name: 'Rename' });

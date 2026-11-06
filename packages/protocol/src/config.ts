@@ -4406,6 +4406,8 @@ export const FILES_PANEL = {
   focusRefreshMinMs: 2000,
   /** Debounce before the open folders are sent to the host after a fold changes. */
   watchDirsDebounceMs: 150,
+  /** Trailing wait before a burst of files.changed updates the listing. One quiet batch, not a re-list per event. */
+  changedDebounceMs: 200,
   copy: {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
