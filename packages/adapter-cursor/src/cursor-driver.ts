@@ -394,7 +394,11 @@ export class CursorAcpDriver implements SessionDriver {
     // Cursor extension methods (cursor.com/docs/cli/acp). Newer builds only; response shapes are from the docs, not seen live.
     if (method === 'cursor/create_plan') return this.#askPlan(params)
     if (method === 'cursor/ask_question') return this.#askQuestion(params)
-    if (method === 'cursor/generate_image') return { outcome: 'rejected' }
+    if (method === 'cursor/generate_image') {
+      const now = this.#d.now ?? Date.now
+      this.events.emit('message', { id: `img:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', ts: now(), parts: [{ type: 'notice', kind: 'info', title: CURSOR_CLI.copy.imageDeclined, tone: 'warning' }] })
+      return { outcome: 'rejected' }
+    }
     throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
   }
 

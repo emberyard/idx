@@ -5682,6 +5682,8 @@ export const CURSOR_CLI = {
     /** IDX-515: marks a billed model in an inline list. */
     billedMark: 'billed',
     modeKept: (mode: string): string => `Cursor kept its ${mode} mode; IDX could not switch it.`,
+    /** Cursor asked IDX to draw a picture. IDX does not, and says so. */
+    imageDeclined: 'Cursor asked to make a picture. That was not done.',
     modelUnknown: 'Cursor did not report which model it runs. If it is not Grok or Composer it may bill per token.',
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
     /** IDX-711: Smart Auto is a launch flag; a running chat takes it the next time its process starts. */
