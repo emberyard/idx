@@ -16,6 +16,7 @@
     "On Inbox or Projects, the N key starts a new chat when you are not typing in a field.",
     "While Inbox loads, the first placeholder is a card and the rest are list rows. Settings shows the Mac as a status line. An answer in chat uses the full width of the column.",
     "Review on a serious request is the forward button. Red stays on the destructive confirm.",
-    "A search with no match offers New chat. On the phone web app that chat starts with the words you searched."
+    "A search with no match offers New chat. On the phone web app that chat starts with the words you searched.",
+    "A serious request is marked with a left edge. The card is no longer outlined in red."
   ]
 }

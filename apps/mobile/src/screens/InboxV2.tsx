@@ -86,7 +86,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const open = () => go({ name: 'chat', id });
   const pill = risk && risk !== 'unknown' ? <Tag text={V.risk[risk]} tone={risk === 'high' ? 'danger' : risk === 'medium' ? 'needs' : 'quiet'} testID={`risk-${id}`} /> : null;
   return (
-    <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.error : c['warning-border'] }]} testID={`needs-${id}`}>
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: serious || error ? c.separator : c['warning-border'] }, serious || error ? { borderLeftColor: c.error, borderLeftWidth: 3 } : null]} testID={`needs-${id}`}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
