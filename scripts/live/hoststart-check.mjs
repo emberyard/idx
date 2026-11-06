@@ -41,7 +41,7 @@ const shots = async (name) => {
   for (const theme of ['light', 'dark']) {
     await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-    await sleep(300);
+    await until(`${name} ${theme}`, () => M.eval(`document.documentElement.dataset.theme === ${JSON.stringify(theme)} && innerWidth === 1440 ? true : null`), 5000);
     await M.shot(join(OUT, `${name}-${theme}.png`));
   }
 };
@@ -53,7 +53,7 @@ try {
   mkdirSync(proj);
   await host.call('project.create', { path: proj });
   const goodId = first.id;
-  await sleep(1500); // the persister has saved the window row
+  await until('window row saved', () => { try { return sqlite((db) => db.prepare('SELECT id FROM windows WHERE id = ?').get(goodId)) ? true : null; } catch { return null; } }, 8000);
   await quit();
   sqlite((db) => {
     const ins = db.prepare('INSERT INTO windows (id, bounds, project_ids, active_project_id, layout, updated_at) VALUES (?, ?, ?, ?, ?, 1)');

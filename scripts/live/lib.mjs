@@ -5,6 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
@@ -46,7 +47,10 @@ export function stallWatch(ms, cleanup = async () => {}) {
 
 export function results() {
   const list = [];
-  const check = (name, ok, detail) => {
+  const check = function (name, ok, detail) {
+    if (typeof name !== 'string' || arguments.length < 2 || typeof ok === 'string') {
+      throw new Error(`check() needs a name and a real result (a string always passes): ${JSON.stringify(name)}`);
+    }
     list.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
     touch(`check: ${name}`);
     log(ok ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail).slice(0, 300));
@@ -200,7 +204,18 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs
  * Starts a hidden IDX Dev on `dir` (data in dir/data, HOME in dir/home: the login shell reads no user rc files).
  * `ports`: { cdp, inspector }. Returns { app, main (inspector Cdp), close() }.
  */
+/** A live run that points at the installed app's data, or the dev app's data, is refused. Scratch dirs only. */
+export function assertScratchDir(dir) {
+  const real = resolve(dir);
+  const home = homedir();
+  const banned = ['IDX', 'IDX-dev'].map((name) => resolve(join(home, 'Library', 'Application Support', name)));
+  for (const b of banned) {
+    if (real === b || real.startsWith(b + '/')) throw new Error(`refusing a real IDX directory: ${real}`);
+  }
+}
+
 export async function launch(dir, ports, extraEnv = {}) {
+  assertScratchDir(dir);
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
   const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
   const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1', extraEnv.IDX_LIVE_PROJECT_TABS === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
@@ -214,6 +229,8 @@ export async function launch(dir, ports, extraEnv = {}) {
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
     ...extraEnv,
   };
+  assertScratchDir(env.IDX_DATA_DIR);
+  if (resolve(env.HOME) === resolve(homedir())) throw new Error('refusing to launch with the real home directory');
   // IDX-774: V8 coverage of the main process and the host it spawns (the host inherits this env). The renderer is CDP, below.
   let stopCoverage = null;
   if (process.env.IDX_COVERAGE_DIR) {

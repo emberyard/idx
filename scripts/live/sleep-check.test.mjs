@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bareTrueChecks, scanBareTrue, scanLiveDir, scanSleepInsideCheck, sleepBeforeCheck, sleepInsideCheck } from './sleep-check.mjs';
+import { bareTrueChecks, oneArgChecks, scanBareTrue, scanLiveDir, scanOneArg, scanSleepInsideCheck, scanStringOk, sleepBeforeCheck, sleepInsideCheck, stringOkChecks } from './sleep-check.mjs';
 
 test('a sleep on the line before check is a hit; until and hold are not', () => {
   const src = [
@@ -30,10 +30,23 @@ test('a literal true is a bare check; a real condition is not', () => {
   assert.deepEqual(sleepInsideCheck(src).map((h) => h.line), [5]);
 });
 
+test('a string where the result belongs is a hit; a label after the result is not', () => {
+  const src = [
+    "check('seen', 'the row was there');",
+    "check(alive, 'host still running');",
+    "check('gone');",
+    "const f = await M.eval(`document.fonts.check('14px \"Inter\"')`);",
+  ].join('\n');
+  assert.deepEqual(stringOkChecks(src).map((h) => h.line), [1]);
+  assert.deepEqual(oneArgChecks(src).map((h) => h.line), [3]);
+});
+
 // Ceilings after IDX-1030 round 5. Lower them when you convert a site. Do not raise them.
 const CEILING = 0;
 const BARE_CEILING = 0;
 const SLEEP_IN_CHECK_CEILING = 0;
+const STRING_OK_CEILING = 0;
+const ONE_ARG_CEILING = 0;
 
 test('live scripts do not add sleep-then-check pairs', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
@@ -47,6 +60,20 @@ test('live scripts do not pass the literal true', () => {
   const rows = scanBareTrue(dir);
   const total = rows.reduce((n, r) => n + r.hits.length, 0);
   assert.ok(total <= BARE_CEILING, `${total} bare true checks, ceiling ${BARE_CEILING}\n` + rows.map((r) => `${r.hits.length} ${r.name}`).join('\n'));
+});
+
+test('live scripts do not pass a string as the result', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const rows = scanStringOk(dir);
+  const total = rows.reduce((n, r) => n + r.hits.length, 0);
+  assert.ok(total <= STRING_OK_CEILING, `${total} string results, ceiling ${STRING_OK_CEILING}\n` + rows.map((r) => `${r.hits.length} ${r.name} ${r.hits.map((h) => h.line).join(',')}`).join('\n'));
+});
+
+test('live scripts do not call check with only a name', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const rows = scanOneArg(dir);
+  const total = rows.reduce((n, r) => n + r.hits.length, 0);
+  assert.ok(total <= ONE_ARG_CEILING, `${total} one-arg checks, ceiling ${ONE_ARG_CEILING}\n` + rows.map((r) => `${r.hits.length} ${r.name} ${r.hits.map((h) => h.line).join(',')}`).join('\n'));
 });
 
 test('a sleep is not hidden inside a check', () => {

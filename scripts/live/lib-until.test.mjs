@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hold, until, untilGone } from './lib.mjs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { assertScratchDir, hold, results, until, untilGone } from './lib.mjs';
+
+test('a check rejects a string result and a missing result', () => {
+  const { check, list } = results();
+  assert.throws(() => check('seen', 'the row was there'), /real result/);
+  assert.throws(() => check('seen'), /real result/);
+  assert.equal(list.length, 0);
+  check('ready', false);
+  assert.deepEqual(list.map((r) => r.ok), [false]);
+});
+
+test('a real IDX data directory is refused', () => {
+  const real = join(homedir(), 'Library', 'Application Support', 'IDX');
+  assert.throws(() => assertScratchDir(real), /real IDX directory/);
+  assert.throws(() => assertScratchDir(join(real, 'conversations')), /real IDX directory/);
+  assert.doesNotThrow(() => assertScratchDir('/tmp/idx-1030-scratch'));
+});
 
 test('until returns the first truthy value and ignores false', async () => {
   let n = 0;

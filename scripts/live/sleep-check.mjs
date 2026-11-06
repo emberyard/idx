@@ -29,6 +29,35 @@ export function scanLiveDir(dir) {
   return rows;
 }
 
+/** 1 where `index` is real code, not a comment or a string. A `${}` inside a template is code again. */
+function codeMask(source) {
+  const yes = new Uint8Array(source.length);
+  const mode = [{ kind: 'code', depth: 0, fromTpl: false }];
+  let i = 0;
+  while (i < source.length) {
+    const top = mode[mode.length - 1];
+    const c = source[i];
+    if (top.kind === 'code') {
+      if (c === '/' && source[i + 1] === '/') { while (i < source.length && source[i] !== '\n') i++; continue; }
+      if (c === '/' && source[i + 1] === '*') { i += 2; while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++; i = Math.min(i + 2, source.length); continue; }
+      if (c === '"' || c === "'" || c === '`') { mode.push({ kind: c, depth: 0, fromTpl: false }); i++; continue; }
+      if (c === '{') top.depth++;
+      else if (c === '}') {
+        if (top.depth === 0 && top.fromTpl) { mode.pop(); i++; continue; }
+        if (top.depth > 0) top.depth--;
+      }
+      yes[i] = 1;
+      i++;
+      continue;
+    }
+    if (c === '\\') { i += 2; continue; }
+    if (top.kind === '`' && c === '$' && source[i + 1] === '{') { mode.push({ kind: 'code', depth: 0, fromTpl: true }); i += 2; continue; }
+    if (c === top.kind) { mode.pop(); i++; continue; }
+    i++;
+  }
+  return yes;
+}
+
 function inLineComment(source, index) {
   const lineStart = source.lastIndexOf('\n', index - 1) + 1;
   const before = source.slice(lineStart, index);
@@ -96,8 +125,9 @@ export function bareTrueChecks(source) {
   const hits = [];
   const re = /\bcheck\s*\(/g;
   let m;
+  const code = codeMask(source);
   while ((m = re.exec(source))) {
-    if (inLineComment(source, m.index)) continue;
+    if (!code[m.index] || inLineComment(source, m.index)) continue;
     let i = skipSpace(source, m.index + m[0].length);
     i = skipExpr(source, i);
     if (source[i] !== ',') continue;
@@ -112,13 +142,77 @@ export function bareTrueChecks(source) {
   return hits;
 }
 
+/**
+ * A check whose name is a string and whose pass/fail value is also a string.
+ * `results().check` treats any string as a pass, so the words never get tested.
+ * `check(ok, 'label')` (the value first) is a different shape and is not a hit.
+ */
+export function stringOkChecks(source) {
+  const hits = [];
+  const re = /\bcheck\s*\(/g;
+  let m;
+  const code = codeMask(source);
+  while ((m = re.exec(source))) {
+    if (!code[m.index] || inLineComment(source, m.index)) continue;
+    let i = skipSpace(source, m.index + m[0].length);
+    const first = i;
+    const afterFirst = skipExpr(source, i);
+    if (source[afterFirst] !== ',') continue;
+    const name = source.slice(first, afterFirst).trim();
+    if (name[0] !== "'" && name[0] !== '"' && name[0] !== '`') continue;
+    const j = skipSpace(source, afterFirst + 1);
+    const q = source[j];
+    if (q !== "'" && q !== '"' && q !== '`') continue;
+    const line = source.slice(0, m.index).split('\n').length;
+    hits.push({ line, text: source.split('\n')[line - 1].trim() });
+  }
+  return hits;
+}
+
+/** check( with one argument. The pass/fail value is missing, so the row cannot pass. */
+export function oneArgChecks(source) {
+  const hits = [];
+  const re = /\bcheck\s*\(/g;
+  let m;
+  const code = codeMask(source);
+  while ((m = re.exec(source))) {
+    if (!code[m.index] || inLineComment(source, m.index)) continue;
+    let i = skipSpace(source, m.index + m[0].length);
+    const after = skipExpr(source, i);
+    if (source[after] !== ')') continue;
+    const line = source.slice(0, m.index).split('\n').length;
+    hits.push({ line, text: source.split('\n')[line - 1].trim() });
+  }
+  return hits;
+}
+
+function scanWith(dir, fn) {
+  const files = readdirSync(dir).filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs') && n !== 'sleep-check.mjs');
+  const rows = [];
+  for (const name of files) {
+    const hits = fn(readFileSync(join(dir, name), 'utf8'));
+    if (hits.length) rows.push({ name, hits });
+  }
+  rows.sort((a, b) => b.hits.length - a.hits.length || a.name.localeCompare(b.name));
+  return rows;
+}
+
+export function scanStringOk(dir) {
+  return scanWith(dir, stringOkChecks);
+}
+
+export function scanOneArg(dir) {
+  return scanWith(dir, oneArgChecks);
+}
+
 /** A sleep inside the arguments of check(. The comma operator hides it from the line-before scan. */
 export function sleepInsideCheck(source) {
   const hits = [];
   const re = /\bcheck\s*\(/g;
   let m;
+  const code = codeMask(source);
   while ((m = re.exec(source))) {
-    if (inLineComment(source, m.index)) continue;
+    if (!code[m.index] || inLineComment(source, m.index)) continue;
     const open = m.index + m[0].length - 1;
     let i = open + 1;
     let depth = 1;

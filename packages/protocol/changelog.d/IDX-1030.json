@@ -1,5 +1,5 @@
 {
   "behind": [
-    "Live checks wait until the screen is ready, and a check that something must not happen fails as soon as it does. A new sleep placed right before a check fails the desktop test. A check that passes the literal true, or hides a sleep inside itself, fails the same test. Each database migration is checked for the column it adds, at that version."
+    "Live checks wait until the screen is ready, and a check that something must not happen fails as soon as it does. A new sleep placed right before a check fails the desktop test. A check that passes the literal true, hides a sleep inside itself, or passes a sentence where the result should be, fails the same test. A check with no result fails it too. Each database migration is checked for the column it adds, at that version. The stand-in agent can end a turn in an error when the prompt asks it to stop, so a hidden window can show a failed chat."
   ]
 }

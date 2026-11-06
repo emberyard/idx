@@ -34,7 +34,7 @@ export const FAKE_DEV_COMMANDS: CommandInfo[] = [
 
 /** `IDX_FAKE_DRIVER=1` dev runs: synthetic models (never real ids) so the picker can be exercised without the CLI. */
 export const FAKE_DEV_MODELS: ModelOption[] = [
-  { value: 'default', displayName: 'Default', description: 'Fake driver default', supportsAutoMode: true },
+  { value: 'default', displayName: 'Default', description: 'Default', supportsAutoMode: true },
   { value: 'fake-large', displayName: 'Fake Large', description: 'Synthetic model for dev runs', supportsAutoMode: true },
   { value: 'fake-small', displayName: 'Fake Small', description: 'Synthetic model for dev runs', supportsAutoMode: false },
   // IDX-76: enough rows that the picker must cap its height and scroll in a short window (live menu-fit check).
@@ -192,6 +192,11 @@ export class FakeDriver implements SessionDriver {
       });
       const timer = setTimeout(() => this.setStatus({ status: 'done', attention: 'done' }), 12000);
       timer.unref?.();
+      return { messageId: id };
+    }
+    if (input.text.trim().startsWith('!crash')) {
+      const message = input.text.trim().slice('!crash'.length).trim() || 'The agent stopped.';
+      this.crash(message);
       return { messageId: id };
     }
     if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {
