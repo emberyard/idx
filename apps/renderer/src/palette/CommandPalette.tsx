@@ -482,7 +482,7 @@ export function CommandPalette() {
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
         {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="shrink-0 tabular-nums">{`Type to search ${searchable} more`}</span> : null}
         </div>
-        <span data-testid="palette-count" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
+        <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>
     </Dialog>
     {handoff.dialog}
