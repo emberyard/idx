@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLOSSARY, LONG_CHAT, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -121,7 +121,7 @@ export function ChatScreen({ id }: { id: string }) {
     prependChat(id, page.messages);
   };
 
-  const send = async () => {
+  const send = useCallback(async () => {
     const t = text.trim();
     if (!t) return;
     setSending(true);
@@ -134,8 +134,8 @@ export function ChatScreen({ id }: { id: string }) {
       setError(e instanceof Error ? e.message : String(e));
     }
     setSending(false);
-  };
-  const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  }, [text, conn, id]);
+  const stop = useCallback(() => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [conn, id]);
 
   const working = session?.status === 'working';
   const [now, setNow] = useState(() => Date.now());
@@ -180,16 +180,32 @@ export function ChatScreen({ id }: { id: string }) {
         {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
         {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
       </div>
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
-        {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
-        <div className="composer-row">
-          <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
-            onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
-          <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
-        </div>
-      </form>
+      <PhoneBox text={text} setText={setText} error={error} online={online} sending={sending} working={!!working} onSend={send} onStop={stop} />
     </main>
   );
 }
+
+/** The message box stays mounted while the thread streams. Props change only when the draft, the link, or working does. */
+const PhoneBox = memo(function PhoneBox({ text, setText, error, online, sending, working, onSend, onStop }: {
+  text: string;
+  setText: (v: string) => void;
+  error: string | null;
+  online: boolean;
+  sending: boolean;
+  working: boolean;
+  onSend: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); void onSend(); }}>
+      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{W.composer.offline}</p> : null}
+      <div className="composer-row">
+        <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+          onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+        {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={onStop}><Icon name="stop" /></button> : null}
+        <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={!online || sending || !text.trim()}><Icon name="up" /></button>
+      </div>
+    </form>
+  );
+});

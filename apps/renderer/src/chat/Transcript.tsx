@@ -69,14 +69,18 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     document.addEventListener('visibilitychange', onVis);
     return () => { window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVis); };
   }, []);
-  const idKey = useMemo(() => messages.map((m) => m.id).join('\n'), [messages]);
+  // Streaming replaces the messages array every token. The watermark only cares which ids are present, and a token does not change those.
+  const idSig = messages.length === 0 ? '' : `${messages.length}\0${messages[0]!.id}\0${messages[messages.length - 1]!.id}`;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const present = focused && winFocus;
   const [mark, setMark] = useState<{ dividerId: string | null; scrolled: boolean } | null>(null);
   useEffect(() => {
     if (!sessionId) return;
-    const next = leaveMemory(sessionId, present, idKey === '' ? [] : idKey.split('\n'));
+    const list = messagesRef.current;
+    const next = leaveMemory(sessionId, present, list.map((m) => m.id));
     setMark({ dividerId: next.dividerId, scrolled: next.scrolled });
-  }, [sessionId, present, idKey]);
+  }, [sessionId, present, idSig]);
   // The divider only marks the spot. Coming back never scrolls (it used to jump to the first new line, in the middle of a long chat).
   const logRef = useRef<HTMLDivElement>(null);
   // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.

@@ -31,6 +31,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 export function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!(intervalMs > 0)) return;
     const tick = (): void => setNow(Date.now());
     let set = subs.get(intervalMs);
     if (!set) { set = new Set(); subs.set(intervalMs, set); }
