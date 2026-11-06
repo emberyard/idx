@@ -900,7 +900,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               ticket 926: the queue hint obeys it too (at 1440 while working it ran into "Setti…"). */}
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : !shell && midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
           {shell || midTurn ? <span data-hint-probe data-text={shell ? SHELL_MODE.copy.toolbarHint : hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
-          <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
+          <div data-actions className="ml-auto flex shrink-0 items-center gap-1 border-l border-border pl-1.5">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}

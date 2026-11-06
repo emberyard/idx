@@ -1342,6 +1342,10 @@ export const PHONE_REMOTE = {
       cli: 'CLI',
       model: 'Model',
       modelDefault: 'Default',
+      /** The new-chat sheet shows this many models, then one chip for the rest. */
+      modelChipCap: 6,
+      moreModels: (n: number) => `More models (${n})`,
+      fewerModels: 'Fewer models',
       modelsLoading: 'Reading the models this account offers…',
       modelsNone: 'This account lists no models. It starts on its default.',
       mode: 'Mode',

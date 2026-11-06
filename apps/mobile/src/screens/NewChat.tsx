@@ -28,6 +28,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [modelsOpen, setModelsOpen] = useState(false);
   const [model, setModel] = useState('');
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -80,9 +81,16 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               <SectionTitle title={V.model} inset={false} />
               <View style={st.chips}>
                 <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
-                {models.map((m) => (
+                {(modelsOpen ? models : (() => {
+                  const head = models.slice(0, V.modelChipCap);
+                  const picked = models.find((m) => m.id === model);
+                  return picked && !head.some((m) => m.id === picked.id) ? [...head, picked] : head;
+                })()).map((m) => (
                   <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
                 ))}
+                {models.length > V.modelChipCap ? (
+                  <Chip on={false} label={modelsOpen ? V.fewerModels : V.moreModels(models.length - V.modelChipCap)} onPress={() => setModelsOpen((v) => !v)} testID="models-more" />
+                ) : null}
               </View>
             </>
           ) : null}
