@@ -31,6 +31,12 @@ export function pickPermissionOption(
   return byKind('allow_once', 'allow_always') ?? any('allow') ?? named(/\ballow\b|\bapprove\b|\baccept\b/i)
 }
 
+/** The warning when this CLI cannot take pictures at all. One file is named. */
+export function picturesLeftOut(label: string, paths: readonly string[]): string {
+  if (paths.length === 1) return ACP_TURN.imagesLeftOutOne.replaceAll('{cli}', label).replaceAll('{name}', basename(paths[0] ?? ''))
+  return ACP_TURN.imagesLeftOut.replaceAll('{cli}', label)
+}
+
 /** The warning under a message when one or more pictures could not be read. */
 export function unreadablePictures(paths: readonly string[]): string {
   if (paths.length > 1) return ACP_TURN.imageUnreadableMany.replaceAll('{n}', String(paths.length))

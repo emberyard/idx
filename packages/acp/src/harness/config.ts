@@ -127,7 +127,7 @@ export interface AcpHarnessConfig {
     updateHint(version: string | undefined): string
     /** A turn that ended `end_turn` with no text and no tool: say so instead of showing an empty reply. */
     emptyTurn?: string
-    /** Pictures stayed on the message but were not sent. Absent = `ACP_TURN.imagesLeftOut` with `{cli}` filled in. */
+    /** Pictures stayed on the message but were not sent. Absent = one named file, or the shared sentence for several. */
     imagesLeftOut?: string
   }
 

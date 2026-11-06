@@ -330,7 +330,7 @@ describe('AcpHarnessDriver', () => {
     await until('done', () => d.status === 'done')
     const user = ev.messages.find((m) => m.role === 'user')!
     expect(user.parts.some((p) => p.type === 'image')).toBe(true)
-    expect(user.parts.some((p) => p.type === 'notice' && p.title.includes('cannot take pictures'))).toBe(true)
+    expect(user.parts.some((p) => p.type === 'notice' && p.title.includes('pic.png') && p.title.includes('cannot take'))).toBe(true)
     expect(ev.statuses.some((s) => (s.detail ?? '').includes('cannot take pictures'))).toBe(false)
     const prompt = a.sent.find((m) => m.method === 'session/prompt')!
     expect(JSON.stringify(prompt.params)).not.toContain('image')

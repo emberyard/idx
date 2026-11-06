@@ -75,11 +75,13 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+    const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
     const note = m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
-    if (!text && note?.type !== 'notice') return null;
+    if (!text && note?.type !== 'notice' && images.length === 0) return null;
     return (
       <div className="msg msg-user" data-testid="msg-user">
         {text ? <RichText text={text} /> : null}
+        {images.map((path) => <p key={path} className="msg-file" data-attachment>{path.split(/[/\\]/).pop() || path}</p>)}
         {note?.type === 'notice' ? <p className="msg-note" data-prompt-note>{note.title}</p> : null}
         {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
       </div>

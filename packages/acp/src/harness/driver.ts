@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
-import { unreadablePictures } from '@idx/protocol'
+import { picturesLeftOut, unreadablePictures } from '@idx/protocol'
 import { ACP_TURN, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -133,7 +133,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const attached = input.imagePaths ?? []
     const images = this.#cfg.capabilities.images ? attached : []
     const leftOut = attached.length > 0 && !this.#cfg.capabilities.images
-      ? (this.#cfg.copy.imagesLeftOut ?? ACP_TURN.imagesLeftOut.replaceAll('{cli}', this.#cfg.label))
+      ? (this.#cfg.copy.imagesLeftOut ?? picturesLeftOut(this.#cfg.label, attached))
       : undefined
     const parts: Part[] = [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))]
     const prompt = await this.#promptBlocks(input.text, images)

@@ -173,11 +173,13 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+    const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
     const note = m.parts.find((p) => p.type === 'notice' && p.kind === 'info');
-    if (!text && note?.type !== 'notice') return null;
+    if (!text && note?.type !== 'notice' && images.length === 0) return null;
     return (
       <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
         {text ? <Prose text={text} color={c['foreground-strong']} /> : null}
+        {images.map((path) => <T key={path} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{path.split(/[/\\]/).pop() || path}</T>)}
         {note?.type === 'notice' ? <T style={[TYPE.footnote, { color: c['warning-foreground'] }]} testID="prompt-note">{note.title}</T> : null}
       </View>
     );
