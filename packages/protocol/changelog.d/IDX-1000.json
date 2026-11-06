@@ -41,6 +41,8 @@
     "The project expand button shows a focus ring and uses the muted sidebar colour.",
     "Sidebar links for more chats, a group, and a chat that started elsewhere show a focus ring.",
     "Sidebar section headings use the row text size, without small capitals.",
-    "Section labels and the mode badge use the muted sidebar colour at the row size."
+    "Section labels and the mode badge use the muted sidebar colour at the row size.",
+    "Snooze and put-away lines use the row text size in the muted sidebar colour.",
+    "A turn filter that is off stays readable, and shows a focus ring."
   ]
 }

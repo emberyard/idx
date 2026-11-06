@@ -35,11 +35,11 @@ export function TurnFilter() {
         return (
           <button key={c.id} type="button" aria-pressed={on} data-turn-choice={c.id} disabled={n === 0 && !on}
             onClick={() => set(on ? 'all' : c.id)}
-            className={cn('inline-flex h-control-xs items-center gap-1 rounded-md px-1.5 text-2xs font-medium transition-quick disabled:opacity-40',
+            className={cn('inline-flex h-control-xs items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-sidebar-muted-foreground disabled:opacity-100',
               on ? 'bg-sidebar-row-active text-sidebar-foreground shadow-xs' : 'text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground')}>
             {c.id === 'flagged' ? <Flag aria-hidden className="size-icon-status" /> : null}
             {c.label}
-            <span className="tabular-nums text-sidebar-subtle-foreground">{TURN.filter.count(n)}</span>
+            <span className="tabular-nums text-sidebar-muted-foreground">{TURN.filter.count(n)}</span>
           </button>
         );
       })}
