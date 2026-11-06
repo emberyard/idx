@@ -89,7 +89,8 @@ export const MessageView = memo(function MessageView({ m, results, followUp }: {
       </div>
     );
   }
-  const body = m.parts.map((p, i) => partView(p, results, i, p.type === 'notice' && p.kind === 'stopped' ? followUp : undefined)).filter(Boolean);
+  const stopAt = followUp ? m.parts.findLastIndex((p) => p.type === 'notice' && p.kind === 'stopped') : -1;
+  const body = m.parts.map((p, i) => partView(p, results, i, i === stopAt ? followUp : undefined)).filter(Boolean);
   if (body.length === 0 && !followUp) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (

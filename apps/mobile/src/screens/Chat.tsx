@@ -203,6 +203,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
       </View>
     );
   }
+  const stopAt = followUp ? m.parts.findLastIndex((p) => p.type === 'notice' && p.kind === 'stopped') : -1;
   const rows = m.parts.flatMap((p, i) => {
     const muted = [TYPE.footnote, { color: c['muted-foreground'] }];
     switch (p.type) {
@@ -224,7 +225,7 @@ function MessageView({ m, failed, followUp }: { m: Message; failed: ReadonlySet<
             <View key={i} style={st.stop} accessibilityRole="text">
               <View style={st.follow}>
                 <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{p.title}</T>
-                {followUp ? (
+                {followUp && i === stopAt ? (
                   <>
                     <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.continue} onPress={() => { tapHaptic(); followUp.onContinue(); }} style={({ pressed }) => [st.followBtn, { backgroundColor: pressed ? c.hover : 'transparent' }]}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{INTERRUPT.copy.continue}</T></Pressable>
                     {followUp.onRetry ? <Pressable accessibilityRole="button" accessibilityLabel={INTERRUPT.copy.retry} onPress={() => { tapHaptic(); followUp.onRetry?.(); }} style={({ pressed }) => [st.followBtn, { opacity: pressed ? 0.6 : 1 }]}><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{INTERRUPT.copy.retry}</T></Pressable> : null}
