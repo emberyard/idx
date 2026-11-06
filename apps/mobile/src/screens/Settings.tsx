@@ -144,7 +144,7 @@ function LookSwatch({ name, on }: { name: 'light' | 'dark'; on: boolean }) {
 function PressRemove({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
       <T style={[TYPE.body, { color: c['error-foreground'] }]}>{label}</T>
     </Pressable>
   );

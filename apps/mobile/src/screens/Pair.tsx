@@ -117,9 +117,9 @@ export function PairScreen() {
                   <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
                   <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
                   <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
-                  <T style={[TYPE.subhead, SEMIBOLD, st.looking, { color: c['foreground-strong'] }]} testID="pair-looking">{N.lookingForCode}</T>
                 </View>
               </View>
+              <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]} testID="pair-looking">{N.lookingForCode}</T>
               <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
                 <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
               </Pressable>
@@ -203,11 +203,7 @@ const st = StyleSheet.create({
   cornerTR: { top: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderBottomWidth: 0 },
   cornerBL: { bottom: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderTopWidth: 0 },
   cornerBR: { bottom: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderTopWidth: 0 },
-  looking: { marginTop: SPACE.xxl },
   torch: { alignSelf: 'center', minHeight: SPACE.xxl + SPACE.md, justifyContent: 'center', paddingHorizontal: SPACE.lg },
-  step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
-  stepLine: { position: 'absolute', top: 0, right: 0, left: SPACE.lg + SPACE.xl + SPACE.xs + SPACE.md, height: HAIRLINE },
-  num: { width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, borderRadius: SPACE.md + SPACE.xs / 2, alignItems: 'center', justifyContent: 'center' },
   form: { padding: SPACE.lg, gap: SPACE.xs },
   gapTop: { marginTop: SPACE.sm },
   field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
