@@ -24,6 +24,7 @@ describe('IDX-221: "Stopped by you"', () => {
   it('shows the quiet row without the raw text, keeps the tool step, and Continue / Retry act in the same session', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, cliNote]) });
     expect(screen.getByText('Stopped by you')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByText(/Request interrupted/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'Continue', attachments: [] } });
@@ -34,6 +35,7 @@ describe('IDX-221: "Stopped by you"', () => {
     const later = makeMessage({ id: 'u9', sessionId: 's1', role: 'user', ts: 9, parts: [textPart('next thing')] });
     const a = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours, later]) });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Transcript sessionId="s1" />, { state: base([prompt, work, ours], 'working') });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
