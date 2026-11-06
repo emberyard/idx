@@ -150,12 +150,12 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
             const gone = r.label === null && r.status === null;
             const where = [r.projectName ?? C.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
             return (
-              <tr key={r.key} data-activity-chat={r.key} className="border-t border-border">
+              <tr key={r.key} data-activity-chat={r.key} className="border-t border-border hover:bg-hover">
                 <td className="max-w-52 px-3 py-2">
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
-                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-attn-needs' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2', r.status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} data-activity-state={r.status ?? ''}>{r.status ? statusLabel(r.status) : ''}</td>
                 <td className={num(tokenText(r.out))}>{tokenText(r.out)}</td>
                 <td className={num(costText(r))}>{costText(r)}</td>
                 <td className={num(timeText(r))}>{timeText(r)}</td>
@@ -332,7 +332,7 @@ export function ActivityPanel() {
                         const name = rowName(group, r);
                         const on = drill?.row.key === r.key;
                         return (
-                          <tr key={r.key} data-activity-row={r.key} className={cn('border-t border-border', on && 'bg-hover')}>
+                          <tr key={r.key} data-activity-row={r.key} className={cn('border-t border-border hover:bg-hover', on && 'bg-hover')}>
                             <td className="max-w-80 truncate px-3 py-2">
                               <button type="button" aria-expanded={on} title={name} onClick={() => openBehind(r)}
                                 className="max-w-full truncate rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
