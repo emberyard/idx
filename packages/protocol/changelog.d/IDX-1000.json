@@ -13,6 +13,7 @@
     "Choosing a file to preview is a short line at the top of the preview, and a disabled palette row cannot be chosen.",
     "In a long file list, the Show more row is reached with the arrow keys, and a large-project note uses the same text size as the rows.",
     "New tab and new terminal sit beside the tab list, not inside it.",
-    "A preview tab is no longer italic, and the small status lines in files and the browser use the row text size."
+    "A preview tab is no longer italic, and the small status lines in files and the browser use the row text size.",
+    "Home and End move the shared tab control, and an underline tab is marked with a rule."
   ]
 }

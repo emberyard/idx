@@ -18,4 +18,6 @@ it('is a tablist with arrow-key selection', async () => {
   await user.keyboard('{ArrowRight}');
   expect(screen.getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('tab', { name: 'Split' })).toHaveFocus();
+  await user.keyboard('{Home}');
+  expect(screen.getByRole('tab', { name: 'Unified' })).toHaveAttribute('aria-selected', 'true');
 });
