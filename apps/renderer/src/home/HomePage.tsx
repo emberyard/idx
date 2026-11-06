@@ -37,7 +37,7 @@ function Section({ id, count, children, empty, foot }: { id: HomeSectionId; coun
   return (
     <section aria-label={C.sections[id]} data-home-section={id} className="flex min-w-0 flex-col gap-1">
       <h2 className="flex items-baseline gap-2 px-2 pb-0.5 pt-1 text-sm font-medium text-foreground">
-        {C.sections[id]}<span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span>
+        {C.sections[id]}{count > 0 ? <span className="tabular-nums text-xs font-normal text-subtle-foreground">{count}</span> : null}
       </h2>
       {empty ? <p data-home-empty={id} className="px-2 pb-1.5 text-xs text-muted-foreground">{C.empty[id]}</p> : <ul className="flex flex-col gap-px">{children}</ul>}
       {foot}

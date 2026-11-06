@@ -17,7 +17,7 @@ const A = USAGE_ACTIVITY;
 const C = A.copy;
 const NONE = '__none';
 
-const SELECT = 'h-control-sm min-w-0 max-w-full rounded-control border border-border bg-background px-2 text-sm';
+const SELECT = 'h-control-sm min-w-0 max-w-full rounded-control border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const nf = (n: number): string => n.toLocaleString('en-US');
 
 function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {

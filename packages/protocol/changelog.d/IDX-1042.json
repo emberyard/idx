@@ -3,6 +3,7 @@
   "improved": [
     "Settings offers System, Light, and Dark. A saved Balanced choice becomes Dark.",
     "Usage bars stay inside the track. CLI read switches sit in one disclosure. A chat name in the usage table opens that chat.",
-    "Empty usage and activity use the shared empty state. Home sections are lists, not boxed cards."
+    "Empty usage and activity use the shared empty state. Home sections are lists, not boxed cards.",
+    "Activity filters stay closed until you open them, and say On when a filter is set. Phone empty lists use the empty card. Escape dismisses a toast."
   ]
 }
