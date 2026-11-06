@@ -239,7 +239,10 @@ export function FilesView({ projectId }: { projectId: string }) {
               if (i < 0) return;
               e.preventDefault();
               const n = e.key === 'ArrowDown' ? (i + 1) % buttons.length : (i - 1 + buttons.length) % buttons.length;
-              buttons[n]?.focus();
+              const next = buttons[n];
+              next?.focus();
+              const label = next?.getAttribute('aria-label');
+              if (label) { setSelected(label); if (!narrow) setShowPreview(true); }
             }}>
               {matches.map((path) => (
                 <li key={path}>

@@ -14,6 +14,7 @@
     "In a long file list, the Show more row is reached with the arrow keys, and a large-project note uses the same text size as the rows.",
     "New tab and new terminal sit beside the tab list, not inside it.",
     "A preview tab is no longer italic, and the small status lines in files and the browser use the row text size.",
-    "Home and End move the shared tab control, and an underline tab is marked with a rule."
+    "Home and End move the shared tab control, and an underline tab is marked with a rule.",
+    "Moving through file search results with the arrow keys shows that file in the preview when the preview is beside the list."
   ]
 }
