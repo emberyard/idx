@@ -13,8 +13,13 @@ installGlobalErrorHandlers(window); // ticket 67: uncaught errors and rejections
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// IDX-997: a browser tab served with data-idx-surface="browser" never loads the Electron app.
+if (document.documentElement.dataset.idxSurface === 'browser') {
+  void import('./browser/boot').then((m) => m.mountBrowser(root));
+} else {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
