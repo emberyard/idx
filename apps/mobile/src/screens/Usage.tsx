@@ -61,8 +61,8 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                             <T style={[TYPE.body, { color: tone(w.state) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}</T>
                           </View>
                           {w.percent !== null ? (
-                            <View style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>
-                              <View style={[st.fill, { width: `${Math.min(100, w.percent)}%`, backgroundColor: fill(w.state) }]} />
+                            <View accessibilityRole="progressbar" accessibilityLabel={w.label} accessibilityValue={{ min: 0, max: 100, now: Math.max(0, Math.min(100, w.percent)) }} style={[st.track, { backgroundColor: c.muted }]} testID={`usage-meter-${i}-${w.id}`}>
+                              <View style={[st.fill, { width: `${Math.max(0, Math.min(100, w.percent))}%`, backgroundColor: fill(w.state) }]} />
                             </View>
                           ) : null}
                           {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}
