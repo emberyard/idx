@@ -12649,7 +12649,7 @@ export const SIMPLER = {
   maxMenuRows: 15,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
-    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 12 sections. Nothing was deleted.',
+    wayBackBody: 'One Put away for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 8 sections. Nothing was deleted.',
     wayBack: 'Use the old layout',
     wayBackDone: `The old layout is back. Settings > Labs > Simpler ${PRODUCT_NAME} turns it on again.`,
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
@@ -12676,20 +12676,16 @@ export const SIMPLER = {
     rowLineLabel: 'Line under each chat',
     rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
   },
-  /** Settings ▸ the sections, in order. Each lists the old sections it holds (their pages become tabs inside it). Labs is its own section, between Data and About. */
+  /** Eight sections. Chats sits under General, Shortcuts under Appearance, Labs and Diagnostics under About. */
   sections: [
-    { id: 'general', label: 'General', holds: ['general'] },
-    { id: 'chats', label: 'Chats', holds: ['chats'] },
-    { id: 'appearance', label: 'Appearance', holds: ['appearance'] },
-    { id: 'shortcuts', label: 'Shortcuts', holds: ['shortcuts'] },
+    { id: 'general', label: 'General', holds: ['general', 'chats'] },
+    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
     { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
     { id: 'phone', label: 'Phone', holds: ['phone'] },
     { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
     { id: 'permissions', label: 'Trust', holds: ['permissions'] },
     { id: 'data', label: 'Data', holds: ['data'] },
-    { id: 'labs', label: 'Labs', holds: ['labs'] },
-    { id: 'diagnostics', label: 'Diagnostics', holds: ['diagnostics'] },
-    { id: 'about', label: 'About', holds: ['about'] },
+    { id: 'about', label: 'About', holds: ['about', 'labs', 'diagnostics'] },
   ] as const,
 } as const;
 export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];

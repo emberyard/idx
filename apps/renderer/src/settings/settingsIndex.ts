@@ -5,7 +5,7 @@ import { matchScore } from '../palette/palette';
 import type { SettingsSection } from '../store/store';
 import type { Prefs } from '../theme/prefs';
 import type { ThemePreference } from '../theme/theme';
-import { SECTIONS, SIMPLER_SECTIONS, simplerGroupOf } from './SettingsNav';
+import { SECTIONS, SIMPLER_SECTIONS, sectionLabel, simplerGroupOf } from './SettingsNav';
 
 /**
  * ticket 935: every Settings page and every setting, findable by name and by plain other names, from ⌘K and from the search box in
@@ -47,6 +47,12 @@ const THEME_LABELS: Record<string, string> = { system: 'System', light: 'Light',
 /** The pages: a sidebar section, and a tab of a section that holds more than one page. */
 function pageEntries(): SettingEntry[] {
   const out: SettingEntry[] = SIMPLER_SECTIONS.map((g) => ({ id: `page:${g.id}`, page: g.id, title: g.label, isPage: true }));
+  for (const g of SIMPLER_SECTIONS) {
+    for (const id of g.holds) {
+      if (out.some((e) => e.page === id)) continue;
+      out.push({ id: `page:${id}`, page: id, title: sectionLabel(id), isPage: true });
+    }
+  }
   for (const s of SECTIONS) {
     if (out.some((e) => e.page === s.id) || s.id === 'archive') continue;
     out.push({ id: `page:${s.id}`, page: s.id, title: s.label, isPage: true });
@@ -134,9 +140,7 @@ const ROWS: SettingEntry[] = [
   { id: 'end-of-turn-steps', page: 'chats', fold: ADV_CHATS, title: 'Or with at least this many steps', words: 'end of turn summary' },
   { id: 'stuck-jobs', page: 'chats', fold: ADV_CHATS, title: 'Flag silent background jobs after (minutes)', words: 'background jobs hung' },
   { id: 'observer-stuck', page: 'chats', fold: ADV_CHATS, title: 'Stuck: Working, but silent', words: 'supervisor watchdog hung' },
-  { id: 'observer-stuck-min', page: 'chats', fold: ADV_CHATS, title: 'Stuck: minutes', words: 'supervisor watchdog' },
   { id: 'observer-failing', page: 'chats', fold: ADV_CHATS, title: 'Failing: Same failures again and again', words: 'supervisor loop' },
-  { id: 'observer-failing-n', page: 'chats', fold: ADV_CHATS, title: 'Failing: failed steps in a row', words: 'supervisor' },
   { id: 'sidebar-no-project', page: 'chats', fold: ADV_CHATS, title: 'Sidebar: No project', row: 'No project', words: 'sandbox section loose chats' },
   { id: 'sidebar-open-projects', page: 'chats', fold: ADV_CHATS, title: 'Sidebar: Open projects', row: 'Open projects', words: 'section' },
   { id: 'sidebar-archive', page: 'chats', fold: ADV_CHATS, title: 'Sidebar: Archive', row: 'Archive', words: 'section' },

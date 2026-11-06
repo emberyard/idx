@@ -80,7 +80,7 @@ describe('ticket 935: the search box in Settings', () => {
     expect(first).toHaveTextContent('Large');
     expect(first).toHaveTextContent('Appearance');
     // the sections give way to the results while the box has text
-    expect(screen.queryByRole('button', { name: 'Labs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Phone' })).toBeNull();
     await user.keyboard('{Enter}');
     expect(store.getState().settingsSection).toBe('appearance');
     await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).not.toBeNull());
@@ -88,7 +88,7 @@ describe('ticket 935: the search box in Settings', () => {
     await user.click(box);
     await user.keyboard('{Escape}');
     expect(box).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Labs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Phone' })).toBeInTheDocument();
     usePrefs.getState().update({ displaySize: 'auto' });
   });
   it('a row folded under Advanced opens its fold and is ringed', async () => {

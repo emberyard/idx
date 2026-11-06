@@ -17,11 +17,12 @@ describe('IDX-792 settings round 2', () => {
     expect(store.getState().view).toBe('archive');
   });
 
-  it('S21: a tab does not repeat its section name, and Shortcuts is its own item', () => {
+  it('S21: a tab does not repeat its section name, and Shortcuts sits under Appearance', () => {
     const data = simplerGroupOf('data');
     expect(groupTabs(data).map((t) => t.label)).not.toContain('Data');
-    expect(SIMPLER.sections.map((s) => s.id)).toContain('shortcuts');
-    expect(simplerGroupOf('shortcuts').id).toBe('shortcuts');
+    expect(SIMPLER.sections.map((s) => s.id)).not.toContain('shortcuts');
+    expect(simplerGroupOf('shortcuts').id).toBe('appearance');
+    expect(groupTabs(simplerGroupOf('appearance')).map((t) => t.label)).toContain('Shortcuts');
   });
 
   it('S24 (ticket 938): Display size is one row; Reset shows off the default; a window\'s own size is said with the way back', async () => {
@@ -43,13 +44,15 @@ describe('IDX-792 settings round 2', () => {
     expect(container.querySelector('[data-settings-layout]')?.className).toContain('max-w-settings-column');
   });
 
-  it('S20: a long description stays at three lines until More (ticket 926)', async () => {
-    const text = 'x'.repeat(SIMPLER.copy.descriptionClamp + 5);
+  it('S20: a long description cuts on a word until More', async () => {
+    const text = `${'word '.repeat(80)}end`;
     const { user } = renderWithIdx(<Row label="Long" description={text}><span>c</span></Row>);
     const more = screen.getByRole('button', { name: SIMPLER.copy.more });
-    expect(screen.getByText(text)).toHaveClass('line-clamp-3');
+    expect(screen.queryByText(text)).toBeNull();
+    expect(document.body.textContent).toMatch(/word…/);
     expect(more).toHaveAttribute('aria-expanded', 'false');
     await user.click(more);
+    expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: SIMPLER.copy.less })).toHaveAttribute('aria-expanded', 'true');
   });
 

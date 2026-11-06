@@ -159,9 +159,9 @@ export function Sidebar() {
           )}
           {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
           <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')} className="min-w-0">
-            <Button size="sm" variant="ghost-muted" title={SHORTCUT_LEARNING.copy.shortcutsButton} data-testid="shortcuts-button" className="min-w-0 shrink overflow-hidden text-ellipsis" onClick={() => openShortcutsGuide()}>
-              <Keyboard aria-hidden />{SHORTCUT_LEARNING.copy.shortcutsButton}
-            </Button>
+            <IconButton label={SHORTCUT_LEARNING.copy.shortcutsButton} size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
+              <Keyboard />
+            </IconButton>
           </Tooltip>
         </footer>
       </nav>

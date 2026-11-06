@@ -201,7 +201,8 @@ export async function launch(dir, ports, extraEnv = {}) {
   const target = await until('main inspector', async () => { if (exited()) throw Object.assign(new Error(`the app exited before its inspector answered (code ${app.exitCode}, signal ${app.signalCode})`), { fatal: true }); return (await json(`http://127.0.0.1:${ports.inspector}/json/list`))[0]; }, LAUNCH_MS)
     .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
   const main = await Cdp.open(target.webSocketDebuggerUrl);
-  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'), LAUNCH_MS);
+  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'), LAUNCH_MS)
+    .catch((err) => { guard.reap(app); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-2000)}`); });
 
   /**
    * ticket 222: nothing of a scratch run may reach the user's screen. Native dialogs are stubbed (stealth.cjs) and recorded;
