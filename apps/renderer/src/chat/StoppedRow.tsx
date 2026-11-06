@@ -31,16 +31,18 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
   });
   const run = (go: () => Promise<boolean>) => { setBusy(true); void go().finally(() => setBusy(false)); };
   return (
-    <div data-notice="stopped" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <CircleStop aria-hidden className="size-icon-sm shrink-0" />
-      <span>{INTERRUPT.copy.stoppedRow}</span>
-      <span className="hidden sm:inline">· {INTERRUPT.copy.stoppedDetail}</span>
-      {state !== null ? (
-        <span className="flex items-center gap-1">
-          <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button>
-          {state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
-        </span>
-      ) : null}
+    <div data-notice="stopped" className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+      <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
+        <CircleStop aria-hidden className="size-icon-sm shrink-0" />
+        <span>{INTERRUPT.copy.stoppedRow}</span>
+        {state !== null ? (
+          <span className="flex items-center gap-1">
+            <Button size="xs" variant="ghost" disabled={busy} data-action="continue" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button>
+            {state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
+          </span>
+        ) : null}
+      </div>
+      <span className="text-subtle-foreground">{INTERRUPT.copy.stoppedDetail}</span>
     </div>
   );
 }
