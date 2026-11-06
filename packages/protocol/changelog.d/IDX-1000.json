@@ -16,6 +16,11 @@
     "A preview tab is no longer italic, and the small status lines in files and the browser use the row text size.",
     "Home and End move the shared tab control, and an underline tab is marked with a rule.",
     "Moving through file search results with the arrow keys shows that file in the preview when the preview is beside the list.",
-    "Show more keeps the keyboard on that row, or on the first new row when the list is finished."
+    "Show more keeps the keyboard on that row, or on the first new row when the list is finished.",
+    "Loading placeholders use the hover surface, so they stay visible on the dark background.",
+    "A dialog behind another one is hidden, so only the front sheet is on screen.",
+    "The open file is a raised row with a bar, not the same fill as hover. Dotfiles stay readable.",
+    "An empty terminal offers one main action. The Claude terminal is the quieter button under it.",
+    "Placeholders in the palette, fields, and menus use the muted text colour."
   ]
 }

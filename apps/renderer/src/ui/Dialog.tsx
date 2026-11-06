@@ -91,6 +91,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
         // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside.
         className={cn('dialog-backdrop app-no-drag fixed inset-0 z-50 flex animate-tooltip-in justify-center px-4 pb-4 data-[closing]:pointer-events-none data-[closing]:animate-toast-out',
+          !front && 'hidden',
           placement === 'top' ? 'items-start pt-palette-top' : 'items-center pt-topbar')}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);
@@ -114,7 +115,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
             </h2>
             {closeLabel ? (
               <button ref={closeRef} type="button" aria-label={closeLabel} data-dialog-close onClick={() => onOpenChange(false)}
-                className="flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground">
+                className="flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <X aria-hidden className="size-icon" />
               </button>
             ) : null}

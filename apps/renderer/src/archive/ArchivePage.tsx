@@ -78,7 +78,7 @@ export function ArchivePage() {
             <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
             <input type="search" aria-label="Search the archive" placeholder="Search the archive" value={query} autoFocus
               onChange={(e) => setQuery(e.target.value)}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground" />
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
           </label>
           {shown.length > 0 ? (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">

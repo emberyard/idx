@@ -95,7 +95,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
               {ordered.length === 0 ? <p role="status" className="px-3 py-4 text-center text-muted-foreground">{T.noMatch}</p> : null}
               {groups.map(([name, list]) => (list.length === 0 ? null : (
                 <div key={name} role="group" aria-label={name}>
-                  <div className="px-2 pb-1 pt-2 text-xs font-medium text-subtle-foreground">{name}</div>
+                  <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{name}</div>
                   {list.map((t) => {
                     const label = tabLabel(t, NEW_TAB);
                     return (
