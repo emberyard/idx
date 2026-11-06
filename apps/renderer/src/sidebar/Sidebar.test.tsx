@@ -157,14 +157,12 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' }); // ticket 456: the Chats with no project tab
   });
 
-  it('collapsed, a quick chat waiting on you is still listed (counted once, in Needs you)', () => {
+  it('collapsed, a quick chat waiting on you stays in its project list, not a second inbox', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
-    // ticket 371: "waiting" is what the Needs you rail lists (an attention item), so the two counts cannot disagree.
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    // ticket 879: no "1 waiting" badge on the fold; the row is listed with its dot and the Needs you list counts it.
     expect(screen.getByRole('button', { name: /^No project/ })).not.toHaveTextContent('waiting');
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
     expect(within(screen.getByRole('list', { name: 'No project' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
   });
 

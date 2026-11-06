@@ -18,7 +18,7 @@ describe('CockpitPage', () => {
       },
     });
     expect(screen.getByRole('tab', { name: /Waiting/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toHaveAccessibleName(/Waiting/);
     expect(screen.getByText(/Writes the new table/)).toBeInTheDocument();
     expect(screen.getByText(/Continue "Allow the migration" in IDX with Claude/)).toBeInTheDocument();
     expect(screen.queryByText('Typecheck')).not.toBeInTheDocument();
@@ -35,6 +35,7 @@ describe('CockpitPage', () => {
     });
     await user.click(screen.getByRole('tab', { name: /Working/ }));
     expect(screen.getByText('Compacting this chat.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toHaveAccessibleName(/Working/);
   });
 
   it('moves to the next waiting chat from the Next line', async () => {
@@ -56,7 +57,8 @@ describe('CockpitPage', () => {
     expect(screen.getByRole('button', { current: true, name: /Which port/ })).toBeInTheDocument();
     await user.keyboard('k');
     expect(screen.getByRole('button', { current: true, name: /Allow the migration/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Next/ }));
+    expect(screen.queryByRole('button', { name: /Copy handoff|Next/ })).toBeNull();
+    await user.keyboard('j');
     expect(screen.getByRole('button', { current: true, name: /Which port/ })).toBeInTheDocument();
   });
 
@@ -72,6 +74,13 @@ describe('CockpitPage', () => {
     expect(screen.getByRole('heading', { name: 'Nothing is waiting.' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show what is still running' }));
     expect(screen.getByRole('button', { current: true, name: /Typecheck/ })).toBeInTheDocument();
+  });
+
+  it('starts a chat from an empty board', async () => {
+    const { user, store } = renderWithIdx(<CockpitPage />, { state: { view: 'cockpit', sessions: {}, projects: {} } });
+    const focus = store.getState().composerFocus;
+    await user.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(store.getState().composerFocus).toBeGreaterThan(focus);
   });
 
   it('names each lane when All mixes them', async () => {

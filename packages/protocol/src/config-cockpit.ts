@@ -16,6 +16,7 @@ export const COCKPIT = {
   letter: 'Handoff',
   scopes: { needs: 'Waiting', working: 'Working', quiet: 'Settled', all: 'All' },
   open: 'Open chat',
+  start: 'New chat',
   handoff: 'Copy handoff',
   handoffDone: 'Copied',
   handoffFail: 'Could not copy',

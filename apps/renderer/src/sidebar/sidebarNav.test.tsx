@@ -39,8 +39,8 @@ describe('IDX-295 sidebar sections', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn.
-    expect(names).toEqual(['needs-you', 'this-project', 'other-projects']);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText(/Hero copy/)).toBeInTheDocument();
+    expect(names).toEqual(['this-project', 'other-projects']);
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
   it('This project shows the project in front with pinned chats first and New chat; it is not repeated in Other projects', () => {
@@ -75,7 +75,7 @@ describe('IDX-295 sidebar sections', () => {
   it('a project window has This project (its chats) and Needs you, and no Other projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, dedicatedProjectId: 'p1', windowProjectIds: ['p1'], attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: now })] } });
     expect(screen.getByRole('region', { name: 'This project' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Open projects' })).toBeNull();
   });
 

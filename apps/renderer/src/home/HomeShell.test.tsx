@@ -15,21 +15,19 @@ const sessions = {
 const attention = [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', summary: 'Allow Bash?' })];
 
 describe('the shell on Home (IDX-25)', () => {
-  it('the sidebar collapses to the Needs-you rail: urgent items from every project, no session list, no project header', () => {
+  it('the sidebar does not keep a second inbox; Board is the triage list', () => {
     renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-new-chat');
-    expect(within(nav).getByRole('region', { name: 'Needs you' })).toHaveTextContent('Allow Bash?');
-    expect(within(nav).queryByRole('button', { name: 'New chat in this project' })).toBeNull();
-    expect(within(nav).queryByText('Fix login')).toBeNull();
-    expect(within(nav).queryByText(/No sessions|Open a project/)).toBeNull();
+    expect(within(nav).queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(within(nav).getByRole('button', { name: 'Board' })).toBeInTheDocument();
+    expect(within(nav).queryByText('Allow Bash?')).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
-  it('clicking a rail item leaves Home for that session', async () => {
+  it('Board is one click from the sidebar', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
-    await user.click(screen.getByRole('button', { name: /Allow Bash/ }));
-    expect(store.getState().activeProjectId).toBe('p1');
-    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    await user.click(screen.getByRole('button', { name: 'Board' }));
+    expect(store.getState().view).toBe('cockpit');
   });
   it('the strip keeps every tab and shows none active', () => {
     const { store } = renderWithIdx(<ProjectStrip />, { state: { activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], projects } });

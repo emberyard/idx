@@ -109,12 +109,37 @@ try {
     }
   }
 
+  await T(C, `const st = s.getState();
+    const sessions = {};
+    for (const [id, row] of Object.entries(st.sessions)) sessions[id] = { ...row, status: row.status === 'needs_you' || row.status === 'error' ? 'done' : row.status };
+    s.setState({ sessions, attention: [] });
+    s.actions.openCockpit();
+    return 1`);
+  await sleep(250);
+  await C.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.startsWith('Waiting'))?.click()`);
+  await sleep(200);
+  for (const [w, h] of [[1440, 900], [3840, 2160]]) {
+    await size(first.id, w, h);
+    for (const mode of ['dark', 'light']) {
+      await theme(C, mode);
+      await shot(C, `after-board-caught-${mode}-${w}.png`);
+    }
+  }
+
   await T(C, `s.setState({ sessions: {}, attention: [], projects: {} }); return 1`);
   await sleep(200);
-  await size(first.id, 1440, 900);
-  await theme(C, 'dark');
-  await shot(C, 'after-board-empty-dark-1440.png');
+  for (const [w, h] of [[1440, 900], [3840, 2160]]) {
+    await size(first.id, w, h);
+    for (const mode of ['dark', 'light']) {
+      await theme(C, mode);
+      await shot(C, `after-board-empty-${mode}-${w}.png`);
+    }
+  }
   log('out', OUT);
+} catch (err) {
+  console.error(err);
+  process.exitCode = 1;
 } finally {
-  if (run) await run.close();
+  if (run) await Promise.race([run.close().catch(() => {}), sleep(3000)]);
+  process.exit(process.exitCode ?? 0);
 }

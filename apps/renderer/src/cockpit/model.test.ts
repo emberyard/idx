@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from '@idx/protocol/schemas';
-import { boardRows, defaultScope, handoffText, isGenericStatus, laneOf, summaryText, visibleRows } from './model';
+import { ageLabel, boardRows, defaultScope, handoffText, isGenericStatus, laneOf, summaryText, visibleRows } from './model';
 
 const session = (over: Partial<Session>): Session => ({
   id: 's', projectId: 'p', profileId: 'a', kind: 'claude', title: 'Fix the board', status: 'idle',
@@ -80,5 +80,12 @@ describe('board', () => {
     expect(summaryText(one)).toBe('1 file changed (+4 −4).');
     expect(handoffText(one)).toContain('1 file');
     expect(handoffText(one)).not.toContain('1 files');
+  });
+
+  it('writes ages as a compact unit', () => {
+    expect(ageLabel(0, 30_000)).toBe('just now');
+    expect(ageLabel(0, 2 * 60_000)).toBe('2m');
+    expect(ageLabel(0, 3 * 60 * 60_000)).toBe('3h');
+    expect(ageLabel(0, 4 * 24 * 60 * 60_000)).toBe('4d');
   });
 });
