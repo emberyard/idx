@@ -127,7 +127,7 @@ function columnsFor(group: ActivityGroupBy): Col[] {
 function SortHead({ col, sort, onSort }: { col: Col; sort: SortState | null; onSort: (k: SortKey) => void }) {
   const on = sort?.key === col.key;
   return (
-    <th scope="col" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('whitespace-nowrap px-3 py-2 font-normal', col.right && 'text-right')}>
+    <th scope="col" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('whitespace-nowrap px-3 py-2 font-normal', col.right && 'text-right', col.key === 'name' && 'sticky left-0 bg-background')}>
       <button type="button" onClick={() => onSort(col.key)} title={C.sortBy(col.label)} className={cn('inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', on && 'text-foreground')}>
         {col.label}{on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm" /> : <ArrowDown aria-hidden className="size-icon-sm" />) : null}
       </button>
@@ -140,7 +140,7 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
     <div className="overflow-x-auto rounded-xl border border-border" data-activity-chats>
       <table className="w-full text-sm">
         <thead><tr className="text-left text-xs text-muted-foreground">
-          <th scope="col" className="px-3 py-2 font-normal">{C.colName.chat}</th><th scope="col" className="px-3 py-2 font-normal">{C.colState}</th>
+          <th scope="col" className="sticky left-0 bg-background px-3 py-2 font-normal">{C.colName.chat}</th><th scope="col" className="px-3 py-2 font-normal">{C.colState}</th>
           <th scope="col" className="px-3 py-2 text-right font-normal">{C.colOut}</th><th scope="col" className="px-3 py-2 text-right font-normal">{C.colCost}</th>
           <th scope="col" className="px-3 py-2 text-right font-normal">{C.colTime}</th><th scope="col" className="whitespace-nowrap px-3 py-2 text-right font-normal">{C.colLast}</th>
           <th scope="col" className="px-3 py-2"><span className="sr-only">{C.open}</span></th></tr></thead>
@@ -150,8 +150,8 @@ function ChatRows({ rows, onOpen, now }: { rows: readonly ActivityRow[]; onOpen:
             const gone = r.label === null && r.status === null;
             const where = [r.projectName ?? C.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
             return (
-              <tr key={r.key} data-activity-chat={r.key} className="border-t border-border hover:bg-hover">
-                <td className="max-w-52 px-3 py-2">
+              <tr key={r.key} data-activity-chat={r.key} className="group border-t border-border hover:bg-hover">
+                <td className="sticky left-0 max-w-52 bg-background px-3 py-2 group-hover:bg-hover">
                   <div className="truncate" title={name}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground" title={where}>{where}</div>
                 </td>
@@ -335,8 +335,8 @@ export function ActivityPanel() {
                         const name = rowName(group, r);
                         const on = drill?.row.key === r.key;
                         return (
-                          <tr key={r.key} data-activity-row={r.key} className={cn('border-t border-border hover:bg-hover', on && 'bg-hover')}>
-                            <td className="max-w-80 truncate px-3 py-2">
+                          <tr key={r.key} data-activity-row={r.key} className={cn('group border-t border-border hover:bg-hover', on && 'bg-hover')}>
+                            <td className={cn('sticky left-0 max-w-80 truncate bg-background px-3 py-2 group-hover:bg-hover', on && 'bg-hover')}>
                               <button type="button" aria-expanded={on} title={name} onClick={() => openBehind(r)}
                                 className="max-w-full truncate rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{group === 'day' ? dayLabel(r.key) : name}</button>
                             </td>
