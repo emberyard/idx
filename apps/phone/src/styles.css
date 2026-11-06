@@ -404,8 +404,10 @@ a { color: inherit; text-decoration: none; }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: color-mix(in srgb, var(--idx-background) 96%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); border-top: var(--line); }
 .tab { flex: 1; max-width: calc(var(--s) * 30); min-height: var(--tabbar); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--s) * 0.5); color: var(--idx-subtle-foreground); }
 .tab[aria-current='page'] { color: var(--idx-foreground); }
+.tab[aria-current='page'] .icon { stroke-width: 2.25; }
 .tab-icon { position: relative; display: inline-flex; }
-.tab-label { font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-caption); font-weight: 600; }
+.tab-label { font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-caption); font-weight: 500; }
+.tab[aria-current='page'] .tab-label { font-weight: 700; }
 .tab-count { position: absolute; top: calc(var(--s) * -1); left: calc(var(--s) * 4); min-width: calc(var(--s) * 4.5); height: calc(var(--s) * 4.5); padding: 0 calc(var(--s) * 1.25); border-radius: var(--idx-size-phone-pill); background: var(--idx-phone-attn-fill); color: var(--idx-phone-on-attn); font-size: var(--idx-ios-footnote); line-height: calc(var(--s) * 4.5); font-weight: 700; text-align: center; box-shadow: 0 0 0 calc(var(--s) * 0.5) var(--idx-background); }
 
 /* A tablet gets a readable centred column (the phone layout, not a stretched one). */
