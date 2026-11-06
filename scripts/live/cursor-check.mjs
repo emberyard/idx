@@ -183,7 +183,7 @@ try {
   await host.call('terminal.write', { terminalId: held.handoff.terminalId, data: 'typed in the terminal\r' });
   await statusIs(s.id, 'working');
   await statusIs(s.id, 'done');
-  check('Terminal switch: working → done came from the terminal\'s output (no hooks)', true);
+  check('Terminal switch: working → done came from the terminal\'s output (no hooks)', (await getSession(s.id))?.status === 'done', (await getSession(s.id))?.status);
   await clickRadio('Chat');
   await until('terminal CLI closed', () => tuiProcs().length === 0, 15_000);
   check('Terminal switch: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && (await getSession(s.id)).handoff === undefined, tuiProcs());

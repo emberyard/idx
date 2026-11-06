@@ -156,7 +156,7 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => b.innerText.trim() === 'Week')?.click()`);
   await until('week', () => M.eval(`document.querySelectorAll('[data-time-day]').length === 7`), 10000);
   await M.shot(join(OUT, 'time-view-week-3840.png'));
-  check('5 Week shows seven day rows', true);
+  check('5 Week shows seven day rows', (await M.eval(`document.querySelectorAll('[data-time-day]').length`)) === 7);
   await auditAt(1440, 900);
 
   // ---------- 6. header tooltip + export ----------

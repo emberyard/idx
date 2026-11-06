@@ -115,7 +115,7 @@ try {
   await write(gtid, 'say hello\r');
   await statusIs(gsid, 'working');
   await statusIs(gsid, 'done');
-  check('working -> done came from the terminal output (no hooks)', true);
+  check('working -> done came from the terminal output (no hooks)', (await sessionOf(gsid))?.status === 'done', (await sessionOf(gsid))?.status);
   await write(gtid, 'please approve this\r');
   await statusIs(gsid, 'working');
   await statusIs(gsid, 'needs_you');
@@ -123,7 +123,7 @@ try {
   check('an approval-looking quiet screen = Needs you, in the attention list with a permission reason', JSON.stringify(attn).includes(gsid), attn);
   await write(gtid, 'y\r');
   await statusIs(gsid, 'idle');
-  check('typing in the terminal clears Needs you', true);
+  check('typing in the terminal clears Needs you', (await sessionOf(gsid))?.status === 'idle' && !(await host.call('attention.list', {})).some((a) => a.sessionId === gsid));
 
   // ---------- 4. reopen -> --resume ----------
   await act(M, `a.returnToChat(${JSON.stringify(gsid)})`);
@@ -140,7 +140,7 @@ try {
   const c1 = await until('cursor TUI started', () => starts().slice(c0).find((x) => x.model !== undefined), 20000);
   check('Cursor ran on the included model with no id and no --force/--resume', c1.model === 'composer-2.5' && c1.force === false && !c1.argv.includes('--resume') && c1.cwd === proj, c1);
   await statusIs(csid, 'needs_you');
-  check('Cursor trust screen at start = Needs you', true);
+  check('Cursor trust screen at start = Needs you', (await sessionOf(csid))?.status === 'needs_you', (await sessionOf(csid))?.status);
   await write(ctid, 'a\r');
   await statusIs(csid, 'idle');
   await until('chat id learned from the folder names', async () => (await sessionOf(csid))?.providerSessionId === CHAT_ID, 20000);
@@ -148,7 +148,7 @@ try {
   await write(ctid, 'say hello\r');
   await statusIs(csid, 'working');
   await statusIs(csid, 'done');
-  check('Cursor: working -> done from the terminal output', true);
+  check('Cursor: working -> done from the terminal output', (await sessionOf(csid))?.status === 'done', (await sessionOf(csid))?.status);
   await act(M, `a.returnToChat(${JSON.stringify(csid)})`);
   await until('cursor lock cleared', async () => (await sessionOf(csid))?.handoff === undefined, 15000);
   const c2n = starts().length;
